@@ -1,0 +1,20 @@
+@import "tailwindcss";
+
+/* Sliced CSS Modules */
+@import "../styles/tokens.css";
+@import "../styles/scrollbar.css";
+@import "../styles/landing.css";
+
+/* Base HTML & Typography */
+html {
+  scroll-padding-top: 5rem;
+  scroll-behavior: smooth;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  -webkit-font-smoothing: antialiased;
+}

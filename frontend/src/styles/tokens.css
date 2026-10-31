@@ -1,0 +1,143 @@
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  color-scheme: light;
+  /* Base Unit & Radius Scale (01 / SHAPE, SPACE, DEPTH) */
+  --radius: 0.625rem;          /* 10px base (Medium) */
+  --radius-none: 0px;
+  --radius-sub: 2px;           /* sm in foundation scale */
+  --radius-sm: 4px;            /* md in foundation scale: checkboxes, tags, kbd */
+  --radius-6: 6px;             /* small buttons (28px), sidebar nav items */
+  --radius-md: 8px;            /* lg in foundation scale: buttons, inputs, mark */
+  --radius-lg: 12px;           /* xl in foundation scale: sub-cards */
+  --radius-xl: 14px;           /* outer card container */
+  --radius-2xl: 16px;          /* dialog / modal shells */
+  --radius-full: 9999px;       /* full: pills, status dots, avatars, switches */
+
+  /* Spacing Scale (4px Base) */
+  --space-1: 0.25rem;          /* 4px — inline icon gap */
+  --space-2: 0.5rem;           /* 8px — badge padding */
+  --space-3: 0.75rem;          /* 12px — button gap */
+  --space-4: 1.0rem;           /* 16px — card inner stack */
+  --space-5: 1.25rem;          /* 20px — form field gap */
+  --space-6: 1.5rem;           /* 24px — card padding */
+  --space-8: 2.0rem;           /* 32px — section inner */
+  --space-10: 2.5rem;          /* 40px — section gap */
+
+  /* Depth Scale (border first, shadows second) */
+  --shadow-none: none;         /* bordered surface */
+  --shadow-xs: 0px 1px 2px #0000000D;                                  /* buttons · inputs */
+  --shadow-sm: 0px 1px 3px #0000001A, 0px 1px 2px #0000000F;          /* cards · menus */
+  --shadow-md: 0px 4px 6px #0000000F, 0px 2px 4px #0000000F;          /* popovers · sheets */
+  --shadow-lg: 0px 10px 24px #00000024;                                /* modals · command */
+
+  /* Leading / Line-Spacing Hierarchy (02 / TYPOGRAPHY) */
+  --leading-none: 1.00;        /* 100% — Single-line & Badges, live stats */
+  --leading-tight: 1.15;       /* 115% — Hero & Display H1 (32–56px) */
+  --leading-snug: 1.30;        /* 130% — Subheadings & H2/H3 (18–24px) */
+  --leading-normal: 1.50;      /* 150% — Body & UI Reading (14–16px) */
+  --leading-relaxed: 1.65;     /* 165% — Longform & Docs markdown prose */
+
+  /* Surface & Ink Tokens (Light) */
+  --background: #FFFFFF;
+  --foreground: #0A0A0A;
+  --card: #FFFFFF;
+  --card-foreground: #0A0A0A;
+  --popover: #FFFFFF;
+  --popover-foreground: #0A0A0A;
+  --primary: #171717;
+  --primary-foreground: #FAFAFA;
+  --secondary: #F5F5F5;
+  --secondary-foreground: #171717;
+  --muted: #F5F5F5;
+  --muted-foreground: #737373;
+  --accent: #F5F5F5;
+  --accent-foreground: #0A0A0A;
+  --destructive: #E7000B;
+  --destructive-foreground: #FFFFFF;
+  --border: #E5E5E5;
+  --input: #E5E5E5;
+  --ring: #A1A1A1;
+
+  /* Chart Series Tokens (Light) */
+  --chart-1: #F54A00;
+  --chart-2: #009689;
+  --chart-3: #104E64;
+  --chart-4: #FFBA00;
+  --chart-5: #FD9A00;
+  --color-desktop: #171717;
+  --color-mobile: #737373;
+}
+
+.dark {
+  color-scheme: dark;
+  /* Surface & Ink Tokens (Dark — Raised Luminance) */
+  --background: #0A0A0A;
+  --foreground: #FAFAFA;
+  --card: #171717;             /* Elevated one step: L 0.205 vs canvas L 0.145 */
+  --card-foreground: #FAFAFA;
+  --popover: #171717;
+  --popover-foreground: #FAFAFA;
+  --primary: #E5E5E5;
+  --primary-foreground: #171717;
+  --secondary: #262626;
+  --secondary-foreground: #FAFAFA;
+  --muted: #262626;
+  --muted-foreground: #A3A3A3;
+  --accent: #262626;
+  --accent-foreground: #FAFAFA;
+  --destructive: #FF6467;
+  --destructive-foreground: #171717;
+  --border: #FFFFFF1A;         /* Borders drop to 10% white */
+  --input: #FFFFFF26;          /* Inputs drop to 15% white */
+  --ring: #737373;
+
+  /* Chart Series Tokens (Dark) */
+  --chart-1: #1447E6;
+  --chart-2: #00BC7D;
+  --chart-3: #FE9A00;
+  --chart-4: #AD46FF;
+  --chart-5: #FF2056;
+  --color-desktop: #E5E5E5;
+  --color-mobile: #A3A3A3;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-desktop: var(--color-desktop);
+  --color-mobile: var(--color-mobile);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+  --radius-sub: var(--radius-sub);
+  --radius-sm: var(--radius-sm);
+  --radius-6: var(--radius-6);
+  --radius-md: var(--radius-md);
+  --radius-lg: var(--radius-lg);
+  --radius-xl: var(--radius-xl);
+  --radius-2xl: var(--radius-2xl);
+  --radius-full: var(--radius-full);
+}
+
