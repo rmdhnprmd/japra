@@ -1,0 +1,102 @@
+/* ---------- Auth showcase panel entrance (AUTH-01 / 403 / variant states) ---------- */
+
+@media (prefers-reduced-motion: no-preference) {
+  .auth-card-enter {
+    animation: auth-rise-in 480ms var(--ease-out) both;
+  }
+
+  .auth-card-enter-delayed {
+    animation: auth-rise-in 520ms var(--ease-out) 110ms both;
+  }
+
+  .auth-kpi-value {
+    animation: auth-rise-in 460ms var(--ease-out) 80ms both;
+  }
+
+  .auth-kpi-badge {
+    animation: auth-pop-in 420ms var(--ease-out) 170ms both;
+  }
+
+  .auth-sparkline-wrap {
+    animation: auth-rise-in 420ms var(--ease-out) 120ms both;
+  }
+
+  .auth-sparkline-baseline {
+    animation: auth-fade-in 420ms var(--ease-out) 180ms both;
+  }
+
+  .auth-sparkline-area {
+    animation: auth-fade-in 560ms var(--ease-out) 280ms both;
+  }
+
+  .auth-sparkline-line {
+    stroke-dasharray: 1;
+    animation: auth-sparkline-draw 780ms var(--ease-out) 200ms both;
+  }
+
+  .auth-sparkline-dot {
+    animation: auth-fade-in 260ms var(--ease-out) 740ms both;
+  }
+
+  .auth-stagger-item {
+    animation: auth-rise-in 420ms var(--ease-out) both;
+    animation-delay: calc(200ms + var(--i, 0) * 75ms);
+  }
+}
+
+@keyframes auth-rise-in {
+  from {
+    opacity: 0.01;
+    transform: translate3d(0, 10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes auth-pop-in {
+  from {
+    opacity: 0.01;
+    transform: translate3d(0, 6px, 0) scale3d(0.92, 0.92, 1);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
+  }
+}
+
+@keyframes auth-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes auth-sparkline-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-card-enter,
+  .auth-card-enter-delayed,
+  .auth-kpi-value,
+  .auth-kpi-badge,
+  .auth-sparkline-wrap,
+  .auth-sparkline-baseline,
+  .auth-sparkline-area,
+  .auth-sparkline-line,
+  .auth-sparkline-dot,
+  .auth-stagger-item {
+    animation: none !important;
+  }
+}
+
+
