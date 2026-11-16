@@ -1,0 +1,36 @@
+/* ---------- Form Fields ---------- */
+
+@layer components {
+  .field {
+    width: 100%;
+    min-height: 46px;
+    border-radius: 4px;
+    border: 1px dotted var(--border-strong);
+    background: #121314;
+    padding: 0.7rem 0.875rem;
+    font-family: var(--font-mono);
+    font-size: 0.9375rem;
+    color: var(--text);
+    transition:
+      border-color var(--dur-fast) ease,
+      box-shadow var(--dur-fast) ease;
+  }
+  .field::placeholder {
+    color: var(--muted);
+    opacity: 0.88;
+  }
+  .field:hover {
+    border-style: solid;
+    border-color: var(--muted);
+  }
+  .field:focus-visible {
+    outline: none;
+    border-style: solid;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+  .field[aria-invalid="true"] {
+    border-color: var(--warning);
+  }
+}
+

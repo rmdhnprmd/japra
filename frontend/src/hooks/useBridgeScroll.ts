@@ -1,0 +1,143 @@
+"use client";
+
+import { useLayoutEffect, type RefObject } from "react";
+import { BRIDGE_TIMING } from "../components/landing/content/bridgeContent";
+import {
+  setHeroBridgeProgress,
+  setHeroMorphProgress,
+} from "../components/landing/hero/heroCoreScene";
+import { buildBridgeTimeline } from "../components/landing/motion/bridgeTimeline";
+import {
+  loadScrollTrigger,
+  scheduleScrollTriggerRefresh,
+} from "../components/landing/motion/load-gsap";
+import { MQ } from "../components/landing/motion/tokens";
+
+export type UseBridgeScrollRefs = {
+  sectionRef: RefObject<HTMLElement | null>;
+  frameRef: RefObject<HTMLDivElement | null>;
+  leftLabelRef: RefObject<HTMLParagraphElement | null>;
+  rightLabelRef: RefObject<HTMLParagraphElement | null>;
+  headlineRef: RefObject<HTMLHeadingElement | null>;
+};
+
+/**
+ * Mounts and cleans up the pinned GSAP ScrollTrigger timeline for the Hero -> Bridge transition.
+ * Uses `useLayoutEffect` + `gsap.context()` + `gsap.matchMedia()` so HMR and route transitions
+ * never leak ScrollTrigger instances or duplicate pins.
+ */
+export function useBridgeScroll(refs: UseBridgeScrollRefs) {
+  useLayoutEffect(() => {
+    const bridgeSectionEl = refs.sectionRef.current;
+    const frameEl = refs.frameRef.current;
+    if (!bridgeSectionEl || !frameEl) return;
+    if (window.matchMedia(MQ.reduce).matches) return;
+
+    const pinEl = bridgeSectionEl.closest<HTMLElement>("[data-bridge-pin]");
+    const curtainEl = bridgeSectionEl.closest<HTMLElement>("[data-bridge-curtain]");
+    if (!pinEl || !curtainEl) return;
+
+    let cancelled = false;
+    let ctx: gsap.Context | undefined;
+    let mm: gsap.MatchMedia | undefined;
+    let stInstance: typeof import("gsap/ScrollTrigger").ScrollTrigger | null = null;
+    let layoutRo: ResizeObserver | undefined;
+
+    const refreshBridgeScroll = () => {
+      if (!cancelled && stInstance) {
+        scheduleScrollTriggerRefresh(stInstance);
+      }
+    };
+
+    const onWebGlReady = () => {
+      if (!cancelled && stInstance) {
+        stInstance.refresh();
+      }
+    };
+
+    let lastWinW = window.innerWidth;
+    let lastWinH = window.innerHeight;
+    const onWindowResize = () => {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      if (w !== lastWinW || h !== lastWinH) {
+        lastWinW = w;
+        lastWinH = h;
+        refreshBridgeScroll();
+      }
+    };
+
+    const init = async () => {
+      const { gsap, ScrollTrigger } = await loadScrollTrigger();
+      if (cancelled) return;
+      stInstance = ScrollTrigger;
+
+      ctx = gsap.context(() => {
+        mm = gsap.matchMedia();
+
+        const mobileBp = BRIDGE_TIMING.mobileBreakpointPx;
+        const desktopMq = `${MQ.motion} and (min-width: ${mobileBp}px)`;
+        const mobileMq = `${MQ.motion} and (max-width: ${mobileBp - 1}px)`;
+
+        const mountForViewport = (isMobile: boolean) => {
+          document.documentElement.setAttribute("data-bridge-pinned", "true");
+
+          buildBridgeTimeline(
+            gsap,
+            ScrollTrigger,
+            {
+              pinEl,
+              curtainEl,
+              bridgeSectionEl,
+              frameEl,
+              leftLabelEl: refs.leftLabelRef.current,
+              rightLabelEl: refs.rightLabelRef.current,
+              headlineEl: refs.headlineRef.current,
+            },
+            isMobile,
+          );
+
+          return () => {
+            document.documentElement.removeAttribute("data-bridge-pinned");
+            setHeroBridgeProgress(0);
+            setHeroMorphProgress(0);
+          };
+        };
+
+        mm.add(desktopMq, () => mountForViewport(false));
+        mm.add(mobileMq, () => mountForViewport(true));
+      }, pinEl);
+
+      if (refs.headlineRef.current) {
+        let initialObserve = true;
+        layoutRo = new ResizeObserver(() => {
+          if (initialObserve) {
+            initialObserve = false;
+            return;
+          }
+          refreshBridgeScroll();
+        });
+        layoutRo.observe(refs.headlineRef.current);
+      }
+
+      window.addEventListener("resize", onWindowResize, { passive: true });
+      window.addEventListener("japra:hero-webgl-ready", onWebGlReady, { once: true });
+      scheduleScrollTriggerRefresh(ScrollTrigger);
+    };
+
+    void init();
+
+    return () => {
+      cancelled = true;
+      layoutRo?.disconnect();
+      window.removeEventListener("resize", onWindowResize);
+      window.removeEventListener("japra:hero-webgl-ready", onWebGlReady);
+      mm?.revert();
+      ctx?.revert();
+      document.documentElement.removeAttribute("data-bridge-pinned");
+      setHeroBridgeProgress(0);
+      setHeroMorphProgress(0);
+    };
+  }, [refs.frameRef, refs.headlineRef, refs.leftLabelRef, refs.rightLabelRef, refs.sectionRef]);
+}
+

@@ -1,0 +1,128 @@
+/* ---------- North.cloud-inspired Swiss Blueprint & Scroll-Theme System ---------- */
+
+@property --nc-bg {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #121314;
+}
+
+@property --nc-fg {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #afb8c2;
+}
+
+@property --nc-strong {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #f8fcfd;
+}
+
+@property --nc-muted {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #848d98;
+}
+
+@property --nc-accent {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #d591fe;
+}
+
+[data-scroll-theme] {
+  transition:
+    --nc-bg 0.38s ease,
+    --nc-fg 0.38s ease,
+    --nc-strong 0.38s ease,
+    --nc-muted 0.38s ease,
+    --nc-accent 0.38s ease;
+  background-color: var(--nc-bg);
+  color: var(--nc-fg);
+}
+
+[data-scroll-theme="black"] {
+  --nc-bg: #121314;
+  --nc-fg: #afb8c2;
+  --nc-strong: #f8fcfd;
+  --nc-muted: #848d98;
+  --nc-accent: #d591fe;
+  --nc-border: color-mix(in srgb, var(--nc-fg) 38%, transparent);
+}
+
+[data-scroll-theme="neue"] {
+  --nc-bg: #afb8c2;
+  --nc-fg: #121314;
+  --nc-strong: #121314;
+  --nc-muted: #2c3239;
+  --nc-accent: #d591fe;
+  --nc-border: color-mix(in srgb, var(--nc-fg) 42%, transparent);
+}
+
+[data-scroll-theme="nebula-light"] {
+  --nc-bg: #d591fe;
+  --nc-fg: #121314;
+  --nc-strong: #121314;
+  --nc-muted: #26292e;
+  --nc-accent: #121314;
+  --nc-border: color-mix(in srgb, #121314 38%, transparent);
+}
+
+[data-north-portal-frame] {
+  transform-origin: center center;
+}
+
+/* Swiss 1px dotted blueprint borders & container frame */
+@layer components {
+  .bp-container {
+    width: 100%;
+    max-width: 135rem;
+    margin-inline: auto;
+    padding-inline: clamp(0.75rem, 2.5vw, 2.75rem);
+  }
+
+  .bp-lavender-tile {
+    background-color: #d591fe;
+    color: #121314;
+    transition:
+      background-color 220ms ease,
+      color 220ms ease;
+  }
+
+  .bp-lavender-tile:hover,
+  .bp-lavender-tile:focus-visible {
+    background-color: #e3b5ff;
+  }
+}
+
+@layer utilities {
+  .bp-border-t {
+    border-top: 1px dotted var(--nc-border);
+  }
+
+  .bp-border-b {
+    border-bottom: 1px dotted var(--nc-border);
+  }
+
+  .bp-border-l {
+    border-left: 1px dotted var(--nc-border);
+  }
+
+  .bp-border-r {
+    border-right: 1px dotted var(--nc-border);
+  }
+
+  .bp-border-l-dashed {
+    border-left: 1px dashed color-mix(in srgb, var(--nc-fg) 46%, transparent);
+  }
+
+  .bp-grid-box {
+    border: 1px dotted var(--nc-border);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-scroll-theme] {
+    transition: none;
+  }
+}

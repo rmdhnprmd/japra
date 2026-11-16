@@ -1,0 +1,110 @@
+/* ---------- Navbar glass capsule & Loopsii-inspired GSAP width morph ---------- */
+
+.nav-header {
+  padding: 0.75rem 0.75rem 0;
+}
+
+@media (min-width: 640px) {
+  .nav-header {
+    padding: 0.875rem 0.5rem 0;
+  }
+}
+
+.nav-capsule {
+  position: relative;
+  width: 100%;
+  max-width: 135rem;
+  border-radius: 12px;
+}
+
+.nav-pill-intro {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.nav-pill-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.nav-inner {
+  position: relative;
+  z-index: 10;
+  width: 100%;
+  padding-inline: 0.75rem;
+}
+
+@media (min-width: 640px) {
+  .nav-inner {
+    padding-inline: 1rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .nav-capsule {
+    pointer-events: none;
+  }
+
+  .nav-pill-bg {
+    pointer-events: auto;
+    transform-origin: center center;
+    will-change: transform;
+  }
+
+  .nav-inner {
+    padding-block: 0.5625rem;
+    padding-inline: 1rem;
+    pointer-events: none;
+  }
+}
+
+.nav-glass {
+  background: rgba(18, 19, 20, 0.86);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  border: 1px dotted rgba(175, 184, 194, 0.36);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.04),
+    0 14px 36px -12px rgba(0, 0, 0, 0.72);
+  transition:
+    background-color 240ms ease,
+    border-color 240ms ease,
+    box-shadow 240ms ease;
+}
+
+html[data-nav-tone="light"] .nav-header {
+  --text: #121314;
+  --muted: #26292e;
+  --border: rgba(18, 19, 20, 0.32);
+  color: #121314;
+}
+
+html[data-nav-tone="light"] .nav-glass {
+  background: rgba(175, 184, 194, 0.9);
+  border: 1px dotted rgba(18, 19, 20, 0.42);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 10px 28px -10px rgba(18, 19, 20, 0.22);
+}
+
+@media (max-width: 767px) {
+  .nav-glass {
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+  }
+}
+
+@supports not (
+  (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))
+) {
+  .nav-glass {
+    background: var(--surface);
+  }
+}
+

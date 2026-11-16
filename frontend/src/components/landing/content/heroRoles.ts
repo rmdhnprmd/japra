@@ -1,0 +1,86 @@
+import type { HeroRoleNode } from "./types";
+
+/** 10 company roles orbiting the unified JapraERP core. Illustrative data. */
+export const HERO_ROLES = [
+  {
+    id: "tenant_admin",
+    label: "Tenant Admin",
+    shortLabel: "Tenant Admin",
+    scope: "Executive Oversight & Final Sign-Off",
+    defaultFlowId: "procurement-match",
+    tint: "lavender",
+  },
+  {
+    id: "branch_manager",
+    label: "Branch Manager",
+    shortLabel: "Branch Mgr",
+    scope: "Branch Operations & Approvals",
+    defaultFlowId: "procurement-match",
+    tint: "sky",
+  },
+  {
+    id: "accountant",
+    label: "Accountant",
+    shortLabel: "Accountant",
+    scope: "General Ledger · 3-Way Match · Tax",
+    defaultFlowId: "pos-ledger",
+    tint: "mint",
+  },
+  {
+    id: "hr",
+    label: "HR & Payroll",
+    shortLabel: "HR & Payroll",
+    scope: "Shifts & Payroll Runs",
+    defaultFlowId: "hr-payroll",
+    tint: "peach",
+  },
+  {
+    id: "super_admin",
+    label: "Super Admin",
+    shortLabel: "Super Admin",
+    scope: "Read-Only Audit (60m)",
+    defaultFlowId: "projects-rls",
+    tint: "lavender",
+  },
+  {
+    id: "project",
+    label: "Project Staff",
+    shortLabel: "Projects",
+    scope: "Projects & Timesheets",
+    defaultFlowId: "projects-rls",
+    tint: "sky",
+  },
+  {
+    id: "warehouse",
+    label: "Warehouse",
+    shortLabel: "Warehouse",
+    scope: "GRN · Stocktake · PSAK 202",
+    defaultFlowId: "procurement-match",
+    tint: "mint",
+  },
+  {
+    id: "purchasing",
+    label: "Purchasing",
+    shortLabel: "Purchasing",
+    scope: "POs & Supplier Bills",
+    defaultFlowId: "procurement-match",
+    tint: "peach",
+  },
+  {
+    id: "sales",
+    label: "Sales",
+    shortLabel: "Sales",
+    scope: "Quotes · Orders · CRM",
+    defaultFlowId: "sales-ar",
+    tint: "sky",
+  },
+  {
+    id: "pos_cashier",
+    label: "POS Cashier",
+    shortLabel: "POS Cashier",
+    scope: "<10ms Cart · 72h Offline",
+    defaultFlowId: "pos-ledger",
+    tint: "mint",
+  },
+] satisfies readonly HeroRoleNode[];
+

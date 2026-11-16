@@ -1,0 +1,95 @@
+import { ArrowRight, Check } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { PRICING_SECTION } from "../content/pricingContent";
+import type { PricingTier } from "../content/types";
+import { BlueprintCell } from "../primitives/BlueprintGrid";
+import { PlanInterestButton } from "./PlanInterestButton";
+
+export function PricingTierCard({
+  tier,
+  isFirstCol,
+}: {
+  tier: PricingTier;
+  index: number;
+  isFirstCol?: boolean;
+}) {
+  const isFeatured = tier.id === "business";
+  const isEnterprise = Boolean(tier.cta.planInterest);
+
+  const ctaClass = cn(
+    "font-mono flex min-h-12 w-full items-center justify-between gap-2 px-4 py-3 text-left text-[11px] font-medium tracking-[0.08em] uppercase transition-colors",
+    isFeatured
+      ? "bp-lavender-tile"
+      : "border-t border-dotted border-[var(--nc-border)] text-[var(--nc-strong)] hover:bg-[#d591fe] hover:text-[#121314]",
+  );
+
+  return (
+    <BlueprintCell
+      as="article"
+      borders={{
+        top: true,
+        right: true,
+        bottom: true,
+        left: true,
+      }}
+      nodes={isFirstCol ? ["tl", "tr", "bl", "br"] : ["tr", "br"]}
+      className={cn(
+        "-mt-px -ml-px flex flex-col justify-between transition-colors",
+        isFeatured && "bg-[#1a1822]",
+      )}
+    >
+      <div className="p-5 sm:p-6">
+        {/* Top Tag Row */}
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-mono text-[11px] tracking-[0.12em] text-[var(--nc-muted)] uppercase">
+            {tier.tagline}
+          </span>
+          {isFeatured ? (
+            <span className="font-mono bg-[#d591fe] px-2 py-0.5 text-[10px] font-semibold tracking-[0.1em] text-[#121314] uppercase">
+              {PRICING_SECTION.mostPopular}
+            </span>
+          ) : null}
+        </div>
+
+        <h3 className="font-display mt-4 text-[1.75rem] leading-none font-semibold tracking-[-0.025em] text-[var(--nc-strong)]">
+          {tier.name}
+        </h3>
+
+        <p className="font-mono mt-3 text-[0.8125rem] leading-[1.6] text-[var(--nc-muted)]">
+          {tier.description}
+        </p>
+
+        <p className="font-mono mt-4 border-y border-dotted border-[var(--nc-border)] py-2.5 text-xs font-medium tracking-[0.06em] text-[#d591fe] uppercase">
+          {tier.billingNote}
+        </p>
+
+        <ul className="mt-5 space-y-2.5">
+          {tier.checklist.map((item) => (
+            <li
+              key={item}
+              className="flex items-start gap-2.5 font-mono text-[0.75rem] leading-[1.55] text-[var(--nc-fg)]"
+            >
+              <Check className="mt-0.5 size-3.5 shrink-0 text-[#d591fe]" aria-hidden />
+              <span>{item}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <div className="mt-6">
+        {isEnterprise ? (
+          <PlanInterestButton
+            plan={tier.cta.planInterest!}
+            label={tier.cta.label}
+            className={ctaClass}
+          />
+        ) : (
+          <a href="#cta" className={ctaClass}>
+            <span>{tier.cta.label}</span>
+            <ArrowRight className="size-3.5 shrink-0" aria-hidden />
+          </a>
+        )}
+      </div>
+    </BlueprintCell>
+  );
+}

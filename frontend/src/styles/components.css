@@ -1,0 +1,7 @@
+/* ---------- Shared UI Components (Barrel) ---------- */
+
+@import "./components/layout-typography.css";
+@import "./components/surfaces.css";
+@import "./components/navbar.css";
+@import "./components/buttons.css";
+@import "./components/forms.css";

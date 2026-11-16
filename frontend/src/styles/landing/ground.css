@@ -1,0 +1,53 @@
+/* ---------- Hide viewport scrollbar on landing page while keeping scroll functional ---------- */
+
+html:has(#main),
+html:has(#main) body {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+html:has(#main)::-webkit-scrollbar,
+html:has(#main) body::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+/* ---------- Static architectural ledger ground (zero blur, zero per-frame GPU loop) ---------- */
+
+.ledger-ground {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: min(112svh, 1020px);
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.ledger-grid,
+.preloader-grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    radial-gradient(circle, rgba(175, 184, 194, 0.22) 1px, transparent 1px),
+    linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+  background-size: 64px 64px;
+  background-position: top center;
+  -webkit-mask-image: radial-gradient(ellipse 88% 76% at 50% 18%, #000 30%, transparent 100%);
+  mask-image: radial-gradient(ellipse 88% 76% at 50% 18%, #000 30%, transparent 100%);
+}
+
+html[data-tab-hidden] .testimonial-track,
+html[data-tab-hidden] .ping-dot,
+html[data-tab-hidden] .core-pulse-ring,
+html[data-tab-hidden] .hero-motion-anim,
+html[data-tab-hidden] .preloader-lane-pulse,
+[data-offscreen] .testimonial-track,
+[data-offscreen].ping-dot,
+[data-offscreen].core-pulse-ring,
+[data-offscreen] .hero-motion-anim,
+[data-offscreen].hero-motion-anim {
+  animation-play-state: paused !important;
+}
+

@@ -1,0 +1,62 @@
+import { ARCHITECTURE } from "../content/architectureContent";
+import { BlueprintCell } from "../primitives/BlueprintGrid";
+import { ArchitectureInteractiveStage } from "./architecture/ArchitectureInteractiveStage";
+
+/**
+ * Architecture visualiser in north.cloud Slate-Silver Swiss dotted grid
+ * pairing a pinned Three.js 4-layer isometric stack with accordion step rows.
+ */
+export function ArchitectureSection() {
+  return (
+    <section
+      id="architecture"
+      aria-labelledby="arch-title"
+      className="py-12 sm:py-16 lg:py-20"
+    >
+      <div className="bp-container">
+        {/* Display Header Cell */}
+        <BlueprintCell
+          borders={{ top: true, right: true, bottom: true, left: true }}
+          nodes={["tl", "tr", "bl", "br"]}
+          className="px-5 py-8 sm:px-8 sm:py-10 lg:px-10 lg:py-12"
+        >
+          <p className="font-mono text-xs tracking-[0.14em] text-[var(--nc-muted)] uppercase">
+            02 // SYSTEM ARCHITECTURE & DATA FLOW
+          </p>
+          <h2
+            id="arch-title"
+            data-reveal
+            className="font-display mt-4 max-w-[18ch] text-[clamp(2.25rem,5.4vw,4.75rem)] leading-[0.96] font-semibold tracking-[-0.035em] text-[var(--nc-strong)] uppercase"
+          >
+            {ARCHITECTURE.title}
+          </h2>
+        </BlueprintCell>
+
+        {/* 2-Column Editorial Intro Split */}
+        <div className="grid md:grid-cols-2">
+          <BlueprintCell
+            borders={{ right: true, bottom: true, left: true }}
+            nodes={["bl"]}
+            className="p-5 sm:p-8"
+          >
+            <p className="font-display max-w-[26ch] text-[clamp(1.15rem,1.9vw,1.5rem)] leading-[1.24] font-medium tracking-[-0.02em] text-[var(--nc-strong)]">
+              Three deterministic layers from cashier tap to executive P&L.
+            </p>
+          </BlueprintCell>
+          <BlueprintCell
+            borders={{ right: true, bottom: true }}
+            nodes={["tr", "br"]}
+            className="flex items-center border-l bp-border-l p-5 sm:p-8 md:border-l-0"
+          >
+            <p className="font-mono max-w-[52ch] text-[0.875rem] leading-[1.7] text-[var(--nc-muted)]">
+              {ARCHITECTURE.intro}
+            </p>
+          </BlueprintCell>
+        </div>
+
+        {/* Interactive Pinned Three.js Stack + Dotted Accordion Rows */}
+        <ArchitectureInteractiveStage />
+      </div>
+    </section>
+  );
+}

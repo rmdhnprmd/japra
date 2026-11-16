@@ -1,0 +1,190 @@
+/* ---------- Holographic hover card (Auth showcase) ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .holo-card-surface {
+    transform: none !important;
+  }
+
+  .holo-card-shadow,
+  .holo-card-foil,
+  .holo-card-glare,
+  .holo-card-rim {
+    display: none !important;
+  }
+}
+
+.holo-card-root {
+  isolation: isolate;
+  perspective: 960px;
+  transform-style: preserve-3d;
+}
+
+.holo-card-surface {
+  transform: rotateX(var(--holo-rx, 0deg)) rotateY(var(--holo-ry, 0deg))
+    scale3d(var(--holo-scale, 1), var(--holo-scale, 1), 1);
+  transform-style: preserve-3d;
+  will-change: transform;
+  transition: border-color var(--dur-fast) ease;
+}
+
+.holo-card-root:hover .holo-card-surface {
+  border-color: var(--border-strong);
+}
+
+.holo-card-shadow {
+  position: absolute;
+  inset: 12px 10px -8px 10px;
+  z-index: -1;
+  border-radius: 14px;
+  background: radial-gradient(
+    75% 85% at 50% 50%,
+    rgba(38, 30, 92, 0.3),
+    rgba(38, 30, 92, 0.08) 62%,
+    transparent 100%
+  );
+  filter: blur(18px);
+  opacity: calc(var(--holo-active, 0) * 0.78);
+  transform: translate3d(var(--holo-shadow-x, 0px), var(--holo-shadow-y, 8px), 0)
+    scale(calc(0.95 + var(--holo-active, 0) * 0.03));
+  will-change: transform, opacity;
+}
+
+.dark .holo-card-shadow {
+  background: radial-gradient(
+    75% 85% at 50% 50%,
+    rgba(4, 3, 12, 0.88),
+    rgba(74, 54, 212, 0.16) 62%,
+    transparent 100%
+  );
+  opacity: calc(var(--holo-active, 0) * 0.92);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not(.light) .holo-card-shadow {
+    background: radial-gradient(
+      75% 85% at 50% 50%,
+      rgba(4, 3, 12, 0.88),
+      rgba(74, 54, 212, 0.16) 62%,
+      transparent 100%
+    );
+    opacity: calc(var(--holo-active, 0) * 0.92);
+  }
+}
+
+.holo-card-foil {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  border-radius: inherit;
+  background-image:
+    repeating-linear-gradient(
+      125deg,
+      rgba(255, 255, 255, 0) 0px,
+      rgba(255, 255, 255, 0.18) 1px,
+      rgba(255, 255, 255, 0) 3px
+    ),
+    linear-gradient(
+      var(--holo-angle, 115deg),
+      transparent 10%,
+      rgba(244, 114, 182, 0.55) 26%,
+      rgba(251, 191, 36, 0.52) 38%,
+      rgba(52, 211, 153, 0.54) 50%,
+      rgba(56, 189, 248, 0.58) 62%,
+      rgba(167, 139, 250, 0.58) 74%,
+      transparent 90%
+    );
+  background-size:
+    100% 100%,
+    240% 240%;
+  background-position:
+    0 0,
+    var(--holo-bg-x, 50%) var(--holo-bg-y, 50%);
+  filter: hue-rotate(var(--holo-hue, 0deg)) saturate(1.25);
+  mix-blend-mode: multiply;
+  opacity: calc(var(--holo-active, 0) * 0.24);
+  -webkit-mask-image: radial-gradient(
+    circle 280px at var(--holo-x, 50%) var(--holo-y, 50%),
+    #000 0%,
+    rgba(0, 0, 0, 0.52) 48%,
+    transparent 84%
+  );
+  mask-image: radial-gradient(
+    circle 280px at var(--holo-x, 50%) var(--holo-y, 50%),
+    #000 0%,
+    rgba(0, 0, 0, 0.52) 48%,
+    transparent 84%
+  );
+}
+
+.dark .holo-card-foil {
+  mix-blend-mode: color-dodge;
+  opacity: calc(var(--holo-active, 0) * 0.48);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not(.light) .holo-card-foil {
+    mix-blend-mode: color-dodge;
+    opacity: calc(var(--holo-active, 0) * 0.48);
+  }
+}
+
+.holo-card-glare {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  border-radius: inherit;
+  background: radial-gradient(
+    circle 220px at var(--holo-x, 50%) var(--holo-y, 50%),
+    rgba(255, 255, 255, 0.72) 0%,
+    rgba(235, 230, 255, 0.24) 38%,
+    transparent 74%
+  );
+  mix-blend-mode: soft-light;
+  opacity: calc(var(--holo-active, 0) * 0.9);
+}
+
+.dark .holo-card-glare {
+  background: radial-gradient(
+    circle 230px at var(--holo-x, 50%) var(--holo-y, 50%),
+    rgba(255, 255, 255, 0.22) 0%,
+    rgba(155, 138, 251, 0.1) 42%,
+    transparent 74%
+  );
+  mix-blend-mode: screen;
+  opacity: calc(var(--holo-active, 0) * 0.95);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not(.light) .holo-card-glare {
+    background: radial-gradient(
+      circle 230px at var(--holo-x, 50%) var(--holo-y, 50%),
+      rgba(255, 255, 255, 0.22) 0%,
+      rgba(155, 138, 251, 0.1) 42%,
+      transparent 74%
+    );
+    mix-blend-mode: screen;
+    opacity: calc(var(--holo-active, 0) * 0.95);
+  }
+}
+
+.holo-card-rim {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  border-radius: inherit;
+  padding: 1px;
+  background: radial-gradient(
+    circle 210px at var(--holo-x, 50%) var(--holo-y, 50%),
+    rgba(139, 92, 246, 0.72),
+    rgba(56, 189, 248, 0.45) 38%,
+    rgba(244, 114, 182, 0.28) 66%,
+    transparent 88%
+  );
+  filter: hue-rotate(var(--holo-hue, 0deg));
+  opacity: calc(var(--holo-active, 0) * 0.85);
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}

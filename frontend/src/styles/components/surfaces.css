@@ -1,0 +1,51 @@
+/* ---------- Glass & Card Surfaces ---------- */
+
+@layer components {
+  /* Static crisp card surface (zero backdrop-filter; blur is reserved for the navbar). */
+  .glass,
+  .glass-card {
+    background: var(--glass);
+    border: 1px solid var(--border);
+    box-shadow:
+      inset 0 1px 0 var(--glass-highlight),
+      var(--shadow-glass);
+  }
+
+  .cta-wash {
+    background-color: var(--glass);
+    background-image:
+      radial-gradient(
+        60% 90% at 6% 8%,
+        var(--wash-lavender) 0%,
+        transparent 72%
+      ),
+      radial-gradient(50% 80% at 96% 92%, var(--wash-mint) 0%, transparent 72%);
+  }
+
+  /* Blur reserved strictly for floating overlays that scroll over page content (header, mobile drawer). */
+  .glass-strong {
+    background: var(--glass-strong);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+    border: 1px solid var(--border);
+    box-shadow:
+      inset 0 1px 0 var(--glass-highlight),
+      var(--shadow-glass);
+  }
+
+  @media (max-width: 767px) {
+    .glass-strong {
+      -webkit-backdrop-filter: blur(8px);
+      backdrop-filter: blur(8px);
+    }
+  }
+
+  @supports not (
+    (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))
+  ) {
+    .glass-strong {
+      background: var(--surface);
+    }
+  }
+}
+

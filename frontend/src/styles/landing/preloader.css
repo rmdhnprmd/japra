@@ -1,0 +1,144 @@
+/* ---------- Preloader overlay & Hero entrance pre-reveal gate ---------- */
+
+[data-intro-preloader] {
+  display: none;
+}
+
+[data-preloader-step] {
+  opacity: 0.48;
+  transition: opacity 280ms var(--ease-out);
+}
+
+[data-preloader-step="active"],
+[data-preloader-step="done"] {
+  opacity: 1;
+}
+
+[data-preloader-step] [data-step-dot] {
+  background-color: transparent;
+  border-color: var(--border-strong);
+  transition:
+    background-color 260ms var(--ease-out),
+    border-color 260ms var(--ease-out),
+    transform 260ms var(--ease-out);
+}
+
+[data-preloader-step="active"] [data-step-dot] {
+  background-color: var(--accent);
+  border-color: var(--accent);
+  transform: scale(1.15);
+}
+
+[data-preloader-step="done"] [data-step-dot] {
+  background-color: var(--positive);
+  border-color: var(--positive);
+}
+
+[data-preloader-step] [data-step-check] {
+  opacity: 0;
+  transform: scale(0.6);
+  transition:
+    opacity 220ms var(--ease-out),
+    transform 220ms var(--ease-out);
+}
+
+[data-preloader-step="done"] [data-step-check] {
+  opacity: 1;
+  transform: scale(1);
+}
+
+[data-preloader-step="active"] [data-step-tag] {
+  color: var(--accent);
+}
+
+[data-preloader-step="done"] [data-step-tag] {
+  color: var(--positive);
+}
+
+[data-preloader-parity="balanced"] [data-parity-pill] {
+  background-color: var(--tint-mint);
+  color: var(--tint-ink-mint);
+}
+
+[data-preloader-parity] [data-parity-icon="balanced"] {
+  display: none;
+}
+
+[data-preloader-parity="balanced"] [data-parity-icon="reconciling"] {
+  display: none;
+}
+
+[data-preloader-parity="balanced"] [data-parity-icon="balanced"] {
+  display: inline-flex;
+}
+
+[data-preloader-parity="balanced"] [data-cr-bar] {
+  background-color: var(--positive);
+}
+
+.preloader-lane-pulse {
+  animation: preloader-pulse-travel 1.35s var(--ease-out) infinite;
+}
+
+.preloader-lane-pulse-delay-1 {
+  animation-delay: 0.22s;
+}
+
+.preloader-lane-pulse-delay-2 {
+  animation-delay: 0.44s;
+}
+
+@keyframes preloader-pulse-travel {
+  0% {
+    transform: translate3d(-100%, 0, 0);
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  75% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(200%, 0, 0);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html[data-intro-state="pending"] [data-intro-preloader],
+  html[data-intro-state="running"] [data-intro-preloader] {
+    display: flex;
+  }
+
+  .intro-line-mask {
+    padding-block: 0.14em;
+    margin-block: -0.14em;
+  }
+
+  html[data-intro-state="pending"] .intro-line-mask,
+  html[data-intro-state="running"] .intro-line-mask {
+    overflow: clip;
+  }
+
+  html[data-intro-state="pending"] #main .ledger-grid,
+  html[data-intro-state="pending"] [data-intro="header"],
+  html[data-intro-state="pending"] #hero-section [data-intro="eyebrow"],
+  html[data-intro-state="pending"] #hero-section [data-intro="rotator-first"],
+  html[data-intro-state="pending"] #hero-section [data-intro="soft-word"],
+  html[data-intro-state="pending"] #hero-section [data-intro="subhead"],
+  html[data-intro-state="pending"] #hero-section [data-intro="cta-item"],
+  html[data-intro-state="pending"] #hero-section [data-intro="stage-wrap"],
+  html[data-intro-state="pending"] #hero-section [data-intro="stage-topbar"],
+  html[data-intro-state="pending"] #hero-section [data-intro="stage-node"],
+  html[data-intro-state="pending"] #hero-section [data-intro="stage-footer"] {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .preloader-lane-pulse {
+    animation: none !important;
+  }
+}
+

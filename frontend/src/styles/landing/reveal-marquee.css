@@ -1,0 +1,67 @@
+/* ---------- Scroll reveal (IntersectionObserver + CSS transition) ---------- */
+
+[data-reveal="pending"] {
+  opacity: 0;
+  transform: translate3d(0, 24px, 0);
+}
+
+[data-reveal="revealing"] {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  transition:
+    opacity var(--dur-slow) var(--ease-out),
+    transform var(--dur-slow) var(--ease-out);
+}
+
+/* ---------- Testimonials vertical marquee (compositor-only CSS) ---------- */
+
+.testimonial-track {
+  animation: testimonial-up 26s linear infinite;
+}
+
+.testimonial-track[data-direction="down"] {
+  animation-name: testimonial-down;
+}
+
+[data-testimonial-col]:hover .testimonial-track,
+[data-testimonial-col]:focus-within .testimonial-track {
+  animation-play-state: paused;
+}
+
+@keyframes testimonial-up {
+  from {
+    transform: translate3d(0, 0%, 0);
+  }
+  to {
+    transform: translate3d(0, -50%, 0);
+  }
+}
+
+@keyframes testimonial-down {
+  from {
+    transform: translate3d(0, -50%, 0);
+  }
+  to {
+    transform: translate3d(0, 0%, 0);
+  }
+}
+
+/* ---------- Reduced motion: scroll reveal & marquee static final states ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .testimonial-track {
+    animation: none !important;
+  }
+  [data-reveal="pending"] {
+    opacity: 1;
+    transform: none;
+  }
+  .testimonial-viewport {
+    max-height: none !important;
+    overflow: visible !important;
+  }
+  [data-testimonial-clone] {
+    display: none !important;
+  }
+}
+
