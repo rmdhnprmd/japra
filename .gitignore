@@ -46,6 +46,8 @@
 
 # Me
 /.agents/
-/japra-prd
-/assets/
 /*.json
+/graphify-out/
+/.superpowers/
+.next/
+/docs/recordings/

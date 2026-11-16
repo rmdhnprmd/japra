@@ -1,29 +1,40 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
+  poweredByHeader: false,
+  images: {
+    formats: ["image/avif", "image/webp"],
+  },
+  async headers() {
+    return [
+      {
+        source: "/(.*)",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+          { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+        ],
+      },
+    ];
+  },
+  // Mengizinkan akses origin dari ngrok dan IP lokal untuk dev server & HMR
   allowedDevOrigins: [
     "*.ngrok-free.app",
-    "*.ngrok.app",
     "*.ngrok.io",
     "*.ngrok-free.dev",
-    "*.*.*.*",
     "192.168.*.*",
     "10.*.*.*",
-    "172.*.*.*",
-    "*.local",
-    "localhost",
-    "127.0.0.1",
   ],
   experimental: {
+    optimizePackageImports: ["lucide-react"],
     serverActions: {
       allowedOrigins: [
         "*.ngrok-free.app",
-        "*.ngrok.app",
         "*.ngrok.io",
         "*.ngrok-free.dev",
+        "localhost:3000",
       ],
     },
   },
@@ -38,3 +49,4 @@ const nextConfig: NextConfig = {
 };
 
 export default nextConfig;
+
