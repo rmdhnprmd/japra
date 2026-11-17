@@ -28,6 +28,7 @@ const nextConfig: NextConfig = {
     "10.*.*.*",
   ],
   experimental: {
+    agentUpgrade: "security",
     optimizePackageImports: ["lucide-react"],
     serverActions: {
       allowedOrigins: [
