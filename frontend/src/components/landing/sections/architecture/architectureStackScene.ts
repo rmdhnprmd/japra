@@ -95,14 +95,10 @@ function createSlabTexture(pattern: PatternType, active: boolean): CanvasTexture
         ctx.lineTo(LOGICAL_TEX_SIZE, i);
         ctx.stroke();
       }
-      // Subtle pixel × watermarks in corners of Layer 4 texture
+      // Subtle pixel square watermarks in corners of Layer 4 texture
       for (let y = 38; y < LOGICAL_TEX_SIZE; y += 72) {
         for (let x = 38; x < LOGICAL_TEX_SIZE; x += 72) {
-          ctx.fillRect(x - 4, y - 4, 2, 2);
-          ctx.fillRect(x + 2, y - 4, 2, 2);
-          ctx.fillRect(x - 1, y - 1, 2, 2);
-          ctx.fillRect(x - 4, y + 2, 2, 2);
-          ctx.fillRect(x + 2, y + 2, 2, 2);
+          ctx.fillRect(x - 3, y - 3, 6, 6);
         }
       }
     }
@@ -139,7 +135,7 @@ export function mountArchitectureStackScene(
       antialias: true,
       stencil: false,
       depth: true,
-      powerPreference: "low-power",
+      powerPreference: "high-performance",
       preserveDrawingBuffer: false,
     });
   } catch {

@@ -26,7 +26,17 @@ export type SampledMorphBuffers = {
   knotHeight: number;
 };
 
-const morphBufferCache = new Map<number, SampledMorphBuffers>();
+const MORPH_CACHE_KEY = Symbol.for("japra.heroMorphBufferCache");
+
+function getMorphBufferCache(): Map<number, SampledMorphBuffers> {
+  const g = globalThis as Record<symbol, Map<number, SampledMorphBuffers> | undefined>;
+  if (!g[MORPH_CACHE_KEY]) {
+    g[MORPH_CACHE_KEY] = new Map<number, SampledMorphBuffers>();
+  }
+  return g[MORPH_CACHE_KEY]!;
+}
+
+const morphBufferCache = getMorphBufferCache();
 
 function createSeededRng(seed: number): () => number {
   let state = seed >>> 0;

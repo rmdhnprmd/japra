@@ -5,7 +5,7 @@ import { BRIDGE_TIMING } from "../components/landing/content/bridgeContent";
 import {
   setHeroBridgeProgress,
   setHeroMorphProgress,
-} from "../components/landing/hero/heroCoreScene";
+} from "../components/landing/hero/core/bridgeProgressStore";
 import { buildBridgeTimeline } from "../components/landing/motion/bridgeTimeline";
 import {
   loadScrollTrigger,
@@ -43,16 +43,14 @@ export function useBridgeScroll(refs: UseBridgeScrollRefs) {
     let stInstance: typeof import("gsap/ScrollTrigger").ScrollTrigger | null = null;
     let layoutRo: ResizeObserver | undefined;
 
-    const refreshBridgeScroll = () => {
+    const refreshBridgeScroll = (debounceMs = 100) => {
       if (!cancelled && stInstance) {
-        scheduleScrollTriggerRefresh(stInstance);
+        scheduleScrollTriggerRefresh(stInstance, debounceMs);
       }
     };
 
     const onWebGlReady = () => {
-      if (!cancelled && stInstance) {
-        stInstance.refresh();
-      }
+      refreshBridgeScroll(40);
     };
 
     let lastWinW = window.innerWidth;
@@ -63,7 +61,7 @@ export function useBridgeScroll(refs: UseBridgeScrollRefs) {
       if (w !== lastWinW || h !== lastWinH) {
         lastWinW = w;
         lastWinH = h;
-        refreshBridgeScroll();
+        refreshBridgeScroll(120);
       }
     };
 
@@ -99,6 +97,14 @@ export function useBridgeScroll(refs: UseBridgeScrollRefs) {
 
           return () => {
             document.documentElement.removeAttribute("data-bridge-pinned");
+            frameEl.removeAttribute("data-frame-anim");
+            refs.leftLabelRef.current?.removeAttribute("data-label-anim");
+            refs.rightLabelRef.current?.removeAttribute("data-label-anim");
+            refs.headlineRef.current?.removeAttribute("data-headline-anim");
+            refs.headlineRef.current?.removeAttribute("data-chars-anim");
+            curtainEl.removeAttribute("data-curtain-anim");
+            curtainEl.style.visibility = "";
+            bridgeSectionEl.style.visibility = "";
             setHeroBridgeProgress(0);
             setHeroMorphProgress(0);
           };
@@ -115,7 +121,7 @@ export function useBridgeScroll(refs: UseBridgeScrollRefs) {
             initialObserve = false;
             return;
           }
-          refreshBridgeScroll();
+          refreshBridgeScroll(100);
         });
         layoutRo.observe(refs.headlineRef.current);
       }
@@ -140,4 +146,3 @@ export function useBridgeScroll(refs: UseBridgeScrollRefs) {
     };
   }, [refs.frameRef, refs.headlineRef, refs.leftLabelRef, refs.rightLabelRef, refs.sectionRef]);
 }
-

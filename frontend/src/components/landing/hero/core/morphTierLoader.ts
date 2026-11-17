@@ -17,40 +17,59 @@ import {
 import { KNOT_BASE_EULER } from "./heroCoreMath";
 import { createBufferGeometryFromSampled, getTargetPointCount } from "./ribbonGeometry";
 
-type MorphTierLoaderDeps = {
+export type MorphTierLoaderDeps = {
   initialWidth: number;
+  initialPointRatio?: number;
   assembly: Group;
   pointsMaterial: ShaderMaterial;
   pointsFadeUniform: { value: number };
   pointsMorphUniform: { value: number };
   pulseRingMesh: Mesh;
+  pulseAlphaUniform: { value: number };
   scene: Scene;
   camera: PerspectiveCamera;
   renderer: WebGLRenderer;
   isContextLost: () => boolean;
 };
 
+export type MorphTierLoader = ReturnType<typeof createMorphTierLoader>;
+
 export function createMorphTierLoader({
   initialWidth,
+  initialPointRatio = 1,
   assembly,
   pointsMaterial,
   pointsFadeUniform,
   pointsMorphUniform,
   pulseRingMesh,
+  pulseAlphaUniform,
   scene,
   camera,
   renderer,
   isContextLost,
 }: MorphTierLoaderDeps) {
   let activePointCount = getTargetPointCount(initialWidth);
+  let pointRatio = initialPointRatio;
   let pointsGeometry: BufferGeometry | null = null;
   let morphPoints: Points | null = null;
   let pointsTierCount = 0;
+  let activeDrawCount = 0;
   let knotHeight = 3.8;
   let morphJob: MorphBufferJob | null = null;
   let morphJobCount = 0;
   let idleHandle: { kind: "idle" | "timeout"; id: number } | null = null;
   let isDisposed = false;
+  let programsWarmed = false;
+
+  const syncDrawRange = () => {
+    if (!pointsGeometry || pointsTierCount <= 0) {
+      activeDrawCount = 0;
+      return;
+    }
+    const clampedRatio = Math.max(0.5, Math.min(1, pointRatio));
+    activeDrawCount = Math.max(1, Math.round(pointsTierCount * clampedRatio));
+    pointsGeometry.setDrawRange(0, activeDrawCount);
+  };
 
   const cancelIdleSampler = () => {
     if (!idleHandle) return;
@@ -68,6 +87,7 @@ export function createMorphTierLoader({
     pointsGeometry = createBufferGeometryFromSampled(data);
     pointsTierCount = data.pointCount;
     knotHeight = data.knotHeight;
+    syncDrawRange();
     pulseRingMesh.scale.setScalar(knotHeight * 2.15);
 
     if (!morphPoints) {
@@ -75,20 +95,29 @@ export function createMorphTierLoader({
       morphPoints.frustumCulled = false;
       morphPoints.renderOrder = 2;
       assembly.add(morphPoints);
-
-      // Pre-compile particle shaders during idle so morph start has zero compile hitch
-      if (!isContextLost()) {
-        const prevFade = pointsFadeUniform.value;
-        pointsFadeUniform.value = 0;
-        morphPoints.visible = true;
-        renderer.compile(scene, camera);
-        pointsFadeUniform.value = prevFade;
-      }
-      morphPoints.visible = pointsFadeUniform.value > 0.01;
     } else {
       morphPoints.geometry = pointsGeometry;
     }
 
+    // Pre-compile both particle & pulse ring shader programs during idle so morph & heartbeat have zero hitch.
+    if (!programsWarmed && !isContextLost()) {
+      programsWarmed = true;
+      const prevPointsFade = pointsFadeUniform.value;
+      const prevPulseAlpha = pulseAlphaUniform.value;
+      const prevPulseVisible = pulseRingMesh.visible;
+
+      pointsFadeUniform.value = 0;
+      pulseAlphaUniform.value = 0;
+      morphPoints.visible = true;
+      pulseRingMesh.visible = true;
+      renderer.compile(scene, camera);
+
+      pointsFadeUniform.value = prevPointsFade;
+      pulseAlphaUniform.value = prevPulseAlpha;
+      pulseRingMesh.visible = prevPulseVisible;
+    }
+
+    morphPoints.visible = pointsFadeUniform.value > 0.01;
     oldGeo?.dispose();
   };
 
@@ -142,7 +171,7 @@ export function createMorphTierLoader({
     morphJobCount = pointCount;
     morphJob = createMorphBufferJob(pointCount, KNOT_BASE_EULER);
 
-    // Zero-cost cache hit finishes immediately; otherwise slice work across idle callbacks
+    // Zero-cost cache hit finishes immediately; otherwise slice work across idle callbacks.
     const maybeCached = morphJob.step(0);
     if (maybeCached) {
       morphJob = null;
@@ -159,16 +188,24 @@ export function createMorphTierLoader({
     prepareMorphTier(desiredCount, pointsMorphUniform.value > 0.002);
   };
 
+  const setPointRatio = (nextRatio: number) => {
+    if (nextRatio === pointRatio) return;
+    pointRatio = nextRatio;
+    syncDrawRange();
+  };
+
   const ensureReadyForMorph = (pointsFade: number) => {
     if (pointsFade > 0.01 && (!morphPoints || pointsTierCount !== activePointCount)) {
       prepareMorphTier(activePointCount, true);
     }
   };
 
-  const syncVisibility = (pointsFade: number) => {
+  const syncVisibility = (pointsFade: number): boolean => {
+    const visible = pointsFade > 0.01;
     if (morphPoints) {
-      morphPoints.visible = pointsFade > 0.01;
+      morphPoints.visible = visible;
     }
+    return visible && morphPoints !== null;
   };
 
   const dispose = () => {
@@ -177,14 +214,21 @@ export function createMorphTierLoader({
     morphJob?.dispose();
     morphJob = null;
     pointsGeometry?.dispose();
+    pointsGeometry = null;
+    morphPoints = null;
   };
 
   return {
     syncPointTier,
+    setPointRatio,
     ensureReadyForMorph,
     syncVisibility,
     getKnotHeight: () => knotHeight,
+    getPointStats: () => ({
+      defaultPoints: activePointCount,
+      activePoints: activeDrawCount || Math.round(activePointCount * pointRatio),
+      isAttached: morphPoints !== null,
+    }),
     dispose,
   };
 }
-

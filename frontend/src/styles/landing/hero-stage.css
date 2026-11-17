@@ -27,7 +27,14 @@
   position: relative;
   background-color: var(--bridge-bg);
   overflow-x: clip;
-  will-change: clip-path, background-color;
+}
+
+.hero-bridge-curtain[data-curtain-anim="bg"] {
+  will-change: background-color;
+}
+
+.hero-bridge-curtain[data-curtain-anim="wipe"] {
+  will-change: clip-path;
 }
 
 .bridge-section {
@@ -73,14 +80,31 @@
   height: 100%;
   transform-origin: var(--frame-origin-x, 50%) var(--frame-origin-y, 50%);
   pointer-events: none;
+}
+
+.bridge-corner-frame[data-frame-anim="true"] {
   will-change: opacity, transform;
+}
+
+.bridge-corner-frame[data-frame-anim="true"] .bridge-frame-edge,
+.bridge-corner-frame[data-frame-anim="true"] .bridge-frame-corner {
+  will-change: transform;
+}
+
+[data-bridge-label][data-label-anim="true"],
+[data-bridge-headline][data-headline-anim="true"],
+[data-bridge-headline][data-chars-anim="true"] [data-bridge-char] {
+  will-change: transform, opacity;
+}
+
+[data-hero-vignette][data-vignette-anim="true"] {
+  will-change: opacity;
 }
 
 .bridge-frame-edge {
   position: absolute;
   background-color: var(--bridge-frame);
   transform-origin: center center;
-  will-change: transform;
 }
 
 .bridge-frame-edge[data-frame-edge="top"] {
@@ -138,7 +162,6 @@
 .bridge-frame-corner {
   position: absolute;
   color: var(--bridge-ink);
-  will-change: transform;
 }
 
 .bridge-frame-corner[data-frame-corner="tl"] {

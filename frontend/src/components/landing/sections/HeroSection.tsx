@@ -2,6 +2,7 @@ import { Fragment } from "react";
 import { HERO } from "../content/heroContent";
 import { HeroScrollAnimator } from "../hero/HeroScrollAnimator";
 import { HeroCoreBackground3D } from "../hero/HeroCoreBackground3D";
+import { BlueprintCell, PixelXMarker } from "../primitives/BlueprintGrid";
 import { RollingLink } from "../primitives/RollingText";
 import { SweepPillCta } from "../primitives/SweepPillCta";
 
@@ -50,8 +51,10 @@ export function HeroSection() {
       <div className="bp-container relative z-10 flex flex-1 flex-col">
         <div
           data-hero-float="eyebrows"
-          className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 sm:px-8 sm:py-3.5"
+          className="bp-border-t bp-border-l bp-border-r relative flex flex-wrap items-center justify-between gap-2 px-5 py-3 sm:px-8 sm:py-3.5"
         >
+          <PixelXMarker corner="tl" />
+          <PixelXMarker corner="tr" />
           <span className="intro-line-mask inline-block align-bottom font-mono text-[11px] uppercase tracking-[0.08em] text-muted">
             <span data-intro="eyebrow" className="inline-block align-bottom">
               00 // UNIFIED ENTERPRISE CORE
@@ -64,7 +67,11 @@ export function HeroSection() {
           </span>
         </div>
 
-        <div className="flex flex-1 flex-col justify-center px-5 py-8 sm:px-8 sm:py-10 lg:py-10 2xl:py-14">
+        <BlueprintCell
+          borders={{ top: true, right: true, bottom: true, left: true }}
+          nodes={["tl", "tr", "bl", "br"]}
+          className="flex flex-1 flex-col justify-center px-5 py-8 sm:px-8 sm:py-10 lg:py-10 2xl:py-14"
+        >
           <h1
             id="hero-title"
             className="display max-w-[28ch] uppercase tracking-[-0.03em] text-[var(--nc-strong)] max-sm:leading-[1.06]"
@@ -89,10 +96,15 @@ export function HeroSection() {
               />
             </span>
           </h1>
-        </div>
+        </BlueprintCell>
 
         <div className="grid lg:grid-cols-12">
-          <div className="flex items-center px-5 py-6 sm:px-8 sm:py-7 lg:col-span-6 lg:py-7 2xl:col-span-7 2xl:py-9">
+          <BlueprintCell
+            borders={{ right: true, bottom: true, left: true }}
+            nodes={["bl", "br"]}
+            className="flex items-center px-5 py-6 sm:px-8 sm:py-7 lg:col-span-6 lg:py-7 2xl:col-span-7 2xl:py-9"
+          >
+            <PixelXMarker corner="tr" className="hidden lg:grid" />
             <div data-hero-float="subhead">
               <p
                 data-intro="subhead"
@@ -101,9 +113,14 @@ export function HeroSection() {
                 {HERO.subheadline}
               </p>
             </div>
-          </div>
+          </BlueprintCell>
 
-          <div className="flex items-center justify-center px-5 py-6 sm:px-8 sm:py-7 lg:col-span-6 lg:py-7 xl:justify-end 2xl:col-span-5 2xl:py-9">
+          <BlueprintCell
+            borders={{ right: true, bottom: true }}
+            nodes={["br"]}
+            className="flex items-center justify-center border-l bp-border-l px-5 py-6 sm:px-8 sm:py-7 lg:col-span-6 lg:border-l-0 lg:py-7 xl:justify-end 2xl:col-span-5 2xl:py-9"
+          >
+            <PixelXMarker corner="bl" className="lg:hidden" />
             <div
               data-hero-float="ctas"
               className="flex w-full flex-col items-stretch justify-center gap-3 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center xl:flex-nowrap xl:justify-end"
@@ -128,7 +145,7 @@ export function HeroSection() {
                 </span>
               </span>
             </div>
-          </div>
+          </BlueprintCell>
         </div>
 
         <div data-hero-stage className="mt-8 hidden sm:mt-12 lg:mt-14">

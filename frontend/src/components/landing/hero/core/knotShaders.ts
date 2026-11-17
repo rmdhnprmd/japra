@@ -1,10 +1,14 @@
 import { SCAN_STRIPE_GLSL } from "./shaderSnippets";
 
-// Keep t=0 spine/ribbon formulas synced with `evalKnotSpineStatic` in `./staticKnotGeometry.ts`.
+// Keep t=0 spine/ribbon formulas synced with `evalSpineAtZero` in `./ribbonGeometry.ts`.
 export const KNOT_VERTEX_SHADER = /* glsl */ `
 precision highp float;
 
-uniform float uTime;
+attribute vec3 aBasePos;
+attribute vec3 aBaseNorm;
+attribute float aBaseOuter;
+
+uniform float uKnotAnimTime;
 uniform float uSettleT;
 
 varying vec3 vViewPos;
@@ -107,24 +111,25 @@ void evalRibbonSurface(
 }
 
 void main() {
-  float u = uv.x * TWO_PI;
-  float v = uv.y * TWO_PI;
-  float knotAnimTime = uTime * 0.85;
+  vec3 objPos;
+  vec3 objNorm;
+  float outerVal;
 
-  vec3 objPos = vec3(0.0);
-  vec3 objNorm = vec3(0.0);
-  float outerVal = 0.0;
-  evalRibbonSurface(u, v, knotAnimTime, objPos, objNorm, outerVal);
+  if (uSettleT >= 0.999) {
+    // Fully settled onto precomputed canonical t=0 pose: zero trigonometric work on GPU.
+    objPos = aBasePos;
+    objNorm = aBaseNorm;
+    outerVal = aBaseOuter;
+  } else {
+    float u = uv.x * TWO_PI;
+    float v = uv.y * TWO_PI;
+    evalRibbonSurface(u, v, uKnotAnimTime, objPos, objNorm, outerVal);
 
-  // Settle smoothly from live undulating ribbon to canonical t=0 pose right before particle morph begins
-  if (uSettleT > 0.001) {
-    vec3 basePos = vec3(0.0);
-    vec3 baseNorm = vec3(0.0);
-    float baseOuter = 0.0;
-    evalRibbonSurface(u, v, 0.0, basePos, baseNorm, baseOuter);
-    objPos = mix(objPos, basePos, uSettleT);
-    objNorm = normalize(mix(objNorm, baseNorm, uSettleT));
-    outerVal = mix(outerVal, baseOuter, uSettleT);
+    if (uSettleT > 0.001) {
+      objPos = mix(objPos, aBasePos, uSettleT);
+      objNorm = normalize(mix(objNorm, aBaseNorm, uSettleT));
+      outerVal = mix(outerVal, aBaseOuter, uSettleT);
+    }
   }
 
   vec4 mvPos = modelViewMatrix * vec4(objPos, 1.0);
@@ -139,11 +144,14 @@ void main() {
 export const KNOT_FRAGMENT_SHADER = /* glsl */ `
 precision highp float;
 
-uniform float uTime;
-uniform float uProgress;
+uniform float uDuotone;
+uniform float uScanDrift;
 uniform float uScanFreq;
+uniform float uAaWidth;
 uniform float uCamDist;
 uniform float uMeshFade;
+uniform vec3 uGroundRgb;
+uniform vec3 uHeroMaxRgb;
 uniform vec3 uHeartShadow;
 uniform vec3 uHeartBase;
 uniform vec3 uHeartHighlight;
@@ -152,43 +160,41 @@ varying vec3 vViewPos;
 varying vec3 vViewNormal;
 varying float vRimCurvature;
 
+const mediump vec3 KEY_DIR = vec3(0.548630, 0.678306, 0.488779);
+const mediump vec3 FILL_DIR = vec3(-0.823851, -0.400792, 0.400792);
+const mediump vec3 RIM_DIR = vec3(-0.220752, 0.581982, -0.782666);
+
 ${SCAN_STRIPE_GLSL}
 
 void main() {
-  if (uMeshFade <= 0.002) discard;
+  mediump vec3 n = normalize(vViewNormal);
+  mediump vec3 viewDir = normalize(-vViewPos);
+  mediump float facing = clamp(dot(n, viewDir), 0.0, 1.0);
 
-  vec3 n = normalize(vViewNormal);
-  vec3 viewDir = normalize(-vViewPos);
-  float facing = clamp(dot(n, viewDir), 0.0, 1.0);
+  mediump float keyNdotL = dot(n, KEY_DIR);
+  mediump float keyDiff = pow(max(keyNdotL, 0.0), 1.35);
+  mediump float keyWrap = smoothstep(-0.35, 0.85, keyNdotL);
+  mediump float fillDiff = pow(max(dot(n, FILL_DIR), 0.0), 1.50);
+  mediump float backRim = max(dot(n, RIM_DIR), 0.0);
 
-  vec3 keyDir = normalize(vec3(0.55, 0.68, 0.49));
-  vec3 fillDir = normalize(vec3(-0.74, -0.36, 0.36));
-  vec3 rimDir = normalize(vec3(-0.22, 0.58, -0.78));
-
-  float keyNdotL = dot(n, keyDir);
-  float keyDiff = pow(max(keyNdotL, 0.0), 1.35);
-  float keyWrap = smoothstep(-0.35, 0.85, keyNdotL);
-  float fillDiff = pow(max(dot(n, fillDir), 0.0), 1.50);
-  float backRim = max(dot(n, rimDir), 0.0);
-
-  vec3 halfDir = normalize(keyDir + viewDir);
-  float keySpec = pow(max(dot(n, halfDir), 0.0), 36.0);
-  float fresnel = pow(1.0 - facing, 2.80);
+  mediump vec3 halfDir = normalize(KEY_DIR + viewDir);
+  mediump float keySpec = pow(max(dot(n, halfDir), 0.0), 36.0);
+  mediump float fresnel = pow(1.0 - facing, 2.80);
 
   float relZ = vViewPos.z + uCamDist;
-  float depthAtten = smoothstep(-1.45, 1.25, relZ);
-  float ao = mix(0.56, 1.04, vRimCurvature);
-  float edgeFeather = smoothstep(0.01, 0.14, facing);
+  mediump float depthAtten = smoothstep(-1.45, 1.25, relZ);
+  mediump float ao = mix(0.56, 1.04, vRimCurvature);
+  mediump float edgeFeather = smoothstep(0.01, 0.14, facing);
 
-  float bodyShade =
+  mediump float bodyShade =
     0.04 +
     0.34 * keyWrap +
     0.38 * keyDiff +
     0.11 * fillDiff +
     0.20 * backRim * fresnel;
-  float bodyLum = clamp(bodyShade * mix(0.32, 1.0, depthAtten) * ao * edgeFeather, 0.0, 1.0);
+  mediump float bodyLum = clamp(bodyShade * mix(0.32, 1.0, depthAtten) * ao * edgeFeather, 0.0, 1.0);
 
-  float rawLum =
+  mediump float rawLum =
     0.02 +
     0.52 * keyDiff +
     0.16 * keyWrap +
@@ -197,57 +203,54 @@ void main() {
     0.34 * fresnel +
     0.22 * backRim * fresnel;
 
-  float shapedLum = smoothstep(0.08, 0.94, rawLum);
-  float lum = clamp(
+  mediump float shapedLum = smoothstep(0.08, 0.94, rawLum);
+  mediump float lum = clamp(
     shapedLum * mix(0.30, 1.04, depthAtten) * ao * edgeFeather,
     0.0,
     0.96
   );
 
-  float bgMorph = smoothstep(0.25, 0.52, uProgress);
-  float duotone = smoothstep(0.25, 0.52, uProgress);
-
-  float graze = pow(1.0 - facing, 1.85) * edgeFeather;
+  mediump float graze = pow(1.0 - facing, 1.85) * edgeFeather;
   float contourDeflect = n.y * 1.45 - n.z * 0.75 + relZ * 0.55;
-  float scanDrift = duotone * uTime * 1.35;
-  float phase = gl_FragCoord.y * uScanFreq + contourDeflect - scanDrift;
-  float aaWidth = clamp(0.28 * uScanFreq, 0.08, 0.34);
-  float shift = (n.y * 0.62 + n.x * 0.24 + 0.28) * graze * 1.25 * (1.0 - duotone);
+  float phase = gl_FragCoord.y * uScanFreq + contourDeflect - uScanDrift;
+  mediump float barG = scanStripe(phase, lum, uAaWidth);
 
-  float barR = scanStripe(phase + shift, clamp(lum * (1.0 + 0.14 * graze), 0.0, 1.0), aaWidth);
-  float barG = scanStripe(phase, lum, aaWidth);
-  float barB = scanStripe(phase - shift, clamp(lum * (1.0 + 0.16 * graze), 0.0, 1.0), aaWidth);
+  mediump vec3 heroRgb = vec3(0.0);
+  if (uDuotone < 0.999) {
+    mediump float shift = (n.y * 0.62 + n.x * 0.24 + 0.28) * graze * 1.25 * (1.0 - uDuotone);
+    mediump float barR = scanStripe(phase + shift, clamp(lum * (1.0 + 0.14 * graze), 0.0, 1.0), uAaWidth);
+    mediump float barB = scanStripe(phase - shift, clamp(lum * (1.0 + 0.16 * graze), 0.0, 1.0), uAaWidth);
 
-  vec3 darkGround = vec3(0.0706, 0.0745, 0.0784);
-  vec3 accentGround = vec3(0.8353, 0.5686, 0.9961);
-  vec3 groundRgb = mix(darkGround, accentGround, bgMorph);
+    mediump vec3 bodyTint = mix(vec3(0.11, 0.13, 0.16), vec3(0.26, 0.30, 0.36), bodyLum);
+    mediump vec3 coolSilver = vec3(0.64, 0.70, 0.78);
+    mediump vec3 warmFringe = vec3(0.92, 0.44, 0.20);
+    mediump vec3 cyanFringe = vec3(0.24, 0.76, 0.96);
 
-  vec3 bodyTint = mix(vec3(0.11, 0.13, 0.16), vec3(0.26, 0.30, 0.36), bodyLum);
-  vec3 coolSilver = vec3(0.64, 0.70, 0.78);
-  vec3 warmFringe = vec3(0.92, 0.44, 0.20);
-  vec3 cyanFringe = vec3(0.24, 0.76, 0.96);
+    mediump vec3 louverBase = mix(vec3(0.22, 0.27, 0.34), coolSilver, clamp(lum * 1.15, 0.0, 1.0));
+    mediump vec3 litRgb = vec3(barR, barG, barB) * louverBase;
 
-  vec3 louverBase = mix(vec3(0.22, 0.27, 0.34), coolSilver, clamp(lum * 1.15, 0.0, 1.0));
-  vec3 litRgb = vec3(barR, barG, barB) * louverBase;
+    mediump float rLead = max(0.0, barR - barB) * graze;
+    mediump float bLead = max(0.0, barB - barR) * graze;
+    litRgb += (warmFringe * (rLead * 0.45) + cyanFringe * (bLead * 0.50)) * (1.0 - uDuotone);
 
-  float rLead = max(0.0, barR - barB) * graze;
-  float bLead = max(0.0, barB - barR) * graze;
-  litRgb += (warmFringe * (rLead * 0.45) + cyanFringe * (bLead * 0.50)) * (1.0 - duotone);
+    mediump vec3 solidCore = bodyTint * (0.42 * bodyLum);
+    heroRgb = clamp(
+      uGroundRgb + solidCore * (1.0 - uDuotone * 0.35) + litRgb * 0.72,
+      uGroundRgb,
+      uHeroMaxRgb
+    );
+  }
 
-  vec3 solidCore = bodyTint * (0.42 * bodyLum);
-  vec3 heroRgb = clamp(
-    groundRgb + solidCore * (1.0 - bgMorph * 0.35) + litRgb * 0.72,
-    groundRgb,
-    mix(vec3(0.70, 0.75, 0.82), vec3(0.95, 0.82, 1.0), bgMorph)
-  );
+  mediump vec3 finalRgb = heroRgb;
+  if (uDuotone > 0.001) {
+    mediump float silhouetteMask = smoothstep(0.02, 0.22, facing);
+    mediump vec3 duotoneBody = mix(uHeartShadow, uHeartBase, clamp(bodyLum * 0.9, 0.0, 1.0));
+    mediump vec3 duotoneStripe = mix(uHeartBase, uHeartHighlight, clamp(lum * 1.1, 0.0, 1.0));
+    mediump vec3 duotoneSurface = mix(duotoneBody, duotoneStripe, barG * 0.76);
+    mediump vec3 heartDuotoneRgb = mix(uHeartShadow, duotoneSurface, silhouetteMask * 0.92);
+    finalRgb = uDuotone >= 0.999 ? heartDuotoneRgb : mix(heroRgb, heartDuotoneRgb, uDuotone);
+  }
 
-  float silhouetteMask = smoothstep(0.02, 0.22, facing);
-  vec3 duotoneBody = mix(uHeartShadow, uHeartBase, clamp(bodyLum * 0.9, 0.0, 1.0));
-  vec3 duotoneStripe = mix(uHeartBase, uHeartHighlight, clamp(lum * 1.1, 0.0, 1.0));
-  vec3 duotoneSurface = mix(duotoneBody, duotoneStripe, barG * 0.76);
-  vec3 heartDuotoneRgb = mix(uHeartShadow, duotoneSurface, silhouetteMask * 0.92);
-
-  vec3 finalRgb = mix(heroRgb, heartDuotoneRgb, duotone);
   gl_FragColor = vec4(finalRgb, uMeshFade);
 }
 `;

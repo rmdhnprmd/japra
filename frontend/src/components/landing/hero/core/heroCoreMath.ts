@@ -1,31 +1,22 @@
 import { Euler, Vector3 } from "three";
 
-export const TWO_PI = Math.PI * 2;
-export const MOBILE_BREAKPOINT_PX = 768;
-export const FOV_DEG = 48;
-export const HALF_FOV_TAN = Math.tan((FOV_DEG * Math.PI) / 360);
+export {
+  FOV_DEG,
+  HALF_FOV_TAN,
+  HEART_BOTTOM_EXTENT_RATIO,
+  HEART_CENTER_COMPENSATION_Y,
+  HEART_HALF_WIDTH_RATIO,
+  HEART_TOP_EXTENT_RATIO,
+  KNOT_CENTER_COMPENSATION_X,
+  KNOT_CENTER_COMPENSATION_Y,
+  KNOT_PROJ_HEIGHT_UNITS,
+  KNOT_PROJ_WIDTH_UNITS,
+  MOBILE_BREAKPOINT_PX,
+  smoothstep,
+  TWO_PI,
+} from "./bridgeLayout";
+
 export const KNOT_BASE_EULER = new Euler(0.46, -0.28, 1.42, "XYZ");
-
-/** Normalized Taubin heart geometry extents relative to centroid (maxY - minY = 1.0). */
-export const HEART_TOP_EXTENT_RATIO = 0.505;
-export const HEART_BOTTOM_EXTENT_RATIO = 0.505;
-export const HEART_HALF_WIDTH_RATIO = 0.52;
-
-/**
- * Settled t=0 ribbon knot bounding-box extents & center compensation after KNOT_BASE_EULER.
- * Offsets align the projected 2D silhouette midpoint to the shared viewport/frame center.
- */
-export const KNOT_PROJ_WIDTH_UNITS = 5.64;
-export const KNOT_PROJ_HEIGHT_UNITS = 5.4;
-export const KNOT_CENTER_COMPENSATION_X = 0.285;
-export const KNOT_CENTER_COMPENSATION_Y = -0.05;
-/** Compensates slight upward lobe skew of the mean-centered Taubin heart so top/bottom frame gaps match. */
-export const HEART_CENTER_COMPENSATION_Y = -0.02;
-
-export function smoothstep(edge0: number, edge1: number, x: number): number {
-  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
-  return t * t * (3 - 2 * t);
-}
 
 /**
  * Parses a CSS hex color into normalized [0..1] sRGB components so raw ShaderMaterials
@@ -42,4 +33,3 @@ export function hexToSrgbVec3(hex: string, target = new Vector3()): Vector3 {
   target.set(((int >> 16) & 255) / 255, ((int >> 8) & 255) / 255, (int & 255) / 255);
   return target;
 }
-

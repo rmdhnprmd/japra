@@ -4,14 +4,24 @@ import {
   Mesh,
   NormalBlending,
   PerspectiveCamera,
-  PlaneGeometry,
   Scene,
   ShaderMaterial,
+  Vector3,
   WebGLRenderer,
 } from "three";
 import { BRIDGE_HEART_3D, bridgeParams } from "../content/bridgeContent";
+import { loadGsap } from "../motion/load-gsap";
 import { MQ } from "../motion/tokens";
 import { subscribeTabVisibility } from "../motion/visibility";
+import { createAdaptiveQualityController } from "./core/adaptiveQuality";
+import type { Bridge3DSubsystem } from "./core/bridge3DModule";
+import {
+  applyBridgeLayoutCssVars,
+  type BridgeLayoutMetrics,
+  computeBridgeFrameLayout,
+  measureBridgeLayoutMetrics,
+  readRootRemScale,
+} from "./core/bridgeLayout";
 import {
   getHeroBridgeProgress,
   getHeroMorphProgress,
@@ -21,22 +31,16 @@ import {
   subscribeHeroMorphProgress,
 } from "./core/bridgeProgressStore";
 import { FOV_DEG, KNOT_BASE_EULER, MOBILE_BREAKPOINT_PX, TWO_PI } from "./core/heroCoreMath";
+import { registerHeroDebugBridge } from "./core/heroDebugState";
 import { KNOT_FRAGMENT_SHADER, KNOT_VERTEX_SHADER } from "./core/knotShaders";
-import { createMorphTierLoader } from "./core/morphTierLoader";
-import { POINTS_FRAGMENT_SHADER, POINTS_VERTEX_SHADER } from "./core/pointsShaders";
 import {
-  applyBridgeLayoutCssVars,
-  type BridgeLayoutMetrics,
-  computeBridgeFrameLayout,
   createHeartPaletteVectors,
   evaluateHeroCorePose,
-  measureBridgeLayoutMetrics,
   type HeroPoseState,
   type KnotUniforms,
   type PointsUniforms,
   type PulseUniforms,
 } from "./core/poseEvaluator";
-import { PULSE_RING_FRAGMENT_SHADER, PULSE_RING_VERTEX_SHADER } from "./core/pulseShaders";
 import { buildRibbonParameterGeometry } from "./core/ribbonGeometry";
 
 export {
@@ -46,17 +50,14 @@ export {
   setHeroMorphProgress,
 };
 
-const DESKTOP_MAX_PIXELS = 1_850_000;
-const MOBILE_MAX_PIXELS = 950_000;
-const BEATING_FRAME_MS = 1000 / 60; // silky 60fps cardiac pulse, 3D sway, & scanline shimmer
-const ACTIVE_FRAME_MS = 1000 / 34; // smooth pointer & scroll updates in Hero
-const IDLE_FRAME_MS = 1000 / 18; // low-power ambient Hero drift at rest
-const INPUT_ACTIVE_WINDOW_MS = 1250;
+const MIN_FRAME_INTERVAL_MS = 1000 / 60 - 5.0; // Caps 120Hz+ ProMotion displays cleanly at 60fps.
+const MAX_DELTA_SEC = 0.05; // Clamp frame delta to 50ms so animations never jump after tab resume.
 
 /**
  * Mounts the shared single-canvas Hero ribbon knot -> morphing particle heart -> beating 72 BPM
- * scene. Reuses one WebGLRenderer, caps DPR, caches procedural point buffers, and halts rendering
- * when Bridge is scrolled out of view or the tab is hidden.
+ * scene. Reuses one WebGLRenderer, runs inside the single GSAP ticker rAF loop, lazy-loads &
+ * pre-warms Bridge 3D resources on idle, adapts quality only when sustained FPS < 45, and pauses
+ * cleanly when hidden or off-screen.
  */
 export function mountHeroCoreScene(
   mount: HTMLDivElement,
@@ -69,7 +70,7 @@ export function mountHeroCoreScene(
       antialias: false,
       stencil: false,
       depth: true,
-      powerPreference: "low-power",
+      powerPreference: "high-performance",
       preserveDrawingBuffer: false,
     });
   } catch {
@@ -86,20 +87,28 @@ export function mountHeroCoreScene(
   camera.position.set(0, 0, 6.2);
 
   const beatPeriodSec = 60 / Math.max(1, BRIDGE_HEART_3D.bpm);
-  const initialRect = mount.getBoundingClientRect();
-  const initialWidth = Math.max(300, Math.floor(initialRect.width));
+  const initialWidth = Math.max(
+    300,
+    Math.floor(mount.clientWidth || mount.getBoundingClientRect().width),
+  );
   const initialProgress = getHeroBridgeProgress();
   const initialMorph = getHeroMorphProgress();
 
   const palette = createHeartPaletteVectors();
+  const adaptive = createAdaptiveQualityController(window.devicePixelRatio || 1);
 
   const knotUniforms: KnotUniforms = {
-    uTime: { value: 0 },
+    uKnotAnimTime: { value: 0 },
     uProgress: { value: initialProgress },
     uSettleT: { value: 0 },
     uMeshFade: { value: 1 },
+    uDuotone: { value: 0 },
+    uScanDrift: { value: 0 },
     uScanFreq: { value: 0.9 },
+    uAaWidth: { value: 0.252 },
     uCamDist: { value: 6.2 },
+    uGroundRgb: { value: new Vector3(0.0706, 0.0745, 0.0784) },
+    uHeroMaxRgb: { value: new Vector3(0.7, 0.75, 0.82) },
     uHeartShadow: { value: palette.shadow },
     uHeartBase: { value: palette.base },
     uHeartHighlight: { value: palette.highlight },
@@ -107,31 +116,47 @@ export function mountHeroCoreScene(
 
   const pointsUniforms: PointsUniforms = {
     uMorph: { value: initialMorph },
-    uTime: { value: 0 },
+    uMorphScaled: { value: initialMorph * 1.4 },
+    uIsFullMorph: { value: initialMorph >= 1 ? 1 : 0 },
     uScanTime: { value: 0 },
-    uBeatPeriod: { value: beatPeriodSec },
+    uBeatB1Amt: { value: 0 },
+    uBeatTotal: { value: 0 },
     uBeatAmt: { value: 0 },
+    uRestingBreath: { value: 0 },
+    uRippleTime: { value: 0 },
+    uEmberTime: { value: 0 },
+    uEmberWobbleTime: { value: 0 },
+    uSweepCoord: { value: -1.5 },
+    uBgMorph: { value: 0 },
     uCamDist: { value: 6.2 },
     uPixelRatio: { value: 1 },
     uPointSizeKnot: { value: initialWidth < MOBILE_BREAKPOINT_PX ? 3.5 : 3.2 },
     uPointSizeHeart: { value: initialWidth < MOBILE_BREAKPOINT_PX ? 4.9 : 4.6 },
     uScanFreq: { value: 0.9 },
+    uAaWidth: { value: 0.252 },
     uProgress: { value: initialProgress },
     uPointsFade: { value: 0 },
+    uSoftenEnabled: { value: 0 },
     uSoftenDesat: { value: 0 },
     uSoftenLift: { value: 0 },
+    uIsFullHeartColor: { value: initialMorph >= 1 ? 1 : 0 },
     uHeartBase: { value: palette.base },
     uHeartHighlight: { value: palette.highlight },
     uHeartShadow: { value: palette.shadow },
     uHeartGlow: { value: palette.glow },
+    uHeartGlowBase: { value: new Vector3().copy(palette.highlight) },
+    uHeartScanLit: { value: palette.scanLit },
   };
 
   const pulseUniforms: PulseUniforms = {
-    uTime: { value: 0 },
-    uBeatPeriod: { value: beatPeriodSec },
-    uBeatAmt: { value: 0 },
     uRingColor: { value: palette.ring },
-    uRingOpacity: { value: bridgeParams.ringOpacity },
+    uRingRadius: { value: 0.28 },
+    uRingThickness: { value: 0.024 },
+    uEchoRadius: { value: 0.15 },
+    uEchoWeight: { value: 0 },
+    uRingAlphaScale: { value: 0 },
+    uMaxRingAlpha: { value: bridgeParams.ringOpacity },
+    uMaxDistSq: { value: 0.1 },
   };
 
   const knotGeometry = buildRibbonParameterGeometry();
@@ -154,52 +179,68 @@ export function mountHeroCoreScene(
   knotHolder.rotation.copy(KNOT_BASE_EULER);
   knotHolder.add(knotMesh);
 
-  const pointsMaterial = new ShaderMaterial({
-    vertexShader: POINTS_VERTEX_SHADER,
-    fragmentShader: POINTS_FRAGMENT_SHADER,
-    uniforms: pointsUniforms,
-    transparent: true,
-    blending: NormalBlending,
-    depthWrite: false,
-    depthTest: true,
-  });
-
-  const pulseRingGeometry = new PlaneGeometry(1, 1);
-  const pulseRingMaterial = new ShaderMaterial({
-    vertexShader: PULSE_RING_VERTEX_SHADER,
-    fragmentShader: PULSE_RING_FRAGMENT_SHADER,
-    uniforms: pulseUniforms,
-    transparent: true,
-    blending: NormalBlending,
-    depthWrite: false,
-    depthTest: false,
-  });
-
-  const pulseRingMesh = new Mesh(pulseRingGeometry, pulseRingMaterial);
-  pulseRingMesh.frustumCulled = false;
-  pulseRingMesh.position.set(0, 0, -0.05);
-  pulseRingMesh.scale.setScalar(3.8 * 2.15);
-  pulseRingMesh.visible = false;
-  pulseRingMesh.renderOrder = 0;
-
   const assembly = new Group();
-  assembly.add(pulseRingMesh);
   assembly.add(knotHolder);
   scene.add(assembly);
 
+  let disposed = false;
   let isContextLost = false;
-  const morphLoader = createMorphTierLoader({
-    initialWidth,
-    assembly,
-    pointsMaterial,
-    pointsFadeUniform: pointsUniforms.uPointsFade,
-    pointsMorphUniform: pointsUniforms.uMorph,
-    pulseRingMesh,
-    scene,
-    camera,
-    renderer,
-    isContextLost: () => isContextLost,
-  });
+  let bridge3D: Bridge3DSubsystem | null = null;
+  let bridge3DPromise: Promise<void> | null = null;
+  let bridgeIdleHandle: { kind: "idle" | "timeout"; id: number } | null = null;
+
+  const cancelBridgeIdleLoad = () => {
+    if (!bridgeIdleHandle) return;
+    if (bridgeIdleHandle.kind === "idle" && typeof window.cancelIdleCallback === "function") {
+      window.cancelIdleCallback(bridgeIdleHandle.id);
+    } else {
+      window.clearTimeout(bridgeIdleHandle.id);
+    }
+    bridgeIdleHandle = null;
+  };
+
+  const loadBridge3D = () => {
+    if (bridge3D || bridge3DPromise || disposed) return;
+    cancelBridgeIdleLoad();
+    bridge3DPromise = import("./core/bridge3DModule")
+      .then(({ createBridge3DSubsystem }) => {
+        if (disposed) return;
+        bridge3D = createBridge3DSubsystem({
+          initialWidth: viewportWidth,
+          initialPointRatio: adaptive.getPointRatio(),
+          assembly,
+          pointsUniforms,
+          pulseUniforms,
+          scene,
+          camera,
+          renderer,
+          isContextLost: () => isContextLost,
+        });
+        bridge3D.morphLoader.syncPointTier(viewportWidth);
+        if (pointsUniforms.uPointsFade.value > 0.01) {
+          bridge3D.morphLoader.ensureReadyForMorph(pointsUniforms.uPointsFade.value);
+          renderPose(0);
+        }
+      })
+      .catch(() => {
+        bridge3DPromise = null;
+      });
+  };
+
+  const ensureReadyForMorph = (pointsFade: number) => {
+    if (pointsFade > 0.01) {
+      if (!bridge3D) {
+        loadBridge3D();
+      } else {
+        bridge3D.morphLoader.ensureReadyForMorph(pointsFade);
+      }
+    }
+  };
+
+  const syncPointsVisibility = (pointsFade: number): boolean => {
+    if (!bridge3D) return false;
+    return bridge3D.morphLoader.syncVisibility(pointsFade);
+  };
 
   const stageTarget = wrapper.closest<HTMLElement>("[data-bridge-pin]");
   const heroSection = wrapper.closest<HTMLElement>("#hero-section");
@@ -212,7 +253,9 @@ export function mountHeroCoreScene(
   let viewportHeight = 800;
   let lastWidth = 0;
   let lastHeight = 0;
-  let perfScaleMultiplier = 1;
+  let lastAppliedWidth = 0;
+  let lastAppliedHeight = 0;
+  let lastAppliedDpr = 0;
   let layoutMetrics: BridgeLayoutMetrics = measureBridgeLayoutMetrics(
     viewportWidth,
     viewportHeight,
@@ -220,23 +263,41 @@ export function mountHeroCoreScene(
   );
 
   const syncLayoutMetrics = () => {
+    // Batch all DOM reads BEFORE writing CSS custom properties to avoid layout thrashing.
     const liveW = document.documentElement.clientWidth || window.innerWidth || viewportWidth;
     const liveH = window.innerHeight || viewportHeight;
-    const frameLayout = computeBridgeFrameLayout(liveW, liveH);
+    const remScale = readRootRemScale();
+    const headlineHeightPx = bridgeHeadline ? bridgeHeadline.offsetHeight : 0;
+
+    const frameLayout = computeBridgeFrameLayout(liveW, liveH, remScale);
     applyBridgeLayoutCssVars(bridgeSection, bridgeFrame, frameLayout);
-    layoutMetrics = measureBridgeLayoutMetrics(liveW, liveH, bridgeHeadline);
+
+    layoutMetrics = {
+      viewportWidth: frameLayout.viewportWidth,
+      viewportHeight: frameLayout.viewportHeight,
+      headlineHeightPx,
+      frameLeftPx: frameLayout.frameLeftPx,
+      frameRightPx: frameLayout.frameRightPx,
+      frameTopPx: frameLayout.frameTopPx,
+      frameBottomPx: frameLayout.frameBottomPx,
+    };
   };
 
-  const applyRendererResolution = (width: number, height: number) => {
+  const applyRendererResolution = (width: number, height: number, force = false) => {
     const isMobile = width < MOBILE_BREAKPOINT_PX;
-    const maxDpr = isMobile ? 1.5 : 2;
-    const maxPixels = isMobile ? MOBILE_MAX_PIXELS : DESKTOP_MAX_PIXELS;
-    const area = Math.max(1, width * height);
-    const areaCapDpr = Math.sqrt((maxPixels * perfScaleMultiplier) / area);
-    const effectiveDpr = Math.max(
-      0.5,
-      Math.min(window.devicePixelRatio || 1, maxDpr, areaCapDpr),
-    );
+    const effectiveDpr = adaptive.getEffectiveDpr();
+    if (
+      !force &&
+      width === lastAppliedWidth &&
+      height === lastAppliedHeight &&
+      effectiveDpr === lastAppliedDpr
+    ) {
+      return;
+    }
+
+    lastAppliedWidth = width;
+    lastAppliedHeight = height;
+    lastAppliedDpr = effectiveDpr;
     renderer.setPixelRatio(effectiveDpr);
     renderer.setSize(width, height, false);
 
@@ -247,16 +308,25 @@ export function mountHeroCoreScene(
     const scanPitchCssPx = Math.min(7.2, Math.max(4.4, Math.min(width, height) * 0.0074));
     const scanPitchBufferPx = scanPitchCssPx * effectiveDpr;
     const scanFreq = TWO_PI / Math.max(2.6, scanPitchBufferPx);
+    const aaWidth = Math.max(0.08, Math.min(0.34, 0.28 * scanFreq));
     knotUniforms.uScanFreq.value = scanFreq;
+    knotUniforms.uAaWidth.value = aaWidth;
     pointsUniforms.uScanFreq.value = scanFreq;
+    pointsUniforms.uAaWidth.value = aaWidth;
   };
 
   const updateSize = (force = false) => {
-    const rect = mount.getBoundingClientRect();
-    const width = Math.max(300, Math.floor(rect.width));
-    const height = Math.max(300, Math.floor(rect.height));
+    const width = Math.max(
+      300,
+      Math.floor(mount.clientWidth || mount.getBoundingClientRect().width),
+    );
+    const height = Math.max(
+      300,
+      Math.floor(mount.clientHeight || mount.getBoundingClientRect().height),
+    );
+    const dprChanged = adaptive.setBaseDpr(window.devicePixelRatio || 1);
     const sizeChanged = width !== lastWidth || height !== lastHeight;
-    if (!force && !sizeChanged) {
+    if (!force && !sizeChanged && !dprChanged) {
       syncLayoutMetrics();
       return;
     }
@@ -266,16 +336,18 @@ export function mountHeroCoreScene(
     viewportWidth = width;
     viewportHeight = height;
 
-    morphLoader.syncPointTier(width);
-    applyRendererResolution(width, height);
+    bridge3D?.morphLoader.syncPointTier(width);
+    applyRendererResolution(width, height, force || sizeChanged || dprChanged);
 
-    const aspect = width / height;
-    const camZ = aspect < 1 ? 6.2 + (1 - aspect) * 2.6 : 6.2;
-    camera.aspect = aspect;
-    camera.position.z = camZ;
-    knotUniforms.uCamDist.value = camZ;
-    pointsUniforms.uCamDist.value = camZ;
-    camera.updateProjectionMatrix();
+    if (sizeChanged || force) {
+      const aspect = width / height;
+      const camZ = aspect < 1 ? 6.2 + (1 - aspect) * 2.6 : 6.2;
+      camera.aspect = aspect;
+      camera.position.z = camZ;
+      knotUniforms.uCamDist.value = camZ;
+      pointsUniforms.uCamDist.value = camZ;
+      camera.updateProjectionMatrix();
+    }
     syncLayoutMetrics();
   };
 
@@ -292,17 +364,18 @@ export function mountHeroCoreScene(
     elapsed: 0,
     scanElapsed: 0,
     currentBeatAmt: 0,
+    cachedHeartFraction: 0.28,
+    cachedHeartSig: "",
   };
 
   let isInView = true;
   let isTabVisible = !document.hidden;
   let isCurtainHidden = initialProgress >= 0.998;
-  let rafId: number | null = null;
-  let paceTimerId: number | null = null;
+  let isTickerAttached = false;
+  let skipNextDt = true;
   let lastRenderMs = performance.now();
-  let lastInputMs = 0;
-  let slowSampleCount = 0;
-  let slowSampleSum = 0;
+  let lastDebugFrameMs = 16.67;
+  let gsapInstance: typeof import("gsap")["gsap"] | null = null;
   const reduceMotionQuery = window.matchMedia(MQ.reduce);
 
   const introRoot =
@@ -311,7 +384,12 @@ export function mountHeroCoreScene(
   let isHeroRevealed = !initialIntroState || initialIntroState === "done";
 
   const canAnimate = () =>
-    isInView && isTabVisible && isHeroRevealed && !isCurtainHidden && !isContextLost;
+    isInView &&
+    isTabVisible &&
+    isHeroRevealed &&
+    !isCurtainHidden &&
+    !isContextLost &&
+    !reduceMotionQuery.matches;
 
   const renderPose = (dt: number) => {
     if (isContextLost) return;
@@ -324,136 +402,146 @@ export function mountHeroCoreScene(
       camera,
       assembly,
       knotMesh,
-      pulseRingMesh,
-      pointsMaterial,
+      pulseRingMesh: bridge3D?.pulseRingMesh ?? null,
+      pointsMaterial: bridge3D?.pointsMaterial ?? null,
       knotUniforms,
       pointsUniforms,
       pulseUniforms,
       palette,
-      getKnotHeight: morphLoader.getKnotHeight,
-      ensureReadyForMorph: morphLoader.ensureReadyForMorph,
-      syncPointsVisibility: morphLoader.syncVisibility,
+      getKnotHeight: () => bridge3D?.morphLoader.getKnotHeight() ?? 3.8,
+      ensureReadyForMorph,
+      syncPointsVisibility,
     });
     renderer.render(scene, camera);
   };
 
-  // Warm up shader programs once while preloader curtain covers the hero
+  // Warm up Knot shader program once while preloader curtain covers the hero.
   renderPose(0);
 
-  const stopLoop = () => {
-    if (rafId !== null) {
-      window.cancelAnimationFrame(rafId);
-      rafId = null;
-    }
-    if (paceTimerId !== null) {
-      window.clearTimeout(paceTimerId);
-      paceTimerId = null;
-    }
-  };
+  // Lazy-load and pre-warm Bridge 3D particles & shaders during idle before user scrolls to Bridge.
+  if (initialProgress > 0.05 || initialMorph > 0.002) {
+    loadBridge3D();
+  } else if (typeof window.requestIdleCallback === "function") {
+    const id = window.requestIdleCallback(() => {
+      bridgeIdleHandle = null;
+      loadBridge3D();
+    }, { timeout: 250 });
+    bridgeIdleHandle = { kind: "idle", id };
+  } else {
+    const id = window.setTimeout(() => {
+      bridgeIdleHandle = null;
+      loadBridge3D();
+    }, 150);
+    bridgeIdleHandle = { kind: "timeout", id };
+  }
 
-  const getTargetInterval = (now: number): number => {
-    const isInputActive = now - lastInputMs < INPUT_ACTIVE_WINDOW_MS;
-    const isBeating = poseState.currentBeatAmt > 0.01 || pointsUniforms.uMorph.value > 0.01;
-    return isBeating
-      ? BEATING_FRAME_MS
-      : isInputActive
-        ? ACTIVE_FRAME_MS
-        : IDLE_FRAME_MS;
-  };
-
-  const scheduleNextTick = (now: number) => {
-    if (!canAnimate()) return;
-    const targetInterval = getTargetInterval(now);
-
-    if (targetInterval <= 22) {
-      // Direct native rAF avoids allocating 60 setTimeout timers/sec & vsync jitter
-      if (rafId === null) {
-        rafId = window.requestAnimationFrame(renderFrame);
-      }
+  const onGsapTick = () => {
+    if (!canAnimate()) {
+      detachTicker();
       return;
     }
 
-    const waitMs = Math.max(0, targetInterval - (now - lastRenderMs));
-    if (waitMs <= 8) {
-      if (rafId === null) {
-        rafId = window.requestAnimationFrame(renderFrame);
-      }
-    } else if (paceTimerId === null) {
-      paceTimerId = window.setTimeout(() => {
-        paceTimerId = null;
-        if (canAnimate() && rafId === null) {
-          rafId = window.requestAnimationFrame(renderFrame);
-        }
-      }, waitMs);
-    }
-  };
-
-  const renderFrame = (now: number) => {
-    rafId = null;
-    if (!canAnimate()) return;
-
+    const now = performance.now();
     const rawFrameMs = now - lastRenderMs;
-    const targetInterval = getTargetInterval(now);
 
-    // Cap 120Hz+ ProMotion displays cleanly at ~60fps without timer jitter or 60Hz false skips
-    if (targetInterval <= 22 && rawFrameMs < targetInterval - 5.0) {
-      rafId = window.requestAnimationFrame(renderFrame);
+    // Cap 120Hz+ ProMotion displays cleanly at ~60fps.
+    if (!skipNextDt && rawFrameMs < MIN_FRAME_INTERVAL_MS) {
       return;
     }
 
-    const dt = Math.min(0.09, Math.max(0, rawFrameMs * 0.001));
+    const dt = skipNextDt ? 0 : Math.min(MAX_DELTA_SEC, Math.max(0, rawFrameMs * 0.001));
+    const wasSkipped = skipNextDt;
+    skipNextDt = false;
     lastRenderMs = now;
 
-    const drawStart = performance.now();
-    renderPose(dt);
-    const drawCostMs = performance.now() - drawStart;
-
-    if (perfScaleMultiplier > 0.65 && targetInterval <= 22 && rawFrameMs < 150) {
-      slowSampleCount++;
-      slowSampleSum += Math.max(rawFrameMs, drawCostMs);
-      if (slowSampleCount >= 30) {
-        const avgFrameMs = slowSampleSum / slowSampleCount;
-        slowSampleCount = 0;
-        slowSampleSum = 0;
-        if (avgFrameMs > 25 && lastWidth > 0 && lastHeight > 0) {
-          perfScaleMultiplier = 0.62;
-          applyRendererResolution(lastWidth, lastHeight);
-        }
+    if (!wasSkipped && rawFrameMs > 0) {
+      lastDebugFrameMs = lastDebugFrameMs * 0.85 + rawFrameMs * 0.15;
+      const qualityChanged = adaptive.recordFrame(rawFrameMs);
+      if (qualityChanged && lastWidth > 0 && lastHeight > 0) {
+        applyRendererResolution(lastWidth, lastHeight);
+        bridge3D?.morphLoader.setPointRatio(adaptive.getPointRatio());
       }
     }
 
-    scheduleNextTick(performance.now());
+    renderPose(dt);
+  };
+
+  const attachTicker = () => {
+    if (isTickerAttached || !gsapInstance || disposed) return;
+    isTickerAttached = true;
+    skipNextDt = true;
+    lastRenderMs = performance.now();
+    adaptive.resetWindow();
+    // Prioritize = false so Three.js runs AFTER Lenis (prioritize: true) and GSAP scrub tweens.
+    gsapInstance.ticker.add(onGsapTick, false, false);
+  };
+
+  const detachTicker = () => {
+    if (!isTickerAttached) return;
+    isTickerAttached = false;
+    gsapInstance?.ticker.remove(onGsapTick);
   };
 
   const syncLoop = () => {
     if (canAnimate()) {
-      if (rafId === null && paceTimerId === null) {
-        lastRenderMs = performance.now();
-        rafId = window.requestAnimationFrame(renderFrame);
-      }
+      attachTicker();
     } else {
-      stopLoop();
+      detachTicker();
     }
   };
 
-  const wakeOnInput = () => {
-    lastInputMs = performance.now();
-    if (paceTimerId !== null && rafId === null && canAnimate()) {
-      window.clearTimeout(paceTimerId);
-      paceTimerId = null;
-      rafId = window.requestAnimationFrame(renderFrame);
-    }
-  };
+  void loadGsap().then(({ gsap }) => {
+    if (disposed) return;
+    gsapInstance = gsap;
+    syncLoop();
+  });
 
-  const syncOnScrubChange = () => {
-    wakeOnInput();
-    const now = performance.now();
-    if (canAnimate() && now - lastRenderMs >= 14) {
-      const dt = Math.min(0.09, Math.max(0, (now - lastRenderMs) * 0.001));
-      lastRenderMs = now;
-      renderPose(dt);
-    }
-  };
+  if (process.env.NODE_ENV === "development") {
+    registerHeroDebugBridge({
+      getSnapshot: () => {
+        const snap = adaptive.getSnapshot();
+        const ptStats = bridge3D?.morphLoader.getPointStats() ?? {
+          defaultPoints: viewportWidth < MOBILE_BREAKPOINT_PX
+            ? BRIDGE_HEART_3D.mobilePointCount
+            : BRIDGE_HEART_3D.desktopPointCount,
+          activePoints: 0,
+          isAttached: false,
+        };
+        const p = knotUniforms.uProgress.value;
+        const m = pointsUniforms.uMorph.value;
+        const phase = isCurtainHidden
+          ? "hidden"
+          : m >= 0.85
+            ? "heart"
+            : p > 0.2 || m > 0.01
+              ? "morph"
+              : "hero";
+        return {
+          fps: lastDebugFrameMs > 0 ? Number((1000 / lastDebugFrameMs).toFixed(1)) : 60,
+          frameMs: Number(lastDebugFrameMs.toFixed(2)),
+          drawCalls: renderer.info.render.calls,
+          triangles: renderer.info.render.triangles,
+          points: renderer.info.render.points,
+          defaultPoints: ptStats.defaultPoints,
+          geometries: renderer.info.memory.geometries,
+          textures: renderer.info.memory.textures,
+          programs: renderer.info.programs?.length ?? 0,
+          effectiveDpr: lastAppliedDpr,
+          baseDpr: snap.baseDpr,
+          phase,
+          isPaused: !canAnimate(),
+          adaptive: snap,
+        };
+      },
+      setAdaptiveEnabled: (enabled: boolean) => {
+        const changed = adaptive.setEnabled(enabled);
+        if (changed && lastWidth > 0 && lastHeight > 0) {
+          applyRendererResolution(lastWidth, lastHeight);
+          bridge3D?.morphLoader.setPointRatio(adaptive.getPointRatio());
+        }
+      },
+    });
+  }
 
   const unsubscribeBridgeProgress = subscribeHeroBridgeProgress((progress) => {
     knotUniforms.uProgress.value = progress;
@@ -463,28 +551,24 @@ export function mountHeroCoreScene(
     isCurtainHidden = progress >= 0.998;
 
     if (isCurtainHidden) {
-      stopLoop();
+      detachTicker();
       return;
     }
 
     if (wasCurtainHidden) {
       syncLoop();
+      if (canAnimate()) renderPose(0);
     }
-    syncOnScrubChange();
   });
 
   const unsubscribeMorphProgress = subscribeHeroMorphProgress((morph) => {
     pointsUniforms.uMorph.value = morph;
-    if (!isCurtainHidden) {
-      syncOnScrubChange();
-    }
   });
 
   const onPointerMove = (e: PointerEvent) => {
     if (!canAnimate()) return;
     poseState.pointerX = (e.clientX / viewportWidth - 0.5) * 2;
     poseState.pointerY = (e.clientY / viewportHeight - 0.5) * 2;
-    wakeOnInput();
   };
 
   const onHeroReveal = () => {
@@ -511,11 +595,17 @@ export function mountHeroCoreScene(
   canvas.addEventListener("webglcontextlost", onContextLost);
   canvas.addEventListener("webglcontextrestored", onContextRestored);
 
+  let resizeRafId: number | null = null;
   const onResize = () => {
-    updateSize(false);
-    if (isInView && isTabVisible && !isCurtainHidden && (!isHeroRevealed || rafId === null)) {
-      renderPose(0);
-    }
+    if (resizeRafId !== null) return;
+    resizeRafId = window.requestAnimationFrame(() => {
+      resizeRafId = null;
+      if (disposed) return;
+      updateSize(false);
+      if (isInView && isTabVisible && !isCurtainHidden && (!isHeroRevealed || !isTickerAttached)) {
+        renderPose(0);
+      }
+    });
   };
 
   const ro = new ResizeObserver(onResize);
@@ -524,8 +614,7 @@ export function mountHeroCoreScene(
     ro.observe(bridgeHeadline);
   }
 
-  let disposed = false;
-  if (document.fonts?.ready) {
+  if (document.fonts?.ready && document.fonts.status !== "loaded") {
     void document.fonts.ready.then(() => {
       if (!disposed) {
         onResize();
@@ -536,17 +625,31 @@ export function mountHeroCoreScene(
   const ioTarget = stageTarget ?? heroSection ?? wrapper;
   const io = new IntersectionObserver(
     (entries) => {
-      isInView = entries.some((entry) => entry.isIntersecting);
-      syncLoop();
+      const nextInView = entries.some((entry) => entry.isIntersecting);
+      if (nextInView !== isInView) {
+        isInView = nextInView;
+        syncLoop();
+      }
     },
     { threshold: 0.01 },
   );
   io.observe(ioTarget);
 
   const unsubscribeVisibility = subscribeTabVisibility((visible) => {
-    isTabVisible = visible;
-    syncLoop();
+    if (visible !== isTabVisible) {
+      isTabVisible = visible;
+      syncLoop();
+    }
   });
+
+  const onReduceMotionChange = () => {
+    if (reduceMotionQuery.matches) {
+      detachTicker();
+    } else {
+      syncLoop();
+    }
+  };
+  reduceMotionQuery.addEventListener("change", onReduceMotionChange);
 
   window.addEventListener("pointermove", onPointerMove, { passive: true });
   window.addEventListener("resize", onResize, { passive: true });
@@ -557,24 +660,31 @@ export function mountHeroCoreScene(
 
   return () => {
     disposed = true;
-    morphLoader.dispose();
+    if (process.env.NODE_ENV === "development") {
+      registerHeroDebugBridge(null);
+    }
+    cancelBridgeIdleLoad();
+    if (resizeRafId !== null) {
+      window.cancelAnimationFrame(resizeRafId);
+      resizeRafId = null;
+    }
+    detachTicker();
     unsubscribeBridgeProgress();
     unsubscribeMorphProgress();
-    stopLoop();
     ro.disconnect();
     io.disconnect();
     unsubscribeVisibility();
+    reduceMotionQuery.removeEventListener("change", onReduceMotionChange);
     canvas.removeEventListener("webglcontextlost", onContextLost);
     canvas.removeEventListener("webglcontextrestored", onContextRestored);
     window.removeEventListener("pointermove", onPointerMove);
     window.removeEventListener("resize", onResize);
     window.removeEventListener("japra:hero-reveal", onHeroReveal);
     window.removeEventListener("japra:intro-complete", onHeroReveal);
+    bridge3D?.dispose();
+    bridge3D = null;
     knotGeometry.dispose();
     knotMaterial.dispose();
-    pointsMaterial.dispose();
-    pulseRingGeometry.dispose();
-    pulseRingMaterial.dispose();
     renderer.dispose();
     canvas.remove();
     mount.removeAttribute("data-webgl-ready");

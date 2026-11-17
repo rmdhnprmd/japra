@@ -99,7 +99,7 @@ export function BridgeSection() {
             <p
               ref={leftLabelRef}
               data-bridge-label="left"
-              className="pointer-events-none font-mono text-xs leading-none tracking-[0.06em] whitespace-nowrap will-change-[transform,opacity] md:justify-self-end md:text-right"
+              className="pointer-events-none font-mono text-xs leading-none tracking-[0.06em] whitespace-nowrap md:justify-self-end md:text-right"
             >
               {BRIDGE_CONTENT.leftLabel}
             </p>
@@ -109,7 +109,7 @@ export function BridgeSection() {
               id="bridge-headline"
               data-bridge-headline
               aria-label={BRIDGE_CONTENT.headline}
-              className="bridge-headline-legible font-display pointer-events-none mx-auto max-w-[14ch] text-[clamp(2.25rem,6.2vw,5.5rem)] leading-[0.94] font-bold tracking-[-0.035em] uppercase will-change-[transform,opacity]"
+              className="bridge-headline-legible font-display pointer-events-none mx-auto max-w-[14ch] text-[clamp(2.25rem,6.2vw,5.5rem)] leading-[0.94] font-bold tracking-[-0.035em] uppercase"
             >
               <span aria-hidden="true" className="inline-flex flex-wrap justify-center gap-x-[0.28em] gap-y-1">
                 {splitWords.map((wordToken) => (
@@ -118,7 +118,7 @@ export function BridgeSection() {
                       <span
                         key={charToken.id}
                         data-bridge-char
-                        className="inline-block will-change-[transform,opacity]"
+                        className="inline-block"
                       >
                         {charToken.char}
                       </span>
@@ -131,7 +131,7 @@ export function BridgeSection() {
             <p
               ref={rightLabelRef}
               data-bridge-label="right"
-              className="pointer-events-none font-mono text-xs leading-none tracking-[0.06em] whitespace-nowrap will-change-[transform,opacity] md:justify-self-start md:text-left"
+              className="pointer-events-none font-mono text-xs leading-none tracking-[0.06em] whitespace-nowrap md:justify-self-start md:text-left"
             >
               {BRIDGE_CONTENT.rightLabel}
             </p>

@@ -1,8 +1,16 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useRef } from "react";
 import { MQ } from "../motion/tokens";
 import { useIdleEffect } from "../motion/use-idle-effect";
+
+const DevDebugPanel =
+  process.env.NODE_ENV === "development"
+    ? dynamic(() => import("./HeroDebugPanel").then((m) => m.HeroDebugPanel), {
+        ssr: false,
+      })
+    : null;
 
 const STATIC_SCAN_LINES = Array.from({ length: 42 }, (_, i) => ({
   id: i,
@@ -61,8 +69,7 @@ function StaticLouverKnotFallbackSvg() {
 /**
  * Single-pass GPU-morphing sculpted horizontal-louver ribbon knot for #hero-section.
  * Zero lights, zero post-processing render targets, zero JS buffer uploads per frame,
- * strict megapixel cap, 18–28fps timer-paced scheduling, and automatic offscreen/hidden sleep
- * to minimize Chrome Web Helper CPU/GPU usage.
+ * unified GSAP ticker scheduling, adaptive quality fallback, and automatic offscreen/hidden sleep.
  */
 export function HeroCoreBackground3D() {
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -108,9 +115,10 @@ export function HeroCoreBackground3D() {
         {/* Vignette mask so the sculpted 3D silhouette blends seamlessly into #121314 */}
         <div
           data-hero-vignette
-          className="pointer-events-none absolute inset-0 z-[2] bg-[radial-gradient(ellipse_88%_78%_at_50%_48%,transparent_38%,#121314_100%)] will-change-[opacity]"
+          className="pointer-events-none absolute inset-0 z-[2] bg-[radial-gradient(ellipse_88%_78%_at_50%_48%,transparent_38%,#121314_100%)]"
         />
       </div>
+      {DevDebugPanel ? <DevDebugPanel /> : null}
     </div>
   );
 }

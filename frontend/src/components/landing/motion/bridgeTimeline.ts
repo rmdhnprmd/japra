@@ -7,8 +7,9 @@ import {
   applyBridgeLayoutCssVars,
   computeBridgeFrameLayout,
   computeTargetHeartLayout,
-} from "../hero/core/poseEvaluator";
-import { setHeroBridgeProgress, setHeroMorphProgress } from "../hero/heroCoreScene";
+  readRootRemScale,
+} from "../hero/core/bridgeLayout";
+import { setHeroBridgeProgress, setHeroMorphProgress } from "../hero/core/bridgeProgressStore";
 import { queryHeroTextScrollTargets, scheduleHeroTextExit } from "./heroTextScroll";
 
 type GsapInstance = typeof import("gsap")["gsap"];
@@ -50,29 +51,41 @@ function measureFrameMetrics(
   headlineEl: HTMLElement | null,
   isMobile: boolean,
 ): FrameMetrics {
-  const viewportW =
-    document.documentElement.clientWidth || window.innerWidth || bridgeSectionEl.clientWidth;
-  const viewportH = window.innerHeight || bridgeSectionEl.clientHeight;
-  const layout = computeBridgeFrameLayout(viewportW, viewportH);
-  applyBridgeLayoutCssVars(bridgeSectionEl, frameEl, layout);
-
   const bpContainer =
     headlineEl?.parentElement ??
     leftLabelEl?.parentElement ??
     rightLabelEl?.parentElement ??
     null;
 
+  // Batch ALL DOM layout reads BEFORE writing CSS variables to avoid read-after-write layout thrashing.
+  const viewportW =
+    document.documentElement.clientWidth || window.innerWidth || bridgeSectionEl.clientWidth;
+  const viewportH = window.innerHeight || bridgeSectionEl.clientHeight;
+  const remScale = readRootRemScale();
+
+  const bpOffsetHeight = bpContainer ? bpContainer.offsetHeight : 0;
+  const bpOffsetWidth = bpContainer ? bpContainer.offsetWidth : 0;
+  const leftH = leftLabelEl ? leftLabelEl.offsetHeight : 14;
+  const rightH = rightLabelEl ? rightLabelEl.offsetHeight : 14;
+  const leftOffsetTop = leftLabelEl ? leftLabelEl.offsetTop : 0;
+  const rightOffsetTop = rightLabelEl ? rightLabelEl.offsetTop : 0;
+  const leftOffsetLeft = leftLabelEl ? leftLabelEl.offsetLeft : 0;
+  const leftOffsetWidth = leftLabelEl ? leftLabelEl.offsetWidth : 0;
+  const rightOffsetLeft = rightLabelEl ? rightLabelEl.offsetLeft : 0;
+  const headlineHeightPx = headlineEl ? headlineEl.offsetHeight : 0;
+
+  const layout = computeBridgeFrameLayout(viewportW, viewportH, remScale);
+  applyBridgeLayoutCssVars(bridgeSectionEl, frameEl, layout);
+
   if (isMobile) {
     const bpRestTop = bpContainer
-      ? layout.centerYPx - bpContainer.offsetHeight * 0.5
+      ? layout.centerYPx - bpOffsetHeight * 0.5
       : layout.centerYPx;
-    const leftH = leftLabelEl ? leftLabelEl.offsetHeight : 14;
-    const rightH = rightLabelEl ? rightLabelEl.offsetHeight : 14;
     const leftRestCenterY = leftLabelEl
-      ? bpRestTop + leftLabelEl.offsetTop + leftH * 0.5
+      ? bpRestTop + leftOffsetTop + leftH * 0.5
       : layout.centerYPx - 64;
     const rightRestCenterY = rightLabelEl
-      ? bpRestTop + rightLabelEl.offsetTop + rightH * 0.5
+      ? bpRestTop + rightOffsetTop + rightH * 0.5
       : layout.centerYPx + 64;
 
     const gapY = bridgeParams.FRAME_LABEL_GAP_MOBILE;
@@ -86,9 +99,6 @@ function measureFrameMetrics(
       compactBottom + gapY + rightH * 0.5,
     );
 
-    // Keep Phase 3 mobile labels hugging the heart (including pulse halo) & headline cleanly
-    // instead of drifting to the far top/bottom frame edges, clamped safely inside expanded bounds.
-    const headlineHeightPx = headlineEl ? headlineEl.offsetHeight : 0;
     const heartLayout = computeTargetHeartLayout({
       viewportWidth: layout.viewportWidth,
       viewportHeight: layout.viewportHeight,
@@ -134,17 +144,17 @@ function measureFrameMetrics(
   const gapX = bridgeParams.FRAME_LABEL_GAP_DESKTOP;
   const compactLeft = layout.centerXPx - layout.compactW * 0.5;
   const compactRight = layout.centerXPx + layout.compactW * 0.5;
-  const bpLeft = bpContainer ? layout.centerXPx - bpContainer.offsetWidth * 0.5 : 0;
+  const bpLeft = bpContainer ? layout.centerXPx - bpOffsetWidth * 0.5 : 0;
 
   let phase2LeftX = 0;
   if (leftLabelEl) {
-    const labelRightAtRest = bpLeft + leftLabelEl.offsetLeft + leftLabelEl.offsetWidth;
+    const labelRightAtRest = bpLeft + leftOffsetLeft + leftOffsetWidth;
     phase2LeftX = compactLeft - gapX - labelRightAtRest;
   }
 
   let phase2RightX = 0;
   if (rightLabelEl) {
-    const labelLeftAtRest = bpLeft + rightLabelEl.offsetLeft;
+    const labelLeftAtRest = bpLeft + rightOffsetLeft;
     phase2RightX = compactRight + gapX - labelLeftAtRest;
   }
 
@@ -156,6 +166,12 @@ function measureFrameMetrics(
     mobileLeftPhase3Y: 0,
     mobileRightPhase3Y: 0,
   };
+}
+
+function toggleBoolAttr(el: HTMLElement | null, attr: string, active: boolean) {
+  if (!el) return;
+  if (active) el.setAttribute(attr, "true");
+  else el.removeAttribute(attr);
 }
 
 /**
@@ -218,13 +234,89 @@ export function buildBridgeTimeline(
     ? BRIDGE_TIMING.mobilePinPercent
     : BRIDGE_TIMING.desktopPinPercent;
 
+  // Cache boolean DOM states so scroll ticks only touch `.style`/attributes when transitioning.
+  let lastHeroPointerNone: boolean | null = null;
+  let lastHeroHidden: boolean | null = null;
+  let lastBridgeHidden: boolean | null = null;
+  let lastCurtainHidden: boolean | null = null;
+
+  let lastVignetteAnim: boolean | null = null;
+  let lastFrameAnim: boolean | null = null;
+  let lastLabelAnim: boolean | null = null;
+  let lastCharsAnim: boolean | null = null;
+  let lastHeadlineAnim: boolean | null = null;
+  let lastCurtainMode: "none" | "bg" | "wipe" | null = null;
+
   const syncVisibilityState = (progress: number) => {
+    const heroPointerNone = progress > 0.18;
+    const heroHidden = progress > 0.24;
+    const bridgeHidden = progress < 0.22;
+    const curtainHidden = progress >= 0.998;
+
     if (heroContent) {
-      heroContent.style.pointerEvents = progress > 0.18 ? "none" : "";
-      heroContent.style.visibility = progress > 0.24 ? "hidden" : "";
+      if (heroPointerNone !== lastHeroPointerNone) {
+        lastHeroPointerNone = heroPointerNone;
+        heroContent.style.pointerEvents = heroPointerNone ? "none" : "";
+      }
+      if (heroHidden !== lastHeroHidden) {
+        lastHeroHidden = heroHidden;
+        heroContent.style.visibility = heroHidden ? "hidden" : "";
+      }
     }
-    bridgeSectionEl.style.visibility = progress < 0.22 ? "hidden" : "";
-    curtainEl.style.visibility = progress >= 0.998 ? "hidden" : "";
+    if (bridgeHidden !== lastBridgeHidden) {
+      lastBridgeHidden = bridgeHidden;
+      bridgeSectionEl.style.visibility = bridgeHidden ? "hidden" : "";
+    }
+    if (curtainHidden !== lastCurtainHidden) {
+      lastCurtainHidden = curtainHidden;
+      curtainEl.style.visibility = curtainHidden ? "hidden" : "";
+    }
+
+    // Apply `will-change` ONLY while each element is actively animating, releasing GPU layers immediately after.
+    const vignetteAnim = progress >= 0.2 && progress <= 0.48;
+    if (vignetteAnim !== lastVignetteAnim) {
+      lastVignetteAnim = vignetteAnim;
+      toggleBoolAttr(vignette, "data-vignette-anim", vignetteAnim);
+    }
+
+    const frameAnim = progress >= 0.23 && progress <= 0.58;
+    if (frameAnim !== lastFrameAnim) {
+      lastFrameAnim = frameAnim;
+      toggleBoolAttr(frameEl, "data-frame-anim", frameAnim);
+    }
+
+    const labelAnim =
+      (progress >= 0.26 && progress <= 0.58) || (progress >= 0.78 && progress < 0.998);
+    if (labelAnim !== lastLabelAnim) {
+      lastLabelAnim = labelAnim;
+      toggleBoolAttr(leftLabelEl, "data-label-anim", labelAnim);
+      toggleBoolAttr(rightLabelEl, "data-label-anim", labelAnim);
+    }
+
+    const charsAnim = progress >= 0.5 && progress <= 0.68;
+    if (charsAnim !== lastCharsAnim) {
+      lastCharsAnim = charsAnim;
+      toggleBoolAttr(headlineEl, "data-chars-anim", charsAnim);
+    }
+
+    const headlineAnim =
+      (progress >= 0.49 && progress <= 0.56) || (progress >= 0.78 && progress < 0.998);
+    if (headlineAnim !== lastHeadlineAnim) {
+      lastHeadlineAnim = headlineAnim;
+      toggleBoolAttr(headlineEl, "data-headline-anim", headlineAnim);
+    }
+
+    const curtainMode: "none" | "bg" | "wipe" =
+      progress >= 0.78 && progress < 0.998
+        ? "wipe"
+        : progress >= 0.24 && progress <= 0.54
+          ? "bg"
+          : "none";
+    if (curtainMode !== lastCurtainMode) {
+      lastCurtainMode = curtainMode;
+      if (curtainMode === "none") curtainEl.removeAttribute("data-curtain-anim");
+      else curtainEl.setAttribute("data-curtain-anim", curtainMode);
+    }
   };
 
   syncVisibilityState(0);
@@ -247,6 +339,7 @@ export function buildBridgeTimeline(
       isMobile,
     );
 
+  let prevMetricsBeforeRefresh: FrameMetrics | null = null;
   let tl: gsap.core.Timeline | null = null;
   tl = gsap.timeline({
     defaults: { ease: "none" },
@@ -260,20 +353,19 @@ export function buildBridgeTimeline(
       scrub: BRIDGE_TIMING.scrub,
       invalidateOnRefresh: true,
       refreshPriority: BRIDGE_TIMING.refreshPriority,
-      // Update metrics BEFORE ScrollTrigger's invalidateOnRefresh re-evaluates tween getter functions.
+      // Update metrics ONCE BEFORE ScrollTrigger's invalidateOnRefresh re-evaluates tween getters.
       onRefreshInit: () => {
+        prevMetricsBeforeRefresh = metrics;
         metrics = refreshMetrics();
       },
       onRefresh: (self) => {
-        const latest = refreshMetrics();
-        if (metricsDiffer(latest, metrics)) {
-          metrics = latest;
+        const baseline = prevMetricsBeforeRefresh ?? metrics;
+        prevMetricsBeforeRefresh = null;
+        if (metricsDiffer(metrics, baseline)) {
           if (tl) {
             tl.invalidate();
             tl.progress(self.progress);
           }
-        } else {
-          metrics = latest;
         }
         syncVisibilityState(self.progress);
       },
@@ -323,6 +415,14 @@ export function buildBridgeTimeline(
       { yPercent: 0, opacity: 1 },
       { yPercent: 34, opacity: 0, duration: 0.21, ease: "power2.in" },
       0,
+    );
+  }
+  if (heroContent) {
+    tl.fromTo(
+      heroContent,
+      { opacity: 1 },
+      { opacity: 0, duration: 0.12, ease: "power2.inOut" },
+      0.11,
     );
   }
   if (vignette) {
