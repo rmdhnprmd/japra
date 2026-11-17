@@ -125,7 +125,28 @@ export function SweepLabelPill({
           className="pointer-events-none absolute inset-y-0 -inset-x-[22%] group-hover:will-change-transform group-focus-visible:will-change-transform"
         />
       ))}
-      <span className="relative z-10">{displayLabel}</span>
+      <span className="sr-only">{displayLabel}</span>
+      <span
+        key={displayLabel}
+        aria-hidden
+        className="relative z-10 inline-flex items-center whitespace-nowrap"
+      >
+        {Array.from(displayLabel).map((char, idx) =>
+          char === " " ? (
+            <span key={idx} className="inline-block whitespace-pre">
+              {" "}
+            </span>
+          ) : (
+            <span
+              key={idx}
+              data-pill-char
+              className="sweep-pill-char group-hover:will-change-[transform,font-variation-settings] group-focus-visible:will-change-[transform,font-variation-settings]"
+            >
+              {char}
+            </span>
+          ),
+        )}
+      </span>
     </span>
   );
 }

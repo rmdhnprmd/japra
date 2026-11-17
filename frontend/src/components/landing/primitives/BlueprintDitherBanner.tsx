@@ -37,24 +37,12 @@ function appendGlyphToPath(path: Path2D, level: number, x: number, y: number) {
     return;
   }
   if (level === 4) {
-    // JapraERP signature 5x5 pixel cross (×) instead of north.cloud (+)
-    path.rect(x + 1, y + 1, 1, 1);
-    path.rect(x + 5, y + 1, 1, 1);
-    path.rect(x + 2, y + 2, 1, 1);
-    path.rect(x + 4, y + 2, 1, 1);
-    path.rect(x + 3, y + 3, 1, 1);
-    path.rect(x + 2, y + 4, 1, 1);
-    path.rect(x + 4, y + 4, 1, 1);
-    path.rect(x + 1, y + 5, 1, 1);
-    path.rect(x + 5, y + 5, 1, 1);
+    // Crisp 3x3 pixel square glyph (preserves 9px ink area)
+    path.rect(x + 2, y + 2, 3, 3);
     return;
   }
-  // Level 5: Bold heavy pixel × cluster
-  path.rect(x + 1, y + 1, 2, 2);
-  path.rect(x + 4, y + 1, 2, 2);
-  path.rect(x + 2, y + 2, 3, 3);
-  path.rect(x + 1, y + 4, 2, 2);
-  path.rect(x + 4, y + 4, 2, 2);
+  // Level 5: Bold heavy 5x5 pixel square
+  path.rect(x + 1, y + 1, 5, 5);
 }
 
 function sampleDensity(
@@ -239,12 +227,14 @@ export function BlueprintDitherBanner({
     let dirty = true;
     let cachedWidth = 0;
     let cachedHeight = 0;
+    let cachedFillStyle = getComputedStyle(container).color || "#121314";
 
     const syncDimensions = (w?: number, h?: number) => {
       const nextW = w ?? container.clientWidth;
       const nextH = h ?? container.clientHeight;
       cachedWidth = Math.max(120, Math.floor(nextW));
       cachedHeight = Math.max(80, Math.floor(nextH));
+      cachedFillStyle = getComputedStyle(container).color || "#121314";
     };
 
     syncDimensions();
@@ -263,7 +253,7 @@ export function BlueprintDitherBanner({
 
       const width = cachedWidth;
       const height = cachedHeight;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       const targetW = Math.floor(width * dpr);
       const targetH = Math.floor(height * dpr);
 
@@ -273,8 +263,9 @@ export function BlueprintDitherBanner({
       }
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.imageSmoothingEnabled = false;
       ctx.clearRect(0, 0, width, height);
-      ctx.fillStyle = getComputedStyle(container).color || "#121314";
+      ctx.fillStyle = cachedFillStyle;
 
       const cols = Math.floor(width / CELL);
       const rows = Math.floor(height / CELL);
@@ -306,6 +297,10 @@ export function BlueprintDitherBanner({
     const scheduleDraw = () => {
       if (!isVisible) {
         dirty = true;
+        if (rafRef.current !== null) {
+          window.cancelAnimationFrame(rafRef.current);
+          rafRef.current = null;
+        }
         return;
       }
       if (rafRef.current === null) {
@@ -320,7 +315,14 @@ export function BlueprintDitherBanner({
         const nextVisible = entry.isIntersecting;
         if (nextVisible === isVisible) return;
         isVisible = nextVisible;
-        if (isVisible && dirty) {
+        if (!isVisible) {
+          if (rafRef.current !== null) {
+            window.cancelAnimationFrame(rafRef.current);
+            rafRef.current = null;
+          }
+          return;
+        }
+        if (dirty) {
           scheduleDraw();
         }
       },

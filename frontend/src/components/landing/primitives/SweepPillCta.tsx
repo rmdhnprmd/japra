@@ -23,7 +23,7 @@ export function SweepPillCta(props: SweepPillCtaProps) {
   const isBusy = props.href === undefined && Boolean(props.busy);
   const displayLabel = isBusy ? (props.busyLabel ?? "Sending…") : label;
 
-  const { setRootRef, refs, handlers } = useSweepPillMotion(isDisabled);
+  const { setRootRef, refs, handlers } = useSweepPillMotion(isDisabled, displayLabel);
   const surfaceClassName = getSurfaceInkAndShadow(isDisabled);
 
   const rootClassName = cn(

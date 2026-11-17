@@ -8,6 +8,7 @@ import { ExplainerSection } from "@/components/landing/sections/ExplainerSection
 import { HeroSection } from "@/components/landing/sections/HeroSection";
 import { LandingBackground } from "@/components/landing/layout/LandingBackground";
 import { LandingFooter } from "@/components/landing/layout/LandingFooter";
+import { LandingGrain } from "@/components/landing/layout/LandingGrain";
 import { LandingHeader } from "@/components/landing/layout/LandingHeader";
 import { ModulesSection } from "@/components/landing/sections/ModulesSection";
 import { SocialProofSection } from "@/components/landing/sections/SocialProofSection";
@@ -118,7 +119,9 @@ export default async function CompanyProfilePage() {
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }}
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c"),
+        }}
       />
       <a
         href="#main"
@@ -129,6 +132,7 @@ export default async function CompanyProfilePage() {
 
       <HeroIntroAnimator />
       <LandingHeader />
+      <LandingGrain />
 
       {/* Client islands: smooth scroll + reveal + North.cloud portal controller */}
       <SmoothScroll />
@@ -148,8 +152,12 @@ export default async function CompanyProfilePage() {
         </div>
 
         <div data-north-region data-scroll-theme="black" className="relative">
-          <div data-north-portal className="relative py-4 sm:py-8">
-            <div data-north-portal-frame data-scroll-theme="neue" className="relative overflow-x-clip">
+          <div data-north-portal className="relative pb-4 sm:pb-8">
+            <div
+              data-north-portal-frame
+              data-scroll-theme="neue"
+              className="relative overflow-x-clip"
+            >
               <ModulesSection />
               <ArchitectureSection />
             </div>

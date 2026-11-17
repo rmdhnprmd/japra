@@ -58,16 +58,14 @@ const BI_READOUT = (
 /** Core modules suite in north.cloud Slate-Silver Swiss blueprint grid + Lavender scanline bridge. */
 export function ModulesSection() {
   return (
-    <section
-      id="modules"
-      aria-labelledby="modules-title"
-      className="pt-8 sm:pt-12 lg:pt-16"
-    >
-      <div className="bp-container pb-12 sm:pb-16 lg:pb-20">
+    <section id="modules" aria-labelledby="modules-title">
+      <div aria-hidden="true" data-px-top-fade className="px-top-fade" />
+      <div className="bp-container pt-8 pb-12 sm:pt-12 sm:pb-16 lg:pt-16 lg:pb-20">
         {/* Top Pixel-Art Dithered 3D Hero Banner */}
         <BlueprintCell
           borders={{ top: true, right: true, left: true }}
           nodes={["tl", "tr"]}
+          dataWipe="banner"
           className="overflow-hidden"
         >
           <BlueprintDitherBanner
@@ -81,6 +79,7 @@ export function ModulesSection() {
         <BlueprintCell
           borders={{ top: true, right: true, bottom: true, left: true }}
           nodes={["tl", "tr", "bl", "br"]}
+          dataWipe="header"
           className="px-5 py-8 sm:px-8 sm:py-10 lg:px-10 lg:py-12"
         >
           <p className="font-mono text-xs tracking-[0.14em] text-[var(--nc-muted)] uppercase">

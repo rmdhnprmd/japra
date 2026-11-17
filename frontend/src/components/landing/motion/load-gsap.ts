@@ -12,6 +12,7 @@ type SplitTextBundle = {
 let gsapPromise: Promise<typeof import("gsap")> | null = null;
 let scrollTriggerPromise: Promise<ScrollTriggerBundle> | null = null;
 let splitTextPromise: Promise<SplitTextBundle> | null = null;
+let refreshDebounceTimerId: number | null = null;
 let refreshRafId: number | null = null;
 let fontsRefreshBound = false;
 
@@ -29,6 +30,7 @@ export function loadScrollTrigger() {
     scrollTriggerPromise = Promise.all([loadGsap(), import("gsap/ScrollTrigger")]).then(
       ([{ gsap }, { ScrollTrigger }]) => {
         gsap.registerPlugin(ScrollTrigger);
+        ScrollTrigger.config({ ignoreMobileResize: true });
         return { gsap, ScrollTrigger };
       },
     );
@@ -49,24 +51,45 @@ export function loadSplitText() {
   return splitTextPromise;
 }
 
-/** Coalesce ScrollTrigger.refresh() calls across independent islands into one rAF & font-ready pass. */
-export function scheduleScrollTriggerRefresh(ScrollTrigger: ScrollTriggerModule["ScrollTrigger"]) {
-  if (refreshRafId === null) {
-    refreshRafId = requestAnimationFrame(() => {
+/**
+ * Debounces and coalesces `ScrollTrigger.refresh()` across independent islands, resize bursts,
+ * and font loading into at most one pass per burst.
+ */
+export function scheduleScrollTriggerRefresh(
+  ScrollTrigger: ScrollTriggerModule["ScrollTrigger"],
+  debounceMs = 60,
+) {
+  if (refreshDebounceTimerId !== null) {
+    window.clearTimeout(refreshDebounceTimerId);
+  }
+  if (refreshRafId !== null) {
+    window.cancelAnimationFrame(refreshRafId);
+    refreshRafId = null;
+  }
+
+  const flush = () => {
+    refreshDebounceTimerId = null;
+    if (refreshRafId !== null) return;
+    refreshRafId = window.requestAnimationFrame(() => {
       refreshRafId = null;
       if (ScrollTrigger.getAll().length > 0) {
         ScrollTrigger.refresh();
       }
     });
+  };
+
+  if (debounceMs <= 0) {
+    flush();
+  } else {
+    refreshDebounceTimerId = window.setTimeout(flush, debounceMs);
   }
 
-  if (!fontsRefreshBound && document.fonts) {
+  if (!fontsRefreshBound && typeof document !== "undefined" && document.fonts) {
     fontsRefreshBound = true;
-    void document.fonts.ready.then(() => {
-      if (ScrollTrigger.getAll().length > 0) {
-        ScrollTrigger.refresh();
-      }
-    });
+    if (document.fonts.status !== "loaded") {
+      void document.fonts.ready.then(() => {
+        scheduleScrollTriggerRefresh(ScrollTrigger, 40);
+      });
+    }
   }
 }
-

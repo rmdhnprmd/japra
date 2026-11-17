@@ -10,24 +10,19 @@ const CORNER_POSITION: Record<CornerNode, string> = {
   br: "-bottom-[5.5px] -right-[5.5px]",
 };
 
-/** Hoisted static 7×7 pixel-block diagonal `×` inside an 11×11 viewBox (single path). */
-const PIXEL_CROSS_PATH = (
-  <path
-    d="M2 2h2v2H2zm5 0h2v2H7zM4 4h1v1H4zm2 0h1v1H6zM5 5h1v1H5zM4 6h1v1H4zm2 0h1v1H6zM2 7h2v2H2zm5 0h2v2H7z"
-    fill="currentColor"
-  />
-);
+/** Hoisted static 7×7 pixel-block square inside an 11×11 viewBox (single rect). */
+const PIXEL_SQUARE_RECT = <rect x="2" y="2" width="7" height="7" fill="currentColor" />;
 
 /** Hoisted static 7×1 pixel `−` bar inside an 11×11 viewBox. */
 const PIXEL_MINUS_RECT = <rect x="2" y="5" width="7" height="1" fill="currentColor" />;
 
 export function PixelXMarker({
   corner,
-  mode = "cross",
+  mode = "square",
   className,
 }: {
   corner?: CornerNode;
-  mode?: "cross" | "minus";
+  mode?: "square" | "cross" | "minus";
   className?: string;
 }) {
   const svg = (
@@ -39,7 +34,7 @@ export function PixelXMarker({
       shapeRendering="crispEdges"
       className={cn("block shrink-0", !corner && className)}
     >
-      {mode === "minus" ? PIXEL_MINUS_RECT : PIXEL_CROSS_PATH}
+      {mode === "minus" ? PIXEL_MINUS_RECT : PIXEL_SQUARE_RECT}
     </svg>
   );
 
@@ -73,17 +68,20 @@ export function BlueprintCell({
   as: Tag = "div",
   borders,
   nodes,
+  dataWipe,
   className,
   children,
 }: {
   as?: "div" | "section" | "article" | "li";
   borders?: BlueprintBorders;
   nodes?: readonly CornerNode[];
+  dataWipe?: string;
   className?: string;
   children: ReactNode;
 }) {
   return (
     <Tag
+      data-px-wipe={dataWipe}
       className={cn(
         "relative",
         borders?.top && "bp-border-t",

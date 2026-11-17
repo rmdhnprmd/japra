@@ -74,7 +74,8 @@ function createLenisTicker(
     ticking = true;
     // Seed Lenis with high-res performance.now() so waking GSAP's sleeping ticker never injects a 33ms lag-clamp jump on Frame 1.
     lenis.time = performance.now();
-    gsap.ticker.add(tick);
+    // Prioritize = true so Lenis + ScrollTrigger.update() run BEFORE GSAP scrub tweens & Three.js render in the single rAF tick.
+    gsap.ticker.add(tick, false, true);
   };
 
   return { startTick, stopTick };
@@ -121,7 +122,7 @@ export function SmoothScroll() {
       ScrollTrigger.update();
     };
     lenis.on("scroll", handleScroll);
-    gsap.ticker.lagSmoothing(500, 33);
+    gsap.ticker.lagSmoothing(0);
 
     return () => {
       stopTick();

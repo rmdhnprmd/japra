@@ -87,5 +87,26 @@
   .icon-btn:hover {
     border-color: var(--border-strong);
   }
+
+  .sweep-pill-char {
+    display: inline-block;
+    transform-origin: 50% 55%;
+    color: color-mix(
+      in srgb,
+      var(--cta-ink) calc(100% - var(--char-progress, 0) * 100%),
+      var(--cta-sweep-ink) calc(var(--char-progress, 0) * 100%)
+    );
+    font-variation-settings: "wght" calc((var(--char-enter, 0) - var(--char-leave, 0)) * 260 + 500);
+    transform: scale(calc((var(--char-enter, 0) - var(--char-leave, 0)) * 0.36 + 1))
+      rotate(calc((var(--char-enter, 0) - var(--char-leave, 0)) * var(--char-deg, 0deg)));
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .sweep-pill-char {
+      color: inherit;
+      transform: none;
+      font-variation-settings: normal;
+    }
+  }
 }
 

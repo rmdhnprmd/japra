@@ -12,6 +12,7 @@ type UseLazyGsapHoverOptions = {
   disabled?: boolean;
   reverseTimeScale?: number;
   disabledReverseTimeScale?: number;
+  resetKey?: string | number;
 };
 
 /**
@@ -25,6 +26,7 @@ export function useLazyGsapHover({
   disabled = false,
   reverseTimeScale = 1,
   disabledReverseTimeScale = 1.2,
+  resetKey,
 }: UseLazyGsapHoverOptions) {
   const tlRef = useRef<gsap.core.Timeline | null>(null);
   const ctxRef = useRef<gsap.Context | null>(null);
@@ -59,7 +61,7 @@ export function useLazyGsapHover({
       ctxRef.current?.revert();
       ctxRef.current = null;
     };
-  }, []);
+  }, [resetKey]);
 
   const ensureTimeline = () => {
     if (tlRef.current || initializingRef.current || reducedMotionRef.current) return;
