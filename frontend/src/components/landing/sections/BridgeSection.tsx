@@ -4,6 +4,7 @@ import { useMemo, useRef } from "react";
 import { BRIDGE_CONTENT, bridgeParams } from "../content/bridgeContent";
 import { splitTextToWordChars } from "../motion/splitTextChars";
 import { CornerFrame } from "../primitives/CornerFrame";
+import { HeroBridgeLineOverlay } from "../primitives/HeroBridgeLineOverlay";
 import { useBridgeScroll } from "@/hooks/useBridgeScroll";
 
 const REDUCED_HEART_PATH =
@@ -65,6 +66,7 @@ function StaticReducedHeartSvg() {
 export function BridgeSection() {
   const sectionRef = useRef<HTMLElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
+  const lineOverlayRef = useRef<SVGSVGElement>(null);
   const leftLabelRef = useRef<HTMLParagraphElement>(null);
   const rightLabelRef = useRef<HTMLParagraphElement>(null);
   const headlineRef = useRef<HTMLHeadingElement>(null);
@@ -72,6 +74,7 @@ export function BridgeSection() {
   useBridgeScroll({
     sectionRef,
     frameRef,
+    lineOverlayRef,
     leftLabelRef,
     rightLabelRef,
     headlineRef,
@@ -91,6 +94,7 @@ export function BridgeSection() {
       className="bridge-section select-none"
     >
       <div className="bridge-viewport">
+        <HeroBridgeLineOverlay overlayRef={lineOverlayRef} />
         <CornerFrame frameRef={frameRef} />
         <StaticReducedHeartSvg />
 

@@ -16,6 +16,7 @@ import { MQ } from "../components/landing/motion/tokens";
 export type UseBridgeScrollRefs = {
   sectionRef: RefObject<HTMLElement | null>;
   frameRef: RefObject<HTMLDivElement | null>;
+  lineOverlayRef: RefObject<SVGSVGElement | null>;
   leftLabelRef: RefObject<HTMLParagraphElement | null>;
   rightLabelRef: RefObject<HTMLParagraphElement | null>;
   headlineRef: RefObject<HTMLHeadingElement | null>;
@@ -53,12 +54,16 @@ export function useBridgeScroll(refs: UseBridgeScrollRefs) {
       refreshBridgeScroll(40);
     };
 
+    const touchMq = window.matchMedia(MQ.touch);
     let lastWinW = window.innerWidth;
     let lastWinH = window.innerHeight;
     const onWindowResize = () => {
       const w = window.innerWidth;
       const h = window.innerHeight;
-      if (w !== lastWinW || h !== lastWinH) {
+      // Ignore mobile browser URL-bar height changes (matches ScrollTrigger ignoreMobileResize)
+      // so fast bottom-to-top touch flings do not trigger mid-scroll pin refreshes.
+      const heightChanged = !touchMq.matches && h !== lastWinH;
+      if (w !== lastWinW || heightChanged) {
         lastWinW = w;
         lastWinH = h;
         refreshBridgeScroll(120);
@@ -79,6 +84,8 @@ export function useBridgeScroll(refs: UseBridgeScrollRefs) {
 
         const mountForViewport = (isMobile: boolean) => {
           document.documentElement.setAttribute("data-bridge-pinned", "true");
+          const heroEl = pinEl.querySelector<HTMLElement>("#hero-section");
+          const heroContentEl = heroEl?.querySelector<HTMLElement>(".bp-container") ?? null;
 
           buildBridgeTimeline(
             gsap,
@@ -88,6 +95,7 @@ export function useBridgeScroll(refs: UseBridgeScrollRefs) {
               curtainEl,
               bridgeSectionEl,
               frameEl,
+              lineOverlayEl: refs.lineOverlayRef.current,
               leftLabelEl: refs.leftLabelRef.current,
               rightLabelEl: refs.rightLabelRef.current,
               headlineEl: refs.headlineRef.current,
@@ -98,6 +106,16 @@ export function useBridgeScroll(refs: UseBridgeScrollRefs) {
           return () => {
             document.documentElement.removeAttribute("data-bridge-pinned");
             frameEl.removeAttribute("data-frame-anim");
+            frameEl.removeAttribute("data-frame-owner");
+            heroEl?.removeAttribute("data-hero-svg-lines");
+            heroEl?.removeAttribute("data-hero-text-exiting");
+            if (heroContentEl) {
+              heroContentEl.style.pointerEvents = "";
+              heroContentEl.style.visibility = "";
+            }
+            if (refs.lineOverlayRef.current) {
+              refs.lineOverlayRef.current.style.visibility = "";
+            }
             refs.leftLabelRef.current?.removeAttribute("data-label-anim");
             refs.rightLabelRef.current?.removeAttribute("data-label-anim");
             refs.headlineRef.current?.removeAttribute("data-headline-anim");
@@ -144,5 +162,12 @@ export function useBridgeScroll(refs: UseBridgeScrollRefs) {
       setHeroBridgeProgress(0);
       setHeroMorphProgress(0);
     };
-  }, [refs.frameRef, refs.headlineRef, refs.leftLabelRef, refs.rightLabelRef, refs.sectionRef]);
+  }, [
+    refs.frameRef,
+    refs.headlineRef,
+    refs.leftLabelRef,
+    refs.lineOverlayRef,
+    refs.rightLabelRef,
+    refs.sectionRef,
+  ]);
 }

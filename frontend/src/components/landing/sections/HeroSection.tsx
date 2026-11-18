@@ -26,10 +26,12 @@ function MaskedWords({
     <Fragment key={`${w}-${i}`}>
       <span
         data-hero-word={indexed ? i : undefined}
-        className={`intro-line-mask ${spanClass}`}
+        className={`intro-line-mask hero-exit-mask ${spanClass}`}
       >
-        <span data-intro={introRole} className={spanClass}>
-          {w}
+        <span data-hero-exit={introRole} className={spanClass}>
+          <span data-intro={introRole} className={spanClass}>
+            {w}
+          </span>
         </span>
       </span>
       {i < words.length - 1 ? " " : null}
@@ -48,26 +50,32 @@ export function HeroSection() {
     >
       <HeroScrollAnimator />
       <HeroCoreBackground3D />
-      <div className="bp-container relative z-10 flex flex-1 flex-col">
+      <div data-hero-grid className="bp-container relative z-10 flex flex-1 flex-col">
         <div
           data-hero-float="eyebrows"
+          data-hero-cell="eyebrow"
           className="bp-border-t bp-border-l bp-border-r relative flex flex-wrap items-center justify-between gap-2 px-5 py-3 sm:px-8 sm:py-3.5"
         >
           <PixelXMarker corner="tl" />
           <PixelXMarker corner="tr" />
-          <span className="intro-line-mask inline-block align-bottom font-mono text-[11px] uppercase tracking-[0.08em] text-muted">
-            <span data-intro="eyebrow" className="inline-block align-bottom">
-              00 // UNIFIED ENTERPRISE CORE
+          <span className="intro-line-mask hero-exit-mask inline-block align-bottom font-mono text-[11px] uppercase tracking-[0.08em] text-muted">
+            <span data-hero-exit="eyebrow" className="inline-block align-bottom">
+              <span data-intro="eyebrow" className="inline-block align-bottom">
+                00 // UNIFIED ENTERPRISE CORE
+              </span>
             </span>
           </span>
-          <span className="intro-line-mask inline-block align-bottom font-mono text-[11px] uppercase tracking-[0.08em] text-accent">
-            <span data-intro="eyebrow" className="inline-block align-bottom">
-              MULTI-TENANT LEDGER ENGINE
+          <span className="intro-line-mask hero-exit-mask inline-block align-bottom font-mono text-[11px] uppercase tracking-[0.08em] text-accent">
+            <span data-hero-exit="eyebrow" className="inline-block align-bottom">
+              <span data-intro="eyebrow" className="inline-block align-bottom">
+                MULTI-TENANT LEDGER ENGINE
+              </span>
             </span>
           </span>
         </div>
 
         <BlueprintCell
+          dataHeroCell="headline"
           borders={{ top: true, right: true, bottom: true, left: true }}
           nodes={["tl", "tr", "bl", "br"]}
           className="flex flex-1 flex-col justify-center px-5 py-8 sm:px-8 sm:py-10 lg:py-10 2xl:py-14"
@@ -100,22 +108,26 @@ export function HeroSection() {
 
         <div className="grid lg:grid-cols-12">
           <BlueprintCell
+            dataHeroCell="subhead"
             borders={{ right: true, bottom: true, left: true }}
             nodes={["bl", "br"]}
             className="flex items-center px-5 py-6 sm:px-8 sm:py-7 lg:col-span-6 lg:py-7 2xl:col-span-7 2xl:py-9"
           >
             <PixelXMarker corner="tr" className="hidden lg:grid" />
-            <div data-hero-float="subhead">
-              <p
-                data-intro="subhead"
-                className="max-w-[48rem] font-mono text-[0.875rem] leading-[1.68] text-muted sm:text-[0.9375rem]"
-              >
-                {HERO.subheadline}
-              </p>
+            <div data-hero-float="subhead" className="hero-exit-mask">
+              <div data-hero-exit="subhead">
+                <p
+                  data-intro="subhead"
+                  className="max-w-[48rem] font-mono text-[0.875rem] leading-[1.68] text-muted sm:text-[0.9375rem]"
+                >
+                  {HERO.subheadline}
+                </p>
+              </div>
             </div>
           </BlueprintCell>
 
           <BlueprintCell
+            dataHeroCell="cta"
             borders={{ right: true, bottom: true }}
             nodes={["br"]}
             className="flex items-center justify-center border-l bp-border-l px-5 py-6 sm:px-8 sm:py-7 lg:col-span-6 lg:border-l-0 lg:py-7 xl:justify-end 2xl:col-span-5 2xl:py-9"
@@ -125,23 +137,27 @@ export function HeroSection() {
               data-hero-float="ctas"
               className="flex w-full flex-col items-stretch justify-center gap-3 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center xl:flex-nowrap xl:justify-end"
             >
-              <span className="intro-line-mask inline-flex max-sm:w-full">
-                <span data-intro="cta-item" className="inline-flex max-sm:w-full">
-                  <SweepPillCta
-                    href={HERO.primaryCta.href}
-                    label={HERO.primaryCta.label}
-                    size="lg"
-                    className="max-sm:w-full"
-                  />
+              <span className="intro-line-mask hero-exit-mask hero-exit-mask--cta inline-flex max-sm:w-full">
+                <span data-hero-exit="cta" className="inline-flex max-sm:w-full">
+                  <span data-intro="cta-item" className="inline-flex max-sm:w-full">
+                    <SweepPillCta
+                      href={HERO.primaryCta.href}
+                      label={HERO.primaryCta.label}
+                      size="lg"
+                      className="max-sm:w-full"
+                    />
+                  </span>
                 </span>
               </span>
-              <span className="intro-line-mask inline-flex max-sm:w-full">
-                <span data-intro="cta-item" className="inline-flex max-sm:w-full">
-                  <RollingLink
-                    href={HERO.secondaryCta.href}
-                    label={HERO.secondaryCta.label}
-                    className="btn btn-glass btn-lg rounded-md border border-dotted border-line font-mono text-[0.8125rem] uppercase tracking-[0.04em] max-sm:w-full"
-                  />
+              <span className="intro-line-mask hero-exit-mask hero-exit-mask--cta inline-flex max-sm:w-full">
+                <span data-hero-exit="cta" className="inline-flex max-sm:w-full">
+                  <span data-intro="cta-item" className="inline-flex max-sm:w-full">
+                    <RollingLink
+                      href={HERO.secondaryCta.href}
+                      label={HERO.secondaryCta.label}
+                      className="btn btn-glass btn-lg rounded-md border border-dotted border-line font-mono text-[0.8125rem] uppercase tracking-[0.04em] max-sm:w-full"
+                    />
+                  </span>
                 </span>
               </span>
             </div>

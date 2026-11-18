@@ -42,6 +42,7 @@ export function PixelXMarker({
     return (
       <span
         aria-hidden="true"
+        data-hero-marker="true"
         className={cn(
           "pointer-events-none absolute z-10 grid size-[11px] place-items-center bg-[var(--nc-bg)] text-[var(--nc-fg)]",
           CORNER_POSITION[corner],
@@ -69,6 +70,7 @@ export function BlueprintCell({
   borders,
   nodes,
   dataWipe,
+  dataHeroCell,
   className,
   children,
 }: {
@@ -76,12 +78,14 @@ export function BlueprintCell({
   borders?: BlueprintBorders;
   nodes?: readonly CornerNode[];
   dataWipe?: string;
+  dataHeroCell?: "eyebrow" | "headline" | "subhead" | "cta";
   className?: string;
   children: ReactNode;
 }) {
   return (
     <Tag
       data-px-wipe={dataWipe}
+      data-hero-cell={dataHeroCell}
       className={cn(
         "relative",
         borders?.top && "bp-border-t",

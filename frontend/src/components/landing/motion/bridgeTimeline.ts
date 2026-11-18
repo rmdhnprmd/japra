@@ -7,9 +7,12 @@ import {
   applyBridgeLayoutCssVars,
   computeBridgeFrameLayout,
   computeTargetHeartLayout,
+  measureHeroGridMetrics,
   readRootRemScale,
+  type HeroGridMetrics,
 } from "../hero/core/bridgeLayout";
 import { setHeroBridgeProgress, setHeroMorphProgress } from "../hero/core/bridgeProgressStore";
+import { updateHeroBridgeOverlay } from "../primitives/HeroBridgeLineOverlay";
 import { queryHeroTextScrollTargets, scheduleHeroTextExit } from "./heroTextScroll";
 
 type GsapInstance = typeof import("gsap")["gsap"];
@@ -20,6 +23,7 @@ export type BridgeTimelineRefs = {
   curtainEl: HTMLElement;
   bridgeSectionEl: HTMLElement;
   frameEl: HTMLElement;
+  lineOverlayEl: SVGSVGElement | null;
   leftLabelEl: HTMLElement | null;
   rightLabelEl: HTMLElement | null;
   headlineEl: HTMLElement | null;
@@ -32,6 +36,7 @@ type FrameMetrics = {
   mobileRightPhase2Y: number;
   mobileLeftPhase3Y: number;
   mobileRightPhase3Y: number;
+  heroGrid: HeroGridMetrics;
 };
 
 function readCssToken(
@@ -46,6 +51,8 @@ function readCssToken(
 function measureFrameMetrics(
   bridgeSectionEl: HTMLElement,
   frameEl: HTMLElement,
+  heroSection: HTMLElement | null,
+  viewportEl: HTMLElement | null,
   leftLabelEl: HTMLElement | null,
   rightLabelEl: HTMLElement | null,
   headlineEl: HTMLElement | null,
@@ -75,6 +82,7 @@ function measureFrameMetrics(
   const headlineHeightPx = headlineEl ? headlineEl.offsetHeight : 0;
 
   const layout = computeBridgeFrameLayout(viewportW, viewportH, remScale);
+  const heroGrid = measureHeroGridMetrics(heroSection, viewportEl, layout);
   applyBridgeLayoutCssVars(bridgeSectionEl, frameEl, layout);
 
   if (isMobile) {
@@ -138,6 +146,7 @@ function measureFrameMetrics(
       mobileRightPhase2Y: phase2BottomCenterY - rightRestCenterY,
       mobileLeftPhase3Y: phase3TopCenterY - leftRestCenterY,
       mobileRightPhase3Y: phase3BottomCenterY - rightRestCenterY,
+      heroGrid,
     };
   }
 
@@ -165,8 +174,15 @@ function measureFrameMetrics(
     mobileRightPhase2Y: 0,
     mobileLeftPhase3Y: 0,
     mobileRightPhase3Y: 0,
+    heroGrid,
   };
 }
+
+const HERO_TEXT_EXIT_DURATION = 0.17;
+const HERO_TEXT_HIDDEN_AT = 0.175;
+const LINE_MORPH_START = 0.18;
+const FRAME_HANDOFF_AT = 0.4;
+const LINE_MORPH_DURATION = FRAME_HANDOFF_AT - LINE_MORPH_START;
 
 function toggleBoolAttr(el: HTMLElement | null, attr: string, active: boolean) {
   if (!el) return;
@@ -179,9 +195,9 @@ function toggleBoolAttr(el: HTMLElement | null, attr: string, active: boolean) {
  * Hero -> Bridge -> Eight Guarantees transition.
  *
  * Phases (timeline progress 0 -> 1, ease: "none" at timeline level):
- * - Phase 1 (0.00 -> 0.25): Hero headline/subhead parallax exit + CTA drop/fade + 3D knot centers
- * - Phase 2 (0.25 -> 0.50): Viewfinder frame + mono labels fade in, backdrop morphs black -> lavender
- * - Phase 3 (0.50 -> 0.80): Frame expands to viewport, full purple duotone 3D, split-text char reveal
+ * - Phase 1 (0.00 -> 0.17): Hero text & CTA bottom-to-top masked exit while blueprint grid stays open
+ * - Phase 2 (0.18 -> 0.40): Blueprint grid Dot-Fuse + Slide-Dock contraction into 4:3 Bridge viewfinder
+ * - Phase 3 (0.40 -> 0.80): DOM CornerFrame expand to viewport, purple duotone 3D, split-text char reveal
  * - Phase 4 (0.80 -> 1.00): Purple curtain wipes upward via clip-path revealing Eight Guarantees
  */
 export function buildBridgeTimeline(
@@ -195,15 +211,16 @@ export function buildBridgeTimeline(
     curtainEl,
     bridgeSectionEl,
     frameEl,
+    lineOverlayEl,
     leftLabelEl,
     rightLabelEl,
     headlineEl,
   } = refs;
 
   const heroSection = pinEl.querySelector<HTMLElement>("#hero-section");
+  const viewportEl = bridgeSectionEl.querySelector<HTMLElement>(".bridge-viewport");
   const heroContent = heroSection?.querySelector<HTMLElement>(".bp-container") ?? null;
   const heroTextTargets = queryHeroTextScrollTargets(gsap, heroSection);
-  const ctas = heroSection?.querySelector<HTMLElement>('[data-hero-float="ctas"]') ?? null;
   const vignette = heroSection?.querySelector<HTMLElement>("[data-hero-vignette]") ?? null;
   const chars = headlineEl
     ? gsap.utils.toArray<HTMLElement>("[data-bridge-char]", headlineEl)
@@ -224,11 +241,18 @@ export function buildBridgeTimeline(
   let metrics = measureFrameMetrics(
     bridgeSectionEl,
     frameEl,
+    heroSection,
+    viewportEl,
     leftLabelEl,
     rightLabelEl,
     headlineEl,
     isMobile,
   );
+
+  heroSection?.setAttribute("data-hero-svg-lines", "true");
+  const lineMorphProxy = { value: 0 };
+  let lastRenderedLineMorph = 0;
+  updateHeroBridgeOverlay(lineOverlayEl, metrics.heroGrid, 0);
 
   const pinPercent = isMobile
     ? BRIDGE_TIMING.mobilePinPercent
@@ -236,8 +260,9 @@ export function buildBridgeTimeline(
 
   // Cache boolean DOM states so scroll ticks only touch `.style`/attributes when transitioning.
   let lastHeroPointerNone: boolean | null = null;
+  let lastHeroTextExiting: boolean | null = null;
   let lastHeroHidden: boolean | null = null;
-  let lastBridgeHidden: boolean | null = null;
+  let lastFrameDomOwner: boolean | null = null;
   let lastCurtainHidden: boolean | null = null;
 
   let lastVignetteAnim: boolean | null = null;
@@ -248,10 +273,23 @@ export function buildBridgeTimeline(
   let lastCurtainMode: "none" | "bg" | "wipe" | null = null;
 
   const syncVisibilityState = (progress: number) => {
-    const heroPointerNone = progress > 0.18;
-    const heroHidden = progress > 0.24;
-    const bridgeHidden = progress < 0.22;
+    const heroPointerNone = progress > 0.04;
+    // Keep `.hero-exit-mask` clipping active slightly past `HERO_TEXT_HIDDEN_AT` so forward & reverse transitions overlap safely.
+    const heroTextExiting = progress > 0.0005 && progress <= LINE_MORPH_START;
+    const heroHidden = progress > HERO_TEXT_HIDDEN_AT;
+    const frameDomOwner = progress >= FRAME_HANDOFF_AT;
     const curtainHidden = progress >= 0.998;
+
+    if (progress <= LINE_MORPH_START && lastRenderedLineMorph !== 0) {
+      lastRenderedLineMorph = 0;
+      lineMorphProxy.value = 0;
+      updateHeroBridgeOverlay(lineOverlayEl, metrics.heroGrid, 0);
+    }
+
+    if (heroSection && heroTextExiting !== lastHeroTextExiting) {
+      lastHeroTextExiting = heroTextExiting;
+      toggleBoolAttr(heroSection, "data-hero-text-exiting", heroTextExiting);
+    }
 
     if (heroContent) {
       if (heroPointerNone !== lastHeroPointerNone) {
@@ -263,10 +301,16 @@ export function buildBridgeTimeline(
         heroContent.style.visibility = heroHidden ? "hidden" : "";
       }
     }
-    if (bridgeHidden !== lastBridgeHidden) {
-      lastBridgeHidden = bridgeHidden;
-      bridgeSectionEl.style.visibility = bridgeHidden ? "hidden" : "";
+
+    if (frameDomOwner !== lastFrameDomOwner) {
+      lastFrameDomOwner = frameDomOwner;
+      if (frameDomOwner) frameEl.setAttribute("data-frame-owner", "dom");
+      else frameEl.removeAttribute("data-frame-owner");
+      if (lineOverlayEl) {
+        lineOverlayEl.style.visibility = frameDomOwner ? "hidden" : "";
+      }
     }
+
     if (curtainHidden !== lastCurtainHidden) {
       lastCurtainHidden = curtainHidden;
       curtainEl.style.visibility = curtainHidden ? "hidden" : "";
@@ -279,7 +323,7 @@ export function buildBridgeTimeline(
       toggleBoolAttr(vignette, "data-vignette-anim", vignetteAnim);
     }
 
-    const frameAnim = progress >= 0.23 && progress <= 0.58;
+    const frameAnim = progress >= 0.39 && progress <= 0.58;
     if (frameAnim !== lastFrameAnim) {
       lastFrameAnim = frameAnim;
       toggleBoolAttr(frameEl, "data-frame-anim", frameAnim);
@@ -327,12 +371,21 @@ export function buildBridgeTimeline(
     a.mobileLeftPhase2Y !== b.mobileLeftPhase2Y ||
     a.mobileRightPhase2Y !== b.mobileRightPhase2Y ||
     a.mobileLeftPhase3Y !== b.mobileLeftPhase3Y ||
-    a.mobileRightPhase3Y !== b.mobileRightPhase3Y;
+    a.mobileRightPhase3Y !== b.mobileRightPhase3Y ||
+    a.heroGrid.svgWidth !== b.heroGrid.svgWidth ||
+    a.heroGrid.svgHeight !== b.heroGrid.svgHeight ||
+    a.heroGrid.heroLeft !== b.heroGrid.heroLeft ||
+    a.heroGrid.heroBottom !== b.heroGrid.heroBottom ||
+    a.heroGrid.compactLeft !== b.heroGrid.compactLeft ||
+    a.heroGrid.compactBottom !== b.heroGrid.compactBottom ||
+    a.heroGrid.bottomSplit.mode !== b.heroGrid.bottomSplit.mode;
 
   const refreshMetrics = () =>
     measureFrameMetrics(
       bridgeSectionEl,
       frameEl,
+      heroSection,
+      viewportEl,
       leftLabelEl,
       rightLabelEl,
       headlineEl,
@@ -341,8 +394,14 @@ export function buildBridgeTimeline(
 
   let prevMetricsBeforeRefresh: FrameMetrics | null = null;
   let tl: gsap.core.Timeline | null = null;
+
   tl = gsap.timeline({
     defaults: { ease: "none" },
+    onUpdate: () => {
+      if (tl) {
+        syncVisibilityState(tl.progress());
+      }
+    },
     scrollTrigger: {
       trigger: pinEl,
       start: "top top",
@@ -350,7 +409,7 @@ export function buildBridgeTimeline(
       pin: true,
       pinSpacing: true,
       anticipatePin: 1,
-      scrub: BRIDGE_TIMING.scrub,
+      scrub: isMobile ? BRIDGE_TIMING.mobileScrub : BRIDGE_TIMING.scrub,
       invalidateOnRefresh: true,
       refreshPriority: BRIDGE_TIMING.refreshPriority,
       // Update metrics ONCE BEFORE ScrollTrigger's invalidateOnRefresh re-evaluates tween getters.
@@ -367,10 +426,11 @@ export function buildBridgeTimeline(
             tl.progress(self.progress);
           }
         }
-        syncVisibilityState(self.progress);
-      },
-      onUpdate: (self) => {
-        syncVisibilityState(self.progress);
+        const activeProgress = tl ? tl.progress() : self.progress;
+        syncVisibilityState(activeProgress);
+        const clampedMorph = activeProgress <= LINE_MORPH_START ? 0 : lineMorphProxy.value;
+        lastRenderedLineMorph = clampedMorph;
+        updateHeroBridgeOverlay(lineOverlayEl, metrics.heroGrid, clampedMorph);
       },
     },
   });
@@ -407,24 +467,27 @@ export function buildBridgeTimeline(
     0.25,
   );
 
-  /* ---- Phase 1 (0.00 -> 0.25): Hero Exit ---- */
-  scheduleHeroTextExit(tl, heroTextTargets, { exitDuration: 0.22 });
-  if (ctas) {
-    tl.fromTo(
-      ctas,
-      { yPercent: 0, opacity: 1 },
-      { yPercent: 34, opacity: 0, duration: 0.21, ease: "power2.in" },
-      0,
-    );
-  }
-  if (heroContent) {
-    tl.fromTo(
-      heroContent,
-      { opacity: 1 },
-      { opacity: 0, duration: 0.12, ease: "power2.inOut" },
-      0.11,
-    );
-  }
+  /* ---- Phase 1 (0.00 -> 0.17): Hero Text & CTA Exit -> Line Morph (0.18 -> 0.40) ---- */
+  scheduleHeroTextExit(tl, heroTextTargets, {
+    exitDuration: HERO_TEXT_EXIT_DURATION,
+    mode: "mask",
+  });
+
+  tl.fromTo(
+    lineMorphProxy,
+    { value: 0 },
+    {
+      value: 1,
+      duration: LINE_MORPH_DURATION,
+      ease: "none",
+      onUpdate: () => {
+        lastRenderedLineMorph = lineMorphProxy.value;
+        updateHeroBridgeOverlay(lineOverlayEl, metrics.heroGrid, lineMorphProxy.value);
+      },
+    },
+    LINE_MORPH_START,
+  );
+
   if (vignette) {
     tl.fromTo(
       vignette,
@@ -434,13 +497,8 @@ export function buildBridgeTimeline(
     );
   }
 
-  /* ---- Phase 2 (0.25 -> 0.50): Viewfinder Appears + Color Morph Begins ---- */
-  tl.fromTo(
-    frameEl,
-    { opacity: 0, scale: 0.92, "--bridge-expand": 0 },
-    { opacity: 1, scale: 1, "--bridge-expand": 0, duration: 0.15, ease: "power2.out" },
-    0.25,
-  );
+  /* ---- Phase 2 (0.25 -> 0.50): Viewfinder Dock + Color Morph Begins ---- */
+  gsap.set(frameEl, { opacity: 1, scale: 1, "--bridge-expand": 0 });
 
   if (leftLabelEl) {
     if (isMobile) {
@@ -498,8 +556,9 @@ export function buildBridgeTimeline(
   );
 
   /* ---- Phase 3 (0.50 -> 0.80): Frame Expand + Full Purple + Split-Text Reveal ---- */
-  tl.to(
+  tl.fromTo(
     frameEl,
+    { "--bridge-expand": 0 },
     {
       "--bridge-expand": 1,
       duration: 0.15,
