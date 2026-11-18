@@ -52,3 +52,4 @@
 .next/
 /docs/
 *.pen
+/frontend/public/models/
