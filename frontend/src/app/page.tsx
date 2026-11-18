@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { AboutSection } from "@/components/landing/sections/AboutSection";
 import { ArchitectureSection } from "@/components/landing/sections/ArchitectureSection";
 import { BridgeSection } from "@/components/landing/sections/BridgeSection";
 import { CapabilitiesDialSection } from "@/components/landing/sections/CapabilitiesDialSection";
@@ -164,7 +163,6 @@ export default async function CompanyProfilePage() {
           </div>
 
           <ExplainerSection />
-          <AboutSection />
         </div>
 
         <SocialProofSection />

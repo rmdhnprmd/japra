@@ -6,7 +6,7 @@
 export const NAV_ITEMS = [
   { label: "Solutions & Modules", href: "/#modules" },
   { label: "Architecture", href: "/#architecture" },
-  { label: "About Us", href: "/#about" },
+  { label: "About Us", href: "/about" },
   { label: "Pricing", href: "/pricing" },
 ] as const;
 
@@ -19,6 +19,7 @@ export const HEADER_ACTIONS = {
 export const FOOTER = {
   greeting: "One control system for multi-branch growth across Indonesia.",
   ecosystem: [
+    { label: "About Us", href: "/about" },
     { label: "Pricing & Plans", href: "/pricing" },
     { label: "Modules", href: "/#modules" },
     { label: "Architecture", href: "/#architecture" },

@@ -37,16 +37,32 @@ const PIXEL_ARROW_TR_RECTS = (
   </>
 );
 
-/** Company profile & track record in north.cloud Obsidian Black asymmetric blueprint grid. */
+/** Company profile & track record for the dedicated /about route in north.cloud Obsidian Black blueprint grid. */
 export function AboutSection() {
   return (
     <section
       id="about"
       data-scroll-theme="black"
       aria-labelledby="about-title"
-      className="pb-16 sm:pb-24 lg:pb-28"
+      className="pt-28 pb-16 sm:pt-32 sm:pb-20 lg:pt-36 lg:pb-24"
     >
       <div className="bp-container">
+        <BlueprintCell
+          borders={{ top: true, right: true, bottom: true, left: true }}
+          nodes={["tl", "tr", "bl", "br"]}
+          className="px-5 py-8 sm:px-8 sm:py-10 lg:px-10 lg:py-12"
+        >
+          <p className="font-mono text-xs tracking-[0.14em] text-[#d591fe] uppercase">
+            00 // {ABOUT.legalName} · {ABOUT.brand}
+          </p>
+          <h1
+            id="about-title"
+            className="font-display mt-4 max-w-[18ch] text-[clamp(2.5rem,6vw,5.25rem)] leading-[0.94] font-semibold tracking-[-0.035em] text-[var(--nc-strong)] uppercase"
+          >
+            {ABOUT.title}
+          </h1>
+        </BlueprintCell>
+
         <div className="grid lg:grid-cols-12">
           {/* Left 50% Tall Cell: Vision & Numbered Missions */}
           <BlueprintCell
@@ -56,11 +72,8 @@ export function AboutSection() {
           >
             <div>
               <p className="font-mono text-xs tracking-[0.14em] text-[var(--nc-muted)] uppercase">
-                {ABOUT.legalName} · {ABOUT.brand}
+                Vision &amp; Mission
               </p>
-              <h2 id="about-title" className="sr-only">
-                {ABOUT.title}
-              </h2>
               <blockquote
                 data-reveal
                 className="font-display mt-6 max-w-[20ch] text-[clamp(1.75rem,3.4vw,2.9rem)] leading-[1.04] font-semibold tracking-[-0.03em] text-[var(--nc-strong)] uppercase"
