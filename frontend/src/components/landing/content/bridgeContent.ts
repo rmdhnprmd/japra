@@ -92,8 +92,10 @@ export const BRIDGE_TIMING = {
   mobilePinPercent: 200,
   /** Viewport width breakpoint separating desktop vs simplified mobile frame/duration. */
   mobileBreakpointPx: 768,
-  /** GSAP ScrollTrigger scrub smoothing factor. */
-  scrub: 0.85,
+  /** GSAP ScrollTrigger scrub smoothing factor on desktop. */
+  scrub: 0.28,
+  /** Tighter scrub on mobile so fast upward touch flings never lag behind at scroll top. */
+  mobileScrub: 0.12,
   /** ScrollTrigger refresh priority (runs above CapabilitiesDial 1.5 and Architecture 1). */
   refreshPriority: 3,
 } as const;

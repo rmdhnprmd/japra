@@ -3,11 +3,11 @@
 import { useCallback } from "react";
 import { loadScrollTrigger } from "./load-gsap";
 import { registerScrollEngine } from "./scroll-control";
-import { HEADER_OFFSET } from "./tokens";
+import { HEADER_OFFSET, MQ } from "./tokens";
 import { useIdleEffect } from "./use-idle-effect";
 
-const TRACKPAD_LERP = 0.1;
-const MOUSE_WHEEL_LERP = 0.068;
+const TRACKPAD_LERP = 0.24;
+const MOUSE_WHEEL_LERP = 0.15;
 
 type LegacyWheelEvent = WheelEvent & { wheelDeltaY?: number };
 type GsapInstance = Awaited<ReturnType<typeof loadScrollTrigger>>["gsap"];
@@ -87,6 +87,9 @@ function createLenisTicker(
  */
 export function SmoothScroll() {
   const init = useCallback(async (isCancelled: () => boolean) => {
+    // Keep touch-primary mobile devices on pure native scrolling without non-passive touch listeners.
+    if (window.matchMedia(MQ.touch).matches) return;
+
     const [{ default: Lenis }, { gsap, ScrollTrigger }] = await Promise.all([
       import("lenis"),
       loadScrollTrigger(),
@@ -102,7 +105,8 @@ export function SmoothScroll() {
       wheelMultiplier: 1.0,
       touchMultiplier: 1.0,
       syncTouch: false,
-      anchors: { offset: HEADER_OFFSET, duration: 1.2 },
+      stopInertiaOnNavigate: true,
+      anchors: { offset: HEADER_OFFSET, duration: 0.85 },
       virtualScroll: (data) => (virtualScrollHandler ? virtualScrollHandler(data) : true),
     });
 

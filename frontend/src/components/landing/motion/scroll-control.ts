@@ -31,7 +31,7 @@ export function scrollToTarget(selector: string) {
   const el = document.querySelector<HTMLElement>(selector);
   if (!el) return;
   if (engine) {
-    engine.scrollTo(el, { offset: HEADER_OFFSET, duration: 1.2 });
+    engine.scrollTo(el, { offset: HEADER_OFFSET, duration: 0.85 });
   } else {
     const top = el.getBoundingClientRect().top + window.scrollY + HEADER_OFFSET;
     window.scrollTo({ top, behavior: "smooth" });

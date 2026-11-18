@@ -46,8 +46,14 @@ export function setupCapabilitiesScrollTrigger({
   applyDrumPose,
 }: SetupCapabilitiesScrollParams): () => void {
   const mm = gsap.matchMedia();
+  const isTouchDevice = window.matchMedia(MQ.touch).matches;
 
-  const setupPinnedDrum = (radius: number, scrollMultiplier: number, fadeOnly = false) => {
+  const setupPinnedDrum = (
+    radius: number,
+    scrollMultiplier: number,
+    fadeOnly = false,
+    allowSnap = true,
+  ) => {
     radiusRef.current = radius;
     isPinnedModeRef.current = true;
     stageFadeOnlyRef.current = fadeOnly;
@@ -66,6 +72,8 @@ export function setupCapabilitiesScrollTrigger({
 
     refreshStageMetrics();
 
+    const enableSnap = allowSnap && !isTouchDevice;
+
     const tl = gsap.timeline({
       scrollTrigger: {
         trigger: pinEl,
@@ -80,16 +88,20 @@ export function setupCapabilitiesScrollTrigger({
         pin: true,
         pinSpacing: true,
         anticipatePin: 1,
-        scrub: 0.4,
+        scrub: isTouchDevice || !allowSnap ? 0.14 : 0.24,
         onRefresh: refreshStageMetrics,
-        snap: {
-          snapTo: 1 / (itemsCount - 1),
-          duration: { min: 0.15, max: 0.32 },
-          delay: 0.22,
-          ease: "power2.out",
-          inertia: false,
-          directional: false,
-        },
+        ...(enableSnap
+          ? {
+              snap: {
+                snapTo: 1 / (itemsCount - 1),
+                duration: { min: 0.15, max: 0.32 },
+                delay: 0.22,
+                ease: "power2.out",
+                inertia: false,
+                directional: false,
+              },
+            }
+          : {}),
         // Runs after HeroScrollAnimator (2) and before ArchitectureAnimator (1)
         refreshPriority: 1.5,
       },
@@ -124,7 +136,9 @@ export function setupCapabilitiesScrollTrigger({
   mm.add(`${MQ.motion} and ${MQ.tablet}`, () => setupPinnedDrum(TABLET_RADIUS, 1.25, true));
 
   /* ---- Mobile (< 640px) ---- */
-  mm.add(`${MQ.motion} and ${MQ.mobile}`, () => setupPinnedDrum(MOBILE_RADIUS, 1.2, true));
+  mm.add(`${MQ.motion} and ${MQ.mobile}`, () =>
+    setupPinnedDrum(MOBILE_RADIUS, 1.2, true, false),
+  );
 
   scheduleScrollTriggerRefresh(ScrollTrigger);
 

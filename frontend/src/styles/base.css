@@ -2,9 +2,15 @@
 
 @import "lenis/dist/lenis.css";
 
-html,
-body {
-  /* Lenis drives smooth scrolling; native smooth scroll would fight it. */
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+html.lenis,
+html.lenis body {
+  /* Lenis drives smooth scrolling on pointer devices; native smooth scroll would fight it. */
   scroll-behavior: auto !important;
 }
 

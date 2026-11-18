@@ -168,7 +168,7 @@ export function NorthStageController() {
               trigger: portal,
               start: "bottom 75%",
               end: "bottom 15%",
-              scrub: 0.5,
+              scrub: 0.22,
               invalidateOnRefresh: true,
               refreshPriority: 0,
               onRefresh: syncNavTone,
@@ -198,7 +198,7 @@ export function NorthStageController() {
                 trigger: portal,
                 start: "top 98%",
                 end: "top 18%",
-                scrub: 0.35,
+                scrub: 0.18,
                 invalidateOnRefresh: true,
                 // Runs after CapabilitiesDial pin (1.5) so pin spacing is settled.
                 refreshPriority: 0,
@@ -233,7 +233,7 @@ export function NorthStageController() {
                 trigger: el,
                 start: isHeader ? "top 92%" : "top 88%",
                 end: isHeader ? "top 48%" : "top 40%",
-                scrub: 0.4,
+                scrub: 0.2,
                 invalidateOnRefresh: true,
                 refreshPriority: 0,
                 onUpdate: (self) => {

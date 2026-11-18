@@ -16,6 +16,7 @@ export const HEADER_OFFSET = -80;
 export const MQ = {
   motion: "(prefers-reduced-motion: no-preference)",
   reduce: "(prefers-reduced-motion: reduce)",
+  touch: "(hover: none) and (pointer: coarse)",
   desktop: "(min-width: 1024px)",
   tablet: "(min-width: 640px) and (max-width: 1023px)",
   mobile: "(max-width: 639px)",
