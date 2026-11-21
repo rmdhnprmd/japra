@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Funnel_Display, JetBrains_Mono, Onest } from "next/font/google";
+import { PublicPointerEffects } from "@/components/landing/pointer/PublicPointerEffects";
 import { AgentationDev } from "@/components/landing/primitives/AgentationDev";
 import { getSiteUrl } from "@/lib/site-url";
 import "./globals.css";
@@ -76,11 +77,33 @@ const themeScript = `
   el.classList.remove('light');
   el.classList.add('dark');
   var h=window.location.hash;
-  if(window.location.pathname==='/'&&(!h||h==='#top')&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches&&window.scrollY<48){
-    el.setAttribute('data-intro-state','pending');
-    setTimeout(function(){if(el.getAttribute('data-intro-state')==='pending'){el.setAttribute('data-intro-timed-out','1');el.setAttribute('data-intro-state','done');}},7000);
-  }else{
+  var prefersReduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var navEntry=performance.getEntriesByType&&performance.getEntriesByType('navigation')[0];
+  var navType=navEntry?navEntry.type:'navigate';
+  var savedRaw=null;
+  try{savedRaw=window.sessionStorage.getItem('japra:landing:scrollY');}catch(_){}
+  var savedY=savedRaw!==null?Number(savedRaw):0;
+  var isRestoreNav=navType==='reload'||navType==='back_forward';
+  var shouldRestore=window.location.pathname==='/'&&(!h||h==='#top')&&!prefersReduce&&isRestoreNav&&Number.isFinite(savedY)&&savedY>=48;
+  if(shouldRestore){
+    if('scrollRestoration' in history){history.scrollRestoration='manual';}
+    window.__japraRestoreScrollY=savedY;
     el.setAttribute('data-intro-state','done');
+    el.setAttribute('data-scroll-restoring','1');
+    setTimeout(function(){
+      if(el.getAttribute('data-scroll-restoring')==='1'){
+        el.removeAttribute('data-scroll-restoring');
+        if('scrollRestoration' in history){history.scrollRestoration='auto';}
+      }
+    },1800);
+  }else{
+    if('scrollRestoration' in history){history.scrollRestoration='auto';}
+    if(window.location.pathname==='/'&&(!h||h==='#top')&&!prefersReduce&&window.scrollY<48){
+      el.setAttribute('data-intro-state','pending');
+      setTimeout(function(){if(el.getAttribute('data-intro-state')==='pending'){el.setAttribute('data-intro-timed-out','1');el.setAttribute('data-intro-state','done');}},7000);
+    }else{
+      el.setAttribute('data-intro-state','done');
+    }
   }
 }catch(e){}})();
 `;
@@ -102,6 +125,7 @@ export default function RootLayout({
       </head>
       <body className="min-h-svh overflow-x-clip">
         {children}
+        <PublicPointerEffects />
         {process.env.NODE_ENV === "development" && <AgentationDev />}
       </body>
     </html>

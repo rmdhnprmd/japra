@@ -5,3 +5,13 @@
 @import "../styles/tokens.css";
 @import "../styles/base.css";
 @import "../styles/components.css";
+
+/* Lock initial first-paint ground to Alabaster during Act 1 preloader so Obsidian never flashes before landing.css parses */
+@media (prefers-reduced-motion: no-preference) {
+  html[data-intro-state="pending"],
+  html[data-intro-state="pending"] body,
+  html[data-intro-state="running"],
+  html[data-intro-state="running"] body {
+    background-color: var(--intro-bg, #eef0f4);
+  }
+}

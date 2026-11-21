@@ -1,64 +1,69 @@
-export type OgImageVariant = "home" | "login";
+export type OgImageVariant = "home" | "pricing" | "about" | "login";
 
 export const OG_IMAGE_SIZE = { width: 1200, height: 630 };
+export const OG_IMAGE_VERSION = "2";
 
-export const PILL_STYLES = {
-  lavender: {
-    backgroundColor: "#251933",
-    border: "1px solid rgba(213, 145, 254, 0.36)",
-    color: "#d591fe",
-  },
-  sky: {
-    backgroundColor: "#1b222c",
-    border: "1px solid rgba(175, 184, 194, 0.32)",
-    color: "#afb8c2",
-  },
-  mint: {
-    backgroundColor: "#0e2923",
-    border: "1px solid rgba(52, 211, 153, 0.32)",
-    color: "#6ee7b7",
-  },
-} as const;
-
-export type PillTone = keyof typeof PILL_STYLES;
-
-export interface OgPill {
+export interface OgSpecItem {
   label: string;
-  tone: PillTone;
+  accent?: boolean;
 }
 
 export interface OgVariantContent {
   badge: string;
   headlinePrimary: string;
-  headlineAccent: string;
+  headlineSoft: string;
   summary: string;
-  pills: ReadonlyArray<OgPill>;
+  specs: ReadonlyArray<OgSpecItem>;
+  routeLabel: string;
 }
 
 export const OG_VARIANTS: Record<OgImageVariant, OgVariantContent> = {
   home: {
-    badge: "MULTI-BRANCH CLOUD ERP & POS",
-    headlinePrimary: "One source of truth.",
-    headlineAccent: "Multi-branch operations without friction.",
+    badge: "00 // MULTI-BRANCH CLOUD ERP & POS",
+    headlinePrimary: "ONE SOURCE OF TRUTH.",
+    headlineSoft: "MULTI-BRANCH OPERATIONS WITHOUT FRICTION.",
     summary:
       "Sub-10ms POS checkout, 72-hour offline continuity, automated double-entry ledger, and 24 SoD control rules across every branch.",
-    pills: [
-      { label: "< 10ms POS Checkout", tone: "lavender" },
-      { label: "72h Offline Continuity", tone: "sky" },
-      { label: "PSAK 202 · PostgreSQL RLS", tone: "mint" },
+    specs: [
+      { label: "Book a Business Demo", accent: true },
+      { label: "< 10ms POS · 72h Offline" },
     ],
+    routeLabel: "japra.com",
+  },
+  pricing: {
+    badge: "00 // PRICING & BRANCH LICENSING",
+    headlinePrimary: "PLANS THAT SCALE",
+    headlineSoft: "WITH EVERY ACTIVE BRANCH.",
+    summary:
+      "Start with a 14-day free trial, then pay per active branch. Every plan includes 72-hour offline POS and strict per-company tenant isolation.",
+    specs: [
+      { label: "14-Day Free Trial", accent: true },
+      { label: "5 Tiers · 9 Parameters" },
+    ],
+    routeLabel: "japra.com/pricing",
+  },
+  about: {
+    badge: "00 // PT JAPRA SOLUSI TEKNOLOGI",
+    headlinePrimary: "THE OPERATING SYSTEM",
+    headlineSoft: "FOR MULTI-BRANCH BUSINESS.",
+    summary:
+      "Unified ERP and POS infrastructure connecting storefront checkout, warehouse stock, and verified double-entry accounting across Southeast Asia.",
+    specs: [
+      { label: "Japra Technologies", accent: true },
+      { label: "PSAK 202 · PostgreSQL RLS" },
+    ],
+    routeLabel: "japra.com/about",
   },
   login: {
-    badge: "APP.JAPRA.COM · TENANT WORKSPACE",
-    headlinePrimary: "Sign in to your workspace.",
-    headlineAccent: "Role-aware access across every branch.",
+    badge: "APP.JAPRA.COM // TENANT WORKSPACE",
+    headlinePrimary: "SIGN IN TO WORKSPACE.",
+    headlineSoft: "ROLE-AWARE ACCESS ACROSS EVERY BRANCH.",
     summary:
-      "Authenticate via Work Email, Enterprise SSO, or Branch Staff ID with 2FA/MFA protection and Host-Only session binding.",
-    pills: [
-      { label: "Work Email & Zero JIT SSO", tone: "lavender" },
-      { label: "Branch Staff ID & POS Handoff", tone: "sky" },
-      { label: "TOTP & FIDO2 WebAuthn 2FA", tone: "mint" },
+      "Authenticate via Work Email, Enterprise SSO, or Branch Staff ID with TOTP & FIDO2 WebAuthn 2FA and Host-Only session binding.",
+    specs: [
+      { label: "2FA / MFA Protected", accent: true },
+      { label: "Email · SSO · Staff ID" },
     ],
+    routeLabel: "japra.com/login",
   },
 };
-

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { LoginWorkspace } from "@/components/auth/LoginWorkspace";
+import { OG_IMAGE_VERSION } from "@/lib/og-image/config";
 import { getSiteUrl } from "@/lib/site-url";
 
 const TITLE = "Sign In to Workspace";
@@ -22,7 +23,7 @@ export async function generateMetadata(): Promise<Metadata> {
       locale: "en_US",
       images: [
         {
-          url: `${siteUrl}/login/opengraph-image`,
+          url: `${siteUrl}/login/opengraph-image?v=${OG_IMAGE_VERSION}`,
           width: 1200,
           height: 630,
           alt: OG_TITLE,
@@ -34,7 +35,7 @@ export async function generateMetadata(): Promise<Metadata> {
       card: "summary_large_image",
       title: OG_TITLE,
       description: DESCRIPTION,
-      images: [`${siteUrl}/login/twitter-image`],
+      images: [`${siteUrl}/login/twitter-image?v=${OG_IMAGE_VERSION}`],
     },
     robots: {
       index: false,

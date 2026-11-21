@@ -8,6 +8,7 @@ import { SmoothScroll } from "@/components/landing/motion/SmoothScroll";
 import { AboutSection } from "@/components/landing/sections/AboutSection";
 import { CtaSection } from "@/components/landing/sections/CtaSection";
 import { ABOUT } from "@/components/landing/content/aboutContent";
+import { OG_IMAGE_VERSION } from "@/lib/og-image/config";
 import { getSiteUrl } from "@/lib/site-url";
 import "@/styles/landing.css";
 
@@ -31,13 +32,19 @@ export async function generateMetadata(): Promise<Metadata> {
       locale: "en_US",
       images: [
         {
-          url: `${siteUrl}/opengraph-image`,
+          url: `${siteUrl}/about/opengraph-image?v=${OG_IMAGE_VERSION}`,
           width: 1200,
           height: 630,
           alt: OG_TITLE,
           type: "image/png",
         },
       ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: OG_TITLE,
+      description: DESCRIPTION,
+      images: [`${siteUrl}/about/twitter-image?v=${OG_IMAGE_VERSION}`],
     },
   };
 }
