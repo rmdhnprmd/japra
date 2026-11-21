@@ -5,13 +5,15 @@ import { BRIDGE_TIMING } from "../components/landing/content/bridgeContent";
 import {
   setHeroBridgeProgress,
   setHeroMorphProgress,
-} from "../components/landing/hero/core/bridgeProgressStore";
+} from "../components/landing/hero/core/state/bridgeProgressStore";
 import { buildBridgeTimeline } from "../components/landing/motion/bridgeTimeline";
 import {
   loadScrollTrigger,
   scheduleScrollTriggerRefresh,
 } from "../components/landing/motion/load-gsap";
+import { markPinStageReady } from "../components/landing/motion/scroll-restoration";
 import { MQ } from "../components/landing/motion/tokens";
+import { createViewportResizeFilter } from "../components/landing/motion/viewport";
 
 export type UseBridgeScrollRefs = {
   sectionRef: RefObject<HTMLElement | null>;
@@ -31,12 +33,17 @@ export function useBridgeScroll(refs: UseBridgeScrollRefs) {
   useLayoutEffect(() => {
     const bridgeSectionEl = refs.sectionRef.current;
     const frameEl = refs.frameRef.current;
-    if (!bridgeSectionEl || !frameEl) return;
-    if (window.matchMedia(MQ.reduce).matches) return;
+    if (!bridgeSectionEl || !frameEl || window.matchMedia(MQ.reduce).matches) {
+      markPinStageReady("bridge");
+      return;
+    }
 
     const pinEl = bridgeSectionEl.closest<HTMLElement>("[data-bridge-pin]");
     const curtainEl = bridgeSectionEl.closest<HTMLElement>("[data-bridge-curtain]");
-    if (!pinEl || !curtainEl) return;
+    if (!pinEl || !curtainEl) {
+      markPinStageReady("bridge");
+      return;
+    }
 
     let cancelled = false;
     let ctx: gsap.Context | undefined;
@@ -54,18 +61,11 @@ export function useBridgeScroll(refs: UseBridgeScrollRefs) {
       refreshBridgeScroll(40);
     };
 
-    const touchMq = window.matchMedia(MQ.touch);
-    let lastWinW = window.innerWidth;
-    let lastWinH = window.innerHeight;
+    const shouldHandleResize = createViewportResizeFilter();
     const onWindowResize = () => {
-      const w = window.innerWidth;
-      const h = window.innerHeight;
       // Ignore mobile browser URL-bar height changes (matches ScrollTrigger ignoreMobileResize)
       // so fast bottom-to-top touch flings do not trigger mid-scroll pin refreshes.
-      const heightChanged = !touchMq.matches && h !== lastWinH;
-      if (w !== lastWinW || heightChanged) {
-        lastWinW = w;
-        lastWinH = h;
+      if (shouldHandleResize()) {
         refreshBridgeScroll(120);
       }
     };
@@ -146,6 +146,7 @@ export function useBridgeScroll(refs: UseBridgeScrollRefs) {
 
       window.addEventListener("resize", onWindowResize, { passive: true });
       window.addEventListener("japra:hero-webgl-ready", onWebGlReady, { once: true });
+      markPinStageReady("bridge");
       scheduleScrollTriggerRefresh(ScrollTrigger);
     };
 

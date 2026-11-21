@@ -1,0 +1,160 @@
+/* ---------- Custom Pointer, Fluid Mist Stage & Navbar/Footer Scramble Link ---------- */
+
+html.has-custom-cursor,
+html.has-custom-cursor * {
+  cursor: none !important;
+}
+
+html.has-custom-cursor
+  :is(
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="submit"]):not([type="button"]),
+    textarea,
+    [contenteditable="true"]
+  ) {
+  cursor: text !important;
+}
+
+html.has-custom-cursor
+  :is(select, iframe, video[controls], [data-cursor-mode="native"], [data-cursor-mode="native"] *) {
+  cursor: auto !important;
+}
+
+html.has-custom-cursor :is([disabled], [aria-disabled="true"]) {
+  cursor: not-allowed !important;
+}
+
+/* Unified mix-blend-mode: difference stage prevents double-difference mottling between mist and cursor */
+.japra-pointer-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 98;
+  pointer-events: none;
+  mix-blend-mode: difference;
+  contain: layout style;
+}
+
+.japra-fluid-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.japra-cursor {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 220ms ease;
+}
+
+.japra-cursor--visible {
+  opacity: 1;
+}
+
+.japra-cursor__dot {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 -3px;
+  border-radius: 50%;
+  background: var(--cursor-ink, #ffffff);
+  pointer-events: none;
+  will-change: transform, opacity;
+  transition: opacity 180ms ease;
+}
+
+.japra-cursor__blob {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 34px;
+  height: 34px;
+  margin: -17px 0 0 -17px;
+  border-radius: 50%;
+  background: var(--cursor-ink, #ffffff);
+  pointer-events: none;
+  will-change: transform, width, height, margin, border-radius, opacity;
+  transition:
+    width 0.45s cubic-bezier(0.16, 1, 0.3, 1),
+    height 0.45s cubic-bezier(0.16, 1, 0.3, 1),
+    margin 0.45s cubic-bezier(0.16, 1, 0.3, 1),
+    border-radius 0.45s cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 220ms ease;
+}
+
+.japra-cursor--link .japra-cursor__blob {
+  width: 58px;
+  height: 58px;
+  margin: -29px 0 0 -29px;
+  border-radius: 50%;
+}
+
+.japra-cursor--link .japra-cursor__dot {
+  opacity: 0;
+}
+
+.japra-cursor--morph .japra-cursor__blob {
+  transition-duration: 0.35s, 0.35s, 0.35s, 0.35s, 220ms;
+}
+
+.japra-cursor--morph .japra-cursor__dot {
+  opacity: 0;
+}
+
+.japra-cursor--ignore .japra-cursor__blob {
+  opacity: 0;
+}
+
+.japra-cursor--ignore .japra-cursor__dot {
+  opacity: 0.85;
+}
+
+.japra-cursor--native .japra-cursor__blob,
+.japra-cursor--native .japra-cursor__dot {
+  opacity: 0;
+}
+
+/* Keep non-featured tier CTAs monochrome & lavender tiles at exact #d591fe under custom cursor */
+html.has-custom-cursor [data-pricing-cta="standard"]:hover,
+html.has-custom-cursor [data-pricing-cta="standard"]:focus-visible {
+  background-color: #f8fcfd;
+  color: #121314;
+}
+
+html.has-custom-cursor .bp-lavender-tile:hover,
+html.has-custom-cursor .bp-lavender-tile:focus-visible {
+  background-color: #d591fe;
+}
+
+/* Directional 1px underline wipe for navbar & footer ScrambleLink */
+.scramble-link__label {
+  background: linear-gradient(currentColor, currentColor) 100% 100% / 0 1px no-repeat;
+  padding-bottom: 2px;
+  transition:
+    background-size 0.32s cubic-bezier(0.22, 0.61, 0.36, 1),
+    color 160ms ease;
+}
+
+.scramble-link:hover .scramble-link__label,
+.scramble-link:focus-visible .scramble-link__label {
+  background-position: 0 100%;
+  background-size: 100% 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .japra-pointer-stage {
+    display: none !important;
+  }
+
+  .scramble-link__label {
+    transition: none;
+  }
+}
+

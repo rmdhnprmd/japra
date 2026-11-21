@@ -1,7 +1,6 @@
 type GsapInstance = typeof import("gsap")["gsap"];
 
 export type HeroTextScrollTargets = {
-  eyebrowMasks: HTMLElement[];
   headlineMasks: HTMLElement[];
   subhead: HTMLElement | null;
   ctaMasks: HTMLElement[];
@@ -52,24 +51,8 @@ export function queryHeroTextScrollTargets(
   heroSection: HTMLElement | null,
 ): HeroTextScrollTargets {
   if (!heroSection) {
-    return { eyebrowMasks: [], headlineMasks: [], subhead: null, ctaMasks: [] };
+    return { headlineMasks: [], subhead: null, ctaMasks: [] };
   }
-
-  const eyebrowExit = gsap.utils.toArray<HTMLElement>(
-    '[data-hero-float="eyebrows"] [data-hero-exit="eyebrow"]',
-    heroSection,
-  );
-  const eyebrowMasks =
-    eyebrowExit.length > 0
-      ? eyebrowExit
-      : gsap.utils.toArray<HTMLElement>(
-          '[data-hero-float="eyebrows"] .intro-line-mask',
-          heroSection,
-        );
-  const eyebrowFallback =
-    eyebrowMasks.length > 0
-      ? eyebrowMasks
-      : gsap.utils.toArray<HTMLElement>('[data-hero-float="eyebrows"]', heroSection);
 
   const headlineExit = gsap.utils.toArray<HTMLElement>(
     "#hero-title [data-hero-exit]",
@@ -90,12 +73,16 @@ export function queryHeroTextScrollTargets(
   );
 
   return {
-    eyebrowMasks: eyebrowFallback,
     headlineMasks,
     subhead,
     ctaMasks,
   };
 }
+
+const HERO_EXIT_MODES = {
+  fade: { from: { opacity: 1 }, to: { opacity: 0 }, ease: "power2.inOut" },
+  mask: { from: { yPercent: 0 }, to: { yPercent: 128 }, ease: "power2.in" },
+} as const;
 
 /**
  * Schedules a bottom-to-top staggered exit on Hero text and CTA lines.
@@ -107,42 +94,19 @@ export function scheduleHeroTextExit(
   { exitDuration, mode = "mask" }: HeroTextExitOptions,
 ): void {
   const rows: HTMLElement[][] = [
-    ...groupByVisualLine(targets.eyebrowMasks),
     ...groupByVisualLine(targets.headlineMasks),
     ...(targets.subhead ? [[targets.subhead]] : []),
     ...groupByVisualLine(targets.ctaMasks),
   ];
   const total = rows.length;
+  const { from, to, ease } = HERO_EXIT_MODES[mode];
 
   rows.forEach((rowEls, rowIdx) => {
     const bottomToTopRatio = total <= 1 ? 0 : (total - 1 - rowIdx) / (total - 1);
     const startAt = exitDuration * 0.46 * bottomToTopRatio;
     const duration = exitDuration * (0.36 + 0.18 * bottomToTopRatio);
 
-    if (mode === "fade") {
-      tl.fromTo(
-        rowEls,
-        { opacity: 1 },
-        {
-          opacity: 0,
-          duration,
-          ease: "power2.inOut",
-        },
-        startAt,
-      );
-      return;
-    }
-
-    tl.fromTo(
-      rowEls,
-      { yPercent: 0 },
-      {
-        yPercent: 128,
-        duration,
-        ease: "power2.in",
-      },
-      startAt,
-    );
+    tl.fromTo(rowEls, from, { ...to, duration, ease }, startAt);
   });
 }
 

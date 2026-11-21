@@ -13,6 +13,14 @@ export const DUR = {
 
 export const HEADER_OFFSET = -80;
 
+export const ARCH_PIN = {
+  stepsVh: 2.1,
+  exitRevealVh: 0.72,
+  mobileExitRevealVh: 0.78,
+  mobileOverlapSvhs: 78,
+  desktopOverlapSvhs: 72,
+} as const;
+
 export const MQ = {
   motion: "(prefers-reduced-motion: no-preference)",
   reduce: "(prefers-reduced-motion: reduce)",

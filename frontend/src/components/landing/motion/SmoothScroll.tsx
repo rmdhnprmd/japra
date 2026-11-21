@@ -2,7 +2,7 @@
 
 import { useCallback } from "react";
 import { loadScrollTrigger } from "./load-gsap";
-import { registerScrollEngine } from "./scroll-control";
+import { registerScrollEngine, resolveArchitectureScrollY } from "./scroll-control";
 import { HEADER_OFFSET, MQ } from "./tokens";
 import { useIdleEffect } from "./use-idle-effect";
 
@@ -117,6 +117,11 @@ export function SmoothScroll() {
     const origScrollTo = lenis.scrollTo.bind(lenis);
     lenis.scrollTo = ((...args: Parameters<typeof origScrollTo>) => {
       startTick();
+      const [target, options] = args;
+      const archEndY = resolveArchitectureScrollY(target);
+      if (archEndY !== null) {
+        return origScrollTo(archEndY, { ...options, offset: 0 });
+      }
       return origScrollTo(...args);
     }) as typeof lenis.scrollTo;
 
