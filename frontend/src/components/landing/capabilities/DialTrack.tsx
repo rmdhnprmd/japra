@@ -38,10 +38,9 @@ export const DialTrack = memo(function DialTrack({
             style={{
               transform: formatTransform(initialPose),
               opacity: initialPose.opacity,
-              zIndex: Math.round(20 - Math.abs(i) * 2),
+              zIndex: initialPose.zIndex,
               color: initialPose.isFocused ? "var(--accent)" : "var(--text)",
-              pointerEvents:
-                initialPose.isVisible && initialPose.opacity > 0.08 ? "auto" : "none",
+              pointerEvents: initialPose.isInteractable ? "auto" : "none",
             }}
           >
             {item.title}

@@ -11,15 +11,21 @@ export function PlanInterestButton({
   plan,
   label,
   className,
+  dataCursorMode,
+  dataPricingCta,
 }: {
   plan: PlanInterest;
   label: string;
   className?: string;
+  dataCursorMode?: "morph" | "link" | "ignore" | "native";
+  dataPricingCta?: "featured" | "standard";
 }) {
   return (
     <a
       href="#cta"
       className={className}
+      data-cursor-mode={dataCursorMode}
+      data-pricing-cta={dataPricingCta}
       onClick={(e) => {
         e.preventDefault();
         window.dispatchEvent(

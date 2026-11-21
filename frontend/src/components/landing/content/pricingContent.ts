@@ -84,6 +84,7 @@ export const PRICING_TIERS: PricingTier[] = [
     tagline: "Multi-Branch",
     description: "Full control across up to 9 branches with multi-tier approvals.",
     billingNote: "Per active branch",
+    featured: true,
     checklist: [
       "Max. 3 Units (4 types) · 9 Branches",
       "Max. 5 cashiers / branch (+ add-on seats)",

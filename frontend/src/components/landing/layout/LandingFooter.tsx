@@ -2,7 +2,43 @@ import { Heart } from "lucide-react";
 import { FOOTER } from "../content/navigation";
 import { PixelXMarker } from "../primitives/BlueprintGrid";
 import { LogoMark } from "../primitives/primitives";
-import { RollingLink } from "../primitives/RollingText";
+import { ScrambleLink } from "../primitives/ScrambleLink";
+
+type FooterLink = {
+  href: string;
+  label: string;
+};
+
+function FooterLinkColumn({
+  title,
+  links,
+}: {
+  title: string;
+  links: readonly FooterLink[];
+}) {
+  return (
+    <div className="relative border-r border-b border-dotted border-[#121314]/35 p-6 sm:p-8 md:col-span-3">
+      <PixelXMarker corner="tr" />
+      <h3 className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#121314]">
+        {title}
+      </h3>
+      <ul className="mt-4 space-y-2.5">
+        {links.map((link) => (
+          <li key={link.href}>
+            <ScrambleLink
+              useNextLink={link.href.startsWith("/")}
+              href={link.href}
+              label={link.label}
+              hoverInk
+              cursorMode="link"
+              className="inline-flex min-h-8 items-center font-mono text-[0.8125rem] uppercase tracking-[0.04em] text-[#26292e] motion-reduce:hover:text-[#121314]"
+            />
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
 
 /** Global footer in north.cloud Nebula Lavender world (PRD 11 §3.10). */
 export function LandingFooter() {
@@ -44,47 +80,8 @@ export function LandingFooter() {
             </div>
           </div>
 
-          {/* Col 2: Ecosystem */}
-          <div className="relative border-r border-b border-dotted border-[#121314]/35 p-6 sm:p-8 md:col-span-3">
-            <PixelXMarker corner="tr" />
-            <h3 className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#121314]">
-              01 // Ecosystem
-            </h3>
-            <ul className="mt-4 space-y-2.5">
-              {FOOTER.ecosystem.map((link) => (
-                <li key={link.href}>
-                  <RollingLink
-                    useNextLink={link.href.startsWith("/")}
-                    href={link.href}
-                    label={link.label}
-                    hoverInk
-                    className="inline-flex min-h-8 items-center font-mono text-[0.8125rem] uppercase tracking-[0.04em] text-[#26292e] motion-reduce:hover:text-[#121314]"
-                  />
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          {/* Col 3: Legal */}
-          <div className="relative border-r border-b border-dotted border-[#121314]/35 p-6 sm:p-8 md:col-span-3">
-            <PixelXMarker corner="tr" />
-            <h3 className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#121314]">
-              02 // Legal &amp; Governance
-            </h3>
-            <ul className="mt-4 space-y-2.5">
-              {FOOTER.legal.map((link) => (
-                <li key={link.href}>
-                  <RollingLink
-                    useNextLink={link.href.startsWith("/")}
-                    href={link.href}
-                    label={link.label}
-                    hoverInk
-                    className="inline-flex min-h-8 items-center font-mono text-[0.8125rem] uppercase tracking-[0.04em] text-[#26292e] motion-reduce:hover:text-[#121314]"
-                  />
-                </li>
-              ))}
-            </ul>
-          </div>
+          <FooterLinkColumn title="01 // Ecosystem" links={FOOTER.ecosystem} />
+          <FooterLinkColumn title="02 // Legal & Governance" links={FOOTER.legal} />
 
           {/* Col 4: Telemetry & Region */}
           <div className="relative flex flex-col justify-between border-r border-b border-dotted border-[#121314]/35 p-6 sm:p-8 md:col-span-2">

@@ -3,13 +3,12 @@
 import { useCallback, useEffect, useRef, type Dispatch, type SetStateAction } from "react";
 import { loadGsap } from "../motion/load-gsap";
 import { setScrollLocked } from "../motion/scroll-control";
+import { MQ } from "../motion/tokens";
 import {
   applyStaticMenuState,
   playMenuCloseTimeline,
   playMenuOpenTimeline,
 } from "./mobileMenuAnimations";
-
-const DESKTOP_BP = 1024;
 
 /** Handles mobile menu GSAP warm-up, scroll lock, keyboard escape, and liquid-morph choreography. */
 export function useMobileMenuMorph(
@@ -30,8 +29,8 @@ export function useMobileMenuMorph(
 
   /* Warm GSAP on idle only for mobile/tablet viewports so desktop initial load stays untouched. */
   useEffect(() => {
-    if (window.innerWidth >= DESKTOP_BP) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (window.matchMedia(MQ.desktop).matches) return;
+    if (window.matchMedia(MQ.reduce).matches) return;
 
     const scheduleIdle =
       window.requestIdleCallback ?? ((cb: () => void) => window.setTimeout(cb, 250));
@@ -55,7 +54,7 @@ export function useMobileMenuMorph(
       }
     };
     const onResize = () => {
-      if (window.innerWidth >= DESKTOP_BP) {
+      if (window.matchMedia(MQ.desktop).matches) {
         restoreFocusRef.current = false;
         setScrollLocked(false);
         setOpen(false);
@@ -83,8 +82,8 @@ export function useMobileMenuMorph(
 
     if (!hasInteractedRef.current && !open) return;
 
-    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const isDesktop = window.innerWidth >= DESKTOP_BP;
+    const reduceMotion = window.matchMedia(MQ.reduce).matches;
+    const isDesktop = window.matchMedia(MQ.desktop).matches;
     const items = Array.from(sheet.querySelectorAll<HTMLElement>("[data-menu-item]"));
     const dividers = Array.from(sheet.querySelectorAll<HTMLElement>("[data-menu-divider]"));
 

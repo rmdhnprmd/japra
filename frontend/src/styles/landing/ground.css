@@ -38,16 +38,21 @@ html:has(#main) body::-webkit-scrollbar {
   mask-image: radial-gradient(ellipse 88% 76% at 50% 18%, #000 30%, transparent 100%);
 }
 
-html[data-tab-hidden] .testimonial-track,
 html[data-tab-hidden] .ping-dot,
 html[data-tab-hidden] .core-pulse-ring,
 html[data-tab-hidden] .hero-motion-anim,
 html[data-tab-hidden] .preloader-lane-pulse,
-[data-offscreen] .testimonial-track,
+html[data-tab-hidden] .bp-cadence-bar,
+html[data-tab-hidden] .bp-cadence-glow,
+html[data-tab-hidden] .bp-cadence-packet,
 [data-offscreen].ping-dot,
 [data-offscreen].core-pulse-ring,
 [data-offscreen] .hero-motion-anim,
-[data-offscreen].hero-motion-anim {
+[data-offscreen].hero-motion-anim,
+[data-offscreen] .bp-cadence-bar,
+[data-offscreen] .bp-cadence-glow,
+[data-offscreen] .bp-cadence-packet {
   animation-play-state: paused !important;
+  will-change: auto !important;
 }
 

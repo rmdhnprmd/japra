@@ -26,7 +26,7 @@ export function CtaSection() {
           <PixelXMarker corner="tl" />
           <PixelXMarker corner="tr" />
           <span className="font-mono text-[11px] uppercase tracking-[0.08em] text-muted">
-            05 // ENTERPRISE PROVISIONING
+            04 // ENTERPRISE PROVISIONING
           </span>
           <span className="font-mono text-[11px] uppercase tracking-[0.08em] text-accent">
             DEDICATED SANDBOX &amp; DEMO

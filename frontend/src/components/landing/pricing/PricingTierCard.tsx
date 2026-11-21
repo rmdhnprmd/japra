@@ -10,11 +10,11 @@ export function PricingTierCard({
   isFirstCol,
 }: {
   tier: PricingTier;
-  index: number;
   isFirstCol?: boolean;
 }) {
-  const isFeatured = tier.id === "business";
-  const isEnterprise = Boolean(tier.cta.planInterest);
+  const isFeatured = Boolean(tier.featured);
+  const { label, planInterest } = tier.cta;
+  const pricingCta = isFeatured ? "featured" : "standard";
 
   const ctaClass = cn(
     "font-mono flex min-h-12 w-full items-center justify-between gap-2 px-4 py-3 text-left text-[11px] font-medium tracking-[0.08em] uppercase transition-colors",
@@ -77,16 +77,23 @@ export function PricingTierCard({
       </div>
 
       <div className="mt-6">
-        {isEnterprise ? (
+        {planInterest ? (
           <PlanInterestButton
-            plan={tier.cta.planInterest!}
-            label={tier.cta.label}
+            plan={planInterest}
+            label={label}
             className={ctaClass}
+            dataCursorMode="link"
+            dataPricingCta={pricingCta}
           />
         ) : (
-          <a href="#cta" className={ctaClass}>
-            <span>{tier.cta.label}</span>
-            <ArrowRight className="size-3.5 shrink-0" aria-hidden />
+          <a
+            href="#cta"
+            data-cursor-mode="link"
+            data-pricing-cta={pricingCta}
+            className={ctaClass}
+          >
+            <span>{label}</span>
+            <ArrowRight className="btn-arrow size-4 shrink-0" aria-hidden />
           </a>
         )}
       </div>

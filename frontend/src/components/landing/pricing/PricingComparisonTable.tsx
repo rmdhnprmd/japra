@@ -19,11 +19,11 @@ export function PricingComparisonTable() {
                 scope="col"
                 className={cn(
                   "font-display border-l border-dotted border-[var(--nc-border)] p-4 text-base font-semibold tracking-[-0.015em] text-[var(--nc-strong)] sm:p-5",
-                  tier.id === "business" && "bg-[#d591fe]/30",
+                  tier.featured && "bg-[#d591fe]/30",
                 )}
               >
                 <span>{tier.name}</span>
-                {tier.id === "business" ? (
+                {tier.featured ? (
                   <span className="font-mono mt-1 block text-[10px] font-medium tracking-[0.1em] uppercase">
                     {PRICING_SECTION.mostPopular}
                   </span>
@@ -49,7 +49,7 @@ export function PricingComparisonTable() {
                   key={tier.id}
                   className={cn(
                     "font-mono border-l border-dotted border-[var(--nc-border)] p-4 align-top text-xs leading-relaxed text-[var(--nc-muted)] sm:p-5",
-                    tier.id === "business" && "bg-[#d591fe]/16 text-[var(--nc-strong)]",
+                    tier.featured && "bg-[#d591fe]/16 text-[var(--nc-strong)]",
                   )}
                 >
                   {tier.rows[label]}

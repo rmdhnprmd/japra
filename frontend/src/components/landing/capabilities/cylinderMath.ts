@@ -7,6 +7,8 @@ export const PIN_TALL_MARGIN = 96;
 export const PIN_TOP_OFFSET = 76;
 export const PIN_CENTER_OFFSET = 32;
 export const CLOSING_ENTER_CLAMPED = 0.85;
+export const CLOSING_POINTER_THRESHOLD = 0.65;
+export const DEFAULT_CLOSING_TRAVEL = 380;
 
 export type CylinderPose = {
   y: number;
@@ -14,13 +16,17 @@ export type CylinderPose = {
   rotateX: number;
   scale: number;
   opacity: number;
+  zIndex: number;
   isVisible: boolean;
   isFocused: boolean;
+  isInteractable: boolean;
 };
 
 /** Pure cylindrical projection math shared between SSR initial paint and GSAP scrub updates. */
 export function computeCylinderPose(offset: number, radius: number): CylinderPose {
   const absD = Math.abs(offset);
+  const zIndex = Math.round(20 - absD * 2);
+
   if (absD >= MAX_OFFSET) {
     return {
       y: offset > 0 ? radius : -radius,
@@ -28,8 +34,10 @@ export function computeCylinderPose(offset: number, radius: number): CylinderPos
       rotateX: offset > 0 ? -86 : 86,
       scale: 0.44,
       opacity: 0,
+      zIndex,
       isVisible: false,
       isFocused: false,
+      isInteractable: false,
     };
   }
 
@@ -49,9 +57,23 @@ export function computeCylinderPose(offset: number, radius: number): CylinderPos
     rotateX,
     scale,
     opacity,
+    zIndex,
     isVisible: true,
     isFocused: absD < 0.42,
+    isInteractable: opacity > 0.08,
   };
+}
+
+/** Computes normalized reveal progress [0..1] for the closing overlay near the end of the drum. */
+export function computeClosingReveal(clampedIndex: number, itemsCount: number): number {
+  if (itemsCount <= 1) return 1;
+  const endStart = Math.max(0, itemsCount - 1 - CLOSING_ENTER_CLAMPED);
+  return Math.max(0, Math.min(1, (clampedIndex - endStart) / CLOSING_ENTER_CLAMPED));
+}
+
+/** Determines whether the pinned stage is too tall to center vertically in the viewport. */
+export function isTallPin(pinHeight: number, viewportHeight: number): boolean {
+  return pinHeight > viewportHeight - PIN_TALL_MARGIN;
 }
 
 export function formatTransform(pose: CylinderPose): string {

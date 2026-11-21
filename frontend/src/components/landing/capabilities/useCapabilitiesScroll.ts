@@ -1,17 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useRef, useState, type KeyboardEvent } from "react";
 import { loadScrollTrigger } from "../motion/load-gsap";
 import { scrollToY } from "../motion/scroll-control";
+import { markPinStageReady } from "../motion/scroll-restoration";
 import { MQ } from "../motion/tokens";
-import { CLOSING_ENTER_CLAMPED, DESKTOP_RADIUS } from "./cylinderMath";
+import { useIdleEffect } from "../motion/use-idle-effect";
+import { CLOSING_POINTER_THRESHOLD, computeClosingReveal } from "./cylinderMath";
+import { applyStageOverlay, syncActiveItemA11y, syncDrumItemPoses } from "./drumDom";
 import {
-  applyStageOverlay,
-  syncActiveItemA11y,
-  syncDrumItemPoses,
-  type PoseCacheEntry,
-} from "./drumDom";
-import { setupCapabilitiesScrollTrigger } from "./drumScrollTrigger";
+  createDrumRuntimeState,
+  setupCapabilitiesScrollTrigger,
+  type DrumRuntimeState,
+} from "./drumScrollTrigger";
 
 /** Manages GSAP ScrollTrigger pinning, 3D cylinder pose updates, and keyboard/click selection. */
 export function useCapabilitiesScroll(itemsCount: number) {
@@ -20,149 +21,130 @@ export function useCapabilitiesScroll(itemsCount: number) {
   const pinRef = useRef<HTMLDivElement>(null);
   const closingRef = useRef<HTMLDivElement>(null);
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
-  const activeIndexRef = useRef(0);
-  const radiusRef = useRef(DESKTOP_RADIUS);
-  const closingTravelRef = useRef(380);
-  const lastClosingRevealRef = useRef(-1);
-  const proxyRef = useRef({ value: 0 });
-  const poseCacheRef = useRef<PoseCacheEntry[]>([]);
+  const runtimeRef = useRef<DrumRuntimeState | null>(null);
 
-  // Late-bound GSAP & ScrollTrigger references (loaded on idle)
-  const gsapRef = useRef<typeof import("gsap").gsap | null>(null);
-  const stRef = useRef<import("gsap/ScrollTrigger").ScrollTrigger | null>(null);
-  const isPinnedModeRef = useRef(false);
-  const stageFadeOnlyRef = useRef(false);
+  const getRuntime = useCallback(() => {
+    if (runtimeRef.current === null) {
+      runtimeRef.current = createDrumRuntimeState();
+    }
+    return runtimeRef.current;
+  }, []);
 
   const applyDrumPose = useCallback(
     (floatIndex: number) => {
+      const runtime = getRuntime();
       const clamped = Math.max(0, Math.min(itemsCount - 1, floatIndex));
 
       syncDrumItemPoses(
         itemRefs.current,
         itemsCount,
         clamped,
-        radiusRef.current,
-        poseCacheRef.current,
+        runtime.radius,
+        runtime.poseCache,
       );
-
-      const fadeOnly = stageFadeOnlyRef.current;
 
       const closingEl = closingRef.current;
       if (closingEl) {
-        const endStart = Math.max(0, itemsCount - 1 - CLOSING_ENTER_CLAMPED);
-        const closingReveal =
-          itemsCount > 1
-            ? Math.max(0, Math.min(1, (clamped - endStart) / CLOSING_ENTER_CLAMPED))
-            : 1;
-        if (closingReveal !== lastClosingRevealRef.current) {
-          lastClosingRevealRef.current = closingReveal;
+        const closingReveal = computeClosingReveal(clamped, itemsCount);
+        if (closingReveal !== runtime.lastClosingReveal) {
+          runtime.lastClosingReveal = closingReveal;
           applyStageOverlay(
             closingEl,
             closingReveal,
-            closingTravelRef.current,
-            fadeOnly,
-            0.65,
+            runtime.closingTravel,
+            runtime.stageFadeOnly,
+            CLOSING_POINTER_THRESHOLD,
           );
         }
       }
 
       const nearest = Math.round(clamped);
-      if (nearest !== activeIndexRef.current) {
-        syncActiveItemA11y(itemRefs.current, activeIndexRef.current, nearest);
-        activeIndexRef.current = nearest;
+      if (nearest !== runtime.activeIndex) {
+        syncActiveItemA11y(itemRefs.current, runtime.activeIndex, nearest);
+        runtime.activeIndex = nearest;
         setActiveIndex(nearest);
       }
     },
-    [itemsCount],
+    [getRuntime, itemsCount],
   );
 
-  useEffect(() => {
-    const pinEl = pinRef.current;
-    if (!pinEl || itemsCount < 2) return;
-    if (window.matchMedia(MQ.reduce).matches) return;
+  const initScrollTrigger = useCallback(
+    async (isCancelled: () => boolean) => {
+      const pinEl = pinRef.current;
+      if (!pinEl || itemsCount < 2 || window.matchMedia(MQ.reduce).matches) {
+        markPinStageReady("capabilities");
+        return;
+      }
 
-    let cancelled = false;
-    let teardownScrollTrigger: (() => void) | undefined;
-
-    const init = async () => {
       const { gsap, ScrollTrigger } = await loadScrollTrigger();
-      if (cancelled) return;
+      if (isCancelled()) return;
 
-      gsapRef.current = gsap;
-      teardownScrollTrigger = setupCapabilitiesScrollTrigger({
+      const runtime = getRuntime();
+      runtime.gsap = gsap;
+      const teardownScrollTrigger = setupCapabilitiesScrollTrigger({
         gsap,
         ScrollTrigger,
         pinEl,
-        itemsCount,
         closingRef,
-        radiusRef,
-        closingTravelRef,
-        lastClosingRevealRef,
-        proxyRef,
-        poseCacheRef,
-        stRef,
-        isPinnedModeRef,
-        stageFadeOnlyRef,
+        itemsCount,
+        runtime,
         applyDrumPose,
       });
-    };
+      markPinStageReady("capabilities");
 
-    const scheduleIdle =
-      window.requestIdleCallback ?? ((cb: () => void) => window.setTimeout(cb, 140));
-    const cancelIdle = window.cancelIdleCallback ?? window.clearTimeout;
-    const idleId = scheduleIdle(() => {
-      void init();
-    });
+      return () => {
+        teardownScrollTrigger();
+        runtime.gsap = null;
+      };
+    },
+    [applyDrumPose, getRuntime, itemsCount],
+  );
 
-    return () => {
-      cancelled = true;
-      cancelIdle(idleId);
-      teardownScrollTrigger?.();
-      gsapRef.current = null;
-    };
-  }, [applyDrumPose, itemsCount]);
+  useIdleEffect(initScrollTrigger, { fallbackMs: 140, respectReducedMotion: false });
 
   const selectIndex = useCallback(
     (targetIndex: number) => {
+      const runtime = getRuntime();
       const clamped = Math.max(0, Math.min(itemsCount - 1, targetIndex));
-      const st = stRef.current;
+      const st = runtime.scrollTrigger;
 
-      if (isPinnedModeRef.current && st) {
+      if (runtime.isPinnedMode && st) {
         const progress = clamped / (itemsCount - 1);
         const targetY = st.start + (st.end - st.start) * progress;
         scrollToY(targetY, 0.7);
         return;
       }
 
-      stageFadeOnlyRef.current = !window.matchMedia(MQ.desktop).matches;
-      const gsap = gsapRef.current;
+      runtime.stageFadeOnly = !window.matchMedia(MQ.desktop).matches;
+      const gsap = runtime.gsap;
       if (gsap && !window.matchMedia(MQ.reduce).matches) {
-        gsap.to(proxyRef.current, {
+        gsap.to(runtime.proxy, {
           value: clamped,
           duration: 0.52,
           ease: "power3.out",
           overwrite: true,
-          onUpdate: () => applyDrumPose(proxyRef.current.value),
+          onUpdate: () => applyDrumPose(runtime.proxy.value),
         });
       } else {
-        proxyRef.current.value = clamped;
+        runtime.proxy.value = clamped;
         applyDrumPose(clamped);
       }
     },
-    [applyDrumPose, itemsCount],
+    [applyDrumPose, getRuntime, itemsCount],
   );
 
   const handleKeyDown = useCallback(
     (e: KeyboardEvent<HTMLDivElement>) => {
+      const current = getRuntime().activeIndex;
       if (e.key === "ArrowDown" || e.key === "ArrowRight") {
         e.preventDefault();
-        selectIndex(activeIndexRef.current + 1);
+        selectIndex(current + 1);
       } else if (e.key === "ArrowUp" || e.key === "ArrowLeft") {
         e.preventDefault();
-        selectIndex(activeIndexRef.current - 1);
+        selectIndex(current - 1);
       }
     },
-    [selectIndex],
+    [getRuntime, selectIndex],
   );
 
   return {

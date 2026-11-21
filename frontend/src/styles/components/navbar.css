@@ -34,6 +34,32 @@
   pointer-events: none;
 }
 
+.nav-aperture-fx {
+  display: none;
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.nav-aperture-glint {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 100%;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 5%,
+    rgba(213, 145, 254, 0.9) 35%,
+    rgba(248, 252, 253, 0.95) 50%,
+    rgba(213, 145, 254, 0.9) 65%,
+    transparent 95%
+  );
+  opacity: 0;
+}
+
 .nav-inner {
   position: relative;
   z-index: 10;
@@ -55,6 +81,10 @@
   .nav-pill-bg {
     pointer-events: auto;
     transform-origin: center center;
+  }
+
+  .nav-capsule[data-pill-anim="true"] .nav-pill-bg,
+  .nav-capsule[data-pill-anim="true"] .nav-morph-slot {
     will-change: transform;
   }
 
@@ -66,9 +96,9 @@
 }
 
 .nav-glass {
-  background: rgba(18, 19, 20, 0.86);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
+  background: rgba(18, 19, 20, 0.88);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
   border: 1px dotted rgba(175, 184, 194, 0.36);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.04),
@@ -97,8 +127,8 @@ html[data-nav-tone="light"] .nav-glass {
 
 @media (max-width: 767px) {
   .nav-glass {
-    -webkit-backdrop-filter: blur(8px);
-    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
   }
 }
 

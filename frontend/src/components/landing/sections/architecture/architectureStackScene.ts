@@ -1,118 +1,16 @@
 import type { RefObject } from "react";
-import {
-  AmbientLight,
-  BoxGeometry,
-  CanvasTexture,
-  DirectionalLight,
-  Group,
-  Mesh,
-  MeshStandardMaterial,
-  OrthographicCamera,
-  Raycaster,
-  Scene,
-  Vector2,
-  WebGLRenderer,
-  type Material,
-  type Texture,
-} from "three";
+import { Group, Raycaster, Vector2 } from "three";
 import { subscribeTabVisibility } from "../../motion/visibility";
-
-type PatternType = "contour" | "circuit" | "dots" | "grid";
-
-const LAYER_CONFIGS: ReadonlyArray<{
-  name: string;
-  pattern: PatternType;
-}> = [
-  { name: "Branch Devices", pattern: "contour" },
-  { name: "24 SoD Gateway", pattern: "circuit" },
-  { name: "ACID Ledger Core", pattern: "dots" },
-  { name: "Executive BI", pattern: "grid" },
-];
-
-const SLAB_POSITIONS_Y = [1.45, 0.48, -0.48, -1.45] as const;
-const LOGICAL_TEX_SIZE = 512;
-const PHYSICAL_TEX_SIZE = 256;
-const MAX_STACK_DPR = 1.5;
-
-function getSlabOffsetY(idx: number, activeStep: number): number {
-  if (idx === activeStep) return 0.26;
-  return idx < activeStep ? 0.14 : -0.14;
-}
-
-function createSlabTexture(pattern: PatternType, active: boolean): CanvasTexture {
-  const canvas = document.createElement("canvas");
-  canvas.width = PHYSICAL_TEX_SIZE;
-  canvas.height = PHYSICAL_TEX_SIZE;
-  const ctx = canvas.getContext("2d");
-
-  if (ctx) {
-    const scale = PHYSICAL_TEX_SIZE / LOGICAL_TEX_SIZE;
-    ctx.scale(scale, scale);
-
-    ctx.fillStyle = active ? "#d591fe" : "#18191e";
-    ctx.fillRect(0, 0, LOGICAL_TEX_SIZE, LOGICAL_TEX_SIZE);
-
-    ctx.strokeStyle = active ? "rgba(74, 16, 118, 0.58)" : "rgba(175, 184, 194, 0.24)";
-    ctx.fillStyle = active ? "rgba(74, 16, 118, 0.58)" : "rgba(175, 184, 194, 0.28)";
-    ctx.lineWidth = active ? 2.8 : 2.2;
-
-    if (pattern === "contour") {
-      for (let i = 0; i < 12; i++) {
-        ctx.beginPath();
-        const r = 34 + i * 24;
-        for (let a = 0; a <= Math.PI * 2 + 0.1; a += 0.2) {
-          const wobble = Math.sin(a * 4 + i) * 14 + Math.cos(a * 3 - i) * 8;
-          const x = LOGICAL_TEX_SIZE * 0.5 + (r + wobble) * Math.cos(a);
-          const y = LOGICAL_TEX_SIZE * 0.5 + (r + wobble) * Math.sin(a);
-          if (a === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
-        }
-        ctx.stroke();
-      }
-    } else if (pattern === "circuit") {
-      for (let row = 0; row < 10; row++) {
-        const baseY = 32 + row * 48;
-        ctx.beginPath();
-        for (let x = 0; x <= LOGICAL_TEX_SIZE; x += 24) {
-          const y = baseY + Math.sin(x * 0.022 + row * 0.9) * 16;
-          if (x === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
-        }
-        ctx.stroke();
-      }
-    } else if (pattern === "dots") {
-      for (let y = 24; y < LOGICAL_TEX_SIZE; y += 28) {
-        for (let x = 24; x < LOGICAL_TEX_SIZE; x += 28) {
-          ctx.fillRect(x, y, 4, 4);
-        }
-      }
-    } else {
-      for (let i = 24; i < LOGICAL_TEX_SIZE; i += 36) {
-        ctx.beginPath();
-        ctx.moveTo(i, 0);
-        ctx.lineTo(i, LOGICAL_TEX_SIZE);
-        ctx.moveTo(0, i);
-        ctx.lineTo(LOGICAL_TEX_SIZE, i);
-        ctx.stroke();
-      }
-      // Subtle pixel square watermarks in corners of Layer 4 texture
-      for (let y = 38; y < LOGICAL_TEX_SIZE; y += 72) {
-        for (let x = 38; x < LOGICAL_TEX_SIZE; x += 72) {
-          ctx.fillRect(x - 3, y - 3, 6, 6);
-        }
-      }
-    }
-
-    // Crisp rim outline
-    ctx.strokeStyle = active ? "rgba(255, 255, 255, 0.5)" : "rgba(175, 184, 194, 0.2)";
-    ctx.lineWidth = 4;
-    ctx.strokeRect(2, 2, LOGICAL_TEX_SIZE - 4, LOGICAL_TEX_SIZE - 4);
-  }
-
-  const texture = new CanvasTexture(canvas);
-  texture.needsUpdate = true;
-  return texture;
-}
+import { buildArchitectureAssembly } from "./stackLayers";
+import { ResourceTracker } from "./stackMaterials";
+import {
+  createStackSceneRig,
+  FRUSTUM_SIZE,
+  getExplodedOffsetY,
+  getSlideOutOffset,
+  MIN_FRAME_INTERVAL_MS,
+  SLAB_BASE_Y,
+} from "./stackSceneSetup";
 
 export type ArchitectureStackController = {
   setActiveStep: (step: number) => void;
@@ -120,104 +18,108 @@ export type ArchitectureStackController = {
 };
 
 /**
- * Mounts the Orthographic 4-layer isometric stack with tree-shaken Three.js imports,
- * shared side materials, reduced-VRAM 256px textures, and viewport/tab-aware rAF sleep.
+ * Mounts the Orthographic 4-layer sculpted isometric architecture stack with
+ * instanced 3D hardware modules, consolidated studio lighting, rAF-throttled
+ * non-recursive raycasting, pre-compiled shaders, 60fps-capped rendering,
+ * and viewport/tab-aware rAF sleep.
  */
 export function mountArchitectureStackScene(
   mount: HTMLDivElement,
   initialStep: number,
   onSelectRef: RefObject<((stepIndex: number) => void) | undefined>,
 ): ArchitectureStackController | null {
-  let renderer: WebGLRenderer;
-  try {
-    renderer = new WebGLRenderer({
-      alpha: true,
-      antialias: true,
-      stencil: false,
-      depth: true,
-      powerPreference: "high-performance",
-      preserveDrawingBuffer: false,
-    });
-  } catch {
-    return null;
-  }
+  const rig = createStackSceneRig(initialStep);
+  if (!rig) return null;
 
+  const { renderer, scene, camera, activeGlowLight } = rig;
   const canvas = renderer.domElement;
-  canvas.className = "block h-full w-full cursor-pointer touch-pan-y";
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_STACK_DPR));
 
-  const scene = new Scene();
-  const frustum = 4.9;
-  const camera = new OrthographicCamera(-frustum, frustum, frustum, -frustum, 0.1, 100);
-  camera.position.set(10, 8.6, 10);
-  camera.lookAt(0, 0, 0);
+  const rootGroup = new Group();
+  scene.add(rootGroup);
 
-  const ambient = new AmbientLight(0xffffff, 1.15);
-  const keyLight = new DirectionalLight(0xffffff, 1.45);
-  keyLight.position.set(8, 16, 7);
-  const rimLight = new DirectionalLight(0xd591fe, 0.65);
-  rimLight.position.set(-8, -4, 8);
-  scene.add(ambient, keyLight, rimLight);
-
-  const group = new Group();
-  scene.add(group);
-
-  const boxGeo = new BoxGeometry(3.85, 0.16, 3.85);
-  const activeSideMat = new MeshStandardMaterial({
-    color: 0xa855f7,
-    roughness: 0.48,
-    metalness: 0.1,
-  });
-  const inactiveSideMat = new MeshStandardMaterial({
-    color: 0x16181d,
-    roughness: 0.72,
-    metalness: 0.15,
-  });
-
-  const texturesToDispose: Texture[] = [];
-  const materialsToDispose: Material[] = [activeSideMat, inactiveSideMat];
+  const tracker = new ResourceTracker();
+  const maxAnisotropy = renderer.capabilities.getMaxAnisotropy();
+  const assembly = buildArchitectureAssembly(rootGroup, tracker, maxAnisotropy);
+  const { layers, hitTargets } = assembly;
 
   let activeStep = initialStep;
+  let hoveredStep: number | null = null;
   let targetRotX = 0;
   let targetRotY = 0;
-  let isInView = true;
+  // Wait for the 140px IntersectionObserver before waking rAF so 700px pre-mounts stay idle.
+  let isInView = false;
   let isTabVisible = !document.hidden;
   let isContextLost = false;
+  let needsPaintOnWake = false;
   let lastWidth = 0;
   let lastHeight = 0;
   let rafId: number | null = null;
+  let firstFrameAfterWake = true;
+  let lastRenderMs = 0;
+  let lastNow = performance.now();
+  let elapsed = 0;
 
-  const slabs = LAYER_CONFIGS.map((cfg, idx) => {
-    const activeTex = createSlabTexture(cfg.pattern, true);
-    const inactiveTex = createSlabTexture(cfg.pattern, false);
-    texturesToDispose.push(activeTex, inactiveTex);
+  // Cached bounding rect & rAF-throttled pointer state to avoid layout thrashing on pointermove
+  let cachedRect: DOMRect | null = null;
+  let pointerDirty = false;
+  let pendingClientX = 0;
+  let pendingClientY = 0;
 
-    const activeTopMat = new MeshStandardMaterial({
-      map: activeTex,
-      roughness: 0.42,
-      metalness: 0.08,
-    });
-    const inactiveTopMat = new MeshStandardMaterial({
-      map: inactiveTex,
-      roughness: 0.65,
-      metalness: 0.14,
-    });
-    materialsToDispose.push(activeTopMat, inactiveTopMat);
+  // Per-layer smooth animation state
+  const activeMixes = new Float32Array(layers.length);
+  const hoverMixes = new Float32Array(layers.length);
+  const currentYs = new Float32Array(layers.length);
+  const currentSlides = new Float32Array(layers.length);
 
-    const isActive = idx === activeStep;
-    const side = isActive ? activeSideMat : inactiveSideMat;
-    const top = isActive ? activeTopMat : inactiveTopMat;
-    const mesh = new Mesh(boxGeo, [side, side, top, side, side, side]);
-    mesh.position.y = SLAB_POSITIONS_Y[idx] + getSlabOffsetY(idx, activeStep);
-    mesh.userData.stepIndex = idx;
-    group.add(mesh);
+  for (let i = 0; i < layers.length; i++) {
+    activeMixes[i] = i === initialStep ? 1 : 0;
+    hoverMixes[i] = 0;
+    currentYs[i] = SLAB_BASE_Y[i] + getExplodedOffsetY(i, initialStep, false);
+    currentSlides[i] = getSlideOutOffset(i, initialStep, false);
+  }
 
-    return {
-      mesh,
-      activeTopMat,
-      inactiveTopMat,
-    };
-  });
+  // Pre-compile all shader variants (including active plates, halos & custom instanced shaders)
+  // while every overlay is still visible so switching steps 0..3 never triggers a compile hitch.
+  renderer.compile(scene, camera);
+
+  // Apply initial positions & visual states before first paint
+  for (let idx = 0; idx < layers.length; idx++) {
+    const layer = layers[idx];
+    layer.group.position.set(currentSlides[idx], currentYs[idx], currentSlides[idx]);
+    layer.group.scale.setScalar(idx === initialStep ? 1.036 : 1);
+    layer.update(activeMixes[idx], 0, 0);
+  }
+  assembly.updateBus(activeStep, 0, currentYs);
+
+  const invalidateRect = () => {
+    if (cachedRect !== null) {
+      cachedRect = null;
+    }
+  };
+
+  const getCanvasRect = (): DOMRect => {
+    if (!cachedRect) {
+      cachedRect = canvas.getBoundingClientRect();
+    }
+    return cachedRect;
+  };
+
+  const raycaster = new Raycaster();
+  const pointer = new Vector2();
+
+  const hitTestLayer = (clientX: number, clientY: number, rect: DOMRect): number | null => {
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(pointer, camera);
+    // Non-recursive check against 4 lightweight 12-triangle bounding hulls
+    const hits = raycaster.intersectObjects(hitTargets, false);
+    for (let i = 0; i < hits.length; i++) {
+      const idx = hits[i].object.userData.stepIndex;
+      if (typeof idx === "number") return idx;
+    }
+    return null;
+  };
 
   const resize = (force = false) => {
     const rect = mount.getBoundingClientRect();
@@ -227,12 +129,15 @@ export function mountArchitectureStackScene(
 
     lastWidth = width;
     lastHeight = height;
+    cachedRect = null;
     renderer.setSize(width, height, false);
     const aspect = width / height;
-    camera.left = -frustum * aspect;
-    camera.right = frustum * aspect;
-    camera.top = frustum;
-    camera.bottom = -frustum;
+    const halfH = aspect < 1 ? FRUSTUM_SIZE / aspect : FRUSTUM_SIZE;
+    const halfW = halfH * aspect;
+    camera.left = -halfW;
+    camera.right = halfW;
+    camera.top = halfH;
+    camera.bottom = -halfH;
     camera.updateProjectionMatrix();
     return true;
   };
@@ -247,38 +152,91 @@ export function mountArchitectureStackScene(
     }
   };
 
-  const tick = () => {
+  const tick = (now: number) => {
     rafId = null;
     if (isContextLost || !isInView || !isTabVisible) return;
 
-    let settled = true;
-
-    const dRotX = targetRotX - group.rotation.x;
-    const dRotY = targetRotY - group.rotation.y;
-    if (Math.abs(dRotX) > 0.0006 || Math.abs(dRotY) > 0.0006) {
-      group.rotation.x += dRotX * 0.14;
-      group.rotation.y += dRotY * 0.14;
-      settled = false;
+    const rawFrameMs = now - lastRenderMs;
+    if (!firstFrameAfterWake && rawFrameMs < MIN_FRAME_INTERVAL_MS) {
+      rafId = window.requestAnimationFrame(tick);
+      return;
     }
 
-    slabs.forEach((slab, idx) => {
-      const targetY = SLAB_POSITIONS_Y[idx] + getSlabOffsetY(idx, activeStep);
-      const diffY = targetY - slab.mesh.position.y;
-      if (Math.abs(diffY) > 0.001) {
-        slab.mesh.position.y += diffY * 0.16;
-        settled = false;
+    firstFrameAfterWake = false;
+    lastRenderMs = now;
+    const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000));
+    lastNow = now;
+    elapsed += dt;
+
+    // Evaluate hover raycast at most once per animation frame (zero pointermove spam)
+    if (pointerDirty) {
+      pointerDirty = false;
+      const rect = getCanvasRect();
+      const hitIdx = hitTestLayer(pendingClientX, pendingClientY, rect);
+      if (hitIdx !== hoveredStep) {
+        hoveredStep = hitIdx;
+        canvas.style.cursor = hitIdx !== null ? "pointer" : "default";
       }
-    });
+    }
+
+    // Frame-rate-independent exponential smoothing factor
+    const smoothFast = 1 - Math.exp(-10 * dt);
+    const smoothMed = 1 - Math.exp(-7.5 * dt);
+
+    // Subtle idle turntable breathing + pointer parallax
+    const idleYaw = Math.sin(elapsed * 0.45) * 0.055;
+    rootGroup.rotation.x += (targetRotX - rootGroup.rotation.x) * smoothMed;
+    rootGroup.rotation.y += (targetRotY + idleYaw - rootGroup.rotation.y) * smoothMed;
+
+    for (let idx = 0; idx < layers.length; idx++) {
+      const layer = layers[idx];
+      const isHovered = idx === hoveredStep;
+      const targetActive = idx === activeStep ? 1 : 0;
+      const targetHover = isHovered ? 1 : 0;
+
+      activeMixes[idx] += (targetActive - activeMixes[idx]) * smoothFast;
+      hoverMixes[idx] += (targetHover - hoverMixes[idx]) * smoothFast;
+
+      const floatBreath = Math.sin(elapsed * 1.65 + idx * 1.1) * 0.02;
+      const targetY =
+        SLAB_BASE_Y[idx] + getExplodedOffsetY(idx, activeStep, isHovered) + floatBreath;
+      currentYs[idx] += (targetY - currentYs[idx]) * smoothFast;
+
+      const targetSlide = getSlideOutOffset(idx, activeStep, isHovered);
+      currentSlides[idx] += (targetSlide - currentSlides[idx]) * smoothFast;
+
+      layer.group.position.set(currentSlides[idx], currentYs[idx], currentSlides[idx]);
+
+      // Subtle scale prominence for active / hovered layer
+      const targetScale = 1 + activeMixes[idx] * 0.04 + hoverMixes[idx] * 0.015;
+      const curScale = layer.group.scale.x + (targetScale - layer.group.scale.x) * smoothFast;
+      layer.group.scale.setScalar(curScale);
+
+      layer.update(activeMixes[idx], hoverMixes[idx], elapsed);
+    }
+
+    // Track active layer with warm lavender point light positioned cleanly above & forward of the pulled-out blade
+    const lightTargetY = (currentYs[activeStep] ?? 0) + 0.85;
+    const lightTargetSlide = (currentSlides[activeStep] ?? 0) + 1.2;
+    activeGlowLight.position.y += (lightTargetY - activeGlowLight.position.y) * smoothFast;
+    activeGlowLight.position.x += (lightTargetSlide - activeGlowLight.position.x) * smoothFast;
+    activeGlowLight.position.z += (lightTargetSlide - activeGlowLight.position.z) * smoothFast;
+
+    assembly.updateBus(activeStep, elapsed, currentYs);
 
     renderer.render(scene, camera);
-    if (!settled) {
-      rafId = window.requestAnimationFrame(tick);
-    }
+    rafId = window.requestAnimationFrame(tick);
   };
 
   const wakeRender = () => {
     if (isContextLost || !isInView || !isTabVisible) return;
+    if (needsPaintOnWake) {
+      needsPaintOnWake = false;
+      renderer.render(scene, camera);
+    }
     if (rafId === null) {
+      firstFrameAfterWake = true;
+      lastNow = performance.now();
       rafId = window.requestAnimationFrame(tick);
     }
   };
@@ -287,8 +245,13 @@ export function mountArchitectureStackScene(
   renderer.render(scene, camera);
 
   const ro = new ResizeObserver(() => {
-    if (resize(false)) {
+    if (!resize(false)) return;
+    if (isInView && isTabVisible && !isContextLost) {
+      needsPaintOnWake = false;
+      renderer.render(scene, camera);
       wakeRender();
+    } else {
+      needsPaintOnWake = true;
     }
   });
   ro.observe(mount);
@@ -297,12 +260,13 @@ export function mountArchitectureStackScene(
     (entries) => {
       isInView = entries.some((entry) => entry.isIntersecting);
       if (isInView && isTabVisible) {
+        invalidateRect();
         wakeRender();
       } else {
         stopRender();
       }
     },
-    { rootMargin: "120px 0px", threshold: 0.01 },
+    { rootMargin: "140px 0px", threshold: 0.01 },
   );
   io.observe(mount);
 
@@ -315,40 +279,39 @@ export function mountArchitectureStackScene(
     }
   });
 
-  const raycaster = new Raycaster();
-  const pointer = new Vector2();
+  const onPointerEnter = () => {
+    cachedRect = canvas.getBoundingClientRect();
+  };
 
   const onPointerMove = (e: PointerEvent) => {
-    const rect = canvas.getBoundingClientRect();
+    const rect = getCanvasRect();
     if (rect.width <= 0 || rect.height <= 0) return;
     const nx = (e.clientX - rect.left) / rect.width - 0.5;
     const ny = (e.clientY - rect.top) / rect.height - 0.5;
-    targetRotY = nx * 0.22;
-    targetRotX = ny * 0.14;
+    targetRotY = nx * 0.28;
+    targetRotX = ny * 0.16;
+
+    pendingClientX = e.clientX;
+    pendingClientY = e.clientY;
+    pointerDirty = true;
     wakeRender();
   };
 
   const onPointerLeave = () => {
     targetRotX = 0;
     targetRotY = 0;
+    hoveredStep = null;
+    pointerDirty = false;
+    canvas.style.cursor = "pointer";
     wakeRender();
   };
 
   const onCanvasClick = (e: MouseEvent) => {
     const rect = canvas.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return;
-    pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-    pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-    raycaster.setFromCamera(pointer, camera);
-    const hits = raycaster.intersectObjects(
-      slabs.map((s) => s.mesh),
-      false,
-    );
-    if (hits.length > 0) {
-      const hitIndex = hits[0].object.userData.stepIndex;
-      if (typeof hitIndex === "number") {
-        onSelectRef.current?.(hitIndex);
-      }
+    cachedRect = rect;
+    const hitIdx = hitTestLayer(e.clientX, e.clientY, rect);
+    if (hitIdx !== null) {
+      onSelectRef.current?.(hitIdx);
     }
   };
 
@@ -362,14 +325,15 @@ export function mountArchitectureStackScene(
   const onContextRestored = () => {
     isContextLost = false;
     resize(true);
+    needsPaintOnWake = true;
     mount.setAttribute("data-webgl-ready", "true");
-    if (isInView && isTabVisible) {
-      wakeRender();
-    }
+    wakeRender();
   };
 
+  window.addEventListener("scroll", invalidateRect, { passive: true });
   canvas.addEventListener("webglcontextlost", onContextLost);
   canvas.addEventListener("webglcontextrestored", onContextRestored);
+  canvas.addEventListener("pointerenter", onPointerEnter, { passive: true });
   canvas.addEventListener("pointermove", onPointerMove, { passive: true });
   canvas.addEventListener("pointerleave", onPointerLeave, { passive: true });
   canvas.addEventListener("click", onCanvasClick);
@@ -377,12 +341,6 @@ export function mountArchitectureStackScene(
   return {
     setActiveStep(nextStep: number) {
       activeStep = nextStep;
-      slabs.forEach((slab, idx) => {
-        const isActive = idx === nextStep;
-        const side = isActive ? activeSideMat : inactiveSideMat;
-        const top = isActive ? slab.activeTopMat : slab.inactiveTopMat;
-        slab.mesh.material = [side, side, top, side, side, side];
-      });
       wakeRender();
     },
     destroy() {
@@ -390,18 +348,17 @@ export function mountArchitectureStackScene(
       ro.disconnect();
       io.disconnect();
       unsubscribeVisibility();
+      window.removeEventListener("scroll", invalidateRect);
       canvas.removeEventListener("webglcontextlost", onContextLost);
       canvas.removeEventListener("webglcontextrestored", onContextRestored);
+      canvas.removeEventListener("pointerenter", onPointerEnter);
       canvas.removeEventListener("pointermove", onPointerMove);
       canvas.removeEventListener("pointerleave", onPointerLeave);
       canvas.removeEventListener("click", onCanvasClick);
-      boxGeo.dispose();
-      texturesToDispose.forEach((t) => t.dispose());
-      materialsToDispose.forEach((m) => m.dispose());
+      tracker.disposeAll();
       renderer.dispose();
       canvas.remove();
       mount.removeAttribute("data-webgl-ready");
     },
   };
 }
-

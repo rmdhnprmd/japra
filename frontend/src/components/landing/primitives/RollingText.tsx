@@ -51,6 +51,7 @@ type RollingLinkProps = {
   tabIndex?: number;
   onClick?: MouseEventHandler<HTMLAnchorElement>;
   "data-menu-item"?: boolean;
+  "data-cursor-mode"?: "morph" | "link" | "ignore" | "native";
   children?: ReactNode;
 };
 
@@ -68,6 +69,7 @@ export function RollingLink({
   tabIndex,
   onClick,
   "data-menu-item": dataMenuItem,
+  "data-cursor-mode": dataCursorMode,
   children,
 }: RollingLinkProps) {
   const { topRef, bottomRef, handlers } = useRollingHover();
@@ -77,6 +79,7 @@ export function RollingLink({
     tabIndex,
     onClick,
     ...(dataMenuItem !== undefined ? { "data-menu-item": dataMenuItem } : {}),
+    ...(dataCursorMode !== undefined ? { "data-cursor-mode": dataCursorMode } : {}),
     ...handlers,
     className: cn("group", className),
   };

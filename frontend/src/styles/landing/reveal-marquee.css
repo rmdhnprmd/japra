@@ -13,55 +13,62 @@
     transform var(--dur-slow) var(--ease-out);
 }
 
-/* ---------- Testimonials vertical marquee (compositor-only CSS) ---------- */
+/* ---------- Masked per-word rise reveal (IntersectionObserver + CSS transition) ---------- */
 
-.testimonial-track {
-  animation: testimonial-up 26s linear infinite;
+[data-word-reveal="pending"] .word-reveal-inner {
+  opacity: 0;
+  transform: translate3d(0, 108%, 0);
 }
 
-.testimonial-track[data-direction="down"] {
-  animation-name: testimonial-down;
+[data-word-reveal="revealing"] .word-reveal-inner {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  will-change: transform, opacity;
+  transition:
+    opacity 650ms cubic-bezier(0.22, 1, 0.36, 1) var(--word-delay, 0ms),
+    transform 650ms cubic-bezier(0.22, 1, 0.36, 1) var(--word-delay, 0ms);
 }
 
-[data-testimonial-col]:hover .testimonial-track,
-[data-testimonial-col]:focus-within .testimonial-track {
-  animation-play-state: paused;
+[data-word-reveal="settled"] .word-reveal-inner {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
 }
 
-@keyframes testimonial-up {
-  from {
-    transform: translate3d(0, 0%, 0);
-  }
-  to {
-    transform: translate3d(0, -50%, 0);
-  }
+/* ---------- Dither banner center-outward aperture reveal ---------- */
+
+[data-dither-reveal="pending"] .dither-reveal-canvas {
+  opacity: 1;
+  clip-path: inset(48% 46%);
 }
 
-@keyframes testimonial-down {
-  from {
-    transform: translate3d(0, -50%, 0);
-  }
-  to {
-    transform: translate3d(0, 0%, 0);
-  }
+[data-dither-reveal="revealing"] .dither-reveal-canvas {
+  opacity: 1;
+  clip-path: inset(0% 0%);
+  will-change: clip-path;
+  transition: clip-path 1400ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* ---------- Reduced motion: scroll reveal & marquee static final states ---------- */
+[data-dither-reveal="settled"] .dither-reveal-canvas {
+  opacity: 1;
+  clip-path: inset(0% 0%);
+}
+
+/* ---------- Reduced motion: scroll reveal static final states ---------- */
 
 @media (prefers-reduced-motion: reduce) {
-  .testimonial-track {
-    animation: none !important;
-  }
   [data-reveal="pending"] {
     opacity: 1;
     transform: none;
   }
-  .testimonial-viewport {
-    max-height: none !important;
-    overflow: visible !important;
+  [data-word-reveal] .word-reveal-inner {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
   }
-  [data-testimonial-clone] {
-    display: none !important;
+  [data-dither-reveal] .dither-reveal-canvas {
+    opacity: 1 !important;
+    clip-path: none !important;
+    transform: none !important;
+    transition: none !important;
   }
 }
-

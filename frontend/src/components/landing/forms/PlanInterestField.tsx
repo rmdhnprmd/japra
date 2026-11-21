@@ -21,6 +21,8 @@ function PlanInterestOption({
   return (
     <label
       {...handlers}
+      data-cursor-mode="morph"
+      data-cursor-lavender={checked ? "true" : undefined}
       className={cn(
         "group inline-flex min-h-[38px] cursor-pointer items-center justify-center rounded-sm border border-dotted px-3.5 py-2 font-mono text-xs uppercase tracking-[0.04em] transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent",
         checked

@@ -2,8 +2,6 @@
 
 @import "./landing/ground.css";
 @import "./landing/preloader.css";
-/* @import "./landing/hero-diagram.css"; — HeroMotionGraphic is currently disabled in HeroSection.tsx */
 @import "./landing/hero-stage.css";
 @import "./landing/reveal-marquee.css";
 @import "./landing/north-blueprint.css";
-@import "./landing/grain.css";

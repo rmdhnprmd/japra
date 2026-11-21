@@ -1,30 +1,53 @@
 import type { RefObject } from "react";
 import { scheduleScrollTriggerRefresh } from "../motion/load-gsap";
 import { MQ } from "../motion/tokens";
+import { getStableViewportHeight } from "../motion/viewport";
 import {
+  DEFAULT_CLOSING_TRAVEL,
   DESKTOP_RADIUS,
   MOBILE_RADIUS,
   PIN_CENTER_OFFSET,
-  PIN_TALL_MARGIN,
   PIN_TOP_OFFSET,
   TABLET_RADIUS,
+  isTallPin,
 } from "./cylinderMath";
 import { measureClosingTravel, type PoseCacheEntry } from "./drumDom";
+
+export type DrumRuntimeState = {
+  activeIndex: number;
+  radius: number;
+  closingTravel: number;
+  lastClosingReveal: number;
+  proxy: { value: number };
+  poseCache: PoseCacheEntry[];
+  gsap: typeof import("gsap").gsap | null;
+  scrollTrigger: import("gsap/ScrollTrigger").ScrollTrigger | null;
+  isPinnedMode: boolean;
+  stageFadeOnly: boolean;
+};
+
+export function createDrumRuntimeState(): DrumRuntimeState {
+  return {
+    activeIndex: 0,
+    radius: DESKTOP_RADIUS,
+    closingTravel: DEFAULT_CLOSING_TRAVEL,
+    lastClosingReveal: -1,
+    proxy: { value: 0 },
+    poseCache: [],
+    gsap: null,
+    scrollTrigger: null,
+    isPinnedMode: false,
+    stageFadeOnly: false,
+  };
+}
 
 type SetupCapabilitiesScrollParams = {
   gsap: typeof import("gsap").gsap;
   ScrollTrigger: typeof import("gsap/ScrollTrigger").ScrollTrigger;
   pinEl: HTMLDivElement;
-  itemsCount: number;
   closingRef: RefObject<HTMLDivElement | null>;
-  radiusRef: RefObject<number>;
-  closingTravelRef: RefObject<number>;
-  lastClosingRevealRef: RefObject<number>;
-  proxyRef: RefObject<{ value: number }>;
-  poseCacheRef: RefObject<PoseCacheEntry[]>;
-  stRef: RefObject<import("gsap/ScrollTrigger").ScrollTrigger | null>;
-  isPinnedModeRef: RefObject<boolean>;
-  stageFadeOnlyRef: RefObject<boolean>;
+  itemsCount: number;
+  runtime: DrumRuntimeState;
   applyDrumPose: (floatIndex: number) => void;
 };
 
@@ -33,16 +56,9 @@ export function setupCapabilitiesScrollTrigger({
   gsap,
   ScrollTrigger,
   pinEl,
-  itemsCount,
   closingRef,
-  radiusRef,
-  closingTravelRef,
-  lastClosingRevealRef,
-  proxyRef,
-  poseCacheRef,
-  stRef,
-  isPinnedModeRef,
-  stageFadeOnlyRef,
+  itemsCount,
+  runtime,
   applyDrumPose,
 }: SetupCapabilitiesScrollParams): () => void {
   const mm = gsap.matchMedia();
@@ -54,20 +70,20 @@ export function setupCapabilitiesScrollTrigger({
     fadeOnly = false,
     allowSnap = true,
   ) => {
-    radiusRef.current = radius;
-    isPinnedModeRef.current = true;
-    stageFadeOnlyRef.current = fadeOnly;
-    poseCacheRef.current = [];
+    runtime.radius = radius;
+    runtime.isPinnedMode = true;
+    runtime.stageFadeOnly = fadeOnly;
+    runtime.poseCache = [];
 
     const refreshStageMetrics = () => {
-      lastClosingRevealRef.current = -1;
+      runtime.lastClosingReveal = -1;
 
       if (!fadeOnly) {
         const closingTravel = measureClosingTravel(pinEl, closingRef.current);
-        if (closingTravel !== null) closingTravelRef.current = closingTravel;
+        if (closingTravel !== null) runtime.closingTravel = closingTravel;
       }
 
-      applyDrumPose(proxyRef.current.value);
+      applyDrumPose(runtime.proxy.value);
     };
 
     refreshStageMetrics();
@@ -78,17 +94,17 @@ export function setupCapabilitiesScrollTrigger({
       scrollTrigger: {
         trigger: pinEl,
         start: () => {
-          const vh = window.innerHeight;
-          if (pinEl.offsetHeight > vh - PIN_TALL_MARGIN) {
-            return `top top+=${PIN_TOP_OFFSET}`;
-          }
-          return `center center+=${PIN_CENTER_OFFSET}`;
+          const vh = getStableViewportHeight();
+          return isTallPin(pinEl.offsetHeight, vh)
+            ? `top top+=${PIN_TOP_OFFSET}`
+            : `center center+=${PIN_CENTER_OFFSET}`;
         },
-        end: () => `+=${Math.round(window.innerHeight * scrollMultiplier)}`,
+        end: () => `+=${Math.round(getStableViewportHeight() * scrollMultiplier)}`,
         pin: true,
         pinSpacing: true,
         anticipatePin: 1,
-        scrub: isTouchDevice || !allowSnap ? 0.14 : 0.24,
+        // Lenis already smooths pointer scrolling; keep touch devices smoothed locally.
+        scrub: isTouchDevice ? 0.14 : true,
         onRefresh: refreshStageMetrics,
         ...(enableSnap
           ? {
@@ -107,25 +123,25 @@ export function setupCapabilitiesScrollTrigger({
       },
     });
 
-    stRef.current = tl.scrollTrigger ?? null;
+    runtime.scrollTrigger = tl.scrollTrigger ?? null;
 
     tl.fromTo(
-      proxyRef.current,
+      runtime.proxy,
       { value: 0 },
       {
         value: itemsCount - 1,
         ease: "none",
         duration: 1,
-        onUpdate: () => applyDrumPose(proxyRef.current.value),
+        onUpdate: () => applyDrumPose(runtime.proxy.value),
       },
     );
 
     return () => {
-      stRef.current = null;
-      isPinnedModeRef.current = false;
-      stageFadeOnlyRef.current = false;
-      lastClosingRevealRef.current = -1;
-      poseCacheRef.current = [];
+      runtime.scrollTrigger = null;
+      runtime.isPinnedMode = false;
+      runtime.stageFadeOnly = false;
+      runtime.lastClosingReveal = -1;
+      runtime.poseCache = [];
     };
   };
 
@@ -144,8 +160,8 @@ export function setupCapabilitiesScrollTrigger({
 
   return () => {
     mm.revert();
-    stRef.current = null;
-    isPinnedModeRef.current = false;
+    runtime.scrollTrigger = null;
+    runtime.isPinnedMode = false;
   };
 }
 

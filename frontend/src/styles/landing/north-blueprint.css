@@ -68,10 +68,6 @@
   --nc-border: color-mix(in srgb, #121314 38%, transparent);
 }
 
-[data-north-portal-frame] {
-  transform-origin: center center;
-}
-
 /* pxpush.com-inspired 10-bar horizontal curtain, clip-path wipe & sticky top fade */
 .px-curtain {
   position: absolute;
@@ -94,6 +90,28 @@
   will-change: transform;
 }
 
+@media (min-width: 1024px) {
+  [data-north-portal-frame][data-exit-anim="true"] {
+    will-change: clip-path;
+  }
+}
+
+html[data-exit-reveal-ready="true"] .north-explainer-reveal {
+  margin-top: -78svh;
+}
+
+@media (min-width: 1024px) {
+  html[data-exit-reveal-ready="true"] .north-explainer-reveal {
+    margin-top: -72svh;
+  }
+}
+
+@media (max-height: 519px) {
+  html[data-exit-reveal-ready="true"] .north-explainer-reveal {
+    margin-top: 0;
+  }
+}
+
 .px-top-fade {
   position: sticky;
   top: 0;
@@ -112,6 +130,35 @@
 
 [data-px-wipe][data-wipe-anim="true"] {
   will-change: clip-path;
+}
+
+/* Unified #modules -> #architecture blueprint seam stage */
+html[data-seam-ready="true"] .seam-arch-section {
+  position: relative;
+  z-index: 2;
+  margin-top: -100svh;
+}
+
+[data-seam-modules-clip][data-seam-anim="true"],
+[data-seam-arch-clip][data-seam-anim="true"] {
+  will-change: clip-path;
+}
+
+[data-seam-chrome][data-seam-anim="true"] [data-seam-edge],
+[data-seam-chrome][data-seam-anim="true"] [data-seam-node] {
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-modules-saturn][data-saturn-anim="true"] {
+    will-change: opacity;
+  }
+}
+
+@media (max-height: 519px) {
+  html[data-seam-ready="true"] .seam-arch-section {
+    margin-top: 0;
+  }
 }
 
 /* Swiss 1px dotted blueprint borders & container frame */
@@ -161,6 +208,107 @@
   .bp-grid-box {
     border: 1px dotted var(--nc-border);
   }
+
+  /* Extend opaque blueprint cell fill past 11px corner markers so sticky layers underneath cannot peek out. */
+  .bp-edge-bleed {
+    box-shadow:
+      -7px 0 0 var(--nc-bg),
+      7px 0 0 var(--nc-bg);
+  }
+}
+
+/* Blueprint telemetry schematic animations (TelemetryCadenceStrip) */
+.bp-cadence-strip {
+  contain: layout style paint;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .bp-cadence-bar {
+    animation: bp-cadence-lock 3.6s cubic-bezier(0.22, 1, 0.36, 1) var(--bp-cadence-delay, 0s)
+      infinite;
+    will-change: transform, opacity;
+  }
+
+  .bp-cadence-glow {
+    opacity: 0;
+    animation: bp-cadence-flash 3.6s ease-out var(--bp-cadence-delay, 0s) infinite;
+    will-change: opacity;
+  }
+
+  .bp-cadence-packet--fwd {
+    animation: bp-cadence-packet-fwd 3.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+    will-change: transform, opacity;
+  }
+
+  .bp-cadence-packet--rev {
+    animation: bp-cadence-packet-rev 3.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+    will-change: transform, opacity;
+  }
+}
+
+@keyframes bp-cadence-lock {
+  0%,
+  44%,
+  100% {
+    opacity: 0.26;
+    transform: scaleX(0.88);
+  }
+  7%,
+  18% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+
+@keyframes bp-cadence-flash {
+  0%,
+  22%,
+  100% {
+    opacity: 0;
+  }
+  5% {
+    opacity: 0.95;
+  }
+  12% {
+    opacity: 0.35;
+  }
+}
+
+@keyframes bp-cadence-packet-fwd {
+  0% {
+    transform: translate3d(-10%, 0, 0);
+    opacity: 0;
+  }
+  4% {
+    opacity: 1;
+  }
+  44% {
+    opacity: 1;
+  }
+  48%,
+  100% {
+    transform: translate3d(100%, 0, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes bp-cadence-packet-rev {
+  0%,
+  49% {
+    transform: translate3d(10%, 0, 0);
+    opacity: 0;
+  }
+  53% {
+    opacity: 1;
+  }
+  92% {
+    opacity: 1;
+  }
+  97%,
+  100% {
+    transform: translate3d(-100%, 0, 0);
+    opacity: 0;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -170,8 +318,14 @@
   }
 
   .px-curtain,
-  .px-top-fade {
+  .px-top-fade,
+  .bp-cadence-glow,
+  .bp-cadence-packet {
     display: none;
+  }
+
+  .bp-cadence-bar {
+    animation: none;
   }
 
   [data-px-wipe] {

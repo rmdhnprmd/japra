@@ -17,18 +17,18 @@ const CORNER_DOT_COORDS: Record<CornerKey, { x: number; y: number }> = {
   br: { x: 7, y: 7 },
 };
 
+const CORNER_OFFSET_CLASS: Record<CornerKey, string> = {
+  tl: "-translate-x-[1px] -translate-y-[1px]",
+  tr: "translate-x-[1px] -translate-y-[1px]",
+  bl: "-translate-x-[1px] translate-y-[1px]",
+  br: "translate-x-[1px] translate-y-[1px]",
+};
+
+const FRAME_EDGES = ["top", "right", "bottom", "left"] as const;
 const CORNERS: readonly CornerKey[] = ["tl", "tr", "bl", "br"];
 
 function CornerCropMark({ corner, simple }: { corner: CornerKey; simple?: boolean }) {
   const dot = CORNER_DOT_COORDS[corner];
-  const offsetClass =
-    corner === "tl"
-      ? "-translate-x-[1px] -translate-y-[1px]"
-      : corner === "tr"
-        ? "translate-x-[1px] -translate-y-[1px]"
-        : corner === "bl"
-          ? "-translate-x-[1px] translate-y-[1px]"
-          : "translate-x-[1px] translate-y-[1px]";
 
   return (
     <span data-frame-corner={corner} className="bridge-frame-corner">
@@ -37,7 +37,7 @@ function CornerCropMark({ corner, simple }: { corner: CornerKey; simple?: boolea
         width="13"
         height="13"
         aria-hidden="true"
-        className={cn("block", offsetClass)}
+        className={cn("block", CORNER_OFFSET_CLASS[corner])}
       >
         <path
           d={CORNER_BRACKET_PATHS[corner]}
@@ -82,10 +82,9 @@ export function CornerFrame({
         data-bridge-frame
         className={cn("bridge-corner-frame", className)}
       >
-        <span data-frame-edge="top" className="bridge-frame-edge" />
-        <span data-frame-edge="right" className="bridge-frame-edge" />
-        <span data-frame-edge="bottom" className="bridge-frame-edge" />
-        <span data-frame-edge="left" className="bridge-frame-edge" />
+        {FRAME_EDGES.map((edge) => (
+          <span key={edge} data-frame-edge={edge} className="bridge-frame-edge" />
+        ))}
 
         {CORNERS.map((corner) => (
           <CornerCropMark key={corner} corner={corner} simple={simple} />

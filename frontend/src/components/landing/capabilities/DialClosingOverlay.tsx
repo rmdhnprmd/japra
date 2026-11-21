@@ -3,6 +3,7 @@
 import type { RefObject } from "react";
 import { ArrowDown } from "lucide-react";
 import { RollingLink } from "../primitives/RollingText";
+import { DEFAULT_CLOSING_TRAVEL } from "./cylinderMath";
 
 export type CapabilitiesDialClosing = {
   body: string;
@@ -27,7 +28,9 @@ export function DialClosingOverlay({
       className="absolute inset-x-0 top-[calc(50%+2.75rem)] bottom-0 z-30 flex flex-col items-center justify-center px-2 text-center sm:top-[calc(50%+3.5rem)] lg:top-[calc(50%+4rem)]"
       style={{
         visibility: hasMultipleItems ? "hidden" : "visible",
-        transform: hasMultipleItems ? "translate3d(0, 380px, 0)" : "translate3d(0, 0, 0)",
+        transform: hasMultipleItems
+          ? `translate3d(0, ${DEFAULT_CLOSING_TRAVEL}px, 0)`
+          : "translate3d(0, 0, 0)",
         pointerEvents: hasMultipleItems ? "none" : "auto",
       }}
     >

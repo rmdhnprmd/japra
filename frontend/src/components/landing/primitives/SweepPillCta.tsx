@@ -5,9 +5,10 @@ import {
   getSurfaceInkAndShadow,
   SIZE_CLASSES,
   type SweepPillCtaProps,
-} from "./sweep-pill-cta.config";
-import { SweepCircleBadge, SweepLabelPill } from "./SweepPillParts";
-import { useSweepPillMotion } from "./useSweepPillMotion";
+} from "./sweep-pill/sweep-pill.config";
+import { SweepCircleBadge } from "./sweep-pill/SweepCircleBadge";
+import { SweepLabelPill } from "./sweep-pill/SweepLabelPill";
+import { useSweepPillMotion } from "./sweep-pill/useSweepPillMotion";
 
 export type { SweepPillCtaProps };
 
@@ -55,7 +56,13 @@ export function SweepPillCta(props: SweepPillCtaProps) {
 
   if (props.href !== undefined) {
     return (
-      <a ref={setRootRef} href={props.href} {...handlers} className={rootClassName}>
+      <a
+        ref={setRootRef}
+        href={props.href}
+        data-cursor-mode="ignore"
+        {...handlers}
+        className={rootClassName}
+      >
         {innerContent}
       </a>
     );
@@ -67,6 +74,7 @@ export function SweepPillCta(props: SweepPillCtaProps) {
       type={props.type ?? "button"}
       disabled={isDisabled}
       onClick={props.onClick}
+      data-cursor-mode="ignore"
       {...handlers}
       className={rootClassName}
     >

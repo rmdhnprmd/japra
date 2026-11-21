@@ -51,22 +51,9 @@ export type ModuleItem = {
   body: string;
   metric: string;
   tint: ModuleTint;
-  featured?: boolean;
-};
-
-export type Testimonial = {
-  name: string;
-  role: string;
-  company: string;
-  quote: string;
-  tint: ModuleTint;
-};
-
-export type SocialProof = {
-  title: string;
-  intro: string;
-  logos: Array<{ name: string; src: string }>;
-  testimonials: Testimonial[];
+  imageSrc?: string;
+  imageAlt: string;
+  slotLabel: string;
 };
 
 export type PlanInterest = "enterprise" | "custom" | "general";
@@ -88,6 +75,7 @@ export type PricingTier = {
   tagline: string;
   description: string;
   billingNote: string;
+  featured?: boolean;
   checklist: string[];
   cta: { label: string; href?: string; planInterest?: PlanInterest };
   rows: Record<PricingRowLabel, string>;

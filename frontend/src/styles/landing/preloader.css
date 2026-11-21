@@ -1,114 +1,91 @@
-/* ---------- Preloader overlay & Hero entrance pre-reveal gate ---------- */
+/* ---------- Loopsii-style 3D Morph Preloader & Hero Pre-Reveal Gate ---------- */
 
 [data-intro-preloader] {
   display: none;
 }
 
-[data-preloader-step] {
-  opacity: 0.48;
-  transition: opacity 280ms var(--ease-out);
-}
-
-[data-preloader-step="active"],
-[data-preloader-step="done"] {
-  opacity: 1;
-}
-
-[data-preloader-step] [data-step-dot] {
-  background-color: transparent;
-  border-color: var(--border-strong);
-  transition:
-    background-color 260ms var(--ease-out),
-    border-color 260ms var(--ease-out),
-    transform 260ms var(--ease-out);
-}
-
-[data-preloader-step="active"] [data-step-dot] {
-  background-color: var(--accent);
-  border-color: var(--accent);
-  transform: scale(1.15);
-}
-
-[data-preloader-step="done"] [data-step-dot] {
-  background-color: var(--positive);
-  border-color: var(--positive);
-}
-
-[data-preloader-step] [data-step-check] {
-  opacity: 0;
-  transform: scale(0.6);
-  transition:
-    opacity 220ms var(--ease-out),
-    transform 220ms var(--ease-out);
-}
-
-[data-preloader-step="done"] [data-step-check] {
-  opacity: 1;
-  transform: scale(1);
-}
-
-[data-preloader-step="active"] [data-step-tag] {
-  color: var(--accent);
-}
-
-[data-preloader-step="done"] [data-step-tag] {
-  color: var(--positive);
-}
-
-[data-preloader-parity="balanced"] [data-parity-pill] {
-  background-color: var(--tint-mint);
-  color: var(--tint-ink-mint);
-}
-
-[data-preloader-parity] [data-parity-icon="balanced"] {
+[data-intro-backdrop] {
   display: none;
+  background-color: var(--intro-bg, #eef0f4);
 }
 
-[data-preloader-parity="balanced"] [data-parity-icon="reconciling"] {
-  display: none;
+[data-intro-portal] {
+  opacity: var(--intro-portal-opacity, 0);
+  transform: scale(var(--intro-portal-scale, 1.35));
+  transform-origin: center center;
+  will-change: transform, opacity;
+  background: radial-gradient(
+    circle at 50% 48%,
+    rgba(18, 19, 20, 0) 14%,
+    rgba(18, 19, 20, 0.88) 48%,
+    #121314 78%
+  );
 }
 
-[data-preloader-parity="balanced"] [data-parity-icon="balanced"] {
-  display: inline-flex;
-}
-
-[data-preloader-parity="balanced"] [data-cr-bar] {
-  background-color: var(--positive);
-}
-
-.preloader-lane-pulse {
-  animation: preloader-pulse-travel 1.35s var(--ease-out) infinite;
-}
-
-.preloader-lane-pulse-delay-1 {
-  animation-delay: 0.22s;
-}
-
-.preloader-lane-pulse-delay-2 {
-  animation-delay: 0.44s;
-}
-
-@keyframes preloader-pulse-travel {
-  0% {
-    transform: translate3d(-100%, 0, 0);
-    opacity: 0;
-  }
-  25% {
-    opacity: 1;
-  }
-  75% {
-    opacity: 1;
-  }
-  100% {
-    transform: translate3d(200%, 0, 0);
-    opacity: 0;
-  }
+[data-hero-vignette] {
+  opacity: var(--intro-vignette-opacity, 1);
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  html[data-scroll-restoring="1"] #main,
+  html[data-scroll-restoring="1"] [data-intro="header"],
+  html[data-scroll-restoring="1"] footer {
+    opacity: 0;
+    pointer-events: none;
+  }
+
   html[data-intro-state="pending"] [data-intro-preloader],
   html[data-intro-state="running"] [data-intro-preloader] {
-    display: flex;
+    display: block;
+  }
+
+  html[data-intro-state="pending"] [data-intro-backdrop],
+  html[data-intro-state="running"] [data-intro-backdrop] {
+    display: block;
+  }
+
+  /* Prevent obsidian dark flash before hydration / GSAP takeover or during ScrollTrigger pin setup */
+  html[data-intro-state="pending"],
+  html[data-intro-state="pending"] body,
+  html[data-intro-state="pending"] .hero-bridge-curtain,
+  html[data-intro-state="pending"] #hero-section,
+  html[data-intro-state="running"],
+  html[data-intro-state="running"] body,
+  html[data-intro-state="running"] .hero-bridge-curtain,
+  html[data-intro-state="running"] #hero-section {
+    background-color: var(--intro-bg, #eef0f4) !important;
+    --intro-vignette-opacity: 0;
+  }
+
+  /* Keep real Hero blueprint lines, markers & Bridge overlay hidden while HeroIntroLineOverlay owns them */
+  html[data-intro-state="pending"] [data-hero-fallback-knot],
+  html[data-intro-state="running"] [data-hero-fallback-knot] {
+    opacity: 0;
+  }
+
+  html[data-intro-state="pending"] [data-hero-bridge-lines],
+  html[data-intro-state="running"]:not([data-intro-lines-docked="true"])
+    [data-hero-bridge-lines] {
+    opacity: 0 !important;
+    visibility: hidden !important;
+  }
+
+  /* Override bridgeTimeline immediateRender / ScrollTrigger.refresh inline opacity until intro finishes */
+  html[data-intro-state="pending"] [data-hero-vignette],
+  html[data-intro-state="running"] [data-hero-vignette] {
+    opacity: var(--intro-vignette-opacity, 0) !important;
+  }
+
+  html[data-intro-state="pending"] #hero-section,
+  html[data-intro-state="running"]:not([data-intro-lines-docked="true"]) #hero-section {
+    --nc-border: transparent;
+  }
+
+  html[data-intro-state="pending"] #hero-section [data-hero-marker],
+  html[data-intro-state="running"]:not([data-intro-lines-docked="true"])
+    #hero-section
+    [data-hero-marker] {
+    opacity: 0;
   }
 
   .intro-line-mask {
@@ -121,9 +98,24 @@
     overflow: clip;
   }
 
+  html[data-intro-state="pending"] .nav-capsule,
+  html[data-intro-state="running"] .nav-capsule {
+    overflow: visible;
+  }
+
+  html[data-intro-state="pending"] .nav-glass,
+  html[data-intro-state="running"] .nav-glass {
+    transition: none;
+  }
+
+  html[data-intro-state="pending"] .nav-aperture-fx,
+  html[data-intro-state="running"] .nav-aperture-fx {
+    display: block;
+  }
+
+  /* Hide Hero typography, header, and subtle ledger grid before portal reveal */
   html[data-intro-state="pending"] #main .ledger-grid,
   html[data-intro-state="pending"] [data-intro="header"],
-  html[data-intro-state="pending"] #hero-section [data-intro="eyebrow"],
   html[data-intro-state="pending"] #hero-section [data-intro="rotator-first"],
   html[data-intro-state="pending"] #hero-section [data-intro="soft-word"],
   html[data-intro-state="pending"] #hero-section [data-intro="subhead"],
@@ -137,8 +129,12 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .preloader-lane-pulse {
-    animation: none !important;
+  [data-intro-preloader],
+  [data-intro-backdrop] {
+    display: none !important;
+  }
+
+  [data-hero-vignette] {
+    opacity: 1 !important;
   }
 }
-

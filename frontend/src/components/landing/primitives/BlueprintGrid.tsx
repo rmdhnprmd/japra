@@ -78,7 +78,7 @@ export function BlueprintCell({
   borders?: BlueprintBorders;
   nodes?: readonly CornerNode[];
   dataWipe?: string;
-  dataHeroCell?: "eyebrow" | "headline" | "subhead" | "cta";
+  dataHeroCell?: "headline" | "subhead" | "cta";
   className?: string;
   children: ReactNode;
 }) {

@@ -26,6 +26,8 @@ export function ExplainerComparison() {
           <button
             type="button"
             aria-pressed={isAfter}
+            data-cursor-mode="morph"
+            data-cursor-lavender={isAfter ? "true" : undefined}
             onClick={() => setMode("after")}
             className={cn(
               "font-mono cursor-pointer px-3.5 py-1.5 text-[11px] font-medium tracking-[0.06em] uppercase transition-colors",
@@ -39,6 +41,7 @@ export function ExplainerComparison() {
           <button
             type="button"
             aria-pressed={!isAfter}
+            data-cursor-mode="morph"
             onClick={() => setMode("before")}
             className={cn(
               "font-mono cursor-pointer px-3.5 py-1.5 text-[11px] font-medium tracking-[0.06em] uppercase transition-colors",

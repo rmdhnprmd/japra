@@ -9,7 +9,7 @@ export function ExplainerSection() {
       id="explainer"
       data-scroll-theme="black"
       aria-labelledby="explainer-title"
-      className="pt-12 sm:pt-16 lg:pt-20"
+      className="north-explainer-reveal relative z-10 pt-12 pb-12 sm:pt-16 sm:pb-16 lg:pt-20 lg:pb-20"
     >
       <div className="bp-container">
         <div className="grid lg:grid-cols-2">

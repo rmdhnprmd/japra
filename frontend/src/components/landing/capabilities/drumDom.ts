@@ -1,9 +1,10 @@
+import { getStableViewportHeight } from "../motion/viewport";
 import {
   PIN_CENTER_OFFSET,
-  PIN_TALL_MARGIN,
   PIN_TOP_OFFSET,
   computeCylinderPose,
   formatTransform,
+  isTallPin,
 } from "./cylinderMath";
 
 export type PoseCacheEntry = {
@@ -53,14 +54,11 @@ export function syncDrumItemPoses(
       continue;
     }
 
-    const isInteractable = pose.isVisible && pose.opacity > 0.08;
-    const zIndex = Math.round(20 - Math.abs(offset) * 2);
-
     el.style.transform = formatTransform(pose);
     el.style.opacity = pose.opacity.toFixed(3);
 
-    if (!prev || prev.zIndex !== zIndex) {
-      el.style.zIndex = String(zIndex);
+    if (!prev || prev.zIndex !== pose.zIndex) {
+      el.style.zIndex = String(pose.zIndex);
     }
     if (!prev || prev.isFocused !== pose.isFocused) {
       el.style.color = pose.isFocused ? "var(--accent)" : "var(--text)";
@@ -70,15 +68,15 @@ export function syncDrumItemPoses(
         el.setAttribute("aria-hidden", "true");
       }
     }
-    if (!prev || prev.isInteractable !== isInteractable) {
-      el.style.pointerEvents = isInteractable ? "auto" : "none";
+    if (!prev || prev.isInteractable !== pose.isInteractable) {
+      el.style.pointerEvents = pose.isInteractable ? "auto" : "none";
     }
 
     cache[i] = {
       isVisible: pose.isVisible,
       isFocused: pose.isFocused,
-      isInteractable,
-      zIndex,
+      isInteractable: pose.isInteractable,
+      zIndex: pose.zIndex,
     };
   }
 }
@@ -109,10 +107,11 @@ export function measureClosingTravel(
   if (!closingEl) return null;
 
   const stageEl = closingEl.parentElement;
-  const vh = window.innerHeight;
+  const vh = getStableViewportHeight();
   const pinHeight = pinEl.offsetHeight;
-  const pinTopWhenPinned =
-    pinHeight > vh - PIN_TALL_MARGIN ? PIN_TOP_OFFSET : (vh - pinHeight) / 2 + PIN_CENTER_OFFSET;
+  const pinTopWhenPinned = isTallPin(pinHeight, vh)
+    ? PIN_TOP_OFFSET
+    : (vh - pinHeight) / 2 + PIN_CENTER_OFFSET;
   const stageOffsetTop = stageEl
     ? stageEl.getBoundingClientRect().top - pinEl.getBoundingClientRect().top
     : 40;

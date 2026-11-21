@@ -46,12 +46,16 @@ export function LandingHeader() {
           <div ref={pillRef} className="nav-pill-bg nav-glass" />
         </div>
 
+        <div aria-hidden className="nav-aperture-fx">
+          <span data-intro="nav-aperture-glint" className="nav-aperture-glint" />
+        </div>
+
         <div className="nav-inner flex h-16 items-center justify-between gap-3 lg:h-auto">
           <div
             ref={leftRef}
-            className="shrink-0 lg:pointer-events-auto lg:will-change-transform"
+            className="nav-morph-slot shrink-0 lg:pointer-events-auto"
           >
-            <div data-intro="nav-item">
+            <div data-intro="nav-left">
               <Logo />
             </div>
           </div>

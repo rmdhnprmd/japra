@@ -62,7 +62,6 @@ export function PricingSection() {
               <PricingTierCard
                 key={tier.id}
                 tier={tier}
-                index={i}
                 isFirstCol={i === 0}
               />
             ))}
