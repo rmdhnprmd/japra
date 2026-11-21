@@ -1,43 +1,10 @@
-import { Fragment } from "react";
 import { HERO } from "../content/heroContent";
 import { HeroScrollAnimator } from "../hero/HeroScrollAnimator";
 import { HeroCoreBackground3D } from "../hero/HeroCoreBackground3D";
 import { BlueprintCell, PixelXMarker } from "../primitives/BlueprintGrid";
 import { RollingLink } from "../primitives/RollingText";
 import { SweepPillCta } from "../primitives/SweepPillCta";
-
-function MaskedWords({
-  text,
-  introRole,
-  indexed = false,
-  nowrap = false,
-}: {
-  text: string;
-  introRole: "rotator-word" | "soft-word";
-  indexed?: boolean;
-  nowrap?: boolean;
-}) {
-  const words = text.split(" ");
-  const spanClass = nowrap
-    ? "inline-block whitespace-nowrap align-bottom"
-    : "inline-block align-bottom";
-
-  return words.map((w, i) => (
-    <Fragment key={`${w}-${i}`}>
-      <span
-        data-hero-word={indexed ? i : undefined}
-        className={`intro-line-mask hero-exit-mask ${spanClass}`}
-      >
-        <span data-hero-exit={introRole} className={spanClass}>
-          <span data-intro={introRole} className={spanClass}>
-            {w}
-          </span>
-        </span>
-      </span>
-      {i < words.length - 1 ? " " : null}
-    </Fragment>
-  ));
-}
+import { HeroCtaSlot, MaskedWords } from "./hero/HeroTextSlots";
 
 /** Hero (PRD 11 §3.2). Server-rendered; entrance choreography runs via root-level HeroIntroAnimator. */
 export function HeroSection() {
@@ -51,29 +18,6 @@ export function HeroSection() {
       <HeroScrollAnimator />
       <HeroCoreBackground3D />
       <div data-hero-grid className="bp-container relative z-10 flex flex-1 flex-col">
-        <div
-          data-hero-float="eyebrows"
-          data-hero-cell="eyebrow"
-          className="bp-border-t bp-border-l bp-border-r relative flex flex-wrap items-center justify-between gap-2 px-5 py-3 sm:px-8 sm:py-3.5"
-        >
-          <PixelXMarker corner="tl" />
-          <PixelXMarker corner="tr" />
-          <span className="intro-line-mask hero-exit-mask inline-block align-bottom font-mono text-[11px] uppercase tracking-[0.08em] text-muted">
-            <span data-hero-exit="eyebrow" className="inline-block align-bottom">
-              <span data-intro="eyebrow" className="inline-block align-bottom">
-                00 // UNIFIED ENTERPRISE CORE
-              </span>
-            </span>
-          </span>
-          <span className="intro-line-mask hero-exit-mask inline-block align-bottom font-mono text-[11px] uppercase tracking-[0.08em] text-accent">
-            <span data-hero-exit="eyebrow" className="inline-block align-bottom">
-              <span data-intro="eyebrow" className="inline-block align-bottom">
-                MULTI-TENANT LEDGER ENGINE
-              </span>
-            </span>
-          </span>
-        </div>
-
         <BlueprintCell
           dataHeroCell="headline"
           borders={{ top: true, right: true, bottom: true, left: true }}
@@ -137,39 +81,29 @@ export function HeroSection() {
               data-hero-float="ctas"
               className="flex w-full flex-col items-stretch justify-center gap-3 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center xl:flex-nowrap xl:justify-end"
             >
-              <span className="intro-line-mask hero-exit-mask hero-exit-mask--cta inline-flex max-sm:w-full">
-                <span data-hero-exit="cta" className="inline-flex max-sm:w-full">
-                  <span data-intro="cta-item" className="inline-flex max-sm:w-full">
-                    <SweepPillCta
-                      href={HERO.primaryCta.href}
-                      label={HERO.primaryCta.label}
-                      size="lg"
-                      className="max-sm:w-full"
-                    />
-                  </span>
-                </span>
-              </span>
-              <span className="intro-line-mask hero-exit-mask hero-exit-mask--cta inline-flex max-sm:w-full">
-                <span data-hero-exit="cta" className="inline-flex max-sm:w-full">
-                  <span data-intro="cta-item" className="inline-flex max-sm:w-full">
-                    <RollingLink
-                      href={HERO.secondaryCta.href}
-                      label={HERO.secondaryCta.label}
-                      className="btn btn-glass btn-lg rounded-md border border-dotted border-line font-mono text-[0.8125rem] uppercase tracking-[0.04em] max-sm:w-full"
-                    />
-                  </span>
-                </span>
-              </span>
+              <HeroCtaSlot>
+                <SweepPillCta
+                  href={HERO.primaryCta.href}
+                  label={HERO.primaryCta.label}
+                  size="lg"
+                  className="max-sm:w-full"
+                />
+              </HeroCtaSlot>
+              <HeroCtaSlot>
+                <RollingLink
+                  href={HERO.secondaryCta.href}
+                  label={HERO.secondaryCta.label}
+                  data-cursor-mode="morph"
+                  className="btn btn-glass btn-lg rounded-md border border-dotted border-line font-mono text-[0.8125rem] uppercase tracking-[0.04em] max-sm:w-full"
+                />
+              </HeroCtaSlot>
             </div>
           </BlueprintCell>
         </div>
 
         <div data-hero-stage className="mt-8 hidden sm:mt-12 lg:mt-14">
           <div data-intro="stage-wrap">
-            <div data-hero-panel className="hero-stage-panel">
-              {/* Temporarily hidden while reworking HeroMotionGraphic */}
-              {/* <HeroMotionGraphic /> */}
-            </div>
+            <div data-hero-panel className="hero-stage-panel" />
           </div>
         </div>
       </div>

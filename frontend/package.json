@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "bake:intro": "node scripts/bake-intro-morph.mjs"
   },
   "dependencies": {
     "agentation": "^3.1.2",

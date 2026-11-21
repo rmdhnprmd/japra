@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { Hero3DDebugSnapshot } from "./core/heroDebugState";
+import type { Hero3DDebugSnapshot } from "./core/state/heroDebugState";
 
 /**
  * Development-only WebGL & Adaptive Quality telemetry panel.
@@ -39,6 +39,7 @@ export function HeroDebugPanel() {
   return (
     <aside
       aria-label="Hero 3D Performance Stats"
+      data-cursor-mode="native"
       className="pointer-events-auto fixed bottom-4 left-4 z-[95] w-64 rounded-lg border border-white/15 bg-black/85 p-3 font-mono text-[11px] leading-relaxed text-slate-200 shadow-2xl backdrop-blur-md"
     >
       <div className="mb-1.5 flex items-center justify-between border-b border-white/10 pb-1">

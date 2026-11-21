@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect } from "react";
 import {
   queryHeroTextScrollTargets,
   scheduleHeroTextExit,
@@ -10,6 +9,7 @@ import {
   scheduleScrollTriggerRefresh,
 } from "../motion/load-gsap";
 import { MQ } from "../motion/tokens";
+import { useIdleEffect } from "../motion/use-idle-effect";
 
 type HeroScrollConfig = {
   minDistance: number;
@@ -68,6 +68,40 @@ function buildHeroScrollTimelines(
   }
 }
 
+async function initHeroScrollAnimation(
+  isCancelled: () => boolean,
+): Promise<(() => void) | undefined> {
+  const section = document.getElementById("hero-section");
+  if (!section) return;
+  // When the pinned Hero -> Bridge stage is active, bridgeTimeline owns the Phase 1 Hero exit.
+  if (document.querySelector("[data-bridge-pin]")) return;
+
+  const { gsap, ScrollTrigger } = await loadScrollTrigger();
+  if (isCancelled()) return;
+
+  const stage = section.querySelector<HTMLElement>("[data-hero-stage]");
+  if (!stage) return;
+
+  const ctas = section.querySelector<HTMLElement>('[data-hero-float="ctas"]');
+  const mm = gsap.matchMedia();
+
+  /* ---- Desktop (>= 1024px) ---- */
+  mm.add(`${MQ.motion} and ${MQ.desktop}`, () => {
+    buildHeroScrollTimelines(gsap, section, stage, ctas, DESKTOP_CONFIG);
+  });
+
+  /* ---- Mobile & Tablet (< 1024px) ---- */
+  mm.add(`${MQ.motion} and (max-width: 1023px)`, () => {
+    buildHeroScrollTimelines(gsap, section, stage, ctas, MOBILE_CONFIG);
+  });
+
+  scheduleScrollTriggerRefresh(ScrollTrigger);
+
+  return () => {
+    mm.revert();
+  };
+}
+
 /**
  * Scroll-driven hero choreography (lazy-loaded on idle via requestIdleCallback):
  * - Each hero text block floats upward smoothly with staggered parallax and soft fade
@@ -77,60 +111,7 @@ function buildHeroScrollTimelines(
  * `gsap.matchMedia()` across desktop, mobile, and `prefers-reduced-motion`.
  */
 export function HeroScrollAnimator() {
-  useEffect(() => {
-    const section = document.getElementById("hero-section");
-    if (!section) return;
-    // When the pinned Hero -> Bridge stage is active, bridgeTimeline owns the Phase 1 Hero exit.
-    if (document.querySelector("[data-bridge-pin]")) return;
-    if (window.matchMedia(MQ.reduce).matches) return;
-
-    let cancelled = false;
-    let cleanup: (() => void) | undefined;
-
-    const init = async () => {
-      const { gsap, ScrollTrigger } = await loadScrollTrigger();
-      if (cancelled) return;
-
-      const stage = section.querySelector<HTMLElement>("[data-hero-stage]");
-      if (!stage) return;
-
-      const ctas = section.querySelector<HTMLElement>(
-        '[data-hero-float="ctas"]',
-      );
-
-      const mm = gsap.matchMedia();
-
-      /* ---- Desktop (>= 1024px) ---- */
-      mm.add(`${MQ.motion} and ${MQ.desktop}`, () => {
-        buildHeroScrollTimelines(gsap, section, stage, ctas, DESKTOP_CONFIG);
-      });
-
-      /* ---- Mobile & Tablet (< 1024px) ---- */
-      mm.add(`${MQ.motion} and (max-width: 1023px)`, () => {
-        buildHeroScrollTimelines(gsap, section, stage, ctas, MOBILE_CONFIG);
-      });
-
-      scheduleScrollTriggerRefresh(ScrollTrigger);
-
-      cleanup = () => {
-        mm.revert();
-      };
-    };
-
-    const scheduleIdle =
-      window.requestIdleCallback ??
-      ((cb: () => void) => window.setTimeout(cb, 120));
-    const cancelIdle = window.cancelIdleCallback ?? window.clearTimeout;
-    const idleId = scheduleIdle(() => {
-      void init();
-    });
-
-    return () => {
-      cancelled = true;
-      cancelIdle(idleId);
-      cleanup?.();
-    };
-  }, []);
+  useIdleEffect(initHeroScrollAnimation, { fallbackMs: 120 });
 
   return null;
 }

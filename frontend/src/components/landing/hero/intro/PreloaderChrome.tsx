@@ -1,61 +1,63 @@
 "use client";
 
-import type { RefObject } from "react";
-import { LogoMark } from "../../primitives/primitives";
+import type { CSSProperties, RefObject } from "react";
 
-export function PreloaderTopBar() {
-  return (
-    <div
-      data-preloader-item
-      className="flex flex-wrap items-center justify-between gap-3 border-b border-dotted border-[var(--nc-border)] pb-4"
-    >
-      <div className="flex items-center gap-2.5">
-        <LogoMark className="size-7 rounded-[4px]" />
-        <span className="font-display text-[1.0625rem] font-semibold tracking-[0.04em] uppercase">
-          JapraERP
-        </span>
-        <span className="font-mono border border-dotted border-[var(--nc-border)] px-1.5 py-0.5 text-[10.5px] tracking-[0.08em] text-[#afb8c2] uppercase">
-          [v1.0]
-        </span>
-      </div>
+const DEFAULT_HUD_VARS = {
+  "--intro-hud-ink": "#181d26",
+  "--intro-hud-muted": "rgba(24, 29, 38, 0.62)",
+} as CSSProperties;
 
-      <div className="font-mono flex items-center gap-2 text-[11px] tracking-[0.12em] text-[#afb8c2] uppercase">
-        <span className="relative flex size-2">
-          <span className="animate-ping absolute inline-flex size-full rounded-full bg-positive opacity-65" />
-          <span className="relative inline-flex size-2 rounded-full bg-positive" />
-        </span>
-        <span>UNIFIED LEDGER BOOT SEQUENCE</span>
-      </div>
-    </div>
-  );
-}
+const COUNTER_WRAP_STYLE: CSSProperties = {
+  top: "calc(48svh + clamp(120px, 17vmin, 185px) + 18px)",
+  transform: "translate3d(-50%, 0, 0)",
+};
 
-export function PreloaderBottomBar({
+const HUD_INK_STYLE: CSSProperties = { color: "var(--intro-hud-ink)" };
+const HUD_MUTED_STYLE: CSSProperties = { color: "var(--intro-hud-muted)" };
+
+export function PreloaderHud({
+  hudWrapRef,
+  counterWrapRef,
   counterRef,
 }: {
+  hudWrapRef: RefObject<HTMLDivElement | null>;
+  counterWrapRef: RefObject<HTMLDivElement | null>;
   counterRef: RefObject<HTMLSpanElement | null>;
 }) {
   return (
     <div
-      data-preloader-item
-      className="flex flex-wrap items-end justify-between gap-4 border-t border-dotted border-[var(--nc-border)] pt-4 sm:pt-5"
+      ref={hudWrapRef}
+      style={DEFAULT_HUD_VARS}
+      className="pointer-events-none fixed inset-0 z-[92] select-none"
     >
-      <p className="font-mono text-[11px] tracking-[0.12em] text-[#afb8c2] uppercase">
-        PSAK 202 · 24 SOD RULES · SUB-10MS
-      </p>
-
-      <div className="flex items-baseline gap-1.5">
-        <span
-          ref={counterRef}
-          className="font-display tabular text-[clamp(2.75rem,8vw,6.75rem)] leading-none font-semibold tracking-[-0.04em] text-[#f8fcfd]"
+      {/* Centered loopsii-style tabular counter anchored cleanly beneath the crosshair square */}
+      <div
+        ref={counterWrapRef}
+        className="absolute left-1/2 whitespace-nowrap text-center"
+        style={COUNTER_WRAP_STYLE}
+      >
+        <div className="flex items-baseline justify-center gap-1.5">
+          <span
+            ref={counterRef}
+            className="inline-block min-w-[3.1ch] font-display tabular-nums text-[clamp(1.75rem,3.6vw,2.75rem)] leading-none font-semibold italic tracking-[-0.04em]"
+            style={HUD_INK_STYLE}
+          >
+            000
+          </span>
+          <span
+            className="font-mono text-xs font-medium tracking-[0.1em]"
+            style={HUD_MUTED_STYLE}
+          >
+            %
+          </span>
+        </div>
+        <p
+          className="mt-1 font-mono text-[10px] tracking-[0.18em] uppercase"
+          style={HUD_MUTED_STYLE}
         >
-          000
-        </span>
-        <span className="font-mono text-base font-medium text-[#d591fe] sm:text-lg">
-          %
-        </span>
+          MORPHING LEDGER MATRIX
+        </p>
       </div>
     </div>
   );
 }
-
