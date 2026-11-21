@@ -52,4 +52,6 @@
 .next/
 /docs/
 *.pen
-/frontend/public/models/
+/frontend/public/models/*
+!/frontend/public/models/intro-morph-poses.bin
+*.stl
