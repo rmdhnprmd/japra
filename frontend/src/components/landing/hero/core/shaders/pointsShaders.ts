@@ -24,6 +24,7 @@ uniform float uCamDist;
 uniform float uPixelRatio;
 uniform float uPointSizeKnot;
 uniform float uPointSizeHeart;
+uniform float uCompactPointScale;
 uniform vec3 uHeartBase;
 uniform vec3 uHeartHighlight;
 uniform vec3 uHeartShadow;
@@ -107,8 +108,9 @@ void main() {
   vec3 viewDir = normalize(-mvPos.xyz);
   float signedFacing = dot(viewNormal, viewDir);
 
-  // Cull back-hemisphere heart points & fading embers BEFORE rasterization to halve GPU fragment work
-  if ((m > 0.62 && emberVal < 0.05 && signedFacing < -0.18) || (emberMask > 0.01 && emberVal < 0.12)) {
+  // Cull back-hemisphere heart points & fading embers BEFORE rasterization to cut GPU fragment overdraw
+  float backCullThreshold = mix(-0.18, -0.04, smoothstep(0.62, 0.90, m));
+  if ((m > 0.62 && emberVal < 0.05 && signedFacing < backCullThreshold) || (emberMask > 0.01 && emberVal < 0.12)) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     gl_PointSize = 0.0;
     vSculptedPreScan = vec3(0.0);
@@ -179,7 +181,12 @@ void main() {
   float distScale = uCamDist / max(0.5, -mvPos.z);
   float basePx = uIsFullMorph > 0.5 ? uPointSizeHeart : mix(uPointSizeKnot, uPointSizeHeart, m);
   float emberScale = emberMask > 0.01 ? mix(1.0, 0.44 + 0.34 * sinEmberCycle, emberMask) : 1.0;
-  gl_PointSize = clamp(basePx * distScale * uPixelRatio * (1.0 + beat * 0.12) * emberScale, 1.4, 15.0);
+  // Tighter 0.918x sprite quad paired with radialSq <= 0.2401 keeps identical disc diameter with ~15.7% fewer rim fragments
+  gl_PointSize = clamp(
+    basePx * distScale * uPixelRatio * (1.0 + beat * 0.12) * emberScale * uCompactPointScale * 0.918,
+    1.4,
+    15.0
+  );
 }
 `;
 
@@ -207,11 +214,11 @@ ${SCAN_STRIPE_GLSL}
 void main() {
   vec2 ptOffset = gl_PointCoord - vec2(0.5);
   float radialSq = dot(ptOffset, ptOffset);
-  if (radialSq > 0.2025) discard;
+  if (radialSq > 0.2401) discard;
 
   if (vEmber > 0.01) {
     float radial = sqrt(radialSq);
-    float emberFade = clamp(vEmber * 1.15, 0.0, 0.92) * smoothstep(0.45, 0.08, radial);
+    float emberFade = clamp(vEmber * 1.15, 0.0, 0.92) * smoothstep(0.49, 0.087, radial);
     if (emberFade < 0.14) discard;
     gl_FragColor = vec4(vSculptedPreScan, uPointsFade * emberFade);
     return;

@@ -202,7 +202,7 @@ export function createDeckSurfaceTexture(
 
   const tex = new CanvasTexture(canvas);
   tex.colorSpace = SRGBColorSpace;
-  tex.anisotropy = Math.min(4, maxAnisotropy);
+  tex.anisotropy = Math.min(2, maxAnisotropy);
   tex.needsUpdate = true;
   return tex;
 }
@@ -349,7 +349,7 @@ export function createPlinthReticleTexture(maxAnisotropy = 4): CanvasTexture {
 
   const tex = new CanvasTexture(canvas);
   tex.colorSpace = SRGBColorSpace;
-  tex.anisotropy = Math.min(4, maxAnisotropy);
+  tex.anisotropy = Math.min(2, maxAnisotropy);
   tex.needsUpdate = true;
   return tex;
 }

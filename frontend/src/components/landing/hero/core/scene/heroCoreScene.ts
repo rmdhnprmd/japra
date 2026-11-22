@@ -18,7 +18,10 @@ import { evaluateHeroCorePose } from "../pose/heroPoseEvaluator";
 import { createHeartPaletteVectors } from "../pose/heroPoseTypes";
 import { evaluateIntroCorePose } from "../pose/introPoseEvaluator";
 import { KNOT_FRAGMENT_SHADER, KNOT_VERTEX_SHADER } from "../shaders/knotShaders";
-import { createAdaptiveQualityController } from "../state/adaptiveQuality";
+import {
+  createAdaptiveQualityController,
+  setHeroAdaptiveDegraded,
+} from "../state/adaptiveQuality";
 import {
   getHeroBridgeProgress,
   getHeroMorphProgress,
@@ -39,7 +42,7 @@ export {
   setHeroMorphProgress,
 };
 
-const MIN_FRAME_INTERVAL_MS = 1000 / 60 - 5.0; // Caps 120Hz+ ProMotion displays cleanly at 60fps.
+const MIN_FRAME_INTERVAL_MS = 1000 / 60 - 3.5; // Caps 120Hz/240Hz displays cleanly at 60fps VSync.
 const MAX_DELTA_SEC = 0.05; // Clamp frame delta to 50ms so animations never jump after tab resume.
 
 /**
@@ -59,7 +62,7 @@ export function mountHeroCoreScene(
       antialias: false,
       stencil: false,
       depth: true,
-      powerPreference: "default",
+      powerPreference: "low-power",
       preserveDrawingBuffer: false,
     });
   } catch {
@@ -208,6 +211,7 @@ export function mountHeroCoreScene(
       getKnotHeight: subsystems.getKnotHeight,
       ensureReadyForMorph: subsystems.ensureReadyForMorph,
       syncPointsVisibility: subsystems.syncPointsVisibility,
+      setScaleDrawRatio: subsystems.setScaleDrawRatio,
     });
     renderer.render(scene, camera);
   };
@@ -248,6 +252,7 @@ export function mountHeroCoreScene(
   const applyAdaptiveQuality = () => {
     viewport.reapplyResolution();
     subsystems.setPointRatio(adaptive.getPointRatio());
+    setHeroAdaptiveDegraded(adaptive.getSnapshot().isDegraded);
   };
 
   const onGsapTick = () => {
@@ -383,6 +388,7 @@ export function mountHeroCoreScene(
 
   return () => {
     disposed = true;
+    setHeroAdaptiveDegraded(false);
     detachDebugBridge();
     detachTicker();
     unbindListeners();

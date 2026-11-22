@@ -59,9 +59,15 @@ export function buildBiLayer(tracker: ResourceTracker, shared: SharedDeckAssets)
   );
   group.add(freezeStatic(stems), freezeStatic(caps));
 
+  let lastBarLift = -1;
+
   const updateBars = (activeMix: number, lift: number, time: number) => {
     SCRATCH_OBJ.rotation.set(0, 0, 0);
-    SCRATCH_COLOR.copy(COLOR_CACHE.inactiveMetal).lerp(COLOR_CACHE.activeAccent, lift);
+    const colorChanged = Math.abs(lift - lastBarLift) > 0.0005;
+    if (colorChanged) {
+      lastBarLift = lift;
+      SCRATCH_COLOR.copy(COLOR_CACHE.inactiveMetal).lerp(COLOR_CACHE.activeAccent, lift);
+    }
 
     for (let i = 0; i < 6; i++) {
       const bx = -1.0 + i * 0.4;
@@ -80,13 +86,15 @@ export function buildBiLayer(tracker: ResourceTracker, shared: SharedDeckAssets)
       SCRATCH_OBJ.updateMatrix();
       caps.setMatrixAt(i, SCRATCH_OBJ.matrix);
 
-      caps.setColorAt(i, SCRATCH_COLOR);
+      if (colorChanged) {
+        caps.setColorAt(i, SCRATCH_COLOR);
+      }
       capEmissiveArr[i] =
         0.08 + activeMix * (0.65 + 0.3 * Math.sin(time * 3.0 - i * 0.5));
     }
     stems.instanceMatrix.needsUpdate = true;
     caps.instanceMatrix.needsUpdate = true;
-    if (caps.instanceColor) caps.instanceColor.needsUpdate = true;
+    if (colorChanged && caps.instanceColor) caps.instanceColor.needsUpdate = true;
     capEmissiveAttr.needsUpdate = true;
   };
   updateBars(0, 0, 0);

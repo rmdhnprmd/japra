@@ -56,6 +56,7 @@ export type EvaluateHeroPoseParams = {
   getKnotHeight: () => number;
   ensureReadyForMorph: (pointsFade: number) => void;
   syncPointsVisibility: (pointsFade: number) => boolean;
+  setScaleDrawRatio?: (ratio: number) => void;
 };
 
 /** Evaluates Act 2/3 (Hero ribbon knot -> morphing particle heart -> beating 72 BPM core). */
@@ -77,6 +78,7 @@ export function evaluateHeroCorePose({
   getKnotHeight,
   ensureReadyForMorph,
   syncPointsVisibility,
+  setScaleDrawRatio,
 }: EvaluateHeroPoseParams): void {
   syncHeartPaletteUniforms(palette, pulseUniforms);
 
@@ -224,10 +226,20 @@ export function evaluateHeroCorePose({
 
   const knotHeight = getKnotHeight();
   let scale = phase1Scale;
-  if (scaleExpandT > 0 || m > 0) {
+  if (scaleExpandT > 0 || m > 0 || pointsVisible) {
     const heartHeightFraction = getCachedHeartHeightFraction(state, layoutMetrics);
     const heartScale = (heartHeightFraction * visibleHAtTarget) / knotHeight;
     scale = phase1Scale + (heartScale - compactScale) * scaleExpandT;
+
+    if (pointsVisible) {
+      const apparentRatio = Math.max(0, Math.min(1, scale / Math.max(1e-4, heartScale)));
+      const compactDrawRatio = 0.55 + 0.45 * apparentRatio;
+      const heartCssHeight = heartHeightFraction * layoutMetrics.viewportHeight;
+      const refHeartCssHeight = isDesktop ? 440 : 240;
+      const viewportDensityRatio = Math.max(0.65, Math.min(1, heartCssHeight / refHeartCssHeight));
+      setScaleDrawRatio?.(Math.max(0.5, Math.min(1, compactDrawRatio * viewportDensityRatio)));
+      setUniformNum(pointsUniforms.uCompactPointScale, 0.88 + 0.12 * apparentRatio);
+    }
   }
 
   const sharedPosX = bridgeParams.HEART_OFFSET_X * (visibleWAtTarget * 0.5);

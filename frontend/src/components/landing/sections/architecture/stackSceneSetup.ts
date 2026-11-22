@@ -12,9 +12,11 @@ import { STACK_PALETTE } from "./stackMaterials";
 
 export const SLAB_BASE_Y = [1.56, 0.52, -0.52, -1.56] as const;
 export const MAX_STACK_DPR = 1.5;
+export const CONSTRAINED_STACK_DPR = 1.25;
 export const FRUSTUM_SIZE = 3.85;
-// Caps 120Hz+ ProMotion displays cleanly at ~60fps without starving jittered 60Hz frames.
+// Caps 120Hz+ ProMotion displays cleanly at ~60fps during active interaction, and 30fps when idle.
 export const MIN_FRAME_INTERVAL_MS = 1000 / 60 - 5.0;
+export const IDLE_FRAME_INTERVAL_MS = 1000 / 30 - 3.5;
 
 /** Exploded-view vertical offset that opens a clear inspection window around the active layer. */
 export function getExplodedOffsetY(idx: number, activeStep: number, isHovered: boolean): number {
@@ -41,15 +43,19 @@ export type StackSceneRig = {
 };
 
 /** Creates the WebGLRenderer, OrthographicCamera, and consolidated 5-light studio rig. */
-export function createStackSceneRig(initialStep: number): StackSceneRig | null {
+export function createStackSceneRig(
+  initialStep: number,
+  maxDpr = MAX_STACK_DPR,
+): StackSceneRig | null {
+  const targetDpr = Math.min(window.devicePixelRatio || 1, maxDpr);
   let renderer: WebGLRenderer;
   try {
     renderer = new WebGLRenderer({
       alpha: true,
-      antialias: true,
+      antialias: targetDpr < 1.5,
       stencil: false,
       depth: true,
-      powerPreference: "default",
+      powerPreference: "low-power",
       preserveDrawingBuffer: false,
     });
   } catch {
@@ -57,7 +63,7 @@ export function createStackSceneRig(initialStep: number): StackSceneRig | null {
   }
 
   renderer.domElement.className = "block h-full w-full cursor-pointer touch-pan-y";
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_STACK_DPR));
+  renderer.setPixelRatio(targetDpr);
   renderer.toneMapping = ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.14;
 

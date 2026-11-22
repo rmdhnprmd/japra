@@ -26,15 +26,16 @@
 .hero-bridge-curtain {
   position: relative;
   background-color: var(--bridge-bg);
-  overflow-x: clip;
+  overflow: clip;
 }
 
 .hero-bridge-curtain[data-curtain-anim="bg"] {
   will-change: background-color;
 }
 
-.hero-bridge-curtain[data-curtain-anim="wipe"] {
-  will-change: clip-path;
+.hero-bridge-curtain[data-curtain-anim="wipe"],
+.hero-bridge-curtain[data-curtain-anim="wipe"] > [data-bridge-curtain-inner] {
+  will-change: transform;
 }
 
 .bridge-section {

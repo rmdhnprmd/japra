@@ -8,6 +8,22 @@ const MIN_DPR = 1.0;
 const POINT_STEP = 0.25;
 const MIN_POINT_RATIO = 0.5;
 const MAX_SAMPLE_MS = 250;
+const DEFAULT_MAX_DPR = 1.5;
+const CONSTRAINED_MAX_DPR = 1.25;
+
+export function isConstrainedHardware(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const cores = navigator.hardwareConcurrency;
+  const mem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+  return (
+    (typeof cores === "number" && cores > 0 && cores <= 4) ||
+    (typeof mem === "number" && mem > 0 && mem <= 4)
+  );
+}
+
+function getMaxBaseDpr(): number {
+  return isConstrainedHardware() ? CONSTRAINED_MAX_DPR : DEFAULT_MAX_DPR;
+}
 
 export type AdaptiveQualitySnapshot = {
   enabled: boolean;
@@ -54,7 +70,7 @@ function computeQualityForTier(baseDpr: number, tier: number): { dpr: number; po
 
 export function createAdaptiveQualityController(initialDeviceDpr: number): AdaptiveQualityController {
   let enabled = true;
-  let baseDpr = Math.max(MIN_DPR, Math.min(initialDeviceDpr || 1, 1.5));
+  let baseDpr = Math.max(MIN_DPR, Math.min(initialDeviceDpr || 1, getMaxBaseDpr()));
   let tier = 0;
   let maxPointSteps = Math.round((1.0 - MIN_POINT_RATIO) / POINT_STEP);
   let maxTier = computeMaxDprSteps(baseDpr) + maxPointSteps;
@@ -135,7 +151,7 @@ export function createAdaptiveQualityController(initialDeviceDpr: number): Adapt
   };
 
   const setBaseDpr = (deviceDpr: number): boolean => {
-    const nextBase = Math.max(MIN_DPR, Math.min(deviceDpr || 1, 1.5));
+    const nextBase = Math.max(MIN_DPR, Math.min(deviceDpr || 1, getMaxBaseDpr()));
     if (nextBase === baseDpr) return false;
     baseDpr = nextBase;
     maxPointSteps = Math.round((1.0 - MIN_POINT_RATIO) / POINT_STEP);
@@ -180,6 +196,28 @@ export function createAdaptiveQualityController(initialDeviceDpr: number): Adapt
     getEffectiveDpr: () => currentDpr,
     getPointRatio: () => pointRatio,
     getSnapshot,
+  };
+}
+
+let heroAdaptiveDegraded = false;
+const heroDegradedListeners = new Set<(degraded: boolean) => void>();
+
+export function setHeroAdaptiveDegraded(degraded: boolean): void {
+  if (heroAdaptiveDegraded === degraded) return;
+  heroAdaptiveDegraded = degraded;
+  heroDegradedListeners.forEach((listener) => listener(degraded));
+}
+
+export function getHeroAdaptiveDegraded(): boolean {
+  return heroAdaptiveDegraded;
+}
+
+export function subscribeHeroAdaptiveDegraded(
+  listener: (degraded: boolean) => void,
+): () => void {
+  heroDegradedListeners.add(listener);
+  return () => {
+    heroDegradedListeners.delete(listener);
   };
 }
 

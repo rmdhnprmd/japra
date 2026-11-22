@@ -39,6 +39,7 @@ export type SceneSubsystemsController = {
   syncPointsVisibility: (pointsFade: number) => boolean;
   syncPointTiers: (viewportWidth: number) => void;
   setPointRatio: (ratio: number) => void;
+  setScaleDrawRatio: (ratio: number) => void;
   startIntroPoses: () => void;
   disposeIntro: () => void;
   disposeAll: () => void;
@@ -72,6 +73,7 @@ export function createSceneSubsystemsController(
   let bridge3DPromise: Promise<void> | null = null;
   let bridgeIdleHandle: { kind: "idle" | "timeout"; id: number } | null = null;
   let introSubsystem: IntroMorphSubsystem | null = null;
+  let scaleDrawRatio = 1;
 
   const cancelBridgeIdleLoad = () => {
     if (!bridgeIdleHandle) return;
@@ -102,6 +104,7 @@ export function createSceneSubsystemsController(
           isContextLost,
         });
         bridge3D.morphLoader.syncPointTier(currentWidth);
+        bridge3D.morphLoader.setScaleDrawRatio(scaleDrawRatio);
         if (pointsUniforms.uPointsFade.value > 0.01) {
           bridge3D.morphLoader.ensureReadyForMorph(pointsUniforms.uPointsFade.value);
           renderZeroDt();
@@ -189,6 +192,10 @@ export function createSceneSubsystemsController(
     setPointRatio: (ratio: number) => {
       bridge3D?.morphLoader.setPointRatio(ratio);
       introSubsystem?.setPointRatio(ratio);
+    },
+    setScaleDrawRatio: (ratio: number) => {
+      scaleDrawRatio = ratio;
+      bridge3D?.morphLoader.setScaleDrawRatio(ratio);
     },
     startIntroPoses,
     disposeIntro,

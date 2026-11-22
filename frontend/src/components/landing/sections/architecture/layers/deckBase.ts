@@ -223,6 +223,8 @@ export function createBaseDeck(
   group.add(freezeStatic(halo));
 
   let deckSettledRest = false;
+  let lastStaticA = -1;
+  let lastStaticH = -1;
 
   const updateDeck = (activeMix: number, hoverMix: number, time: number) => {
     const isResting = activeMix < REST_EPSILON && hoverMix < REST_EPSILON;
@@ -231,34 +233,44 @@ export function createBaseDeck(
 
     const a = isResting ? 0 : activeMix;
     const h = isResting ? 0 : hoverMix;
-    const lift = Math.max(a, h * 0.45);
     const pulse = isResting ? 1 : 0.88 + 0.12 * Math.sin(time * 2.6 + stepIndex * 0.8);
 
-    bodyMat.color
-      .copy(COLOR_CACHE.inactiveBody)
-      .lerp(COLOR_CACHE.hoverBody, h * (1 - a))
-      .lerp(COLOR_CACHE.activeBody, a);
+    if (
+      isResting ||
+      Math.abs(a - lastStaticA) > 0.0005 ||
+      Math.abs(h - lastStaticH) > 0.0005
+    ) {
+      lastStaticA = a;
+      lastStaticH = h;
+      const lift = Math.max(a, h * 0.45);
 
-    trimMat.color
-      .copy(COLOR_CACHE.inactiveAccent)
-      .lerp(COLOR_CACHE.hoverAccent, h * (1 - a))
-      .lerp(COLOR_CACHE.activeAccent, a);
-    trimMat.emissive.copy(COLOR_CACHE.activeEmissive);
+      bodyMat.color
+        .copy(COLOR_CACHE.inactiveBody)
+        .lerp(COLOR_CACHE.hoverBody, h * (1 - a))
+        .lerp(COLOR_CACHE.activeBody, a);
+
+      trimMat.color
+        .copy(COLOR_CACHE.inactiveAccent)
+        .lerp(COLOR_CACHE.hoverAccent, h * (1 - a))
+        .lerp(COLOR_CACHE.activeAccent, a);
+      trimMat.emissive.copy(COLOR_CACHE.activeEmissive);
+
+      const plateOpacity = Math.min(1, a + h * 0.28);
+      activePlate.visible = plateOpacity > 0.004;
+      activePlateMat.opacity = plateOpacity;
+
+      edgeMat.color
+        .copy(COLOR_CACHE.inactiveEdge)
+        .lerp(COLOR_CACHE.hoverEdge, h * (1 - a))
+        .lerp(COLOR_CACHE.activeEdge, a);
+      edgeMat.opacity = 0.36 + lift * 0.62;
+
+      pinMat.color.copy(COLOR_CACHE.inactiveMetal).lerp(COLOR_CACHE.activeMetal, lift);
+      pinMat.emissiveIntensity = a * 0.7;
+    }
+
     trimMat.emissiveIntensity = a * 0.45 * pulse + h * 0.1;
-
-    const plateOpacity = Math.min(1, a + h * 0.28);
-    activePlate.visible = plateOpacity > 0.004;
-    activePlateMat.opacity = plateOpacity;
     activePlateMat.emissiveIntensity = a * 0.62 * pulse + h * 0.16;
-
-    edgeMat.color
-      .copy(COLOR_CACHE.inactiveEdge)
-      .lerp(COLOR_CACHE.hoverEdge, h * (1 - a))
-      .lerp(COLOR_CACHE.activeEdge, a);
-    edgeMat.opacity = 0.36 + lift * 0.62;
-
-    pinMat.color.copy(COLOR_CACHE.inactiveMetal).lerp(COLOR_CACHE.activeMetal, lift);
-    pinMat.emissiveIntensity = a * 0.7;
 
     const haloOpacity = a * 0.62 * pulse + h * 0.12;
     halo.visible = haloOpacity > 0.004;

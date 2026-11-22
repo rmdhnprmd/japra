@@ -50,6 +50,7 @@ export function createMorphTierLoader({
 }: MorphTierLoaderDeps) {
   let activePointCount = getTargetPointCount(initialWidth);
   let pointRatio = initialPointRatio;
+  let scaleDrawRatio = 1;
   let pointsGeometry: BufferGeometry | null = null;
   let morphPoints: Points | null = null;
   let pointsTierCount = 0;
@@ -66,9 +67,14 @@ export function createMorphTierLoader({
       activeDrawCount = 0;
       return;
     }
-    const clampedRatio = Math.max(0.5, Math.min(1, pointRatio));
-    activeDrawCount = Math.max(1, Math.round(pointsTierCount * clampedRatio));
-    pointsGeometry.setDrawRange(0, activeDrawCount);
+    const clampedAdaptive = Math.max(0.5, Math.min(1, pointRatio));
+    const clampedScale = Math.max(0.5, Math.min(1, scaleDrawRatio));
+    const combinedRatio = Math.max(0.45, Math.min(1, clampedAdaptive * clampedScale));
+    const nextDrawCount = Math.max(1, Math.round(pointsTierCount * combinedRatio));
+    if (nextDrawCount !== activeDrawCount) {
+      activeDrawCount = nextDrawCount;
+      pointsGeometry.setDrawRange(0, activeDrawCount);
+    }
   };
 
   const cancelIdleSampler = () => {
@@ -194,6 +200,13 @@ export function createMorphTierLoader({
     syncDrawRange();
   };
 
+  const setScaleDrawRatio = (nextRatio: number) => {
+    const quantized = Math.round(Math.max(0.5, Math.min(1, nextRatio)) * 50) / 50;
+    if (quantized === scaleDrawRatio) return;
+    scaleDrawRatio = quantized;
+    syncDrawRange();
+  };
+
   const ensureReadyForMorph = (pointsFade: number) => {
     if (pointsFade > 0.01 && (!morphPoints || pointsTierCount !== activePointCount)) {
       prepareMorphTier(activePointCount, true);
@@ -221,6 +234,7 @@ export function createMorphTierLoader({
   return {
     syncPointTier,
     setPointRatio,
+    setScaleDrawRatio,
     ensureReadyForMorph,
     syncVisibility,
     getKnotHeight: () => knotHeight,

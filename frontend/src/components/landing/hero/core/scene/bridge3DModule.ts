@@ -1,7 +1,7 @@
 import {
   Mesh,
   NormalBlending,
-  PlaneGeometry,
+  RingGeometry,
   ShaderMaterial,
   type Group,
   type PerspectiveCamera,
@@ -53,7 +53,8 @@ export function createBridge3DSubsystem(params: {
     depthTest: true,
   });
 
-  const pulseRingGeometry = new PlaneGeometry(1, 1);
+  // Annulus bounds centered r in [0.22, 0.97], eliminating center-hole and outer-corner fragment discards.
+  const pulseRingGeometry = new RingGeometry(0.11, 0.485, 48, 1);
   const pulseRingMaterial = new ShaderMaterial({
     vertexShader: PULSE_RING_VERTEX_SHADER,
     fragmentShader: PULSE_RING_FRAGMENT_SHADER,

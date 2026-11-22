@@ -42,6 +42,7 @@ export type PointsUniforms = {
   uPixelRatio: { value: number };
   uPointSizeKnot: { value: number };
   uPointSizeHeart: { value: number };
+  uCompactPointScale: { value: number };
   uScanFreq: { value: number };
   uAaWidth: { value: number };
   uProgress: { value: number };

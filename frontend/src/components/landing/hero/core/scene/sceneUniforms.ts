@@ -65,6 +65,7 @@ export function createHeroSceneUniforms(params: {
     uPixelRatio: { value: 1 },
     uPointSizeKnot: { value: isMobile ? 3.5 : 3.2 },
     uPointSizeHeart: { value: isMobile ? 4.9 : 4.6 },
+    uCompactPointScale: { value: 1 },
     uScanFreq: { value: 0.9 },
     uAaWidth: { value: 0.252 },
     uProgress: { value: initialProgress },

@@ -2,7 +2,7 @@ import { HERO } from "../content/heroContent";
 import { HeroScrollAnimator } from "../hero/HeroScrollAnimator";
 import { HeroCoreBackground3D } from "../hero/HeroCoreBackground3D";
 import { BlueprintCell, PixelXMarker } from "../primitives/BlueprintGrid";
-import { RollingLink } from "../primitives/RollingText";
+import { ScrambleLink } from "../primitives/ScrambleLink";
 import { SweepPillCta } from "../primitives/SweepPillCta";
 import { HeroCtaSlot, MaskedWords } from "./hero/HeroTextSlots";
 
@@ -90,10 +90,10 @@ export function HeroSection() {
                 />
               </HeroCtaSlot>
               <HeroCtaSlot>
-                <RollingLink
+                <ScrambleLink
                   href={HERO.secondaryCta.href}
                   label={HERO.secondaryCta.label}
-                  data-cursor-mode="morph"
+                  cursorMode="morph"
                   className="btn btn-glass btn-lg rounded-md border border-dotted border-line font-mono text-[0.8125rem] uppercase tracking-[0.04em] max-sm:w-full"
                 />
               </HeroCtaSlot>

@@ -1,16 +1,27 @@
 import type { RefObject } from "react";
 import { Group, Raycaster, Vector2 } from "three";
+import {
+  createAdaptiveQualityController,
+  getHeroAdaptiveDegraded,
+  subscribeHeroAdaptiveDegraded,
+} from "../../hero/core/state/adaptiveQuality";
 import { subscribeTabVisibility } from "../../motion/visibility";
 import { buildArchitectureAssembly } from "./stackLayers";
 import { ResourceTracker } from "./stackMaterials";
 import {
+  CONSTRAINED_STACK_DPR,
   createStackSceneRig,
   FRUSTUM_SIZE,
   getExplodedOffsetY,
   getSlideOutOffset,
+  IDLE_FRAME_INTERVAL_MS,
+  MAX_STACK_DPR,
   MIN_FRAME_INTERVAL_MS,
   SLAB_BASE_Y,
 } from "./stackSceneSetup";
+
+const ACTIVE_BURST_MS = 1400;
+const TRANSITION_SETTLE_EPS = 0.005;
 
 export type ArchitectureStackController = {
   setActiveStep: (step: number) => void;
@@ -20,19 +31,28 @@ export type ArchitectureStackController = {
 /**
  * Mounts the Orthographic 4-layer sculpted isometric architecture stack with
  * instanced 3D hardware modules, consolidated studio lighting, rAF-throttled
- * non-recursive raycasting, pre-compiled shaders, 60fps-capped rendering,
- * and viewport/tab-aware rAF sleep.
+ * non-recursive raycasting, pre-compiled shaders, adaptive DPR, 60fps active /
+ * 30fps idle pacing, and viewport/visibility/tab-aware sleep.
  */
 export function mountArchitectureStackScene(
   mount: HTMLDivElement,
   initialStep: number,
   onSelectRef: RefObject<((stepIndex: number) => void) | undefined>,
 ): ArchitectureStackController | null {
-  const rig = createStackSceneRig(initialStep);
+  const hardwareConstrained = (navigator.hardwareConcurrency ?? 8) <= 4;
+  let maxDpr =
+    hardwareConstrained || getHeroAdaptiveDegraded()
+      ? CONSTRAINED_STACK_DPR
+      : MAX_STACK_DPR;
+
+  const rig = createStackSceneRig(initialStep, maxDpr);
   if (!rig) return null;
 
   const { renderer, scene, camera, activeGlowLight } = rig;
   const canvas = renderer.domElement;
+  const adaptive = createAdaptiveQualityController(
+    Math.min(window.devicePixelRatio || 1, maxDpr),
+  );
 
   const rootGroup = new Group();
   scene.add(rootGroup);
@@ -42,21 +62,49 @@ export function mountArchitectureStackScene(
   const assembly = buildArchitectureAssembly(rootGroup, tracker, maxAnisotropy);
   const { layers, hitTargets } = assembly;
 
+  const archClipEl = mount.closest<HTMLElement>("[data-seam-arch-clip]");
+  const portalFrameEl = mount.closest<HTMLElement>("[data-north-portal-frame]");
+
+  const isAncestorsRevealed = () => {
+    if (
+      archClipEl &&
+      (archClipEl.hidden ||
+        archClipEl.style.visibility === "hidden" ||
+        archClipEl.style.opacity === "0")
+    ) {
+      return false;
+    }
+    if (
+      portalFrameEl &&
+      (portalFrameEl.hidden ||
+        portalFrameEl.style.visibility === "hidden" ||
+        portalFrameEl.style.opacity === "0")
+    ) {
+      return false;
+    }
+    return true;
+  };
+
   let activeStep = initialStep;
   let hoveredStep: number | null = null;
   let targetRotX = 0;
   let targetRotY = 0;
-  // Wait for the 140px IntersectionObserver before waking rAF so 700px pre-mounts stay idle.
+  // Wait for the 140px IntersectionObserver + seam visibility before waking rAF so pre-mounts & hidden overlays stay idle.
   let isInView = false;
   let isTabVisible = !document.hidden;
+  let isRevealed = isAncestorsRevealed();
   let isContextLost = false;
   let needsPaintOnWake = false;
   let lastWidth = 0;
   let lastHeight = 0;
+  let lastAppliedDpr = adaptive.getEffectiveDpr();
   let rafId: number | null = null;
+  let idleTimerId: number | null = null;
   let firstFrameAfterWake = true;
+  let wasHighFpsFrame = false;
   let lastRenderMs = 0;
   let lastNow = performance.now();
+  let activeUntil = lastNow + ACTIVE_BURST_MS;
   let elapsed = 0;
 
   // Cached bounding rect & rAF-throttled pointer state to avoid layout thrashing on pointermove
@@ -91,6 +139,8 @@ export function mountArchitectureStackScene(
   }
   assembly.updateBus(activeStep, 0, currentYs);
 
+  const canRender = () => isInView && isTabVisible && isRevealed && !isContextLost;
+
   const invalidateRect = () => {
     if (cachedRect !== null) {
       cachedRect = null;
@@ -121,49 +171,122 @@ export function mountArchitectureStackScene(
     return null;
   };
 
+  const syncRendererDpr = (force = false) => {
+    const nextDpr = Math.min(adaptive.getEffectiveDpr(), maxDpr);
+    if (!force && nextDpr === lastAppliedDpr) return false;
+    lastAppliedDpr = nextDpr;
+    renderer.setPixelRatio(nextDpr);
+    if (lastWidth > 0 && lastHeight > 0) {
+      renderer.setSize(lastWidth, lastHeight, false);
+    }
+    return true;
+  };
+
   const resize = (force = false) => {
     const rect = mount.getBoundingClientRect();
     const width = Math.max(240, Math.floor(rect.width));
     const height = Math.max(240, Math.floor(rect.height));
-    if (!force && width === lastWidth && height === lastHeight) return false;
+    const dprChanged = adaptive.setBaseDpr(
+      Math.min(window.devicePixelRatio || 1, maxDpr),
+    );
+    const sizeChanged = width !== lastWidth || height !== lastHeight;
+    if (!force && !sizeChanged && !dprChanged) return false;
 
     lastWidth = width;
     lastHeight = height;
     cachedRect = null;
-    renderer.setSize(width, height, false);
-    const aspect = width / height;
-    const halfH = aspect < 1 ? FRUSTUM_SIZE / aspect : FRUSTUM_SIZE;
-    const halfW = halfH * aspect;
-    camera.left = -halfW;
-    camera.right = halfW;
-    camera.top = halfH;
-    camera.bottom = -halfH;
-    camera.updateProjectionMatrix();
+    syncRendererDpr(true);
+    if (sizeChanged || force) {
+      const aspect = width / height;
+      const halfH = aspect < 1 ? FRUSTUM_SIZE / aspect : FRUSTUM_SIZE;
+      const halfW = halfH * aspect;
+      camera.left = -halfW;
+      camera.right = halfW;
+      camera.top = halfH;
+      camera.bottom = -halfH;
+      camera.updateProjectionMatrix();
+    }
     return true;
   };
 
   resize(true);
   mount.replaceChildren(canvas);
 
+  const clearIdleTimer = () => {
+    if (idleTimerId !== null) {
+      window.clearTimeout(idleTimerId);
+      idleTimerId = null;
+    }
+  };
+
   const stopRender = () => {
+    clearIdleTimer();
     if (rafId !== null) {
       window.cancelAnimationFrame(rafId);
       rafId = null;
     }
+    wasHighFpsFrame = false;
+  };
+
+  const hasTransitioningState = () => {
+    if (pointerDirty) return true;
+    for (let i = 0; i < layers.length; i++) {
+      const targetActive = i === activeStep ? 1 : 0;
+      const targetHover = i === hoveredStep ? 1 : 0;
+      if (
+        Math.abs(targetActive - activeMixes[i]) > TRANSITION_SETTLE_EPS ||
+        Math.abs(targetHover - hoverMixes[i]) > TRANSITION_SETTLE_EPS
+      ) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  const scheduleNextFrame = (now: number) => {
+    if (!canRender()) {
+      stopRender();
+      return;
+    }
+    const stayHighFps = now < activeUntil || hasTransitioningState();
+    if (stayHighFps) {
+      clearIdleTimer();
+      if (rafId === null) {
+        rafId = window.requestAnimationFrame(tick);
+      }
+      return;
+    }
+    wasHighFpsFrame = false;
+    if (rafId !== null || idleTimerId !== null) return;
+    const delayMs = Math.max(4, IDLE_FRAME_INTERVAL_MS - 4);
+    idleTimerId = window.setTimeout(() => {
+      idleTimerId = null;
+      if (canRender() && rafId === null) {
+        rafId = window.requestAnimationFrame(tick);
+      }
+    }, delayMs);
   };
 
   const tick = (now: number) => {
     rafId = null;
-    if (isContextLost || !isInView || !isTabVisible) return;
+    if (!canRender()) return;
 
+    const stayHighFps = now < activeUntil || hasTransitioningState();
     const rawFrameMs = now - lastRenderMs;
-    if (!firstFrameAfterWake && rawFrameMs < MIN_FRAME_INTERVAL_MS) {
+    if (stayHighFps && !firstFrameAfterWake && rawFrameMs < MIN_FRAME_INTERVAL_MS) {
       rafId = window.requestAnimationFrame(tick);
       return;
     }
 
+    if (stayHighFps && !firstFrameAfterWake && wasHighFpsFrame && rawFrameMs > 0) {
+      if (adaptive.recordFrame(rawFrameMs)) {
+        syncRendererDpr();
+      }
+    }
+    wasHighFpsFrame = stayHighFps;
     firstFrameAfterWake = false;
     lastRenderMs = now;
+
     const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000));
     lastNow = now;
     elapsed += dt;
@@ -176,6 +299,7 @@ export function mountArchitectureStackScene(
       if (hitIdx !== hoveredStep) {
         hoveredStep = hitIdx;
         canvas.style.cursor = hitIdx !== null ? "pointer" : "default";
+        activeUntil = now + ACTIVE_BURST_MS;
       }
     }
 
@@ -225,20 +349,31 @@ export function mountArchitectureStackScene(
     assembly.updateBus(activeStep, elapsed, currentYs);
 
     renderer.render(scene, camera);
-    rafId = window.requestAnimationFrame(tick);
+    scheduleNextFrame(now);
   };
 
   const wakeRender = () => {
-    if (isContextLost || !isInView || !isTabVisible) return;
+    if (!canRender()) return;
     if (needsPaintOnWake) {
       needsPaintOnWake = false;
       renderer.render(scene, camera);
     }
+    clearIdleTimer();
     if (rafId === null) {
       firstFrameAfterWake = true;
+      wasHighFpsFrame = false;
       lastNow = performance.now();
+      adaptive.resetWindow();
       rafId = window.requestAnimationFrame(tick);
     }
+  };
+
+  const bumpActive = (durationMs = ACTIVE_BURST_MS) => {
+    const nextUntil = performance.now() + durationMs;
+    if (nextUntil > activeUntil) {
+      activeUntil = nextUntil;
+    }
+    wakeRender();
   };
 
   mount.setAttribute("data-webgl-ready", "true");
@@ -246,10 +381,10 @@ export function mountArchitectureStackScene(
 
   const ro = new ResizeObserver(() => {
     if (!resize(false)) return;
-    if (isInView && isTabVisible && !isContextLost) {
+    if (canRender()) {
       needsPaintOnWake = false;
       renderer.render(scene, camera);
-      wakeRender();
+      bumpActive(600);
     } else {
       needsPaintOnWake = true;
     }
@@ -259,9 +394,9 @@ export function mountArchitectureStackScene(
   const io = new IntersectionObserver(
     (entries) => {
       isInView = entries.some((entry) => entry.isIntersecting);
-      if (isInView && isTabVisible) {
+      if (canRender()) {
         invalidateRect();
-        wakeRender();
+        bumpActive(800);
       } else {
         stopRender();
       }
@@ -270,12 +405,49 @@ export function mountArchitectureStackScene(
   );
   io.observe(mount);
 
+  const visibilityTargets = [archClipEl, portalFrameEl].filter(
+    (el): el is HTMLElement => Boolean(el),
+  );
+  let styleMo: MutationObserver | null = null;
+  if (visibilityTargets.length > 0) {
+    styleMo = new MutationObserver(() => {
+      const nextRevealed = isAncestorsRevealed();
+      if (nextRevealed === isRevealed) return;
+      isRevealed = nextRevealed;
+      if (canRender()) {
+        invalidateRect();
+        needsPaintOnWake = true;
+        bumpActive(800);
+      } else {
+        stopRender();
+      }
+    });
+    for (const target of visibilityTargets) {
+      styleMo.observe(target, { attributes: true, attributeFilter: ["style", "hidden"] });
+    }
+  }
+
   const unsubscribeVisibility = subscribeTabVisibility((visible) => {
     isTabVisible = visible;
-    if (isInView && isTabVisible) {
-      wakeRender();
+    if (canRender()) {
+      bumpActive(600);
     } else {
       stopRender();
+    }
+  });
+
+  const unsubscribeHeroQuality = subscribeHeroAdaptiveDegraded((degraded) => {
+    const nextMaxDpr =
+      hardwareConstrained || degraded ? CONSTRAINED_STACK_DPR : MAX_STACK_DPR;
+    if (nextMaxDpr === maxDpr) return;
+    maxDpr = nextMaxDpr;
+    adaptive.setBaseDpr(Math.min(window.devicePixelRatio || 1, maxDpr));
+    if (syncRendererDpr()) {
+      if (canRender()) {
+        renderer.render(scene, camera);
+      } else {
+        needsPaintOnWake = true;
+      }
     }
   });
 
@@ -294,7 +466,7 @@ export function mountArchitectureStackScene(
     pendingClientX = e.clientX;
     pendingClientY = e.clientY;
     pointerDirty = true;
-    wakeRender();
+    bumpActive();
   };
 
   const onPointerLeave = () => {
@@ -303,7 +475,7 @@ export function mountArchitectureStackScene(
     hoveredStep = null;
     pointerDirty = false;
     canvas.style.cursor = "pointer";
-    wakeRender();
+    bumpActive();
   };
 
   const onCanvasClick = (e: MouseEvent) => {
@@ -327,7 +499,7 @@ export function mountArchitectureStackScene(
     resize(true);
     needsPaintOnWake = true;
     mount.setAttribute("data-webgl-ready", "true");
-    wakeRender();
+    bumpActive(800);
   };
 
   window.addEventListener("scroll", invalidateRect, { passive: true });
@@ -341,13 +513,15 @@ export function mountArchitectureStackScene(
   return {
     setActiveStep(nextStep: number) {
       activeStep = nextStep;
-      wakeRender();
+      bumpActive();
     },
     destroy() {
       stopRender();
       ro.disconnect();
       io.disconnect();
+      styleMo?.disconnect();
       unsubscribeVisibility();
+      unsubscribeHeroQuality();
       window.removeEventListener("scroll", invalidateRect);
       canvas.removeEventListener("webglcontextlost", onContextLost);
       canvas.removeEventListener("webglcontextrestored", onContextRestored);

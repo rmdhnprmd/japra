@@ -1,10 +1,11 @@
 export const PULSE_RING_VERTEX_SHADER = /* glsl */ `
 precision highp float;
 
-varying vec2 vUv;
+varying vec2 vCentered;
 
 void main() {
-  vUv = uv;
+  // Derive [-1, 1] ring space directly from mesh XY so RingGeometry and PlaneGeometry share identical coordinates.
+  vCentered = position.xy * 2.0;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }
 `;
@@ -21,11 +22,10 @@ uniform float uRingAlphaScale;
 uniform float uMaxRingAlpha;
 uniform float uMaxDistSq;
 
-varying vec2 vUv;
+varying vec2 vCentered;
 
 void main() {
-  vec2 centered = vUv * 2.0 - 1.0;
-  float distSq = dot(centered, centered);
+  float distSq = dot(vCentered, vCentered);
   if (distSq > uMaxDistSq) discard;
 
   float dist = sqrt(distSq);
