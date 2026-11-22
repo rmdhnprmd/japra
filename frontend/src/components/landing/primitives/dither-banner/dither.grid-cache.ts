@@ -138,6 +138,9 @@ function allocateGridCache(
       variant === "vault"
         ? allocateVaultBuffers(cols, total, aspect < 2.4 ? 0.21 : 0.255)
         : null,
+    cellLevels: new Uint8Array(total),
+    clearCells: new Int32Array(total),
+    drawCells: new Int32Array(total),
   };
 }
 

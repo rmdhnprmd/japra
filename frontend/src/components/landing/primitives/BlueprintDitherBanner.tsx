@@ -32,6 +32,7 @@ export function BlueprintDitherBanner({
       <canvas
         ref={canvasRef}
         className="dither-reveal-canvas block h-full w-full motion-reduce:hidden"
+        style={{ imageRendering: "pixelated" }}
       />
     </div>
   );

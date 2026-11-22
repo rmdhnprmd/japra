@@ -14,6 +14,7 @@ type GsapInstance = typeof import("gsap")["gsap"];
 export type BridgeTimelineRefs = {
   pinEl: HTMLElement;
   curtainEl: HTMLElement;
+  curtainInnerEl: HTMLElement | null;
   bridgeSectionEl: HTMLElement;
   frameEl: HTMLElement;
   lineOverlayEl: SVGSVGElement | null;
@@ -228,7 +229,7 @@ export function scheduleBridgePhase3FrameAndHeadline(ctx: BridgePhaseContext): v
   }
 }
 
-/** Phase 4 (0.80 -> 1.00): Exit text lift and upward purple curtain clip-path wipe. */
+/** Phase 4 (0.80 -> 1.00): Exit text lift and upward purple curtain GPU transform wipe. */
 export function scheduleBridgePhase4CurtainExit(ctx: BridgePhaseContext): void {
   const { tl, refs } = ctx;
   const exitTextTargets = [refs.headlineEl, refs.leftLabelEl, refs.rightLabelEl].filter(
@@ -242,15 +243,31 @@ export function scheduleBridgePhase4CurtainExit(ctx: BridgePhaseContext): void {
     );
   }
 
+  // Slide `[data-bridge-curtain]` up while counter-translating its inner wrapper down so
+  // `overflow: clip` crops the rising bottom edge via pure compositor transforms (zero clip-path).
   tl.fromTo(
     refs.curtainEl,
-    { clipPath: "inset(0% 0% 0% 0%)" },
+    { yPercent: 0 },
     {
-      clipPath: "inset(0% 0% 100% 0%)",
+      yPercent: -100,
       duration: TIMINGS.exitDuration,
       ease: "power2.inOut",
       immediateRender: false,
     },
     TIMINGS.exitStart,
   );
+
+  if (refs.curtainInnerEl) {
+    tl.fromTo(
+      refs.curtainInnerEl,
+      { yPercent: 0 },
+      {
+        yPercent: 100,
+        duration: TIMINGS.exitDuration,
+        ease: "power2.inOut",
+        immediateRender: false,
+      },
+      TIMINGS.exitStart,
+    );
+  }
 }

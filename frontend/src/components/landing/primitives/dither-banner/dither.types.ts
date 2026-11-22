@@ -136,4 +136,7 @@ export type GridCache = {
   activePlanets: ActivePlanet[];
   orbital: OrbitalGridBuffers | null;
   vault: VaultGridBuffers | null;
+  cellLevels: Uint8Array;
+  clearCells: Int32Array;
+  drawCells: Int32Array;
 };

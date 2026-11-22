@@ -139,11 +139,7 @@ html[data-seam-ready="true"] .seam-arch-section {
   margin-top: -100svh;
 }
 
-[data-seam-modules-clip][data-seam-anim="true"],
-[data-seam-arch-clip][data-seam-anim="true"] {
-  will-change: clip-path;
-}
-
+[data-seam-chrome][data-seam-anim="true"] [data-seam-blade],
 [data-seam-chrome][data-seam-anim="true"] [data-seam-edge],
 [data-seam-chrome][data-seam-anim="true"] [data-seam-node] {
   will-change: transform;

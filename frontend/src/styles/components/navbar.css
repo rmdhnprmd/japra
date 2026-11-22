@@ -96,9 +96,7 @@
 }
 
 .nav-glass {
-  background: rgba(18, 19, 20, 0.88);
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
+  background: rgba(18, 19, 20, 0.92);
   border: 1px dotted rgba(175, 184, 194, 0.36);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.04),
@@ -118,25 +116,10 @@ html[data-nav-tone="light"] .nav-header {
 }
 
 html[data-nav-tone="light"] .nav-glass {
-  background: rgba(175, 184, 194, 0.9);
+  background: rgba(175, 184, 194, 0.94);
   border: 1px dotted rgba(18, 19, 20, 0.42);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.28),
     0 10px 28px -10px rgba(18, 19, 20, 0.22);
-}
-
-@media (max-width: 767px) {
-  .nav-glass {
-    -webkit-backdrop-filter: blur(6px);
-    backdrop-filter: blur(6px);
-  }
-}
-
-@supports not (
-  (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))
-) {
-  .nav-glass {
-    background: var(--surface);
-  }
 }
 

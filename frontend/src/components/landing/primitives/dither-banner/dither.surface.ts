@@ -6,6 +6,8 @@ export type CanvasSurfaceState = {
   fillStyle: string;
   ctxInitialized: boolean;
   lastFillStyle: string;
+  lastOffsetX: number;
+  lastOffsetY: number;
 };
 
 export function syncCanvasSurfaceDimensions(
@@ -26,30 +28,48 @@ export function prepareCanvasFrame(
   canvas: HTMLCanvasElement,
   container: HTMLDivElement,
   surface: CanvasSurfaceState,
-): void {
+  offsetX: number,
+  offsetY: number,
+  forceFullClear: boolean,
+): boolean {
   if (surface.width <= 0 || surface.height <= 0) {
     syncCanvasSurfaceDimensions(container, surface);
   }
 
   const { width, height } = surface;
-  const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-  const targetW = Math.floor(width * dpr);
-  const targetH = Math.floor(height * dpr);
+  // Render at 1:1 CSS pixels (integer-aligned CELL=7 grid); avoids 2.25× Retina backing-store overhead and 1.5× subpixel blur.
+  const targetW = width;
+  const targetH = height;
+  const dimensionsChanged = canvas.width !== targetW || canvas.height !== targetH;
+  const needsInit = !surface.ctxInitialized || dimensionsChanged;
 
-  if (!surface.ctxInitialized || canvas.width !== targetW || canvas.height !== targetH) {
+  if (needsInit) {
     if (canvas.width !== targetW) canvas.width = targetW;
     if (canvas.height !== targetH) canvas.height = targetH;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.imageSmoothingEnabled = false;
     surface.ctxInitialized = true;
     surface.lastFillStyle = "";
   }
 
-  ctx.clearRect(0, 0, width, height);
+  let fullRepaint = needsInit || forceFullClear;
+  if (surface.lastOffsetX !== offsetX || surface.lastOffsetY !== offsetY) {
+    surface.lastOffsetX = offsetX;
+    surface.lastOffsetY = offsetY;
+    fullRepaint = true;
+  }
   if (surface.lastFillStyle !== surface.fillStyle) {
     ctx.fillStyle = surface.fillStyle;
     surface.lastFillStyle = surface.fillStyle;
+    fullRepaint = true;
   }
+
+  // Resizing canvas.width / canvas.height already clears the backing store.
+  if (fullRepaint && !dimensionsChanged) {
+    ctx.clearRect(0, 0, width, height);
+  }
+
+  return fullRepaint;
 }
 
 /** Frame-rate independent blend between active pointer lighting and subtle ambient drift. */

@@ -1,4 +1,4 @@
-import { CELL, appendGlyphToPath, samplePolyhedronDensity } from "./dither.math";
+import { CELL, drawGlyphRects, samplePolyhedronDensity } from "./dither.math";
 import {
   evalForegroundDensity,
   evalOrbitalCoronaDensity,
@@ -81,14 +81,15 @@ function updateFrameUniforms(
   return frameUniforms;
 }
 
-export function paintGridCacheToPath(
+export function paintGridCache(
+  ctx: CanvasRenderingContext2D,
   cache: GridCache,
-  path: Path2D,
   offsetX: number,
   offsetY: number,
   lx: number,
   ly: number,
   tSec: number,
+  fullRepaint: boolean,
 ) {
   const {
     variant,
@@ -117,6 +118,9 @@ export function paintGridCacheToPath(
     fgMode,
     orbital: orb,
     vault: vlt,
+    cellLevels,
+    clearCells,
+    drawCells,
   } = cache;
 
   for (let i = 0; i < activeStars.length; i++) {
@@ -140,6 +144,9 @@ export function paintGridCacheToPath(
       vlt.vaultWaveColY[c] = 0.22 * Math.sin(px[c] * 2.1 + tWave);
     }
   }
+
+  let clearCount = 0;
+  let drawCount = 0;
 
   for (let r = 0; r < rows; r++) {
     const drawY = offsetY + r * CELL;
@@ -224,11 +231,37 @@ export function paintGridCacheToPath(
       }
 
       const delta = density - bayerScaled[idx];
-      if (delta <= 0) continue;
-      const level = Math.min(5, Math.floor(delta * 6.2));
-      if (level > 0) {
-        appendGlyphToPath(path, level, offsetX + c * CELL, drawY);
+      const level = delta <= 0 ? 0 : Math.min(5, Math.floor(delta * 6.2));
+
+      if (fullRepaint) {
+        cellLevels[idx] = level;
+        if (level > 0) {
+          drawGlyphRects(ctx, level, offsetX + c * CELL, drawY);
+        }
+      } else {
+        const prevLevel = cellLevels[idx];
+        if (level !== prevLevel) {
+          if (prevLevel !== 0) clearCells[clearCount++] = idx;
+          cellLevels[idx] = level;
+          if (level !== 0) drawCells[drawCount++] = idx;
+        }
       }
     }
+  }
+
+  if (fullRepaint) return;
+
+  for (let i = 0; i < clearCount; i++) {
+    const idx = clearCells[i];
+    const r = (idx / cols) | 0;
+    const c = idx - r * cols;
+    ctx.clearRect(offsetX + c * CELL, offsetY + r * CELL, CELL, CELL);
+  }
+
+  for (let i = 0; i < drawCount; i++) {
+    const idx = drawCells[i];
+    const r = (idx / cols) | 0;
+    const c = idx - r * cols;
+    drawGlyphRects(ctx, cellLevels[idx], offsetX + c * CELL, offsetY + r * CELL);
   }
 }

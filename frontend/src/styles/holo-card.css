@@ -23,12 +23,12 @@
   transform: rotateX(var(--holo-rx, 0deg)) rotateY(var(--holo-ry, 0deg))
     scale3d(var(--holo-scale, 1), var(--holo-scale, 1), 1);
   transform-style: preserve-3d;
-  will-change: transform;
   transition: border-color var(--dur-fast) ease;
 }
 
 .holo-card-root:hover .holo-card-surface {
   border-color: var(--border-strong);
+  will-change: transform;
 }
 
 .holo-card-shadow {
@@ -46,6 +46,9 @@
   opacity: calc(var(--holo-active, 0) * 0.78);
   transform: translate3d(var(--holo-shadow-x, 0px), var(--holo-shadow-y, 8px), 0)
     scale(calc(0.95 + var(--holo-active, 0) * 0.03));
+}
+
+.holo-card-root:hover .holo-card-shadow {
   will-change: transform, opacity;
 }
 

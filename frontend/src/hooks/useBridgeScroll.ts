@@ -40,6 +40,7 @@ export function useBridgeScroll(refs: UseBridgeScrollRefs) {
 
     const pinEl = bridgeSectionEl.closest<HTMLElement>("[data-bridge-pin]");
     const curtainEl = bridgeSectionEl.closest<HTMLElement>("[data-bridge-curtain]");
+    const curtainInnerEl = curtainEl?.querySelector<HTMLElement>("[data-bridge-curtain-inner]") ?? null;
     if (!pinEl || !curtainEl) {
       markPinStageReady("bridge");
       return;
@@ -93,6 +94,7 @@ export function useBridgeScroll(refs: UseBridgeScrollRefs) {
             {
               pinEl,
               curtainEl,
+              curtainInnerEl,
               bridgeSectionEl,
               frameEl,
               lineOverlayEl: refs.lineOverlayRef.current,

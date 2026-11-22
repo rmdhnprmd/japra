@@ -1,6 +1,5 @@
 import type { ChromePainter } from "./seamChrome";
 import {
-  computeClipPath,
   easeInOutCubic,
   easeOutCubic,
   lerp,
@@ -24,15 +23,17 @@ type RenderSeamParams = {
   syncAnimLatch: (active: boolean) => void;
 };
 
-function setClipLayerState(
+function setLayerState(
   el: HTMLElement,
-  opacity: string,
+  visible: boolean,
   pointerEvents: string,
-  clipPath: string,
 ): void {
-  el.style.opacity = opacity;
+  el.style.opacity = visible ? "1" : "0";
+  el.style.visibility = visible ? "" : "hidden";
   el.style.pointerEvents = pointerEvents;
-  el.style.clipPath = clipPath;
+  if (el.style.clipPath) {
+    el.style.clipPath = "";
+  }
 }
 
 /**
@@ -51,8 +52,6 @@ export function renderSeamFrame({
   const {
     pinW,
     vh,
-    modulesBounds,
-    archBounds,
     bpLeft,
     bpRight,
     bpBottom,
@@ -68,11 +67,16 @@ export function renderSeamFrame({
 
   // Phase 1: unpinned lead-in while user scrolls the final ~leadDist of #modules
   if (pinProgress <= 0) {
-    setClipLayerState(archClipEl, "0", "none", "");
+    setLayerState(archClipEl, false, "none");
 
     if (leadProgress <= 0) {
-      setClipLayerState(modulesClipEl, "1", "", "");
-      paintChrome({ top: 0, right: bpRight, bottom: bpBottom, left: bpLeft }, pinW, vh, false);
+      setLayerState(modulesClipEl, true, "");
+      paintChrome(
+        { top: 0, right: bpRight, bottom: bpBottom, left: bpLeft },
+        pinW,
+        vh,
+        { visible: false },
+      );
       return;
     }
 
@@ -81,13 +85,7 @@ export function renderSeamFrame({
     const clipTopVp = lerp(0, headerClearance, t);
     const clipTopLocal = clipTopVp - chromeTopVp;
 
-    const modulesTopInset = Math.max(0, clipTopLocal - modulesBounds.top);
-    setClipLayerState(
-      modulesClipEl,
-      "1",
-      "",
-      `inset(${modulesTopInset.toFixed(1)}px 0px 0px 0px)`,
-    );
+    setLayerState(modulesClipEl, true, "");
 
     // Keep top edge & corner markers below navbar clearance so they never descend behind the glass header.
     const frameTopLocal = headerClearance - chromeTopVp;
@@ -95,8 +93,7 @@ export function renderSeamFrame({
       { top: frameTopLocal, right: bpRight, bottom: bpBottom, left: bpLeft },
       pinW,
       vh,
-      true,
-      t,
+      { visible: true, opacity: t, maskMode: "top-only", topCut: clipTopLocal },
     );
     return;
   }
@@ -121,9 +118,9 @@ export function renderSeamFrame({
       left: lerp(bpLeft, reticle.left, t),
     };
 
-    setClipLayerState(modulesClipEl, "1", "", computeClipPath(rect, modulesBounds, pinW));
-    setClipLayerState(archClipEl, "0", "none", "");
-    paintChrome(rect, pinW, vh, true);
+    setLayerState(modulesClipEl, true, "");
+    setLayerState(archClipEl, false, "none");
+    paintChrome(rect, pinW, vh, { visible: true, maskMode: "frame" });
     return;
   }
 
@@ -131,19 +128,9 @@ export function renderSeamFrame({
     // Phase 3: seamless handover at center reticle
     const showArch = pinProgress >= PHASE_3_HANDOVER;
 
-    setClipLayerState(
-      modulesClipEl,
-      showArch ? "0" : "1",
-      "none",
-      showArch ? "" : computeClipPath(reticle, modulesBounds, pinW),
-    );
-    setClipLayerState(
-      archClipEl,
-      showArch ? "1" : "0",
-      showArch ? "auto" : "none",
-      computeClipPath(reticle, archBounds, pinW),
-    );
-    paintChrome(reticle, pinW, vh, true);
+    setLayerState(modulesClipEl, !showArch, "none");
+    setLayerState(archClipEl, showArch, showArch ? "auto" : "none");
+    paintChrome(reticle, pinW, vh, { visible: true, maskMode: "frame" });
     return;
   }
 
@@ -157,20 +144,20 @@ export function renderSeamFrame({
       left: lerp(reticle.left, bpLeft, t),
     };
 
-    setClipLayerState(modulesClipEl, "0", "none", "");
-    setClipLayerState(archClipEl, "1", "auto", computeClipPath(rect, archBounds, pinW));
-    paintChrome(rect, pinW, vh, true);
+    setLayerState(modulesClipEl, false, "none");
+    setLayerState(archClipEl, true, "auto");
+    paintChrome(rect, pinW, vh, { visible: true, maskMode: "frame" });
     return;
   }
 
-  // Settled at 100%: unclipped #architecture
-  setClipLayerState(modulesClipEl, "0", "none", "");
-  setClipLayerState(archClipEl, "1", "auto", "");
+  // Settled at 100%: unmasked #architecture
+  setLayerState(modulesClipEl, false, "none");
+  setLayerState(archClipEl, true, "auto");
   paintChrome(
-    { top: archFrameTop, right: bpRight, bottom: archFrameBottom, left: bpLeft },
+    { top: archFrameTop, right: bpRight, bottom: bpBottom, left: bpLeft },
     pinW,
     vh,
-    false,
+    { visible: false },
   );
 }
 

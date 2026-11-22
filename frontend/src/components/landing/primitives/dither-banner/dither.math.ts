@@ -28,34 +28,39 @@ export function cellHash(c: number, r: number): number {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-export function appendGlyphToPath(path: Path2D, level: number, x: number, y: number) {
+export function drawGlyphRects(
+  ctx: CanvasRenderingContext2D,
+  level: number,
+  x: number,
+  y: number,
+): void {
   if (level <= 0) return;
   if (level === 1) {
     // Micro single dot (·)
-    path.rect(x + 3, y + 3, 1, 1);
+    ctx.fillRect(x + 3, y + 3, 1, 1);
     return;
   }
   if (level === 2) {
     // Double vertical dot (:)
-    path.rect(x + 3, y + 1, 1, 1);
-    path.rect(x + 3, y + 4, 1, 1);
+    ctx.fillRect(x + 3, y + 1, 1, 1);
+    ctx.fillRect(x + 3, y + 4, 1, 1);
     return;
   }
   if (level === 3) {
     // 4-point quad dot pattern
-    path.rect(x + 1, y + 1, 1, 1);
-    path.rect(x + 4, y + 1, 1, 1);
-    path.rect(x + 1, y + 4, 1, 1);
-    path.rect(x + 4, y + 4, 1, 1);
+    ctx.fillRect(x + 1, y + 1, 1, 1);
+    ctx.fillRect(x + 4, y + 1, 1, 1);
+    ctx.fillRect(x + 1, y + 4, 1, 1);
+    ctx.fillRect(x + 4, y + 4, 1, 1);
     return;
   }
   if (level === 4) {
     // Crisp 3x3 pixel square glyph (preserves 9px ink area)
-    path.rect(x + 2, y + 2, 3, 3);
+    ctx.fillRect(x + 2, y + 2, 3, 3);
     return;
   }
   // Level 5: Bold heavy 5x5 pixel square
-  path.rect(x + 1, y + 1, 5, 5);
+  ctx.fillRect(x + 1, y + 1, 5, 5);
 }
 
 /** Shared tilted distant spiral galaxy. Returns `currentVal` outside galaxy bounds. */

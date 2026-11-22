@@ -143,8 +143,10 @@ export default async function CompanyProfilePage() {
         <LandingBackground />
         <div data-bridge-pin className="hero-bridge-stage">
           <div data-bridge-curtain className="hero-bridge-curtain">
-            <HeroSection />
-            <BridgeSection />
+            <div data-bridge-curtain-inner className="relative">
+              <HeroSection />
+              <BridgeSection />
+            </div>
           </div>
         </div>
         <div className="bridge-reveal-follower relative z-10">

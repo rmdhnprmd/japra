@@ -53,10 +53,19 @@ function buildExitBlindsClipPath(
     return { clipPath: "inset(0 0 100% 0)", topSlatOpen: 1 };
   }
 
+  if (bands.length === 1) {
+    const [top, bot] = bands[0];
+    const t = Math.round(top * 2) / 2;
+    const b = Math.round(bot * 2) / 2;
+    const botInset = Math.max(0, Math.round((frameH - b) * 2) / 2);
+    // Single contiguous band hits Chromium's fast rectangular clip path instead of polygon masking.
+    return { clipPath: `inset(${t}px 0px ${botInset}px 0px)`, topSlatOpen };
+  }
+
   const pts: string[] = [];
   for (const [top, bot] of bands) {
-    const t = top.toFixed(1);
-    const b = bot.toFixed(1);
+    const t = Math.round(top * 2) / 2;
+    const b = Math.round(bot * 2) / 2;
     pts.push(`100% ${t}px`, `0% ${t}px`, `0% ${b}px`, `100% ${b}px`);
   }
 
@@ -105,6 +114,32 @@ export function setupExitBlindsReveal(
     frame.toggleAttribute("data-exit-anim", active);
   }, false);
 
+  let lastClipPath = "";
+  let lastVisibility = "";
+  let lastPointerEvents = "";
+  let lastNavUncovered: boolean | null = null;
+
+  const notifyExitNavUncovered = (uncovered: boolean) => {
+    if (uncovered === lastNavUncovered) return;
+    lastNavUncovered = uncovered;
+    onExitNavUncovered(uncovered);
+  };
+
+  const applyFrameState = (clipPath: string, visibility: string, pointerEvents: string) => {
+    if (clipPath !== lastClipPath) {
+      lastClipPath = clipPath;
+      frame.style.clipPath = clipPath;
+    }
+    if (visibility !== lastVisibility) {
+      lastVisibility = visibility;
+      frame.style.visibility = visibility;
+    }
+    if (pointerEvents !== lastPointerEvents) {
+      lastPointerEvents = pointerEvents;
+      frame.style.pointerEvents = pointerEvents;
+    }
+  };
+
   const renderExitBlinds = (
     progress: number,
     frameH: number,
@@ -115,16 +150,15 @@ export function setupExitBlindsReveal(
     syncExitAnim(p > 0 && p < 1);
 
     if (p <= 0) {
-      frame.style.clipPath = "";
-      frame.style.pointerEvents = "";
-      onExitNavUncovered(false);
+      applyFrameState("", "", "");
+      notifyExitNavUncovered(false);
       return;
     }
 
     if (p >= 1) {
-      frame.style.clipPath = "inset(0 0 100% 0)";
-      frame.style.pointerEvents = "none";
-      onExitNavUncovered(true);
+      // Tear down the multi-viewport polygon clip layer once `#explainer` is completely revealed.
+      applyFrameState("", "hidden", "none");
+      notifyExitNavUncovered(true);
       return;
     }
 
@@ -134,9 +168,8 @@ export function setupExitBlindsReveal(
       localTop,
       p,
     );
-    frame.style.clipPath = clipPath;
-    frame.style.pointerEvents = "";
-    onExitNavUncovered(topSlatOpen >= 0.5);
+    applyFrameState(clipPath, "", "");
+    notifyExitNavUncovered(topSlatOpen >= 0.5);
   };
 
   const exitMm = gsap.matchMedia();
@@ -158,6 +191,7 @@ export function setupExitBlindsReveal(
       renderExitBlinds(self.progress, cachedFrameH, cachedVh, localTop);
     };
 
+    let didRefreshInPass = false;
     const exitTrigger = ScrollTrigger.create({
       trigger: frame,
       start: () => getDesktopExitBounds(ScrollTrigger, frame).start,
@@ -170,6 +204,7 @@ export function setupExitBlindsReveal(
         syncNavTone();
       },
       onRefresh: (self) => {
+        didRefreshInPass = true;
         syncDesktopFrameMetrics();
         renderDesktopExit(self);
         syncNavTone();
@@ -181,12 +216,15 @@ export function setupExitBlindsReveal(
     const onPostRefresh = () => {
       if (refreshingSingle) return;
       refreshingSingle = true;
+      didRefreshInPass = false;
       try {
         exitTrigger.refresh();
         exitTrigger.update();
-        syncDesktopFrameMetrics();
-        renderDesktopExit(exitTrigger);
-        syncNavTone();
+        if (!didRefreshInPass) {
+          syncDesktopFrameMetrics();
+          renderDesktopExit(exitTrigger);
+          syncNavTone();
+        }
       } finally {
         refreshingSingle = false;
       }
@@ -255,8 +293,9 @@ export function setupExitBlindsReveal(
     document.documentElement.removeAttribute(EXIT_REVEAL_ATTR);
     frame.removeAttribute("data-exit-anim");
     frame.style.clipPath = "";
+    frame.style.visibility = "";
     frame.style.pointerEvents = "";
-    onExitNavUncovered(false);
+    notifyExitNavUncovered(false);
   };
 }
 

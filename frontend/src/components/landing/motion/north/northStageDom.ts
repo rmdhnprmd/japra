@@ -74,6 +74,7 @@ export function resetNorthStageDom({
   frame?.removeAttribute("data-exit-anim");
   if (frame) {
     frame.style.clipPath = "";
+    frame.style.visibility = "";
     frame.style.pointerEvents = "";
   }
   document.documentElement.removeAttribute("data-exit-reveal-ready");
