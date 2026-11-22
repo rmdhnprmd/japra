@@ -1,9 +1,46 @@
 "use client";
 
 import Link from "next/link";
-import type { MouseEventHandler, ReactNode } from "react";
+import type { MouseEventHandler, ReactNode, RefObject } from "react";
 import { cn } from "@/lib/utils";
 import { useScrambleHover } from "./useScrambleHover";
+
+export { useScrambleHover };
+
+/**
+ * Width-locked timecode glyph scramble slot with directional 1px underline wipe.
+ * Parent element should carry `scramble-link group`.
+ */
+export function ScrambleSlot({
+  label,
+  displayRef,
+  hoverInk = false,
+}: {
+  label: string;
+  displayRef: RefObject<HTMLSpanElement | null>;
+  hoverInk?: boolean;
+}) {
+  return (
+    <span
+      className={cn(
+        "scramble-link__label relative inline-block whitespace-nowrap",
+        hoverInk && "group-hover:text-ink group-focus-visible:text-ink",
+      )}
+    >
+      <span className="opacity-0 select-none" aria-hidden="true">
+        {label}
+      </span>
+      <span className="sr-only">{label}</span>
+      <span
+        ref={displayRef}
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0"
+      >
+        {label}
+      </span>
+    </span>
+  );
+}
 
 type ScrambleLinkProps = {
   href: string;
@@ -46,24 +83,11 @@ export function ScrambleLink({
 
   const inner = (
     <>
-      <span
-        className={cn(
-          "scramble-link__label relative inline-block whitespace-nowrap",
-          hoverInk && "group-hover:text-ink group-focus-visible:text-ink",
-        )}
-      >
-        <span className="opacity-0 select-none" aria-hidden="true">
-          {label}
-        </span>
-        <span className="sr-only">{label}</span>
-        <span
-          ref={displayRef}
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0"
-        >
-          {label}
-        </span>
-      </span>
+      <ScrambleSlot
+        label={label}
+        displayRef={displayRef}
+        hoverInk={hoverInk}
+      />
       {children}
     </>
   );

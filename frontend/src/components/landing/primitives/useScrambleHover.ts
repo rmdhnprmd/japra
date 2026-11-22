@@ -32,7 +32,7 @@ export function useScrambleHover(label: string) {
     };
   }, [label]);
 
-  const handlePointerEnter = (e: PointerEvent<HTMLAnchorElement>) => {
+  const handlePointerEnter = (e: PointerEvent<HTMLElement>) => {
     if (e.pointerType !== "mouse") return;
     if (window.matchMedia(MQ.reduce).matches) return;
     const displayEl = displayRef.current;

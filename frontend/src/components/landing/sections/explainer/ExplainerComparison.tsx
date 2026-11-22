@@ -4,8 +4,42 @@ import { useState } from "react";
 import { Check, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { EXPLAINER } from "../../content/explainerContent";
+import { ScrambleSlot, useScrambleHover } from "../../primitives/ScrambleLink";
 
 type ComparisonMode = "after" | "before";
+
+function ComparisonModeButton({
+  label,
+  active,
+  activeClassName,
+  dataCursorLavender,
+  onClick,
+}: {
+  label: string;
+  active: boolean;
+  activeClassName: string;
+  dataCursorLavender?: "true";
+  onClick: () => void;
+}) {
+  const { displayRef, handlePointerEnter } = useScrambleHover(label);
+
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      data-cursor-mode="morph"
+      data-cursor-lavender={dataCursorLavender}
+      onClick={onClick}
+      onPointerEnter={handlePointerEnter}
+      className={cn(
+        "scramble-link group font-mono cursor-pointer px-3.5 py-1.5 text-[11px] font-medium tracking-[0.06em] uppercase transition-colors",
+        active ? activeClassName : "text-[#afb8c2] hover:text-[#f8fcfd]",
+      )}
+    >
+      <ScrambleSlot label={label} displayRef={displayRef} />
+    </button>
+  );
+}
 
 export function ExplainerComparison() {
   const [mode, setMode] = useState<ComparisonMode>("after");
@@ -23,35 +57,19 @@ export function ExplainerComparison() {
           aria-label="Operational comparison mode"
           className="inline-flex border border-[var(--nc-border)] bg-[#0c0d0e] p-1"
         >
-          <button
-            type="button"
-            aria-pressed={isAfter}
-            data-cursor-mode="morph"
-            data-cursor-lavender={isAfter ? "true" : undefined}
+          <ComparisonModeButton
+            label="With JapraERP"
+            active={isAfter}
+            activeClassName="bg-[#d591fe] text-[#121314]"
+            dataCursorLavender={isAfter ? "true" : undefined}
             onClick={() => setMode("after")}
-            className={cn(
-              "font-mono cursor-pointer px-3.5 py-1.5 text-[11px] font-medium tracking-[0.06em] uppercase transition-colors",
-              isAfter
-                ? "bg-[#d591fe] text-[#121314]"
-                : "text-[#afb8c2] hover:text-[#f8fcfd]",
-            )}
-          >
-            With JapraERP
-          </button>
-          <button
-            type="button"
-            aria-pressed={!isAfter}
-            data-cursor-mode="morph"
+          />
+          <ComparisonModeButton
+            label="Before JapraERP"
+            active={!isAfter}
+            activeClassName="bg-[#f8fcfd] text-[#121314]"
             onClick={() => setMode("before")}
-            className={cn(
-              "font-mono cursor-pointer px-3.5 py-1.5 text-[11px] font-medium tracking-[0.06em] uppercase transition-colors",
-              !isAfter
-                ? "bg-[#f8fcfd] text-[#121314]"
-                : "text-[#afb8c2] hover:text-[#f8fcfd]",
-            )}
-          >
-            Before JapraERP
-          </button>
+          />
         </div>
       </div>
 

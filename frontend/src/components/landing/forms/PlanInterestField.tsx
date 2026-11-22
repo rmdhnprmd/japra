@@ -3,7 +3,7 @@
 import { cn } from "@/lib/utils";
 import { DEMO_FORM_OPTIONS } from "../content/ctaContent";
 import type { PlanInterest } from "../content/types";
-import { RollingSlot, useRollingHover } from "../primitives/RollingText";
+import { ScrambleSlot, useScrambleHover } from "../primitives/ScrambleLink";
 
 function PlanInterestOption({
   value,
@@ -16,15 +16,15 @@ function PlanInterestOption({
   checked: boolean;
   onSelect: () => void;
 }) {
-  const { topRef, bottomRef, handlers } = useRollingHover();
+  const { displayRef, handlePointerEnter } = useScrambleHover(label);
 
   return (
     <label
-      {...handlers}
+      onPointerEnter={handlePointerEnter}
       data-cursor-mode="morph"
       data-cursor-lavender={checked ? "true" : undefined}
       className={cn(
-        "group inline-flex min-h-[38px] cursor-pointer items-center justify-center rounded-sm border border-dotted px-3.5 py-2 font-mono text-xs uppercase tracking-[0.04em] transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent",
+        "scramble-link group inline-flex min-h-[38px] cursor-pointer items-center justify-center rounded-sm border border-dotted px-3.5 py-2 font-mono text-xs uppercase tracking-[0.04em] transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent",
         checked
           ? "border-accent bg-accent-soft text-accent"
           : "border-line bg-[#121314] text-muted hover:border-line-strong hover:text-ink",
@@ -38,7 +38,7 @@ function PlanInterestOption({
         onChange={onSelect}
         className="sr-only"
       />
-      <RollingSlot label={label} topRef={topRef} bottomRef={bottomRef} />
+      <ScrambleSlot label={label} displayRef={displayRef} />
     </label>
   );
 }
