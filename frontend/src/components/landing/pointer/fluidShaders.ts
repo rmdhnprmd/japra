@@ -1,3 +1,5 @@
+import { MAX_PENDING_SEGMENTS } from "./fluidConfig";
+
 /**
  * Raw WebGL2 (#version 300 es) GLSL shaders for the zero-dependency Eulerian
  * Navier-Stokes fluid "mist" trail. Uses gl_VertexID full-screen triangles so
@@ -27,23 +29,52 @@ void main() {
 }
 `;
 
+const CAPSULE_WEIGHT_HELPER = /* glsl */ `
+float capsuleWeight(vec2 uv, vec4 geom, float invRadius) {
+  vec2 pa = uv - geom.xy;
+  vec2 ba = geom.zw;
+  float baDot = dot(ba, ba);
+  float h = baDot > 1e-10 ? clamp(dot(pa, ba) / baDot, 0.0, 1.0) : 0.5;
+  vec2 diff = pa - ba * h;
+  float arg = dot(diff, diff) * invRadius;
+  if (arg >= 9.0) return 0.0;
+  float taper = 0.72 + 0.28 * sin(h * 3.14159265);
+  return exp(-arg) * taper;
+}
+`;
+
 export const SPLAT_VELOCITY_FRAGMENT = /* glsl */ `#version 300 es
 precision highp float;
 precision highp sampler2D;
 
+#define MAX_SEGMENTS ${MAX_PENDING_SEGMENTS}
+
 in vec2 vUv;
 uniform sampler2D uTarget;
 uniform float uAspectRatio;
-uniform vec2 uPoint;
-uniform vec2 uForce;
-uniform float uRadius;
+uniform float uInvRadius;
+uniform int uSegmentCount;
+uniform vec4 uSegGeom[MAX_SEGMENTS];
+uniform vec4 uSegBounds[MAX_SEGMENTS];
+uniform vec2 uSegForce[MAX_SEGMENTS];
 
 out vec4 fragColor;
+${CAPSULE_WEIGHT_HELPER}
 
 void main() {
-  vec2 p = vUv - uPoint;
-  p.x *= uAspectRatio;
-  vec2 splat = exp(-dot(p, p) / uRadius) * uForce;
+  vec2 uv = vec2(vUv.x * uAspectRatio, vUv.y);
+  vec2 splat = vec2(0.0);
+
+  for (int i = 0; i < MAX_SEGMENTS; i++) {
+    if (i >= uSegmentCount) break;
+    vec4 b = uSegBounds[i];
+    if (uv.x < b.x || uv.y < b.y || uv.x > b.z || uv.y > b.w) continue;
+    float w = capsuleWeight(uv, uSegGeom[i], uInvRadius);
+    if (w > 0.0) {
+      splat += w * uSegForce[i];
+    }
+  }
+
   vec2 base = texture(uTarget, vUv).xy;
   fragColor = vec4(base + splat, 0.0, 1.0);
 }
@@ -53,23 +84,40 @@ export const SPLAT_DYE_FRAGMENT = /* glsl */ `#version 300 es
 precision highp float;
 precision highp sampler2D;
 
+#define MAX_SEGMENTS ${MAX_PENDING_SEGMENTS}
+
 in vec2 vUv;
 uniform sampler2D uTarget;
 uniform float uAspectRatio;
-uniform vec2 uPoint;
-uniform vec3 uTint;
-uniform float uAmount;
-uniform float uRadius;
+uniform float uInvRadius;
+uniform int uSegmentCount;
+uniform vec4 uSegGeom[MAX_SEGMENTS];
+uniform vec4 uSegBounds[MAX_SEGMENTS];
+uniform vec4 uSegDye[MAX_SEGMENTS];
 
 out vec4 fragColor;
+${CAPSULE_WEIGHT_HELPER}
 
 void main() {
-  vec2 p = vUv - uPoint;
-  p.x *= uAspectRatio;
-  float w = exp(-dot(p, p) / uRadius) * uAmount;
+  vec2 uv = vec2(vUv.x * uAspectRatio, vUv.y);
+  vec3 addRgb = vec3(0.0);
+  float addA = 0.0;
+
+  for (int i = 0; i < MAX_SEGMENTS; i++) {
+    if (i >= uSegmentCount) break;
+    vec4 b = uSegBounds[i];
+    if (uv.x < b.x || uv.y < b.y || uv.x > b.z || uv.y > b.w) continue;
+    float w = capsuleWeight(uv, uSegGeom[i], uInvRadius);
+    if (w > 0.0) {
+      vec4 dyeParam = uSegDye[i];
+      addRgb += dyeParam.rgb * w;
+      addA += dyeParam.a * w;
+    }
+  }
+
   vec4 base = texture(uTarget, vUv);
-  vec3 nextRgb = clamp(base.rgb + uTint * w, 0.0, 4.0);
-  float nextA = clamp(base.a + w, 0.0, 4.0);
+  vec3 nextRgb = clamp(base.rgb + addRgb, 0.0, 4.0);
+  float nextA = clamp(base.a + addA, 0.0, 4.0);
   fragColor = vec4(nextRgb, nextA);
 }
 `;
@@ -161,21 +209,6 @@ void main() {
 }
 `;
 
-export const CLEAR_FRAGMENT = /* glsl */ `#version 300 es
-precision highp float;
-precision highp sampler2D;
-
-in vec2 vUv;
-uniform sampler2D uTexture;
-uniform float uValue;
-
-out vec4 fragColor;
-
-void main() {
-  fragColor = uValue * texture(uTexture, vUv);
-}
-`;
-
 export const PRESSURE_FRAGMENT = /* glsl */ `#version 300 es
 precision highp float;
 precision highp sampler2D;
@@ -187,6 +220,7 @@ in vec2 vT;
 in vec2 vB;
 uniform sampler2D uPressure;
 uniform sampler2D uDivergence;
+uniform float uScale;
 
 out vec4 fragColor;
 
@@ -196,7 +230,7 @@ void main() {
   float T = texture(uPressure, vT).x;
   float B = texture(uPressure, vB).x;
   float divergence = texture(uDivergence, vUv).x;
-  float pressure = (L + R + B + T - divergence) * 0.25;
+  float pressure = ((L + R + B + T) * uScale - divergence) * 0.25;
   fragColor = vec4(pressure, 0.0, 0.0, 1.0);
 }
 `;
@@ -250,7 +284,7 @@ uniform sampler2D uSource;
 uniform vec2 uTexelSize;
 uniform vec2 uSourceTexelSize;
 uniform float uDt;
-uniform float uDissipation;
+uniform float uInvDecay;
 
 out vec4 fragColor;
 ${manualFiltering ? BILERP_HELPER : ""}
@@ -267,8 +301,7 @@ void main() {
       ? "bilerp(uSource, coord, uSourceTexelSize);"
       : "texture(uSource, coord);"
   }
-  float decay = 1.0 + uDissipation * uDt;
-  fragColor = result / decay;
+  fragColor = result * uInvDecay;
 }
 `;
 }

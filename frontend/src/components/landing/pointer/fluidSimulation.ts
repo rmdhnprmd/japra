@@ -20,11 +20,11 @@ import {
   createProgram,
   deleteDoubleFbo,
   deleteFbo,
+  resolveDyeGridSize,
   resolveGridSize,
 } from "./fluidGlUtils";
 import {
   BASE_VERTEX_SHADER,
-  CLEAR_FRAGMENT,
   CURL_FRAGMENT,
   DIVERGENCE_FRAGMENT,
   GRADIENT_SUBTRACT_FRAGMENT,
@@ -42,7 +42,6 @@ type FluidPrograms = {
   curl: ProgramHandle;
   vorticity: ProgramHandle;
   divergence: ProgramHandle;
-  clear: ProgramHandle;
   pressure: ProgramHandle;
   gradSubtract: ProgramHandle;
   advect: ProgramHandle;
@@ -58,18 +57,16 @@ type FluidTargets = {
 };
 
 export type FluidSimulation = {
-  applySplat: (
-    u: number,
-    v: number,
-    forceX: number,
-    forceY: number,
-    amount: number,
-    tintR: number,
-    tintG: number,
-    tintB: number,
+  applySplats: (
+    segmentCount: number,
     aspect: number,
+    segGeom: Float32Array,
+    segBounds: Float32Array,
+    segForce: Float32Array,
+    segDye: Float32Array,
   ) => void;
-  step: (dt: number) => void;
+  step: (dt: number, dyeDissipation?: number) => void;
+  setQuality: (nextQuality: FluidQualityProfile) => void;
   clearAllTargets: () => void;
   resizeFbos: (viewportW: number, viewportH: number) => boolean;
   reinit: (viewportW: number, viewportH: number) => boolean;
@@ -86,7 +83,6 @@ function createProgramBundle(
     curl: CURL_FRAGMENT,
     vorticity: VORTICITY_FRAGMENT,
     divergence: DIVERGENCE_FRAGMENT,
-    clear: CLEAR_FRAGMENT,
     pressure: PRESSURE_FRAGMENT,
     gradSubtract: GRADIENT_SUBTRACT_FRAGMENT,
     advect: createAdvectFragment(manualFiltering),
@@ -123,7 +119,7 @@ function createTargetBundle(
   viewportH: number,
 ): FluidTargets | null {
   const simSize = resolveGridSize(quality.simShortSide, viewportW, viewportH);
-  const dyeSize = resolveGridSize(quality.dyeShortSide, viewportW, viewportH);
+  const dyeSize = resolveDyeGridSize(quality.dyeShortSide, viewportW, viewportH);
   const { halfFloat, rgbaSpec, rgSpec, rSpec, filterMode } = capabilities;
 
   const velocity = createDoubleFbo(
@@ -192,7 +188,7 @@ function disposeTargetBundle(
 }
 
 /**
- * Owns the WebGL2 shader programs, FBO targets, and 9-pass Navier-Stokes step pipeline.
+ * Owns the WebGL2 shader programs, FBO targets, and 8-pass Navier-Stokes step pipeline.
  */
 export function createFluidSimulation(
   gl: WebGL2RenderingContext,
@@ -205,6 +201,161 @@ export function createFluidSimulation(
   let vao: WebGLVertexArrayObject | null = null;
   let programs: FluidPrograms | null = null;
   let targets: FluidTargets | null = null;
+  let activeQuality = quality;
+
+  // Monotonically grown dirty UV bounds [u0, v0, u1, v1] reset to empty on clearAllTargets()/resize.
+  let hasActiveBounds = false;
+  let boundU0 = 1;
+  let boundV0 = 1;
+  let boundU1 = 0;
+  let boundV1 = 0;
+  let peakVelMag = 0;
+
+  function resetActiveBounds() {
+    hasActiveBounds = false;
+    boundU0 = 1;
+    boundV0 = 1;
+    boundU1 = 0;
+    boundV1 = 0;
+    peakVelMag = 0;
+  }
+
+  function includeUvBounds(u0: number, v0: number, u1: number, v1: number) {
+    const cu0 = Math.max(0, Math.min(1, u0));
+    const cv0 = Math.max(0, Math.min(1, v0));
+    const cu1 = Math.max(0, Math.min(1, u1));
+    const cv1 = Math.max(0, Math.min(1, v1));
+    if (cu1 <= cu0 || cv1 <= cv0) return;
+    if (!hasActiveBounds) {
+      hasActiveBounds = true;
+      boundU0 = cu0;
+      boundV0 = cv0;
+      boundU1 = cu1;
+      boundV1 = cv1;
+    } else {
+      if (cu0 < boundU0) boundU0 = cu0;
+      if (cv0 < boundV0) boundV0 = cv0;
+      if (cu1 > boundU1) boundU1 = cu1;
+      if (cv1 > boundV1) boundV1 = cv1;
+    }
+  }
+
+  function applyScissorForSize(width: number, height: number): boolean {
+    if (!hasActiveBounds) return false;
+    const sx = Math.max(0, Math.floor(boundU0 * width) - 1);
+    const sy = Math.max(0, Math.floor(boundV0 * height) - 1);
+    const ex = Math.min(width, Math.ceil(boundU1 * width) + 1);
+    const ey = Math.min(height, Math.ceil(boundV1 * height) + 1);
+    const sw = ex - sx;
+    const sh = ey - sy;
+    if (sw <= 0 || sh <= 0) return false;
+    gl.scissor(sx, sy, sw, sh);
+    return true;
+  }
+
+  function syncStaticUniforms() {
+    if (!programs) return;
+    const invRadius = 1 / SPLAT_RADIUS;
+    const {
+      splatVel,
+      splatDye,
+      curl,
+      vorticity,
+      divergence,
+      pressure,
+      gradSubtract,
+      advect,
+      display,
+    } = programs;
+
+    gl.useProgram(splatVel.program);
+    gl.uniform1i(splatVel.uniforms.uTarget, 0);
+    gl.uniform1f(splatVel.uniforms.uInvRadius, invRadius);
+
+    gl.useProgram(splatDye.program);
+    gl.uniform1i(splatDye.uniforms.uTarget, 0);
+    gl.uniform1f(splatDye.uniforms.uInvRadius, invRadius);
+
+    gl.useProgram(curl.program);
+    gl.uniform1i(curl.uniforms.uVelocity, 0);
+
+    gl.useProgram(vorticity.program);
+    gl.uniform1i(vorticity.uniforms.uVelocity, 0);
+    gl.uniform1i(vorticity.uniforms.uCurl, 1);
+    gl.uniform1f(vorticity.uniforms.uCurlStrength, CURL_STRENGTH);
+
+    gl.useProgram(divergence.program);
+    gl.uniform1i(divergence.uniforms.uVelocity, 0);
+
+    gl.useProgram(pressure.program);
+    gl.uniform1i(pressure.uniforms.uDivergence, 0);
+    gl.uniform1i(pressure.uniforms.uPressure, 1);
+
+    gl.useProgram(gradSubtract.program);
+    gl.uniform1i(gradSubtract.uniforms.uPressure, 0);
+    gl.uniform1i(gradSubtract.uniforms.uVelocity, 1);
+
+    gl.useProgram(advect.program);
+    gl.uniform1i(advect.uniforms.uVelocity, 0);
+
+    gl.useProgram(display.program);
+    gl.uniform1i(display.uniforms.uDye, 0);
+    gl.uniform1f(display.uniforms.uGain, DISPLAY_GAIN);
+    gl.uniform1f(display.uniforms.uCurve, DISPLAY_CURVE);
+  }
+
+  function syncResizeUniforms() {
+    if (!programs || !targets) return;
+    const { velocity, dye, pressure } = targets;
+    const {
+      curl,
+      vorticity,
+      divergence,
+      pressure: pressureProg,
+      gradSubtract,
+      advect,
+      display,
+    } = programs;
+
+    gl.useProgram(curl.program);
+    gl.uniform2f(curl.uniforms.uTexelSize, velocity.texelSizeX, velocity.texelSizeY);
+
+    gl.useProgram(vorticity.program);
+    gl.uniform2f(
+      vorticity.uniforms.uTexelSize,
+      velocity.texelSizeX,
+      velocity.texelSizeY,
+    );
+
+    gl.useProgram(divergence.program);
+    gl.uniform2f(
+      divergence.uniforms.uTexelSize,
+      velocity.texelSizeX,
+      velocity.texelSizeY,
+    );
+
+    gl.useProgram(pressureProg.program);
+    gl.uniform2f(
+      pressureProg.uniforms.uTexelSize,
+      pressure.texelSizeX,
+      pressure.texelSizeY,
+    );
+
+    gl.useProgram(gradSubtract.program);
+    gl.uniform2f(
+      gradSubtract.uniforms.uTexelSize,
+      velocity.texelSizeX,
+      velocity.texelSizeY,
+    );
+
+    gl.useProgram(advect.program);
+    gl.uniform2f(advect.uniforms.uTexelSize, velocity.texelSizeX, velocity.texelSizeY);
+
+    if (display.uniforms.uDyeTexelSize) {
+      gl.useProgram(display.program);
+      gl.uniform2f(display.uniforms.uDyeTexelSize, dye.texelSizeX, dye.texelSizeY);
+    }
+  }
 
   function disposeResources() {
     disposeTargetBundle(gl, targets);
@@ -219,8 +370,17 @@ export function createFluidSimulation(
 
   function resizeFbos(viewportW: number, viewportH: number): boolean {
     disposeTargetBundle(gl, targets);
-    targets = createTargetBundle(gl, capabilities, quality, viewportW, viewportH);
-    return targets !== null;
+    resetActiveBounds();
+    targets = createTargetBundle(
+      gl,
+      capabilities,
+      activeQuality,
+      viewportW,
+      viewportH,
+    );
+    if (!targets) return false;
+    syncResizeUniforms();
+    return true;
   }
 
   function reinit(viewportW: number, viewportH: number): boolean {
@@ -240,6 +400,7 @@ export function createFluidSimulation(
       return false;
     }
 
+    syncStaticUniforms();
     return resizeFbos(viewportW, viewportH);
   }
 
@@ -249,188 +410,183 @@ export function createFluidSimulation(
   }
 
   return {
-    applySplat(
-      u: number,
-      v: number,
-      forceX: number,
-      forceY: number,
-      amount: number,
-      tintR: number,
-      tintG: number,
-      tintB: number,
+    applySplats(
+      segmentCount: number,
       aspect: number,
+      segGeom: Float32Array,
+      segBounds: Float32Array,
+      segForce: Float32Array,
+      segDye: Float32Array,
     ) {
-      if (!vao || !programs || !targets) return;
+      if (!vao || !programs || !targets || segmentCount <= 0) return;
       const { velocity, dye } = targets;
       const { splatVel, splatDye } = programs;
 
-      gl.useProgram(splatVel.program);
-      gl.uniform2f(
-        splatVel.uniforms.uTexelSize,
-        velocity.texelSizeX,
-        velocity.texelSizeY,
-      );
-      gl.uniform1i(splatVel.uniforms.uTarget, velocity.read.attach(0));
-      gl.uniform1f(splatVel.uniforms.uAspectRatio, aspect);
-      gl.uniform2f(splatVel.uniforms.uPoint, u, v);
-      gl.uniform2f(splatVel.uniforms.uForce, forceX, forceY);
-      gl.uniform1f(splatVel.uniforms.uRadius, SPLAT_RADIUS);
-      blitTarget(gl, vao, canvas, velocity.write);
-      velocity.swap();
+      const invAspect = aspect > 0 ? 1 / aspect : 1;
+      for (let i = 0; i < segmentCount; i++) {
+        const bBase = i * 4;
+        includeUvBounds(
+          segBounds[bBase] * invAspect,
+          segBounds[bBase + 1],
+          segBounds[bBase + 2] * invAspect,
+          segBounds[bBase + 3],
+        );
+        const fBase = i * 2;
+        const fMag = Math.hypot(segForce[fBase], segForce[fBase + 1]);
+        if (fMag > peakVelMag) {
+          peakVelMag = Math.min(1000, fMag);
+        }
+      }
 
-      gl.useProgram(splatDye.program);
-      gl.uniform2f(splatDye.uniforms.uTexelSize, dye.texelSizeX, dye.texelSizeY);
-      gl.uniform1i(splatDye.uniforms.uTarget, dye.read.attach(0));
-      gl.uniform1f(splatDye.uniforms.uAspectRatio, aspect);
-      gl.uniform2f(splatDye.uniforms.uPoint, u, v);
-      gl.uniform3f(splatDye.uniforms.uTint, tintR, tintG, tintB);
-      gl.uniform1f(splatDye.uniforms.uAmount, amount);
-      gl.uniform1f(splatDye.uniforms.uRadius, SPLAT_RADIUS);
-      blitTarget(gl, vao, canvas, dye.write);
-      dye.swap();
+      if (!hasActiveBounds) return;
+
+      gl.disable(gl.BLEND);
+      gl.enable(gl.SCISSOR_TEST);
+      gl.bindVertexArray(vao);
+
+      if (applyScissorForSize(velocity.width, velocity.height)) {
+        gl.useProgram(splatVel.program);
+        velocity.read.attach(0);
+        gl.uniform1f(splatVel.uniforms.uAspectRatio, aspect);
+        gl.uniform1i(splatVel.uniforms.uSegmentCount, segmentCount);
+        gl.uniform4fv(splatVel.uniforms.uSegGeom, segGeom, 0, segmentCount * 4);
+        gl.uniform4fv(splatVel.uniforms.uSegBounds, segBounds, 0, segmentCount * 4);
+        gl.uniform2fv(splatVel.uniforms.uSegForce, segForce, 0, segmentCount * 2);
+        blitTarget(gl, canvas, velocity.write);
+        velocity.swap();
+      }
+
+      if (applyScissorForSize(dye.width, dye.height)) {
+        gl.useProgram(splatDye.program);
+        dye.read.attach(0);
+        gl.uniform1f(splatDye.uniforms.uAspectRatio, aspect);
+        gl.uniform1i(splatDye.uniforms.uSegmentCount, segmentCount);
+        gl.uniform4fv(splatDye.uniforms.uSegGeom, segGeom, 0, segmentCount * 4);
+        gl.uniform4fv(splatDye.uniforms.uSegBounds, segBounds, 0, segmentCount * 4);
+        gl.uniform4fv(splatDye.uniforms.uSegDye, segDye, 0, segmentCount * 4);
+        blitTarget(gl, canvas, dye.write);
+        dye.swap();
+      }
+
+      gl.disable(gl.SCISSOR_TEST);
     },
 
-    step(dt: number) {
-      if (!vao || !programs || !targets) return;
+    step(dt: number, dyeDissipation = DYE_DISSIPATION) {
+      if (!vao || !programs || !targets || !hasActiveBounds) return;
       const { velocity, dye, divergence, curl, pressure } = targets;
       const {
         curl: curlProg,
         vorticity: vorticityProg,
         divergence: divergenceProg,
-        clear: clearProg,
         pressure: pressureProg,
         gradSubtract: gradSubtractProg,
         advect: advectProg,
         display: displayProg,
       } = programs;
 
+      // Expand dirty UV bounds conservatively for advection + finite-difference stencil
+      const advectU =
+        dt * peakVelMag * velocity.texelSizeX * 1.25 + 3 * velocity.texelSizeX;
+      const advectV =
+        dt * peakVelMag * velocity.texelSizeY * 1.25 + 3 * velocity.texelSizeY;
+      boundU0 = Math.max(0, boundU0 - advectU);
+      boundV0 = Math.max(0, boundV0 - advectV);
+      boundU1 = Math.min(1, boundU1 + advectU);
+      boundV1 = Math.min(1, boundV1 + advectV);
+      peakVelMag /= 1 + VELOCITY_DISSIPATION * dt;
+
       gl.disable(gl.BLEND);
+      gl.enable(gl.SCISSOR_TEST);
+      gl.bindVertexArray(vao);
 
-      // 1. Curl
-      gl.useProgram(curlProg.program);
-      gl.uniform2f(
-        curlProg.uniforms.uTexelSize,
-        velocity.texelSizeX,
-        velocity.texelSizeY,
-      );
-      gl.uniform1i(curlProg.uniforms.uVelocity, velocity.read.attach(0));
-      blitTarget(gl, vao, canvas, curl);
+      if (applyScissorForSize(velocity.width, velocity.height)) {
+        // 1. Curl
+        gl.useProgram(curlProg.program);
+        velocity.read.attach(0);
+        blitTarget(gl, canvas, curl);
 
-      // 2. Vorticity confinement
-      gl.useProgram(vorticityProg.program);
-      gl.uniform2f(
-        vorticityProg.uniforms.uTexelSize,
-        velocity.texelSizeX,
-        velocity.texelSizeY,
-      );
-      gl.uniform1i(vorticityProg.uniforms.uVelocity, velocity.read.attach(0));
-      gl.uniform1i(vorticityProg.uniforms.uCurl, curl.attach(1));
-      gl.uniform1f(vorticityProg.uniforms.uCurlStrength, CURL_STRENGTH);
-      gl.uniform1f(vorticityProg.uniforms.uDt, dt);
-      blitTarget(gl, vao, canvas, velocity.write);
-      velocity.swap();
+        // 2. Vorticity confinement
+        gl.useProgram(vorticityProg.program);
+        velocity.read.attach(0);
+        curl.attach(1);
+        gl.uniform1f(vorticityProg.uniforms.uDt, dt);
+        blitTarget(gl, canvas, velocity.write);
+        velocity.swap();
 
-      // 3. Divergence
-      gl.useProgram(divergenceProg.program);
-      gl.uniform2f(
-        divergenceProg.uniforms.uTexelSize,
-        velocity.texelSizeX,
-        velocity.texelSizeY,
-      );
-      gl.uniform1i(divergenceProg.uniforms.uVelocity, velocity.read.attach(0));
-      blitTarget(gl, vao, canvas, divergence);
+        // 3. Divergence
+        gl.useProgram(divergenceProg.program);
+        velocity.read.attach(0);
+        blitTarget(gl, canvas, divergence);
 
-      // 4. Pressure scale pre-pass
-      gl.useProgram(clearProg.program);
-      gl.uniform2f(
-        clearProg.uniforms.uTexelSize,
-        pressure.texelSizeX,
-        pressure.texelSizeY,
-      );
-      gl.uniform1i(clearProg.uniforms.uTexture, pressure.read.attach(0));
-      gl.uniform1f(clearProg.uniforms.uValue, PRESSURE_SCALE);
-      blitTarget(gl, vao, canvas, pressure.write);
-      pressure.swap();
+        // 4. Jacobi pressure solve (first iteration folds dt-normalized PRESSURE_SCALE)
+        const pressureScale = Math.pow(PRESSURE_SCALE, dt * 60);
+        gl.useProgram(pressureProg.program);
+        gl.uniform1f(pressureProg.uniforms.uScale, pressureScale);
+        divergence.attach(0);
+        for (let i = 0; i < activeQuality.pressureIterations; i++) {
+          if (i === 1) {
+            gl.uniform1f(pressureProg.uniforms.uScale, 1);
+          }
+          pressure.read.attach(1);
+          blitTarget(gl, canvas, pressure.write);
+          pressure.swap();
+        }
 
-      // 5. Jacobi pressure solve
-      gl.useProgram(pressureProg.program);
-      gl.uniform2f(
-        pressureProg.uniforms.uTexelSize,
-        pressure.texelSizeX,
-        pressure.texelSizeY,
-      );
-      gl.uniform1i(pressureProg.uniforms.uDivergence, divergence.attach(0));
-      for (let i = 0; i < quality.pressureIterations; i++) {
-        gl.uniform1i(pressureProg.uniforms.uPressure, pressure.read.attach(1));
-        blitTarget(gl, vao, canvas, pressure.write);
-        pressure.swap();
+        // 5. Gradient subtract
+        gl.useProgram(gradSubtractProg.program);
+        pressure.read.attach(0);
+        velocity.read.attach(1);
+        blitTarget(gl, canvas, velocity.write);
+        velocity.swap();
+
+        // 6. Advect velocity
+        gl.useProgram(advectProg.program);
+        gl.uniform2f(
+          advectProg.uniforms.uSourceTexelSize,
+          velocity.texelSizeX,
+          velocity.texelSizeY,
+        );
+        velocity.read.attach(0);
+        gl.uniform1i(advectProg.uniforms.uSource, 0);
+        gl.uniform1f(advectProg.uniforms.uDt, dt);
+        gl.uniform1f(
+          advectProg.uniforms.uInvDecay,
+          1 / (1 + VELOCITY_DISSIPATION * dt),
+        );
+        blitTarget(gl, canvas, velocity.write);
+        velocity.swap();
       }
 
-      // 6. Gradient subtract
-      gl.useProgram(gradSubtractProg.program);
-      gl.uniform2f(
-        gradSubtractProg.uniforms.uTexelSize,
-        velocity.texelSizeX,
-        velocity.texelSizeY,
-      );
-      gl.uniform1i(gradSubtractProg.uniforms.uPressure, pressure.read.attach(0));
-      gl.uniform1i(gradSubtractProg.uniforms.uVelocity, velocity.read.attach(1));
-      blitTarget(gl, vao, canvas, velocity.write);
-      velocity.swap();
+      if (applyScissorForSize(dye.width, dye.height)) {
+        // 7. Advect dye
+        gl.useProgram(advectProg.program);
+        gl.uniform2f(
+          advectProg.uniforms.uSourceTexelSize,
+          dye.texelSizeX,
+          dye.texelSizeY,
+        );
+        velocity.read.attach(0);
+        dye.read.attach(1);
+        gl.uniform1i(advectProg.uniforms.uSource, 1);
+        gl.uniform1f(advectProg.uniforms.uDt, dt);
+        gl.uniform1f(advectProg.uniforms.uInvDecay, 1 / (1 + dyeDissipation * dt));
+        blitTarget(gl, canvas, dye.write);
+        dye.swap();
+      }
 
-      // 7. Advect velocity
-      gl.useProgram(advectProg.program);
-      gl.uniform2f(
-        advectProg.uniforms.uTexelSize,
-        velocity.texelSizeX,
-        velocity.texelSizeY,
-      );
-      gl.uniform2f(
-        advectProg.uniforms.uSourceTexelSize,
-        velocity.texelSizeX,
-        velocity.texelSizeY,
-      );
-      const velUnit = velocity.read.attach(0);
-      gl.uniform1i(advectProg.uniforms.uVelocity, velUnit);
-      gl.uniform1i(advectProg.uniforms.uSource, velUnit);
-      gl.uniform1f(advectProg.uniforms.uDt, dt);
-      gl.uniform1f(advectProg.uniforms.uDissipation, VELOCITY_DISSIPATION);
-      blitTarget(gl, vao, canvas, velocity.write);
-      velocity.swap();
+      if (applyScissorForSize(canvas.width, canvas.height)) {
+        // 8. Display pass into transparent canvas (backbuffer auto-cleared outside scissor)
+        gl.useProgram(displayProg.program);
+        dye.read.attach(0);
+        blitTarget(gl, canvas, null);
+      }
 
-      // 8. Advect dye
-      gl.uniform2f(
-        advectProg.uniforms.uTexelSize,
-        velocity.texelSizeX,
-        velocity.texelSizeY,
-      );
-      gl.uniform2f(
-        advectProg.uniforms.uSourceTexelSize,
-        dye.texelSizeX,
-        dye.texelSizeY,
-      );
-      gl.uniform1i(advectProg.uniforms.uVelocity, velocity.read.attach(0));
-      gl.uniform1i(advectProg.uniforms.uSource, dye.read.attach(1));
-      gl.uniform1f(advectProg.uniforms.uDt, dt);
-      gl.uniform1f(advectProg.uniforms.uDissipation, DYE_DISSIPATION);
-      blitTarget(gl, vao, canvas, dye.write);
-      dye.swap();
-
-      // 9. Display pass into transparent canvas
-      gl.useProgram(displayProg.program);
-      gl.uniform2f(displayProg.uniforms.uTexelSize, dye.texelSizeX, dye.texelSizeY);
-      gl.uniform2f(
-        displayProg.uniforms.uDyeTexelSize,
-        dye.texelSizeX,
-        dye.texelSizeY,
-      );
-      gl.uniform1i(displayProg.uniforms.uDye, dye.read.attach(0));
-      gl.uniform1f(displayProg.uniforms.uGain, DISPLAY_GAIN);
-      gl.uniform1f(displayProg.uniforms.uCurve, DISPLAY_CURVE);
-      blitTarget(gl, vao, canvas, null);
+      gl.disable(gl.SCISSOR_TEST);
     },
 
     clearAllTargets() {
+      gl.disable(gl.SCISSOR_TEST);
+      resetActiveBounds();
       if (targets) {
         clearRenderTarget(gl, canvas, targets.velocity.read);
         clearRenderTarget(gl, canvas, targets.velocity.write);
@@ -442,6 +598,10 @@ export function createFluidSimulation(
         clearRenderTarget(gl, canvas, targets.curl);
       }
       clearRenderTarget(gl, canvas, null);
+    },
+
+    setQuality(nextQuality: FluidQualityProfile) {
+      activeQuality = nextQuality;
     },
 
     resizeFbos,

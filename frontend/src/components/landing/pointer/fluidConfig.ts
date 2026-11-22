@@ -58,30 +58,39 @@ export type FluidQualityProfile = {
   maxTraceSteps: number;
 };
 
-// Active Mist preset parameters (naturally fuller mist tuning)
-export const CURL_STRENGTH = 14;
-export const VELOCITY_DISSIPATION = 0.9;
-export const DYE_DISSIPATION = 2.1;
+// Active Mist preset parameters (natural inertia + low GPU fillrate tuning)
+export const CURL_STRENGTH = 18;
+export const VELOCITY_DISSIPATION = 0.72;
+export const DYE_DISSIPATION = 2.0;
 export const PRESSURE_SCALE = 0.8;
-export const SPLAT_RADIUS = 0.00255;
-export const SPLAT_FORCE = 3200;
-export const DISPLAY_GAIN = 0.72;
-export const DISPLAY_CURVE = 2.6;
+export const SPLAT_RADIUS = 0.00215;
+export const SPLAT_FORCE = 2900;
+export const DISPLAY_GAIN = 0.42;
+export const DISPLAY_CURVE = 1.6;
 export const TRACE_STEP_PX = 6;
-export const IDLE_SLEEP_MS = 2400;
+export const POINTER_SMOOTH_HZ = 28;
+export const VELOCITY_SMOOTH_HZ = 20;
+// Locks visible mist cleanly to ~60fps VSync (stepping down to ~30fps only when degraded).
+export const ACTIVE_FRAME_INTERVAL_MS = 1000 / 60 - 3.5;
+export const DEGRADED_FRAME_INTERVAL_MS = 1000 / 30 - 3.5;
+export const IDLE_SLEEP_MS = 1800;
+export const IDLE_DISSIPATION_DELAY_MS = 550;
+export const IDLE_DISSIPATION_RAMP_MS = 550;
+export const IDLE_DISSIPATION_BOOST = 2.8;
+export const DYE_SLEEP_THRESHOLD = 0.006;
 export const RESIZE_DEBOUNCE_MS = 150;
-export const MAX_PENDING_SEGMENTS = 16;
+export const MAX_PENDING_SEGMENTS = 8;
 export const SEGMENT_STRIDE = 7;
 
 export function resolveFluidQualityProfile(
   hardwareConcurrency = navigator.hardwareConcurrency ?? 8,
+  degraded = false,
 ): FluidQualityProfile {
-  const constrained = hardwareConcurrency <= 4;
+  const constrained = hardwareConcurrency <= 4 || degraded;
   return {
-    simShortSide: constrained ? 96 : 128,
-    dyeShortSide: constrained ? 448 : 640,
-    pressureIterations: constrained ? 12 : 16,
-    maxTraceSteps: constrained ? 12 : 20,
+    simShortSide: constrained ? 72 : 96,
+    dyeShortSide: constrained ? 240 : 320,
+    pressureIterations: constrained ? 4 : 6,
+    maxTraceSteps: constrained ? 12 : 16,
   };
 }
-

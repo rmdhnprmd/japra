@@ -14,6 +14,8 @@ export const BRIDGE_CURTAIN_SELECTOR =
 // RGB ink endpoints: standard white (#ffffff) vs Nebula Lavender compensated (#c37eea)
 export const WHITE_RGB = [255, 255, 255] as const;
 export const LAVENDER_RGB = [195, 126, 234] as const;
+// Fluid mist dark endpoint for light/lavender sections (#121314) under mix-blend-mode: normal
+export const DARK_INK_RGB = [18, 19, 20] as const;
 
 export function clamp(value: number, min: number, max: number): number {
   return value < min ? min : value > max ? max : value;
@@ -30,6 +32,11 @@ function power2InOut(t: number): number {
 export function lerpInkChannel(channel: 0 | 1 | 2, factor: number): number {
   const t = clamp(factor, 0, 1);
   return WHITE_RGB[channel] + (LAVENDER_RGB[channel] - WHITE_RGB[channel]) * t;
+}
+
+export function lerpMistChannel(channel: 0 | 1 | 2, darkFactor: number): number {
+  const t = clamp(darkFactor, 0, 1);
+  return (WHITE_RGB[channel] + (DARK_INK_RGB[channel] - WHITE_RGB[channel]) * t) / 255;
 }
 
 export function formatCursorInkCss(factor: number): string {
@@ -90,16 +97,62 @@ export function resolveModeAndTarget(target: EventTarget | null): {
   return { mode: "default", morphEl: null, targetEl };
 }
 
-export function resolveLavenderTargetFactor(
+export type LavenderState = {
+  factor: number;
+  mistDarkFactor: number;
+  overBridgeZone: boolean;
+  isStaticLavender: boolean;
+};
+
+export function resolveLavenderState(
   targetEl: Element | null,
   clientY: number,
   bridgeProgress: number,
-): number {
-  if (!targetEl) return 0;
-  if (targetEl.closest(LAVENDER_SELECTOR)) return 1;
-  if (targetEl.closest(BRIDGE_CURTAIN_SELECTOR)) {
-    return computeBridgeLavenderFactor(bridgeProgress, clientY);
+): LavenderState {
+  if (!targetEl) {
+    return {
+      factor: 0,
+      mistDarkFactor: 0,
+      overBridgeZone: false,
+      isStaticLavender: false,
+    };
   }
-  return 0;
+
+  const theme = targetEl
+    .closest("[data-scroll-theme]")
+    ?.getAttribute("data-scroll-theme");
+  const isLightTheme = theme === "neue" || theme === "nebula-light";
+
+  if (targetEl.closest(LAVENDER_SELECTOR)) {
+    const mistDarkFactor =
+      isLightTheme || Boolean(targetEl.closest(".bp-lavender-tile")) ? 1 : 0;
+    return {
+      factor: 1,
+      mistDarkFactor,
+      overBridgeZone: false,
+      isStaticLavender: true,
+    };
+  }
+
+  if (targetEl.closest(BRIDGE_CURTAIN_SELECTOR)) {
+    const bridgeFactor = computeBridgeLavenderFactor(bridgeProgress, clientY);
+    return {
+      factor: bridgeFactor,
+      mistDarkFactor: isLightTheme ? 1 : bridgeFactor,
+      overBridgeZone: true,
+      isStaticLavender: false,
+    };
+  }
+
+  const isLightNav =
+    Boolean(targetEl.closest(".nav-header")) &&
+    document.documentElement.getAttribute("data-nav-tone") === "light";
+
+  return {
+    factor: 0,
+    mistDarkFactor: isLightTheme || isLightNav ? 1 : 0,
+    overBridgeZone: false,
+    isStaticLavender: false,
+  };
 }
 

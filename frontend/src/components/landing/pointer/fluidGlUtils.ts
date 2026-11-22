@@ -58,7 +58,11 @@ export function createProgram(
   for (let i = 0; i < count; i++) {
     const info = gl.getActiveUniform(program, i);
     if (info) {
-      uniforms[info.name] = gl.getUniformLocation(program, info.name);
+      const loc = gl.getUniformLocation(program, info.name);
+      uniforms[info.name] = loc;
+      if (info.name.endsWith("[0]")) {
+        uniforms[info.name.slice(0, -3)] = loc;
+      }
     }
   }
 
@@ -133,14 +137,15 @@ export function probeFluidCapabilities(
     ? { internalFormat: gl.R16F, format: gl.RED }
     : rgbaSpec;
 
-  const supportsLinear = Boolean(gl.getExtension("OES_texture_float_linear"));
+  // WebGL2 core guarantees gl.LINEAR texture filtering for all HALF_FLOAT formats
+  // (RGBA16F / RG16F / R16F); OES_texture_float_linear is only for 32-bit FLOAT.
   return {
     halfFloat,
     rgbaSpec,
     rgSpec,
     rSpec,
-    filterMode: supportsLinear ? gl.LINEAR : gl.NEAREST,
-    manualFiltering: !supportsLinear,
+    filterMode: gl.LINEAR,
+    manualFiltering: false,
   };
 }
 
@@ -162,6 +167,23 @@ export function resolveGridSize(
     width: shortSide,
     height: Math.max(1, Math.round(shortSide / aspect)),
   };
+}
+
+/**
+ * Resolves the shared dye FBO and display canvas size, capping at `maxShortSide`
+ * without HiDPI (`devicePixelRatio`) oversampling.
+ */
+export function resolveDyeGridSize(
+  maxShortSide: number,
+  viewportW: number,
+  viewportH: number,
+): { width: number; height: number } {
+  const shortViewport = Math.min(Math.max(1, viewportW), Math.max(1, viewportH));
+  const targetShortSide = Math.min(
+    maxShortSide,
+    Math.max(64, Math.round(shortViewport * 0.42)),
+  );
+  return resolveGridSize(targetShortSide, viewportW, viewportH);
 }
 
 export function createFbo(
@@ -286,12 +308,10 @@ function bindViewportTarget(
 
 export function blitTarget(
   gl: WebGL2RenderingContext,
-  vao: WebGLVertexArrayObject,
   canvas: HTMLCanvasElement,
   target: Fbo | null,
 ) {
   bindViewportTarget(gl, canvas, target);
-  gl.bindVertexArray(vao);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
 

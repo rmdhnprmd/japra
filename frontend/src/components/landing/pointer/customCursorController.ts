@@ -1,10 +1,9 @@
 import {
-  BRIDGE_CURTAIN_SELECTOR,
   clamp,
   computeBridgeLavenderFactor,
   formatCursorInkCss,
-  lerpInkChannel,
-  resolveLavenderTargetFactor,
+  lerpMistChannel,
+  resolveLavenderState,
   resolveModeAndTarget,
   type CursorMode,
 } from "./cursorTargetResolver";
@@ -22,6 +21,12 @@ export type CustomCursorController = {
   destroy: () => void;
 };
 
+const MIN_FRAME_INTERVAL_MS = 1000 / 60 - 3.5; // Aligns trailing blob/ink rAF to 60fps VSync on 120Hz/240Hz displays.
+
+function quantizePx(value: number): number {
+  return Math.round(value * 20) / 20;
+}
+
 /**
  * Imperative DOM/rAF controller for the custom dot + morphing/stretching blob cursor.
  * Zero React re-renders per frame; self-terminating rAF when settled.
@@ -34,10 +39,20 @@ export function createCustomCursorController(
   let destroyed = false;
   let mouseConfirmed = false;
   let cursorVisible = false;
+  let cursorMoving = false;
   let mode: CursorMode = "default";
   let morphTarget: HTMLElement | null = null;
+  let morphNavCapsule: Element | null = null;
+  let cachedMorphRect: DOMRect | null = null;
+  let morphRectDirty = false;
+  let morphAnimating = false;
   let morphBorderRadius = 4;
+  let lastMorphW = -1;
+  let lastMorphH = -1;
+  let lastMorphRadius = -1;
+  let lastMoveTarget: EventTarget | null = null;
   let overBridgeZone = false;
+  let isStaticLavender = false;
 
   let pointerX = 0;
   let pointerY = 0;
@@ -52,10 +67,16 @@ export function createCustomCursorController(
 
   let inkFactor = 0;
   let targetInkFactor = 0;
+  let targetMistDarkFactor = 0;
   let lastInkStr = "";
 
   let rafId: number | null = null;
+  let scrollRafId: number | null = null;
   let lastTickAt = 0;
+  let forceTick = false;
+  let lastRootTransform = "";
+  let lastDotTransform = "";
+  let lastBlobTransform = "";
   let fluidEngine: FluidMistController | null = null;
 
   const htmlEl = document.documentElement;
@@ -72,6 +93,9 @@ export function createCustomCursorController(
   }
 
   function clearMorphStyles() {
+    lastMorphW = -1;
+    lastMorphH = -1;
+    lastMorphRadius = -1;
     blobEl.style.width = "";
     blobEl.style.height = "";
     blobEl.style.marginLeft = "";
@@ -81,14 +105,55 @@ export function createCustomCursorController(
 
   function releaseMorphTarget() {
     morphTarget = null;
+    morphNavCapsule = null;
+    cachedMorphRect = null;
+    morphRectDirty = false;
+    morphAnimating = false;
+    lastMoveTarget = null;
     clearMorphStyles();
     applyModeClass("default");
+  }
+
+  function cancelScrollCheck() {
+    if (scrollRafId !== null) {
+      window.cancelAnimationFrame(scrollRafId);
+      scrollRafId = null;
+    }
   }
 
   function setCursorVisibility(visible: boolean) {
     if (visible === cursorVisible) return;
     cursorVisible = visible;
     rootEl.classList.toggle("japra-cursor--visible", visible);
+  }
+
+  function setCursorMoving(moving: boolean) {
+    if (moving === cursorMoving) return;
+    cursorMoving = moving;
+    rootEl.classList.toggle("japra-cursor--moving", moving);
+  }
+
+  function setRootTransform(x: number, y: number) {
+    const next = `translate3d(${quantizePx(x)}px, ${quantizePx(y)}px, 0)`;
+    if (next !== lastRootTransform) {
+      lastRootTransform = next;
+      rootEl.style.transform = next;
+    }
+  }
+
+  function setDotTransform(dx: number, dy: number) {
+    const next = `translate3d(${quantizePx(dx)}px, ${quantizePx(dy)}px, 0)`;
+    if (next !== lastDotTransform) {
+      lastDotTransform = next;
+      dotEl.style.transform = next;
+    }
+  }
+
+  function setBlobTransform(next: string) {
+    if (next !== lastBlobTransform) {
+      lastBlobTransform = next;
+      blobEl.style.transform = next;
+    }
   }
 
   function confirmMouseMode() {
@@ -101,7 +166,9 @@ export function createCustomCursorController(
     mouseConfirmed = false;
     htmlEl.classList.remove("has-custom-cursor");
     setCursorVisibility(false);
+    setCursorMoving(false);
     releaseMorphTarget();
+    cancelScrollCheck();
     fluidEngine?.pause();
     if (rafId !== null) {
       window.cancelAnimationFrame(rafId);
@@ -118,12 +185,22 @@ export function createCustomCursorController(
   }
 
   function syncModeFromTarget(target: EventTarget | null) {
+    lastMoveTarget = target;
     const resolved = resolveModeAndTarget(target);
-    overBridgeZone = Boolean(resolved.targetEl?.closest(BRIDGE_CURTAIN_SELECTOR));
+    const lavender = resolveLavenderState(
+      resolved.targetEl,
+      pointerY,
+      getHeroBridgeProgress(),
+    );
+    overBridgeZone = lavender.overBridgeZone;
+    isStaticLavender = lavender.isStaticLavender;
 
     if (resolved.mode === "morph" && resolved.morphEl) {
       if (morphTarget !== resolved.morphEl) {
         morphTarget = resolved.morphEl;
+        morphNavCapsule = morphTarget.closest(".nav-capsule");
+        cachedMorphRect = null;
+        morphRectDirty = true;
         const rawRadius = Number.parseFloat(
           window.getComputedStyle(morphTarget).borderTopLeftRadius,
         );
@@ -131,25 +208,35 @@ export function createCustomCursorController(
       }
     } else if (morphTarget) {
       morphTarget = null;
+      morphNavCapsule = null;
+      cachedMorphRect = null;
+      morphRectDirty = false;
+      morphAnimating = false;
       clearMorphStyles();
     }
 
     applyModeClass(resolved.mode);
-    targetInkFactor = resolveLavenderTargetFactor(
-      resolved.targetEl,
-      pointerY,
-      getHeroBridgeProgress(),
-    );
+    targetInkFactor = lavender.factor;
+    targetMistDarkFactor = lavender.mistDarkFactor;
   }
 
   function syncMorphLockedTarget(): boolean {
-    if (mode !== "morph" || !morphTarget) return false;
+    if (mode !== "morph" || !morphTarget) {
+      morphAnimating = false;
+      return false;
+    }
     if (!morphTarget.isConnected) {
       releaseMorphTarget();
       return false;
     }
 
-    const rect = morphTarget.getBoundingClientRect();
+    morphAnimating = Boolean(morphNavCapsule?.hasAttribute("data-pill-anim"));
+    if (morphRectDirty || !cachedMorphRect || morphAnimating) {
+      cachedMorphRect = morphTarget.getBoundingClientRect();
+      morphRectDirty = false;
+    }
+
+    const rect = cachedMorphRect;
     const outOfBounds =
       pointerX < rect.left - 8 ||
       pointerX > rect.right + 8 ||
@@ -163,11 +250,20 @@ export function createCustomCursorController(
 
     const w = rect.width + 8;
     const h = rect.height + 8;
-    blobEl.style.width = `${w}px`;
-    blobEl.style.height = `${h}px`;
-    blobEl.style.marginLeft = `${-w / 2}px`;
-    blobEl.style.marginTop = `${-h / 2}px`;
-    blobEl.style.borderRadius = `${morphBorderRadius}px`;
+    if (w !== lastMorphW) {
+      lastMorphW = w;
+      blobEl.style.width = `${w}px`;
+      blobEl.style.marginLeft = `${-w / 2}px`;
+    }
+    if (h !== lastMorphH) {
+      lastMorphH = h;
+      blobEl.style.height = `${h}px`;
+      blobEl.style.marginTop = `${-h / 2}px`;
+    }
+    if (morphBorderRadius !== lastMorphRadius) {
+      lastMorphRadius = morphBorderRadius;
+      blobEl.style.borderRadius = `${morphBorderRadius}px`;
+    }
 
     const cx = rect.left + rect.width / 2;
     const cy = rect.top + rect.height / 2;
@@ -178,15 +274,25 @@ export function createCustomCursorController(
 
   function ensureLoop() {
     if (destroyed || !mouseConfirmed || rafId !== null) return;
+    setCursorMoving(true);
+    forceTick = true;
     lastTickAt = performance.now();
     rafId = window.requestAnimationFrame(tick);
   }
 
   function tick(now: number) {
     rafId = null;
-    if (destroyed || !mouseConfirmed) return;
+    if (destroyed || !mouseConfirmed) {
+      setCursorMoving(false);
+      return;
+    }
 
     const rawDt = lastTickAt > 0 ? now - lastTickAt : 16.667;
+    if (!forceTick && rawDt < MIN_FRAME_INTERVAL_MS) {
+      rafId = window.requestAnimationFrame(tick);
+      return;
+    }
+    forceTick = false;
     lastTickAt = now;
     const step = clamp(rawDt / 16.667, 0.25, 2.5);
     const posAlpha = 1 - Math.pow(1 - 0.2, step);
@@ -212,13 +318,16 @@ export function createCustomCursorController(
     inkFactor += (targetInkFactor - inkFactor) * inkAlpha;
     updateCursorInkCss();
 
+    setRootTransform(blobX, blobY);
+    setDotTransform(pointerX - blobX, pointerY - blobY);
+
     if (isMorphLocked) {
       stretch += (0 - stretch) * stretchAlpha;
-      const s = pressScale;
-      blobEl.style.transform = `translate3d(${blobX}px, ${blobY}px, 0) scale(${s}, ${s})`;
+      const s = pressScale.toFixed(3);
+      setBlobTransform(`scale(${s}, ${s})`);
     } else if (mode === "ignore") {
       stretch = 0;
-      blobEl.style.transform = `translate3d(${blobX}px, ${blobY}px, 0) scale(0.5)`;
+      setBlobTransform("scale(0.5)");
     } else {
       const moveX = blobX - prevX;
       const moveY = blobY - prevY;
@@ -228,13 +337,13 @@ export function createCustomCursorController(
       if (velocity > 0.3) {
         angle = Math.atan2(moveY, moveX);
       }
-      const scaleX = (1 + stretch) * pressScale;
-      const scaleY = pressScale / (1 + stretch);
-      blobEl.style.transform = `translate3d(${blobX}px, ${blobY}px, 0) rotate(${angle}rad) scale(${scaleX}, ${scaleY})`;
+      const scaleX = ((1 + stretch) * pressScale).toFixed(3);
+      const scaleY = (pressScale / (1 + stretch)).toFixed(3);
+      setBlobTransform(`rotate(${angle.toFixed(3)}rad) scale(${scaleX}, ${scaleY})`);
     }
 
     const settled =
-      !isMorphLocked &&
+      (!isMorphLocked || (!morphRectDirty && !morphAnimating)) &&
       Math.abs(targetX - blobX) + Math.abs(targetY - blobY) <= 0.1 &&
       stretch <= 0.002 &&
       Math.abs(targetPress - pressScale) <= 0.002 &&
@@ -242,6 +351,8 @@ export function createCustomCursorController(
 
     if (!settled) {
       rafId = window.requestAnimationFrame(tick);
+    } else {
+      setCursorMoving(false);
     }
   }
 
@@ -257,17 +368,28 @@ export function createCustomCursorController(
 
     pointerX = event.clientX;
     pointerY = event.clientY;
-    dotEl.style.transform = `translate3d(${pointerX}px, ${pointerY}px, 0)`;
 
     if (firstConfirm || !cursorVisible) {
       blobX = pointerX;
       blobY = pointerY;
       targetX = pointerX;
       targetY = pointerY;
+      setRootTransform(blobX, blobY);
+      setDotTransform(0, 0);
       setCursorVisibility(true);
+    } else {
+      setDotTransform(pointerX - blobX, pointerY - blobY);
     }
 
-    syncModeFromTarget(event.target);
+    if (event.target !== lastMoveTarget) {
+      syncModeFromTarget(event.target);
+    } else if (overBridgeZone && !isStaticLavender) {
+      targetInkFactor = computeBridgeLavenderFactor(
+        getHeroBridgeProgress(),
+        pointerY,
+      );
+      targetMistDarkFactor = targetInkFactor;
+    }
 
     if (firstConfirm) {
       inkFactor = targetInkFactor;
@@ -276,9 +398,9 @@ export function createCustomCursorController(
 
     if (fluidEngine) {
       const splatEnabled = mode !== "native" && mode !== "ignore";
-      const tr = lerpInkChannel(0, targetInkFactor) / 255;
-      const tg = lerpInkChannel(1, targetInkFactor) / 255;
-      const tb = lerpInkChannel(2, targetInkFactor) / 255;
+      const tr = lerpMistChannel(0, targetMistDarkFactor);
+      const tg = lerpMistChannel(1, targetMistDarkFactor);
+      const tb = lerpMistChannel(2, targetMistDarkFactor);
       fluidEngine.onPointerMove(pointerX, pointerY, splatEnabled, tr, tg, tb);
     }
 
@@ -289,45 +411,72 @@ export function createCustomCursorController(
     if (destroyed || event.pointerType !== "mouse") return;
     confirmMouseMode();
     isPointerDown = true;
+    lastMoveTarget = null;
     ensureLoop();
   }
 
   function handlePointerUp(event: PointerEvent) {
     if (destroyed || event.pointerType !== "mouse") return;
     isPointerDown = false;
+    lastMoveTarget = null;
     ensureLoop();
   }
 
   function handlePointerLeave(event: MouseEvent) {
     if (destroyed || event.relatedTarget !== null) return;
     isPointerDown = false;
+    lastMoveTarget = null;
+    cancelScrollCheck();
     setCursorVisibility(false);
+    setCursorMoving(false);
     fluidEngine?.resetPointer();
   }
 
   function handleWindowBlur() {
     isPointerDown = false;
+    lastMoveTarget = null;
+    cancelScrollCheck();
     setCursorVisibility(false);
+    setCursorMoving(false);
     fluidEngine?.resetPointer();
+  }
+
+  function flushScrollCheck() {
+    scrollRafId = null;
+    if (destroyed || !mouseConfirmed || !cursorVisible) return;
+    const el = document.elementFromPoint(pointerX, pointerY);
+    if (el !== lastMoveTarget) {
+      lastMoveTarget = null;
+    }
+    const lavender = resolveLavenderState(
+      el,
+      pointerY,
+      getHeroBridgeProgress(),
+    );
+    overBridgeZone = lavender.overBridgeZone;
+    isStaticLavender = lavender.isStaticLavender;
+    targetMistDarkFactor = lavender.mistDarkFactor;
+    if (lavender.factor !== targetInkFactor || morphTarget) {
+      targetInkFactor = lavender.factor;
+      ensureLoop();
+    }
   }
 
   function handleScroll() {
     if (destroyed || !mouseConfirmed) return;
-    if (cursorVisible) {
-      const el = document.elementFromPoint(pointerX, pointerY);
-      overBridgeZone = Boolean(el?.closest(BRIDGE_CURTAIN_SELECTOR));
-      const nextInkFactor = resolveLavenderTargetFactor(
-        el,
-        pointerY,
-        getHeroBridgeProgress(),
-      );
-      if (nextInkFactor !== targetInkFactor || morphTarget) {
-        targetInkFactor = nextInkFactor;
-        ensureLoop();
-      }
-    } else if (morphTarget) {
+    if (morphTarget) {
+      morphRectDirty = true;
       ensureLoop();
     }
+    if (cursorVisible && scrollRafId === null) {
+      scrollRafId = window.requestAnimationFrame(flushScrollCheck);
+    }
+  }
+
+  function handleResize() {
+    if (destroyed || !mouseConfirmed || !morphTarget) return;
+    morphRectDirty = true;
+    ensureLoop();
   }
 
   function handleIntroComplete() {
@@ -339,12 +488,21 @@ export function createCustomCursorController(
 
   const unsubscribeBridge = subscribeHeroBridgeProgress((progress) => {
     if (!mouseConfirmed || !cursorVisible) return;
-    if (!overBridgeZone && progress > 0.25 && progress < 1) {
+    if (!overBridgeZone && !isStaticLavender && progress > 0.25 && progress < 1) {
       const el = document.elementFromPoint(pointerX, pointerY);
-      overBridgeZone = Boolean(el?.closest(BRIDGE_CURTAIN_SELECTOR));
+      const lavender = resolveLavenderState(el, pointerY, progress);
+      overBridgeZone = lavender.overBridgeZone;
+      isStaticLavender = lavender.isStaticLavender;
+      if (isStaticLavender) {
+        targetInkFactor = lavender.factor;
+        targetMistDarkFactor = lavender.mistDarkFactor;
+        ensureLoop();
+        return;
+      }
     }
     if (!overBridgeZone) return;
     targetInkFactor = computeBridgeLavenderFactor(progress, pointerY);
+    targetMistDarkFactor = targetInkFactor;
     ensureLoop();
   });
 
@@ -355,6 +513,7 @@ export function createCustomCursorController(
   window.addEventListener("pointerup", handlePointerUp, { passive: true });
   window.addEventListener("blur", handleWindowBlur, { passive: true });
   window.addEventListener("scroll", handleScroll, { passive: true });
+  window.addEventListener("resize", handleResize, { passive: true });
   window.addEventListener("japra:intro-complete", handleIntroComplete);
   document.documentElement.addEventListener("mouseleave", handlePointerLeave);
 
@@ -369,7 +528,10 @@ export function createCustomCursorController(
 
     resetRoute() {
       overBridgeZone = false;
+      isStaticLavender = false;
       targetInkFactor = 0;
+      targetMistDarkFactor = 0;
+      cancelScrollCheck();
       releaseMorphTarget();
       fluidEngine?.resetPointer();
       ensureLoop();
@@ -379,6 +541,7 @@ export function createCustomCursorController(
       if (destroyed) return;
       destroyed = true;
       unsubscribeBridge();
+      cancelScrollCheck();
       if (rafId !== null) {
         window.cancelAnimationFrame(rafId);
         rafId = null;
@@ -388,11 +551,19 @@ export function createCustomCursorController(
       window.removeEventListener("pointerup", handlePointerUp);
       window.removeEventListener("blur", handleWindowBlur);
       window.removeEventListener("scroll", handleScroll);
+      window.removeEventListener("resize", handleResize);
       window.removeEventListener("japra:intro-complete", handleIntroComplete);
       document.documentElement.removeEventListener("mouseleave", handlePointerLeave);
       htmlEl.classList.remove("has-custom-cursor");
       setCursorVisibility(false);
+      setCursorMoving(false);
       releaseMorphTarget();
+      lastRootTransform = "";
+      lastDotTransform = "";
+      lastBlobTransform = "";
+      rootEl.style.transform = "";
+      blobEl.style.transform = "";
+      dotEl.style.transform = "";
       fluidEngine?.destroy();
       fluidEngine = null;
     },
