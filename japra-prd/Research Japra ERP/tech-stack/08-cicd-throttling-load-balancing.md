@@ -114,7 +114,7 @@ Seluruh sumber daya cloud untuk lingkungan `staging` dan `production` dikelola s
 
 | Modul Terraform (`infra/terraform/modules/`) | Sumber Daya yang Dikelola | Parameter Kritis yang Dikunci di Kode |
 |---|---|---|
-| **`edge-cloudflare/`** | DNS 4 Subdomain, WAF Rules, Turnstile, Caching Rules | • Mengunci aturan *Cache Bypass* (`Cache-Control: no-store, private`) untuk `/api/*`, `/ws`, `app.japra.com`, dan `admin.japra.com`.<br>• Mengatur Rate Limiting Tier 0 (`/api/public/signup` maks. 3 req/jam/IP). |
+| **`edge-cloudflare/`** | DNS 5 Subdomain (`japra.com`, `app`, `pos`, `admin`, `status` CNAME), WAF Rules, Turnstile, Caching Rules | • Mengunci aturan *Cache Bypass* (`Cache-Control: no-store, private`) untuk `/api/*`, `/ws`, `app.japra.com`, dan `admin.japra.com`.<br>• Mengatur Rate Limiting Tier 0 (`/api/public/signup` maks. 3 req/jam/IP).<br>• Mengarahkan `status.japra.com` (CNAME *DNS-only*) ke *Public Status Page* eksternal di luar infrastruktur utama. |
 | **`database-postgres/`** | PostgreSQL 16 Primary, Read-Replica, PgBouncer, WAL Archiving | • Mengaktifkan pengarsipan WAL berkelanjutan ke S3/R2 untuk Point-in-Time Recovery (PITR $\le 5\text{ menit}$).<br>• Mengonfigurasi `pgbouncer.ini` (`pool_mode = transaction`, `max_prepared_statements = 200`). |
 | **`cache-redis/`** | Dua Kluster Redis Terpisah (`redis_persistent` & `redis_cache`) | • Mengunci `maxmemory-policy = noeviction` dan `appendonly = yes (everysec)` pada `redis_persistent` (Horizon, Session, Idempotency Lock).<br>• Mengunci `maxmemory-policy = allkeys-lru` tanpa AOF pada `redis_cache` (Cache, Rate Limiter, Stickiness, Reverb). |
 | **`storage-kms/`** | Bucket Privat Tenant, Bucket Publik CDN, Glacier Vault, Cloud KMS | • Memisahkan secara fisik bucket privat `/tenants/{tenant_id}/` (akses *Presigned URL* 15 menit) dari bucket publik `/public-assets/`.<br>• Mengunci *Object Lock / Lifecycle Retention* 10 tahun pada arsip dingin S3/R2 Glacier dan kunci KMS (`tax_compliance_vault`) sesuai mandat UU KUP. |
@@ -123,3 +123,26 @@ Seluruh sumber daya cloud untuk lingkungan `staging` dan `production` dikelola s
 ### Alur Kerja Eksekusi Terraform di CI/CD
 1. **Penyimpanan Status Terkunci (*Remote State & Locking*)**: Berkas `terraform.tfstate` disimpan terenkripsi di bucket S3/R2 khusus infrastruktur dengan penguncian status (*state locking*) untuk mencegah eksekusi serentak.
 2. **Validasi Otomatis pada Pull Request**: Setiap perubahan pada `infra/terraform/**` memicu `terraform fmt -check`, `terraform validate`, dan `terraform plan` otomatis di GitHub Actions. Hasil rencana perubahan wajib ditinjau dan disetujui oleh *Platform Root Admin* sebelum digabungkan ke cabang `main`.
+
+---
+
+## 5. Health Check API & Pemantauan Uptime (*Public Status Page*)
+
+Sistem memisahkan pemantauan publik dari infrastruktur aplikasi utama untuk meniadakan *single point of failure*.
+
+1. ***Public Status Page* Terpisah (`status.japra.com`)**:
+   * Layanan *uptime monitoring* eksternal (**Better Stack**, **UptimeRobot**, **Atlassian Statuspage**, atau **Uptime Kuma** pada node independen) mengoperasikan `status.japra.com`, ditautkan dari footer `japra.com` ([PRD 11 §3.10](../prd-ui-ux/11-spesifikasi-halaman-publik-dan-company-profile.md)).
+   * Beroperasi di luar codebase `web-erp`, halaman ini tetap menampilkan status *partial/full outage*, riwayat *uptime* 90 hari, dan pembaruan insiden saat server utama padam.
+2. **Dua Lapisan *Health Check* Backend**:
+   * **`GET /api/health` (*Liveness Probe* — Load Balancer)**: Mengembalikan `200 OK` langsung dari Laravel Octane tanpa kueri basis data untuk validasi rilis *zero-downtime* (§1) dan *health check* ALB/Traefik.
+   * **`GET /api/health/services` (*Readiness Probe* — Header `X-Health-Probe-Token`)**: Memeriksa setiap subsistem untuk *synthetic monitor* eksternal dan mengembalikan status ringkas (`operational` | `degraded` | `down`) tanpa membocorkan konfigurasi internal. Endpoint `GET /api/platform/system/health` menyajikan agregasi yang sama di tab `System > Server Health` ([PRD 15 §4.5](../prd-ui-ux/15-spesifikasi-konsol-super-admin-platform.md)).
+3. **Komponen Layanan yang Dipantau**:
+
+| Komponen di `status.japra.com` | Target Pemeriksaan | Kondisi *Degraded / Down* |
+|---|---|---|
+| **Web ERP & Company Site** | HTTP probe `https://japra.com` & `https://app.japra.com` | Status non-`2xx/3xx` atau latensi melewati ambang batas. |
+| **Core API & Auth** | `GET /api/health` & koneksi `pgsql_write` (PgBouncer) | Container Octane mati atau transaksi Primary DB gagal. |
+| **POS Sync & Offline Queue** | Kluster `redis_persistent` & *heartbeat* **Laravel Horizon** | Antrean `pos_sync_inbox` tertahan atau `redis_persistent` putus. |
+| **Realtime WebSocket** | Handshake `/ws` **Laravel Reverb** & `redis_cache` | Koneksi WebSocket putus atau pub/sub `redis_cache` gagal. |
+| **Reporting & Read-Replica** | Kueri `SELECT 1` pada `pgsql_read` & metrik *replication lag* | Read-Replica putus atau *replication lag* melampaui batas. |
+| **Payment & Payouts (Xendit)** | Konektivitas API Xendit & *heartbeat* webhook | Koneksi TLS/API gagal atau error webhook melonjak. |

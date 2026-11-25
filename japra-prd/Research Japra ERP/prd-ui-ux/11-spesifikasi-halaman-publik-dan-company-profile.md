@@ -290,7 +290,7 @@ Penagihan mengacu pada [PRD 06 §6.8](./06-alur-admin-controls-dan-matriks-sod.m
 
 **Struktur & Tautan:**
 - **Informasi Merek**: Logo resmi, keterangan badan hukum `PT Japra Solusi Teknologi` (`Japra Technologies`), dan alamat kantor operasional.
-- **Tautan Ekosistem**: `Documentation` (`/docs`), `Changelog` (`/changelog`), `System Status` (`/status`), dan `ERP Portal` (`/login`).
+- **Tautan Ekosistem**: `Documentation` (`/docs`), `Changelog` (`/changelog`), `System Status` (`https://status.japra.com` — *Public Status Page* eksternal di luar codebase `web-erp`), dan `ERP Portal` (`/login`).
 - **Tautan Legal**: `Privacy Policy (UU PDP)` (`/privacy`), `Terms of Service (SaaS SLA)` (`/terms`), dan `Security Statement` (`/security`).
 - **Hak Cipta**: `© 2026 PT Japra Solusi Teknologi. All rights reserved.`
 
@@ -353,7 +353,7 @@ Frontend membagi arsitektur ke dalam 2 target build mandiri:
 - **Client Islands**: Direktif `"use client"` diisolasi hanya pada daun komponen interaktif: drawer navigasi mobile, visualisasi interaktif Lenis/GSAP, dan formulir permohonan demo.
 
 ### 6.2 Manajemen Konten Terstruktur (Opsi B) & Revalidasi ISR
-- **Konten Terstruktur**: Teks editorial profil perusahaan dikelola melalui modul **`Public Site & Company Profile`** di Konsol Super Admin Platform ([PRD 15 §4.5](./15-spesifikasi-konsol-super-admin-platform.md)) dan disimpan sebagai JSON tervalidasi pada tabel `public_site_contents`. Selektor CSS animasi GSAP/Lenis tetap dikunci di kode frontend untuk menjaga $\text{CLS} \le 0.05$.
+- **Konten Terstruktur**: Teks editorial profil perusahaan dikelola melalui modul **`Public Site & Company Profile`** di Konsol Super Admin Platform ([PRD 15 §4.4](./15-spesifikasi-konsol-super-admin-platform.md)) dan disimpan sebagai JSON tervalidasi pada tabel `public_site_contents`. Selektor CSS animasi GSAP/Lenis tetap dikunci di kode frontend untuk menjaga $\text{CLS} \le 0.05$.
 - **Pengambilan Data Server & On-Demand ISR**: Halaman publik memuat konfigurasi situs melalui endpoint *stateless* **`GET /api/public/site-config`** di Server Component menggunakan tag revalidasi Next.js (`next: { tags: ['public-site'] }`).
 - **Pembersihan Cache Seketika**: Penekanan tombol **`Publish & Revalidate Cache`** di konsol admin memicu revalidasi tag Next.js (`revalidateTag('public-site')`) dan pembersihan cache Cloudflare Edge CDN tanpa memerlukan kompilasi ulang kode.
 - **Larangan Akses Basis Data Langsung**: Server Component Next.js dilarang mengakses basis data PostgreSQL secara langsung; seluruh data dinamis diambil melalui endpoint Laravel API.

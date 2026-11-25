@@ -138,6 +138,13 @@ Formulir berbasis skema JSON (mencegah celah XSS dan menjaga skor LCP $\le 1.8\t
 * **Siklus Publikasi & Pembersihan Cache**:
   Simpan Draf $\to$ Pratinjau Staging bertanda tangan (`?preview_token=`) $\to$ Publikasi. Klik publikasi mengubah status menjadi `PUBLISHED`, mencatat entri audit log, memicu **On-Demand ISR Revalidation (`revalidateTag('public-site')`)**, dan membersihkan cache CDN Cloudflare.
 
+### 4.5 Kesehatan Layanan & Manajemen Sistem (`/platform/system`)
+
+Menu `System` menyatukan pemantauan internal dan tata kelola platform, terpisah dari *Public Status Page* eksternal:
+* ***Public Status Page* Eksternal (`status.japra.com`)**: Layanan eksternal terpisah (Better Stack, UptimeRobot, Atlassian Statuspage, atau Uptime Kuma independen) menyajikan riwayat *uptime* 90 hari, status *outage*, dan pembaruan insiden di luar codebase `web-erp` agar tetap tersedia saat server utama padam.
+* **Tab `Server Health` (`ROOT_ADMIN` & `SUPPORT` *View-Only*)**: Menyajikan status langsung komponen inti dari `GET /api/platform/system/health` (Core API, PostgreSQL Primary/Replica, Redis Persistent/Cache, Laravel Horizon, Laravel Reverb, dan Xendit) serta tautan pintas ke panel insiden `status.japra.com` dan *observability* infrastruktur.
+* **Tab Tata Kelola**: `Audit Trail` (`platform_audit_logs`, *view-only* bagi `COMPLIANCE`), `System Holidays` (`system_holidays`, dikelola `OPS_BILLING` & `ROOT_ADMIN`), dan `Platform Admins & IP Allowlist` (khusus `ROOT_ADMIN`).
+
 ---
 
 ## 5. Matriks Varian Sidebar (Panduan Desain Gate 3)
@@ -179,3 +186,4 @@ Board desain menyajikan 9 varian antarmuka untuk konsol platform:
 | `/api/platform/compliance/reopen-requests/{id}/decision` | `POST` | `AuthenticatePlatform` + `COMPLIANCE,ROOT` (`app_super_admin`) | Menetapkan putusan `APPROVED` atau `VETO_REJECTED` permohonan pembukaan periode akuntansi. |
 | `/api/platform/tenants/{id}/recovery-verify` | `POST` | `AuthenticatePlatform` + `COMPLIANCE,ROOT` (`app_super_admin`) | Memverifikasi 4 dokumen legalitas untuk reset 2FA atau akses arsip cold storage. |
 | `/api/platform/system-holidays` | `GET`/`POST`/`DELETE` | `AuthenticatePlatform` + `OPS_BILLING,ROOT` (`app_super_admin`) | Mengelola kalender hari libur nasional acuan timer SLA. |
+| `/api/platform/system/health` | `GET` | `AuthenticatePlatform` + `SUPPORT,ROOT` (`app_super_admin`) | Mengembalikan status kesehatan subsistem internal (*read-only*) untuk tab `System > Server Health`. |
