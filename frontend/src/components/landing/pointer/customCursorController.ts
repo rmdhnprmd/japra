@@ -21,8 +21,6 @@ export type CustomCursorController = {
   destroy: () => void;
 };
 
-const MIN_FRAME_INTERVAL_MS = 1000 / 60 - 3.5; // Aligns trailing blob/ink rAF to 60fps VSync on 120Hz/240Hz displays.
-
 function quantizePx(value: number): number {
   return Math.round(value * 20) / 20;
 }
@@ -73,7 +71,6 @@ export function createCustomCursorController(
   let rafId: number | null = null;
   let scrollRafId: number | null = null;
   let lastTickAt = 0;
-  let forceTick = false;
   let lastRootTransform = "";
   let lastDotTransform = "";
   let lastBlobTransform = "";
@@ -275,7 +272,6 @@ export function createCustomCursorController(
   function ensureLoop() {
     if (destroyed || !mouseConfirmed || rafId !== null) return;
     setCursorMoving(true);
-    forceTick = true;
     lastTickAt = performance.now();
     rafId = window.requestAnimationFrame(tick);
   }
@@ -287,14 +283,9 @@ export function createCustomCursorController(
       return;
     }
 
-    const rawDt = lastTickAt > 0 ? now - lastTickAt : 16.667;
-    if (!forceTick && rawDt < MIN_FRAME_INTERVAL_MS) {
-      rafId = window.requestAnimationFrame(tick);
-      return;
-    }
-    forceTick = false;
+    const rawDt = lastTickAt > 0 ? Math.max(0, now - lastTickAt) : 16.667;
     lastTickAt = now;
-    const step = clamp(rawDt / 16.667, 0.25, 2.5);
+    const step = clamp(rawDt / 16.667, 0.05, 2.5);
     const posAlpha = 1 - Math.pow(1 - 0.2, step);
     const stretchAlpha = 1 - Math.pow(1 - 0.25, step);
     const pressAlpha = 1 - Math.pow(1 - 0.3, step);
@@ -397,7 +388,8 @@ export function createCustomCursorController(
     }
 
     if (fluidEngine) {
-      const splatEnabled = mode !== "native" && mode !== "ignore";
+      const ptxActive = htmlEl.getAttribute("data-ptx-active") === "true";
+      const splatEnabled = !ptxActive && mode !== "native" && mode !== "ignore";
       const tr = lerpMistChannel(0, targetMistDarkFactor);
       const tg = lerpMistChannel(1, targetMistDarkFactor);
       const tb = lerpMistChannel(2, targetMistDarkFactor);
@@ -534,6 +526,14 @@ export function createCustomCursorController(
       cancelScrollCheck();
       releaseMorphTarget();
       fluidEngine?.resetPointer();
+      if (mouseConfirmed && cursorVisible) {
+        window.requestAnimationFrame(() => {
+          if (destroyed || !mouseConfirmed || !cursorVisible) return;
+          const el = document.elementFromPoint(pointerX, pointerY);
+          syncModeFromTarget(el);
+          ensureLoop();
+        });
+      }
       ensureLoop();
     },
 

@@ -1,0 +1,82 @@
+/* ---------- Melon Studio-Style 3-Tier Organic Burn Page Transition ---------- */
+
+html.ptx-burn::view-transition-group(root) {
+  animation: none;
+}
+
+html.ptx-burn::view-transition-old(root) {
+  mix-blend-mode: normal;
+  animation: none;
+  z-index: 1;
+}
+
+html.ptx-burn::view-transition-new(root) {
+  mix-blend-mode: normal;
+  animation: 6s step-end both ptx-vt-hold;
+  z-index: 2;
+}
+
+@keyframes ptx-vt-hold {
+  0%,
+  to {
+    clip-path: inset(50%);
+  }
+}
+
+.ptx-bt-layer {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: hidden;
+  z-index: 9990;
+  pointer-events: none;
+  contain: strict;
+}
+
+.ptx-bt-layer::backdrop {
+  background: transparent;
+}
+
+html[data-ptx-active="true"] .japra-cursor {
+  opacity: 0 !important;
+}
+
+.ptx-bt-layer > canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.ptx-fallback-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 9990;
+  pointer-events: none;
+  contain: strict;
+}
+
+.ptx-fallback-layer.is-blocking {
+  pointer-events: auto;
+}
+
+.ptx-fallback-layer > canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.ptx-fade-curtain {
+  background-color: #121314;
+  opacity: 0;
+  will-change: opacity;
+}
+

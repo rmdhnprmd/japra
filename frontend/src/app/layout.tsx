@@ -1,15 +1,10 @@
 import type { Metadata, Viewport } from "next";
-import { Funnel_Display, JetBrains_Mono, Onest } from "next/font/google";
+import { Funnel_Display, JetBrains_Mono } from "next/font/google";
 import { PublicPointerEffects } from "@/components/landing/pointer/PublicPointerEffects";
 import { AgentationDev } from "@/components/landing/primitives/AgentationDev";
+import { PageTransitionProvider } from "@/components/landing/transition/PageTransitionProvider";
 import { getSiteUrl } from "@/lib/site-url";
 import "./globals.css";
-
-const onest = Onest({
-  variable: "--font-onest",
-  subsets: ["latin"],
-  display: "swap",
-});
 
 const funnel = Funnel_Display({
   variable: "--font-funnel",
@@ -118,13 +113,20 @@ export default function RootLayout({
       lang="en"
       data-scroll-behavior="smooth"
       suppressHydrationWarning
-      className={`dark ${onest.variable} ${funnel.variable} ${jetbrainsMono.variable} antialiased`}
+      className={`dark ${funnel.variable} ${jetbrainsMono.variable} antialiased`}
     >
       <head>
+        <link rel="preconnect" href="https://api.fontshare.com" crossOrigin="anonymous" />
+        <link rel="preconnect" href="https://cdn.fontshare.com" crossOrigin="anonymous" />
+        <link
+          rel="stylesheet"
+          href="https://api.fontshare.com/v2/css?f[]=switzer@400,500,600,700,800,900&display=swap"
+        />
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body className="min-h-svh overflow-x-clip">
         {children}
+        <PageTransitionProvider />
         <PublicPointerEffects />
         {process.env.NODE_ENV === "development" && <AgentationDev />}
       </body>

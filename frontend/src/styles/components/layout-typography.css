@@ -17,7 +17,7 @@
     font-size: var(--text-display);
     line-height: 0.98;
     letter-spacing: -0.035em;
-    font-weight: 600;
+    font-weight: 700;
     text-wrap: balance;
   }
 
@@ -26,7 +26,7 @@
     font-size: var(--text-h2);
     line-height: 1.02;
     letter-spacing: -0.03em;
-    font-weight: 600;
+    font-weight: 700;
     text-wrap: balance;
   }
 
@@ -35,7 +35,7 @@
     font-size: var(--text-h3);
     line-height: 1.2;
     letter-spacing: -0.015em;
-    font-weight: 600;
+    font-weight: 700;
     text-wrap: balance;
   }
 
@@ -62,4 +62,3 @@
     contain-intrinsic-size: auto 720px;
   }
 }
-
