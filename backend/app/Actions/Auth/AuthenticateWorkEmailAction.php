@@ -7,12 +7,10 @@ namespace App\Actions\Auth;
 use App\Data\StructuredBlockPayload;
 use App\Enums\RuleCode;
 use App\Enums\SecurityErrorCode;
-use App\Models\Tenant;
-use App\Models\User;
 use App\Services\Auth\PostLoginRouter;
+use App\Services\Auth\TenantSessionService;
 use App\Services\Auth\TotpService;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
@@ -26,6 +24,7 @@ final class AuthenticateWorkEmailAction
     public function __construct(
         private readonly PostLoginRouter $router,
         private readonly TotpService $totp,
+        private readonly TenantSessionService $tenantSession,
     ) {}
 
     /**
@@ -93,7 +92,7 @@ final class AuthenticateWorkEmailAction
         }
 
         // 2. Switch to app_runtime under FORCE RLS with SET LOCAL app.current_tenant_id
-        [$user, $tenant] = $this->loadTenantUser((string) $lookupUser->tenant_id, (string) $lookupUser->id);
+        [$user, $tenant] = $this->tenantSession->loadTenantUser((string) $lookupUser->tenant_id, (string) $lookupUser->id);
 
         if ($user === null || $tenant === null) {
             return [
@@ -222,7 +221,7 @@ final class AuthenticateWorkEmailAction
         }
 
         // 5. Establish stateful Host-Only session (japra_erp_session)
-        $this->establishSession($request, $user, $tenant, $rememberDevice);
+        $this->tenantSession->establishSession($request, $user, $tenant, $rememberDevice);
 
         return [
             'http_status' => Response::HTTP_OK,
@@ -231,36 +230,6 @@ final class AuthenticateWorkEmailAction
                 'routing' => $this->router->resolve($user, $tenant),
             ],
         ];
-    }
-
-    public function establishSession(Request $request, User $user, Tenant $tenant, bool $remember = false): void
-    {
-        Auth::guard('web')->login($user, $remember);
-        $request->session()->regenerate();
-        $request->session()->put('auth_tenant_id', $tenant->id);
-        $request->session()->put('auth_context_version', (int) $user->context_version);
-        $request->session()->forget(['mfa_pending', 'mfa_setup_pending']);
-    }
-
-    /**
-     * @return array{0: ?User, 1: ?Tenant}
-     */
-    public function loadTenantUser(string $tenantId, string $userId): array
-    {
-        $conn = DB::connection('pgsql_write');
-
-        return $conn->transaction(static function () use ($conn, $tenantId, $userId): array {
-            $conn->statement("SELECT set_config('app.current_tenant_id', ?, true)", [$tenantId]);
-
-            $user = User::on('pgsql_write')
-                ->withoutGlobalScope('tenant')
-                ->with(['roles', 'branch'])
-                ->find($userId);
-
-            $tenant = Tenant::on('pgsql_write')->find($tenantId);
-
-            return [$user, $tenant];
-        });
     }
 }
 

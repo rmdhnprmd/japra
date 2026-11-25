@@ -12,7 +12,6 @@ use App\Http\Controllers\Controller;
 use App\Models\ApprovalRule;
 use App\Models\Branch;
 use App\Models\BusinessUnit;
-use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Auth\BuiltInRoles;
 use App\Services\Onboarding\OnboardingCatalogService;
@@ -43,13 +42,7 @@ class OnboardingController extends Controller
     #[RequiresPrimaryRead]
     public function state(Request $request): JsonResponse
     {
-        if ($forbidden = $this->ensureTenantAdmin($request)) {
-            return $forbidden;
-        }
-
-        /** @var User $user */
-        $user = $request->user();
-        $tenant = Tenant::findOrFail($user->tenant_id);
+        [$user, $tenant] = $this->resolveTenant($request);
         $unit = BusinessUnit::where('tenant_id', $tenant->id)->orderBy('created_at')->first();
         $branch = Branch::where('tenant_id', $tenant->id)->orderBy('created_at')->first();
         $approvalRules = ApprovalRule::where('tenant_id', $tenant->id)->orderBy('transaction_type')->get();
@@ -124,13 +117,7 @@ class OnboardingController extends Controller
      */
     public function step1(Request $request): JsonResponse
     {
-        if ($forbidden = $this->ensureTenantAdmin($request)) {
-            return $forbidden;
-        }
-
-        /** @var User $user */
-        $user = $request->user();
-        $tenant = Tenant::findOrFail($user->tenant_id);
+        [$user, $tenant] = $this->resolveTenant($request);
 
         $validated = $request->validate([
             'entity_type' => ['required', 'string', 'in:UMKM,CV,PT'],
@@ -237,13 +224,7 @@ class OnboardingController extends Controller
      */
     public function step2(Request $request): JsonResponse
     {
-        if ($forbidden = $this->ensureTenantAdmin($request)) {
-            return $forbidden;
-        }
-
-        /** @var User $user */
-        $user = $request->user();
-        $tenant = Tenant::findOrFail($user->tenant_id);
+        [$user, $tenant] = $this->resolveTenant($request);
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'min:2', 'max:150'],
@@ -288,13 +269,7 @@ class OnboardingController extends Controller
      */
     public function step3(Request $request): JsonResponse
     {
-        if ($forbidden = $this->ensureTenantAdmin($request)) {
-            return $forbidden;
-        }
-
-        /** @var User $user */
-        $user = $request->user();
-        $tenant = Tenant::findOrFail($user->tenant_id);
+        [$user, $tenant] = $this->resolveTenant($request);
         $unit = BusinessUnit::where('tenant_id', $tenant->id)->orderBy('created_at')->first();
 
         if ($unit === null) {
@@ -371,13 +346,7 @@ class OnboardingController extends Controller
      */
     public function step4(Request $request): JsonResponse
     {
-        if ($forbidden = $this->ensureTenantAdmin($request)) {
-            return $forbidden;
-        }
-
-        /** @var User $user */
-        $user = $request->user();
-        $tenant = Tenant::findOrFail($user->tenant_id);
+        [$user, $tenant] = $this->resolveTenant($request);
         $unit = BusinessUnit::where('tenant_id', $tenant->id)->orderBy('created_at')->first();
         $branch = Branch::where('tenant_id', $tenant->id)->orderBy('created_at')->first();
 
@@ -435,13 +404,7 @@ class OnboardingController extends Controller
      */
     public function step5(Request $request): JsonResponse
     {
-        if ($forbidden = $this->ensureTenantAdmin($request)) {
-            return $forbidden;
-        }
-
-        /** @var User $user */
-        $user = $request->user();
-        $tenant = Tenant::findOrFail($user->tenant_id);
+        [$user, $tenant] = $this->resolveTenant($request);
 
         $validated = $request->validate([
             'preset' => ['required', 'string', 'in:CONSERVATIVE,MODERATE,FLEXIBLE,CONFIGURE_LATER'],
@@ -507,13 +470,7 @@ class OnboardingController extends Controller
      */
     public function step6(Request $request): JsonResponse
     {
-        if ($forbidden = $this->ensureTenantAdmin($request)) {
-            return $forbidden;
-        }
-
-        /** @var User $user */
-        $user = $request->user();
-        $tenant = Tenant::findOrFail($user->tenant_id);
+        [$user, $tenant] = $this->resolveTenant($request);
         $branch = Branch::where('tenant_id', $tenant->id)->orderBy('created_at')->first();
 
         $validated = $request->validate([
@@ -670,13 +627,7 @@ class OnboardingController extends Controller
      */
     public function launch(Request $request): JsonResponse
     {
-        if ($forbidden = $this->ensureTenantAdmin($request)) {
-            return $forbidden;
-        }
-
-        /** @var User $user */
-        $user = $request->user();
-        $tenant = Tenant::findOrFail($user->tenant_id);
+        [$user, $tenant] = $this->resolveTenant($request);
         $branch = Branch::where('tenant_id', $tenant->id)->orderBy('created_at')->first();
 
         if ($branch === null) {
@@ -727,36 +678,11 @@ class OnboardingController extends Controller
      */
     public function purgeSampleData(Request $request): JsonResponse
     {
-        if ($forbidden = $this->ensureTenantAdmin($request)) {
-            return $forbidden;
-        }
-
-        /** @var User $user */
-        $user = $request->user();
-        $tenant = Tenant::findOrFail($user->tenant_id);
+        [$user, $tenant] = $this->resolveTenant($request);
 
         $result = $this->purgeSampleAction->execute($tenant);
 
         return response()->json($result['body'], $result['http_status']);
-    }
-
-    private function ensureTenantAdmin(Request $request): ?JsonResponse
-    {
-        $user = $request->user();
-        if (! $user instanceof User) {
-            return response()->json(['error' => 'UNAUTHENTICATED'], Response::HTTP_UNAUTHORIZED);
-        }
-
-        $user->loadMissing('roles');
-        if (! $user->isTenantAdmin()) {
-            return response()->json([
-                'status' => 'error',
-                'code' => 'TENANT_ADMIN_REQUIRED',
-                'message' => 'Only Tenant Admin may configure workspace onboarding.',
-            ], Response::HTTP_FORBIDDEN);
-        }
-
-        return null;
     }
 
     private function upsertApprovalRules(

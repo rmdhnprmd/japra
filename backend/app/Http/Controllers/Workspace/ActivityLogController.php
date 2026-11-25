@@ -6,9 +6,9 @@ namespace App\Http\Controllers\Workspace;
 
 use App\Attributes\StreamedRoute;
 use App\Http\Controllers\Controller;
-use App\Models\Tenant;
-use App\Models\User;
 use App\Services\Sod\SodRuleEngine;
+use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -29,23 +29,18 @@ class ActivityLogController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        /** @var User $actor */
-        $actor = $request->user();
-        /** @var Tenant $tenant */
-        $tenant = Tenant::findOrFail($actor->tenant_id);
+        [, $tenant] = $this->resolveTenant($request);
 
         $limit = max(10, min(100, (int) $request->query('limit', 25)));
-        $eventType = trim((string) $request->query('event_type', ''));
-        $ruleCode = trim((string) $request->query('rule_code', ''));
-        $branchId = trim((string) $request->query('branch_id', ''));
-        $search = trim((string) $request->query('search', ''));
+        $filters = $this->extractFilters($request);
         $cursorRaw = trim((string) $request->query('cursor', ''));
+        $cursor = $cursorRaw !== '' ? $this->decodeCursor($cursorRaw) : null;
 
-        $query = DB::table('activity_logs as al')
-            ->leftJoin('users as u', 'u.id', '=', 'al.actor_id')
-            ->leftJoin('branches as b', 'b.id', '=', 'al.branch_id')
-            ->where('al.tenant_id', $tenant->id)
-            ->select([
+        $query = $this->buildFilteredQuery(
+            conn: DB::connection(),
+            tenantId: $tenant->id,
+            filters: $filters,
+            columns: [
                 'al.id',
                 'al.branch_id',
                 'b.name as branch_name',
@@ -60,33 +55,9 @@ class ActivityLogController extends Controller
                 'al.audit_metadata',
                 'al.ip_address',
                 'al.created_at',
-            ]);
-
-        if ($eventType !== '') {
-            $query->where('al.event_type', $eventType);
-        }
-        if ($ruleCode !== '') {
-            $query->where('al.rule_code', $ruleCode);
-        }
-        if ($branchId !== '') {
-            $query->where('al.branch_id', $branchId);
-        }
-        if ($search !== '') {
-            $like = '%'.str_replace(['%', '_'], ['\\%', '\\_'], $search).'%';
-            $query->where(static function ($sub) use ($like): void {
-                $sub->where('al.event_type', 'ILIKE', $like)
-                    ->orWhere('al.rule_code', 'ILIKE', $like)
-                    ->orWhere('u.full_name', 'ILIKE', $like)
-                    ->orWhereRaw('al.audit_metadata::text ILIKE ?', [$like]);
-            });
-        }
-
-        if ($cursorRaw !== '') {
-            $decoded = $this->decodeCursor($cursorRaw);
-            if ($decoded !== null) {
-                $query->whereRaw('(al.created_at, al.id) < (?, ?)', [$decoded['created_at'], $decoded['id']]);
-            }
-        }
+            ],
+            cursor: $cursor,
+        );
 
         $rows = $query
             ->orderByDesc('al.created_at')
@@ -163,10 +134,7 @@ class ActivityLogController extends Controller
     #[StreamedRoute]
     public function export(Request $request): Response
     {
-        /** @var User $actor */
-        $actor = $request->user();
-        /** @var Tenant $tenant */
-        $tenant = Tenant::findOrFail($actor->tenant_id);
+        [$actor, $tenant] = $this->resolveTenant($request);
 
         if (strtoupper($tenant->subscription_tier) === 'BASIC') {
             return $this->sodEngine->blockResponse(
@@ -180,12 +148,10 @@ class ActivityLogController extends Controller
         }
 
         $tenantId = $tenant->id;
-        $eventType = trim((string) $request->query('event_type', ''));
-        $ruleCode = trim((string) $request->query('rule_code', ''));
-        $branchId = trim((string) $request->query('branch_id', ''));
+        $filters = $this->extractFilters($request, includeSearch: false);
         $filename = sprintf('japra-activity-log-%s-%s.csv', $tenant->slug, now()->format('Ymd-His'));
 
-        return new StreamedResponse(static function () use ($tenantId, $eventType, $ruleCode, $branchId): void {
+        return new StreamedResponse(function () use ($tenantId, $filters): void {
             $out = fopen('php://output', 'wb');
             if ($out === false) {
                 return;
@@ -204,31 +170,21 @@ class ActivityLogController extends Controller
                 'audit_metadata',
             ]);
 
-            $cursorCreatedAt = null;
-            $cursorId = null;
+            $cursor = null;
             $chunkSize = 1000;
             $conn = DB::connection('pgsql_read');
 
             while (true) {
                 // Short read-only transaction per 1,000-row keyset chunk enforcing PostgreSQL FORCE RLS
-                $chunk = $conn->transaction(static function () use (
-                    $conn,
-                    $tenantId,
-                    $eventType,
-                    $ruleCode,
-                    $branchId,
-                    $cursorCreatedAt,
-                    $cursorId,
-                    $chunkSize,
-                ) {
+                $chunk = $conn->transaction(function () use ($conn, $tenantId, $filters, $cursor, $chunkSize) {
                     $conn->statement("SELECT set_config('app.current_tenant_id', ?, true)", [$tenantId]);
                     $conn->statement('SET LOCAL TRANSACTION READ ONLY');
 
-                    $q = $conn->table('activity_logs as al')
-                        ->leftJoin('users as u', 'u.id', '=', 'al.actor_id')
-                        ->leftJoin('branches as b', 'b.id', '=', 'al.branch_id')
-                        ->where('al.tenant_id', $tenantId)
-                        ->select([
+                    return $this->buildFilteredQuery(
+                        conn: $conn,
+                        tenantId: $tenantId,
+                        filters: $filters,
+                        columns: [
                             'al.id',
                             'al.created_at',
                             'al.event_type',
@@ -239,22 +195,10 @@ class ActivityLogController extends Controller
                             'al.target_id',
                             'al.ip_address',
                             'al.audit_metadata',
-                        ]);
-
-                    if ($eventType !== '') {
-                        $q->where('al.event_type', $eventType);
-                    }
-                    if ($ruleCode !== '') {
-                        $q->where('al.rule_code', $ruleCode);
-                    }
-                    if ($branchId !== '') {
-                        $q->where('al.branch_id', $branchId);
-                    }
-                    if ($cursorCreatedAt !== null && $cursorId !== null) {
-                        $q->whereRaw('(al.created_at, al.id) < (?, ?)', [$cursorCreatedAt, $cursorId]);
-                    }
-
-                    return $q->orderByDesc('al.created_at')
+                        ],
+                        cursor: $cursor,
+                    )
+                        ->orderByDesc('al.created_at')
                         ->orderByDesc('al.id')
                         ->limit($chunkSize)
                         ->get();
@@ -282,8 +226,10 @@ class ActivityLogController extends Controller
                 }
 
                 $last = $chunk->last();
-                $cursorCreatedAt = (string) $last->created_at;
-                $cursorId = (string) $last->id;
+                $cursor = [
+                    'created_at' => (string) $last->created_at,
+                    'id' => (string) $last->id,
+                ];
 
                 if ($chunk->count() < $chunkSize) {
                     break;
@@ -297,6 +243,62 @@ class ActivityLogController extends Controller
             'Cache-Control' => 'no-store, no-cache',
             'X-Accel-Buffering' => 'no',
         ]);
+    }
+
+    /**
+     * @return array{event_type: string, rule_code: string, branch_id: string, search: string}
+     */
+    private function extractFilters(Request $request, bool $includeSearch = true): array
+    {
+        return [
+            'event_type' => trim((string) $request->query('event_type', '')),
+            'rule_code' => trim((string) $request->query('rule_code', '')),
+            'branch_id' => trim((string) $request->query('branch_id', '')),
+            'search' => $includeSearch ? trim((string) $request->query('search', '')) : '',
+        ];
+    }
+
+    /**
+     * @param  array{event_type: string, rule_code: string, branch_id: string, search: string}  $filters
+     * @param  list<string>  $columns
+     * @param  array{created_at: string, id: string}|null  $cursor
+     */
+    private function buildFilteredQuery(
+        ConnectionInterface $conn,
+        string $tenantId,
+        array $filters,
+        array $columns,
+        ?array $cursor = null,
+    ): Builder {
+        $query = $conn->table('activity_logs as al')
+            ->leftJoin('users as u', 'u.id', '=', 'al.actor_id')
+            ->leftJoin('branches as b', 'b.id', '=', 'al.branch_id')
+            ->where('al.tenant_id', $tenantId)
+            ->select($columns);
+
+        if ($filters['event_type'] !== '') {
+            $query->where('al.event_type', $filters['event_type']);
+        }
+        if ($filters['rule_code'] !== '') {
+            $query->where('al.rule_code', $filters['rule_code']);
+        }
+        if ($filters['branch_id'] !== '') {
+            $query->where('al.branch_id', $filters['branch_id']);
+        }
+        if ($filters['search'] !== '') {
+            $like = '%'.str_replace(['%', '_'], ['\\%', '\\_'], $filters['search']).'%';
+            $query->where(static function ($sub) use ($like): void {
+                $sub->where('al.event_type', 'ILIKE', $like)
+                    ->orWhere('al.rule_code', 'ILIKE', $like)
+                    ->orWhere('u.full_name', 'ILIKE', $like)
+                    ->orWhereRaw('al.audit_metadata::text ILIKE ?', [$like]);
+            });
+        }
+        if ($cursor !== null) {
+            $query->whereRaw('(al.created_at, al.id) < (?, ?)', [$cursor['created_at'], $cursor['id']]);
+        }
+
+        return $query;
     }
 
     private function encodeCursor(string $createdAt, string $id): string

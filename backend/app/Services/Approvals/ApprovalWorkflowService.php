@@ -54,14 +54,10 @@ final class ApprovalWorkflowService
 
     public function activeDeputyFor(User $user): ?DeputyAssignment
     {
-        $now = now();
-
         return DeputyAssignment::query()
             ->where('tenant_id', $user->tenant_id)
             ->where('deputy_user_id', $user->id)
-            ->whereIn('status', ['ACTIVE', 'SCHEDULED'])
-            ->where('starts_at', '<=', $now)
-            ->where('ends_at', '>=', $now)
+            ->currentlyActive()
             ->orderByDesc('ends_at')
             ->first();
     }
@@ -761,7 +757,7 @@ final class ApprovalWorkflowService
         return $escalatedCount;
     }
 
-    private function hasIndependentBranchManager(string $tenantId, string $branchId, string $makerUserId): bool
+    public function hasIndependentBranchManager(string $tenantId, string $branchId, string $excludeUserId): bool
     {
         return DB::table('users')
             ->join('role_user', 'role_user.user_id', '=', 'users.id')
@@ -769,7 +765,7 @@ final class ApprovalWorkflowService
             ->where('users.tenant_id', $tenantId)
             ->where('users.branch_id', $branchId)
             ->where('users.status', 'ACTIVE')
-            ->where('users.id', '!=', $makerUserId)
+            ->where('users.id', '!=', $excludeUserId)
             ->where('roles.code', 'BRANCH_MANAGER')
             ->exists();
     }

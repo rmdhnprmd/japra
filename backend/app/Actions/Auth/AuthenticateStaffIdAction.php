@@ -6,11 +6,9 @@ namespace App\Actions\Auth;
 
 use App\Data\StructuredBlockPayload;
 use App\Enums\RuleCode;
-use App\Models\Tenant;
-use App\Models\User;
 use App\Services\Auth\PostLoginRouter;
+use App\Services\Auth\TenantSessionService;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
@@ -24,6 +22,7 @@ final class AuthenticateStaffIdAction
 {
     public function __construct(
         private readonly PostLoginRouter $router,
+        private readonly TenantSessionService $tenantSession,
     ) {}
 
     /**
@@ -143,22 +142,7 @@ final class AuthenticateStaffIdAction
         }
 
         // 2. Load full tenant-scoped user via app_runtime under FORCE RLS
-        $conn = DB::connection('pgsql_write');
-        /** @var array{0: ?User, 1: ?Tenant} $loaded */
-        $loaded = $conn->transaction(static function () use ($conn, $lookupTenant, $lookupUser): array {
-            $conn->statement("SELECT set_config('app.current_tenant_id', ?, true)", [(string) $lookupTenant->id]);
-
-            $user = User::on('pgsql_write')
-                ->withoutGlobalScope('tenant')
-                ->with(['roles', 'branch'])
-                ->find((string) $lookupUser->id);
-
-            $tenant = Tenant::on('pgsql_write')->find((string) $lookupTenant->id);
-
-            return [$user, $tenant];
-        });
-
-        [$user, $tenant] = $loaded;
+        [$user, $tenant] = $this->tenantSession->loadTenantUser((string) $lookupTenant->id, (string) $lookupUser->id);
 
         if ($user === null || $tenant === null) {
             return [
@@ -197,10 +181,7 @@ final class AuthenticateStaffIdAction
 
         // Non-cashier branch staff (e.g., Warehouse Staff) establish an ERP session cookie
         if (! $user->isPureCashier()) {
-            Auth::guard('web')->login($user);
-            $request->session()->regenerate();
-            $request->session()->put('auth_tenant_id', $tenant->id);
-            $request->session()->put('auth_context_version', (int) $user->context_version);
+            $this->tenantSession->establishSession($request, $user, $tenant);
         }
 
         return [

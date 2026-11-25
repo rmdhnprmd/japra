@@ -35,11 +35,8 @@ class DashboardController extends Controller
 
     public function summary(Request $request): JsonResponse
     {
-        /** @var User $actor */
-        $actor = $request->user();
+        [$actor, $tenant] = $this->resolveTenant($request);
         $actor->loadMissing(['roles', 'branch:id,name,code,timezone']);
-        /** @var Tenant $tenant */
-        $tenant = Tenant::findOrFail($actor->tenant_id);
 
         $isTa = $actor->isTenantAdmin();
         $isBm = ! $isTa && $actor->hasRole('BRANCH_MANAGER');
@@ -131,30 +128,18 @@ class DashboardController extends Controller
             ->all();
 
         // 3. Active SoD warnings (risky multi-role users + 7-day SINGLE_OWNER_OVERRIDE logs)
-        $members = User::query()
-            ->where('tenant_id', $tenant->id)
-            ->where('status', 'ACTIVE')
-            ->with(['roles.permissions', 'branch:id,name'])
-            ->get();
-
-        $sodWarnings = [];
-        foreach ($members as $member) {
-            if ($member->roles->count() < 2) {
-                continue;
-            }
-            $eval = $this->roleEvaluator->evaluateRoles($member->roles, $tenant->sod_profile);
-            if ($eval['conflicts'] !== []) {
-                $sodWarnings[] = [
-                    'type' => 'ROLE_COMBINATION',
-                    'user_name' => $member->full_name,
-                    'branch_name' => $member->branch?->name,
-                    'summary' => implode(' · ', array_map(
-                        static fn (array $c): string => (string) $c['message'],
-                        $eval['conflicts'],
-                    )),
-                ];
-            }
-        }
+        $sodWarnings = array_map(
+            static fn (array $entry): array => [
+                'type' => 'ROLE_COMBINATION',
+                'user_name' => $entry['full_name'],
+                'branch_name' => $entry['branch_name'],
+                'summary' => implode(' · ', array_map(
+                    static fn (array $c): string => (string) $c['message'],
+                    $entry['conflicts'],
+                )),
+            ],
+            $this->roleEvaluator->scanWorkspaceConflicts($tenant),
+        );
 
         $overrideLogs7d = DB::table('activity_logs')
             ->where('tenant_id', $tenant->id)

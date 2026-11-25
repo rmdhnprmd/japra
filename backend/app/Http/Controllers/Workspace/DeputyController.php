@@ -7,7 +7,6 @@ namespace App\Http\Controllers\Workspace;
 use App\Attributes\RequiresPrimaryRead;
 use App\Http\Controllers\Controller;
 use App\Models\DeputyAssignment;
-use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Security\PinSecurityService;
 use App\Services\SecurityAuditLogger;
@@ -30,8 +29,7 @@ class DeputyController extends Controller
     #[RequiresPrimaryRead]
     public function index(Request $request): JsonResponse
     {
-        /** @var User $actor */
-        $actor = $request->user();
+        $actor = $this->actor($request);
 
         $assignments = DeputyAssignment::where('tenant_id', $actor->tenant_id)
             ->with(['deputy.branch', 'deputy.roles', 'delegator:id,full_name'])
@@ -62,9 +60,7 @@ class DeputyController extends Controller
 
     public function store(Request $request): JsonResponse
     {
-        /** @var User $actor */
-        $actor = $request->user();
-        $tenant = Tenant::findOrFail($actor->tenant_id);
+        [$actor, $tenant] = $this->resolveTenant($request);
 
         $validated = $request->validate([
             'deputy_user_id' => ['required', 'uuid'],
@@ -156,8 +152,7 @@ class DeputyController extends Controller
 
     public function destroy(Request $request, string $deputyId): JsonResponse
     {
-        /** @var User $actor */
-        $actor = $request->user();
+        $actor = $this->actor($request);
 
         $assignment = DeputyAssignment::where('tenant_id', $actor->tenant_id)
             ->findOrFail($deputyId);

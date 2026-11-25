@@ -14,6 +14,7 @@ use App\Models\DeputyAssignment;
 use App\Models\User;
 use App\Services\Auth\HandoffTicketService;
 use App\Services\Auth\PostLoginRouter;
+use App\Services\Auth\TenantSessionService;
 use App\Services\Auth\TotpService;
 use App\Services\TenantContext;
 use App\Services\Workspace\WorkspaceQuotaService;
@@ -33,6 +34,7 @@ class TenantAuthController extends Controller
         private readonly HandoffTicketService $handoffTickets,
         private readonly PostLoginRouter $router,
         private readonly TotpService $totp,
+        private readonly TenantSessionService $tenantSession,
     ) {}
 
     public function signup(Request $request): JsonResponse
@@ -69,7 +71,7 @@ class TenantAuthController extends Controller
             ], Response::HTTP_UNAUTHORIZED);
         }
 
-        [$user, $tenant] = $this->emailAuthAction->loadTenantUser(
+        [$user, $tenant] = $this->tenantSession->loadTenantUser(
             (string) $payload['tenant_id'],
             (string) $payload['user_id'],
         );
@@ -82,7 +84,7 @@ class TenantAuthController extends Controller
             ], Response::HTTP_UNAUTHORIZED);
         }
 
-        $this->emailAuthAction->establishSession($request, $user, $tenant);
+        $this->tenantSession->establishSession($request, $user, $tenant);
 
         return response()->json([
             'status' => 'authenticated',
@@ -145,7 +147,7 @@ class TenantAuthController extends Controller
             ], Response::HTTP_UNAUTHORIZED);
         }
 
-        [$user, $tenant] = $this->emailAuthAction->loadTenantUser(
+        [$user, $tenant] = $this->tenantSession->loadTenantUser(
             (string) $pending['tenant_id'],
             (string) $pending['user_id'],
         );
@@ -178,16 +180,14 @@ class TenantAuthController extends Controller
         }
 
         if ($remainingCodes !== null) {
-            $conn = DB::connection('pgsql_write');
-            $conn->transaction(static function () use ($conn, $tenant, $user, $remainingCodes): void {
-                $conn->statement("SELECT set_config('app.current_tenant_id', ?, true)", [$tenant->id]);
+            $this->tenantSession->runAsTenant($tenant->id, static function ($conn) use ($user, $remainingCodes): void {
                 $conn->table('users')
                     ->where('id', $user->id)
                     ->update(['mfa_recovery_codes' => json_encode($remainingCodes, JSON_THROW_ON_ERROR)]);
             });
         }
 
-        $this->emailAuthAction->establishSession(
+        $this->tenantSession->establishSession(
             $request,
             $user,
             $tenant,
@@ -224,9 +224,7 @@ class TenantAuthController extends Controller
         }
 
         $hashedCodes = $this->totp->hashRecoveryCodes($pending['recovery_codes']);
-        $conn = DB::connection('pgsql_write');
-        $conn->transaction(static function () use ($conn, $pending, $hashedCodes): void {
-            $conn->statement("SELECT set_config('app.current_tenant_id', ?, true)", [(string) $pending['tenant_id']]);
+        $this->tenantSession->runAsTenant((string) $pending['tenant_id'], static function ($conn) use ($pending, $hashedCodes): void {
             $conn->table('users')
                 ->where('id', (string) $pending['user_id'])
                 ->update([
@@ -237,7 +235,7 @@ class TenantAuthController extends Controller
                 ]);
         });
 
-        [$user, $tenant] = $this->emailAuthAction->loadTenantUser(
+        [$user, $tenant] = $this->tenantSession->loadTenantUser(
             (string) $pending['tenant_id'],
             (string) $pending['user_id'],
         );
@@ -246,7 +244,7 @@ class TenantAuthController extends Controller
             return response()->json(['status' => 'error', 'code' => 'ACCOUNT_NOT_FOUND'], Response::HTTP_NOT_FOUND);
         }
 
-        $this->emailAuthAction->establishSession($request, $user, $tenant, (bool) ($pending['remember'] ?? false));
+        $this->tenantSession->establishSession($request, $user, $tenant, (bool) ($pending['remember'] ?? false));
 
         return response()->json([
             'status' => 'authenticated',
@@ -265,7 +263,7 @@ class TenantAuthController extends Controller
             ], Response::HTTP_FORBIDDEN);
         }
 
-        [$user, $tenant] = $this->emailAuthAction->loadTenantUser(
+        [$user, $tenant] = $this->tenantSession->loadTenantUser(
             (string) $pending['tenant_id'],
             (string) $pending['user_id'],
         );
@@ -278,7 +276,7 @@ class TenantAuthController extends Controller
             ], Response::HTTP_FORBIDDEN);
         }
 
-        $this->emailAuthAction->establishSession($request, $user, $tenant, (bool) ($pending['remember'] ?? false));
+        $this->tenantSession->establishSession($request, $user, $tenant, (bool) ($pending['remember'] ?? false));
 
         return response()->json([
             'status' => 'authenticated',

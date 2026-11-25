@@ -5,9 +5,8 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Profile;
 
 use App\Http\Controllers\Controller;
-use App\Models\Tenant;
-use App\Models\User;
 use App\Services\Auth\TotpService;
+use App\Services\Security\PasswordPolicy;
 use App\Services\Security\PinSecurityService;
 use App\Services\SecurityAuditLogger;
 use Illuminate\Http\JsonResponse;
@@ -23,14 +22,14 @@ class ProfileSecurityController extends Controller
 {
     public function __construct(
         private readonly PinSecurityService $pinSecurity,
+        private readonly PasswordPolicy $passwordPolicy,
         private readonly TotpService $totp,
         private readonly SecurityAuditLogger $auditLogger,
     ) {}
 
     public function updatePassword(Request $request): JsonResponse
     {
-        /** @var User $user */
-        $user = $request->user();
+        $user = $this->actor($request);
         $user->loadMissing('roles');
 
         $validated = $request->validate([
@@ -47,32 +46,12 @@ class ProfileSecurityController extends Controller
         }
 
         $newPassword = (string) $validated['new_password'];
-        if ($user->isTenantAdmin()) {
-            $strong = strlen($newPassword) >= 10
-                && preg_match('/[A-Z]/', $newPassword) === 1
-                && preg_match('/[a-z]/', $newPassword) === 1
-                && preg_match('/\d/', $newPassword) === 1
-                && preg_match('/[^A-Za-z0-9]/', $newPassword) === 1;
-
-            if (! $strong) {
-                return response()->json([
-                    'status' => 'error',
-                    'code' => 'WEAK_ADMIN_PASSWORD',
-                    'message' => 'Admin password must be at least 10 characters with uppercase, lowercase, number, and symbol.',
-                ], Response::HTTP_UNPROCESSABLE_ENTITY);
-            }
-        } else {
-            $alnum = strlen($newPassword) >= 8
-                && preg_match('/[A-Za-z]/', $newPassword) === 1
-                && preg_match('/\d/', $newPassword) === 1;
-
-            if (! $alnum) {
-                return response()->json([
-                    'status' => 'error',
-                    'code' => 'WEAK_BRANCH_PASSWORD',
-                    'message' => 'Password must be at least 8 alphanumeric characters (letters and numbers).',
-                ], Response::HTTP_UNPROCESSABLE_ENTITY);
-            }
+        if ($passwordError = $this->passwordPolicy->validate($newPassword, $user->isTenantAdmin())) {
+            return response()->json([
+                'status' => 'error',
+                'code' => $passwordError['code'],
+                'message' => $passwordError['message'],
+            ], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 
         $user->password_hash = Hash::make($newPassword);
@@ -97,8 +76,7 @@ class ProfileSecurityController extends Controller
 
     public function updatePosPin(Request $request): JsonResponse
     {
-        /** @var User $user */
-        $user = $request->user();
+        $user = $this->actor($request);
         $user->loadMissing('roles');
 
         $validated = $request->validate([
@@ -148,8 +126,7 @@ class ProfileSecurityController extends Controller
 
     public function updateOnlinePin(Request $request): JsonResponse
     {
-        /** @var User $user */
-        $user = $request->user();
+        $user = $this->actor($request);
         $user->loadMissing('roles');
 
         if (! $user->isTenantAdmin()) {
@@ -175,7 +152,7 @@ class ProfileSecurityController extends Controller
             ], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 
-        $tenant = Tenant::findOrFail($user->tenant_id);
+        [, $tenant] = $this->resolveTenant($request);
         $coolingTriggered = false;
 
         if ($validated['mode'] === 'change') {
@@ -240,8 +217,7 @@ class ProfileSecurityController extends Controller
 
     public function setupMfa(Request $request): JsonResponse
     {
-        /** @var User $user */
-        $user = $request->user();
+        $user = $this->actor($request);
         $secret = $this->totp->generateSecret();
         $recoveryCodes = $this->totp->generateRecoveryCodes();
         $accountLabel = $user->email ?? $user->staff_id ?? $user->id;
@@ -261,8 +237,7 @@ class ProfileSecurityController extends Controller
 
     public function enableMfa(Request $request): JsonResponse
     {
-        /** @var User $user */
-        $user = $request->user();
+        $user = $this->actor($request);
 
         $validated = $request->validate([
             'code' => ['required', 'string', 'size:6'],

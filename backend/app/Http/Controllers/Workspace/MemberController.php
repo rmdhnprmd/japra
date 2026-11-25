@@ -9,9 +9,10 @@ use App\Http\Controllers\Controller;
 use App\Models\Branch;
 use App\Models\DeputyAssignment;
 use App\Models\Role;
-use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Approvals\ApprovalWorkflowService;
 use App\Services\Auth\BuiltInRoles;
+use App\Services\Security\PasswordPolicy;
 use App\Services\Security\PinSecurityService;
 use App\Services\SecurityAuditLogger;
 use App\Services\Sod\RoleCombinationEvaluator;
@@ -34,15 +35,15 @@ class MemberController extends Controller
         private readonly RoleCombinationEvaluator $roleEvaluator,
         private readonly SodRuleEngine $sodEngine,
         private readonly PinSecurityService $pinSecurity,
+        private readonly PasswordPolicy $passwordPolicy,
+        private readonly ApprovalWorkflowService $approvalWorkflow,
         private readonly SecurityAuditLogger $auditLogger,
     ) {}
 
     #[RequiresPrimaryRead]
     public function index(Request $request): JsonResponse
     {
-        /** @var User $actor */
-        $actor = $request->user();
-        $tenant = Tenant::findOrFail($actor->tenant_id);
+        [$actor, $tenant] = $this->resolveTenant($request);
 
         $members = User::where('tenant_id', $tenant->id)
             ->with(['roles.permissions', 'branch.businessUnit'])
@@ -124,9 +125,7 @@ class MemberController extends Controller
 
     public function evaluateRoles(Request $request): JsonResponse
     {
-        /** @var User $actor */
-        $actor = $request->user();
-        $tenant = Tenant::findOrFail($actor->tenant_id);
+        [$actor, $tenant] = $this->resolveTenant($request);
 
         $validated = $request->validate([
             'role_ids' => ['sometimes', 'array'],
@@ -155,9 +154,7 @@ class MemberController extends Controller
 
     public function store(Request $request): JsonResponse
     {
-        /** @var User $actor */
-        $actor = $request->user();
-        $tenant = Tenant::findOrFail($actor->tenant_id);
+        [$actor, $tenant] = $this->resolveTenant($request);
 
         $validated = $request->validate([
             'full_name' => ['required', 'string', 'min:2', 'max:150'],
@@ -236,26 +233,19 @@ class MemberController extends Controller
         $method = $validated['credential_method'];
         $password = (string) $validated['password'];
 
-        if ($isCoAdmin) {
-            if ($method !== 'EMAIL') {
-                return response()->json([
-                    'status' => 'error',
-                    'code' => 'EMAIL_REQUIRED_FOR_ROLE',
-                    'message' => 'Co-Tenant Admin accounts require a unique work email address.',
-                ], Response::HTTP_UNPROCESSABLE_ENTITY);
-            }
-            if (! $this->isStrongAdminPassword($password)) {
-                return response()->json([
-                    'status' => 'error',
-                    'code' => 'WEAK_ADMIN_PASSWORD',
-                    'message' => 'Admin/Co-Admin passwords must be at least 10 characters and include uppercase, lowercase, number, and symbol.',
-                ], Response::HTTP_UNPROCESSABLE_ENTITY);
-            }
-        } elseif (! $this->isValidBranchPassword($password)) {
+        if ($isCoAdmin && $method !== 'EMAIL') {
             return response()->json([
                 'status' => 'error',
-                'code' => 'WEAK_BRANCH_PASSWORD',
-                'message' => 'Branch staff passwords must be at least 8 alphanumeric characters (letters and numbers).',
+                'code' => 'EMAIL_REQUIRED_FOR_ROLE',
+                'message' => 'Co-Tenant Admin accounts require a unique work email address.',
+            ], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        if ($passwordError = $this->passwordPolicy->validate($password, $isCoAdmin)) {
+            return response()->json([
+                'status' => 'error',
+                'code' => $passwordError['code'],
+                'message' => $passwordError['message'],
             ], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 
@@ -365,13 +355,7 @@ class MemberController extends Controller
             'status' => 'ACTIVE',
         ]);
 
-        DB::table('role_user')->insert(
-            $roles->map(static fn (Role $role): array => [
-                'tenant_id' => $tenant->id,
-                'user_id' => $member->id,
-                'role_id' => $role->id,
-            ])->all(),
-        );
+        $this->syncMemberRoles($tenant->id, $member->id, $roles, replaceExisting: false);
 
         $this->auditLogger->logTenantEvent(
             tenantId: $tenant->id,
@@ -422,9 +406,7 @@ class MemberController extends Controller
 
     public function update(Request $request, string $memberId): JsonResponse
     {
-        /** @var User $actor */
-        $actor = $request->user();
-        $tenant = Tenant::findOrFail($actor->tenant_id);
+        [$actor, $tenant] = $this->resolveTenant($request);
 
         $member = User::where('tenant_id', $tenant->id)->with('roles')->findOrFail($memberId);
 
@@ -463,18 +445,7 @@ class MemberController extends Controller
                 ], Response::HTTP_FORBIDDEN);
             }
 
-            DB::table('role_user')
-                ->where('tenant_id', $tenant->id)
-                ->where('user_id', $member->id)
-                ->delete();
-
-            DB::table('role_user')->insert(
-                $roles->map(static fn (Role $role): array => [
-                    'tenant_id' => $tenant->id,
-                    'user_id' => $member->id,
-                    'role_id' => $role->id,
-                ])->all(),
-            );
+            $this->syncMemberRoles($tenant->id, $member->id, $roles);
 
             $member->context_version = (int) $member->context_version + 1;
         }
@@ -519,9 +490,7 @@ class MemberController extends Controller
     #[RequiresPrimaryRead]
     public function movePreview(Request $request, string $memberId): JsonResponse
     {
-        /** @var User $actor */
-        $actor = $request->user();
-        $tenant = Tenant::findOrFail($actor->tenant_id);
+        [$actor, $tenant] = $this->resolveTenant($request);
 
         $member = User::where('tenant_id', $tenant->id)
             ->with(['roles', 'branch.businessUnit'])
@@ -535,20 +504,9 @@ class MemberController extends Controller
             ->whereIn('status', ['PENDING', 'ESCALATED'])
             ->count();
 
-        $isSoleBranchManager = false;
-        if ($member->branch_id !== null && $member->hasRole('BRANCH_MANAGER')) {
-            $otherManagers = DB::table('role_user')
-                ->join('roles', 'roles.id', '=', 'role_user.role_id')
-                ->join('users', 'users.id', '=', 'role_user.user_id')
-                ->where('role_user.tenant_id', $tenant->id)
-                ->where('users.branch_id', $member->branch_id)
-                ->where('users.status', 'ACTIVE')
-                ->where('users.id', '!=', $member->id)
-                ->where('roles.code', 'BRANCH_MANAGER')
-                ->count();
-
-            $isSoleBranchManager = $otherManagers === 0;
-        }
+        $isSoleBranchManager = $member->branch_id !== null
+            && $member->hasRole('BRANCH_MANAGER')
+            && ! $this->approvalWorkflow->hasIndependentBranchManager($tenant->id, $member->branch_id, $member->id);
 
         return response()->json([
             'member' => [
@@ -571,9 +529,7 @@ class MemberController extends Controller
 
     public function move(Request $request, string $memberId): JsonResponse
     {
-        /** @var User $actor */
-        $actor = $request->user();
-        $tenant = Tenant::findOrFail($actor->tenant_id);
+        [$actor, $tenant] = $this->resolveTenant($request);
 
         $member = User::where('tenant_id', $tenant->id)
             ->with('roles')
@@ -642,18 +598,7 @@ class MemberController extends Controller
                 ], Response::HTTP_FORBIDDEN);
             }
 
-            DB::table('role_user')
-                ->where('tenant_id', $tenant->id)
-                ->where('user_id', $member->id)
-                ->delete();
-
-            DB::table('role_user')->insert(
-                $roles->map(static fn (Role $role): array => [
-                    'tenant_id' => $tenant->id,
-                    'user_id' => $member->id,
-                    'role_id' => $role->id,
-                ])->all(),
-            );
+            $this->syncMemberRoles($tenant->id, $member->id, $roles);
         }
 
         $originBranchId = $member->branch_id;
@@ -662,10 +607,7 @@ class MemberController extends Controller
         $member->save();
 
         // Revoke active sessions & Sanctum tokens (PRD 07 §6.10)
-        DB::table('sessions')->where('user_id', $member->id)->delete();
-        DB::table('personal_access_tokens')
-            ->where('tokenable_id', $member->id)
-            ->delete();
+        $this->revokeMemberSessions($member->id);
 
         $this->auditLogger->logTenantEvent(
             tenantId: $tenant->id,
@@ -692,9 +634,7 @@ class MemberController extends Controller
 
     public function deactivate(Request $request, string $memberId): JsonResponse
     {
-        /** @var User $actor */
-        $actor = $request->user();
-        $tenant = Tenant::findOrFail($actor->tenant_id);
+        [$actor, $tenant] = $this->resolveTenant($request);
 
         if ($actor->id === $memberId) {
             return response()->json([
@@ -741,8 +681,7 @@ class MemberController extends Controller
         $member->save();
 
         // Revoke active sessions, tokens, and deputy delegations
-        DB::table('sessions')->where('user_id', $member->id)->delete();
-        DB::table('personal_access_tokens')->where('tokenable_id', $member->id)->delete();
+        $this->revokeMemberSessions($member->id);
         DeputyAssignment::where('tenant_id', $tenant->id)
             ->where('deputy_user_id', $member->id)
             ->whereIn('status', ['ACTIVE', 'SCHEDULED'])
@@ -848,20 +787,31 @@ class MemberController extends Controller
         });
     }
 
-    private function isValidBranchPassword(string $password): bool
+    /**
+     * @param  Collection<int, Role>  $roles
+     */
+    private function syncMemberRoles(string $tenantId, string $memberId, Collection $roles, bool $replaceExisting = true): void
     {
-        return strlen($password) >= 8
-            && preg_match('/[A-Za-z]/', $password) === 1
-            && preg_match('/\d/', $password) === 1;
+        if ($replaceExisting) {
+            DB::table('role_user')
+                ->where('tenant_id', $tenantId)
+                ->where('user_id', $memberId)
+                ->delete();
+        }
+
+        DB::table('role_user')->insert(
+            $roles->map(static fn (Role $role): array => [
+                'tenant_id' => $tenantId,
+                'user_id' => $memberId,
+                'role_id' => $role->id,
+            ])->all(),
+        );
     }
 
-    private function isStrongAdminPassword(string $password): bool
+    private function revokeMemberSessions(string $memberId): void
     {
-        return strlen($password) >= 10
-            && preg_match('/[A-Z]/', $password) === 1
-            && preg_match('/[a-z]/', $password) === 1
-            && preg_match('/\d/', $password) === 1
-            && preg_match('/[^A-Za-z0-9]/', $password) === 1;
+        DB::table('sessions')->where('user_id', $memberId)->delete();
+        DB::table('personal_access_tokens')->where('tokenable_id', $memberId)->delete();
     }
 }
 

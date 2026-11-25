@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Services\Sod;
 
 use App\Models\Role;
+use App\Models\Tenant;
+use App\Models\User;
 use Illuminate\Support\Collection;
 
 /**
@@ -167,6 +169,58 @@ final class RoleCombinationEvaluator
         }
 
         return $this->summarize($conflicts);
+    }
+
+    /**
+     * Scans all active multi-role members in a workspace and returns those with SoD conflicts.
+     *
+     * @return list<array{
+     *     user_id: string,
+     *     full_name: string,
+     *     branch_name: ?string,
+     *     roles: list<string>,
+     *     conflicts: list<array{pair: list<string>, severity: 'BLOCK'|'WARNING', source: 'ROLE_PAIR'|'TASK_MARKER', message: string}>,
+     *     warnings: list<array{pair: list<string>, severity: 'BLOCK'|'WARNING', source: 'ROLE_PAIR'|'TASK_MARKER', message: string}>,
+     *     hard_blocks: list<array{pair: list<string>, severity: 'BLOCK'|'WARNING', source: 'ROLE_PAIR'|'TASK_MARKER', message: string}>
+     * }>
+     */
+    public function scanWorkspaceConflicts(Tenant $tenant): array
+    {
+        $members = User::query()
+            ->where('tenant_id', $tenant->id)
+            ->where('status', 'ACTIVE')
+            ->with(['roles.permissions', 'branch:id,name,code'])
+            ->get();
+
+        $results = [];
+        foreach ($members as $member) {
+            if ($member->roles->count() < 2) {
+                continue;
+            }
+
+            $eval = $this->evaluateRoles($member->roles, $tenant->sod_profile);
+            if ($eval['conflicts'] === []) {
+                continue;
+            }
+
+            $results[] = [
+                'user_id' => $member->id,
+                'full_name' => $member->full_name,
+                'branch_name' => $member->branch?->name,
+                'roles' => $member->roles->pluck('code')->values()->all(),
+                'conflicts' => $eval['conflicts'],
+                'warnings' => array_values(array_filter(
+                    $eval['conflicts'],
+                    static fn (array $c): bool => ($c['severity'] ?? '') === 'WARNING',
+                )),
+                'hard_blocks' => array_values(array_filter(
+                    $eval['conflicts'],
+                    static fn (array $c): bool => ($c['severity'] ?? '') === 'BLOCK',
+                )),
+            ];
+        }
+
+        return $results;
     }
 
     /**

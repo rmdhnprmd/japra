@@ -31,11 +31,8 @@ class ApprovalController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        /** @var User $actor */
-        $actor = $request->user();
+        [$actor, $tenant] = $this->resolveTenant($request);
         $actor->loadMissing('roles');
-        /** @var Tenant $tenant */
-        $tenant = Tenant::findOrFail($actor->tenant_id);
 
         $isTa = $actor->isTenantAdmin();
         $deputy = ! $isTa ? $this->workflow->activeDeputyFor($actor) : null;
@@ -166,10 +163,7 @@ class ApprovalController extends Controller
 
     public function submit(Request $request): JsonResponse
     {
-        /** @var User $actor */
-        $actor = $request->user();
-        /** @var Tenant $tenant */
-        $tenant = Tenant::findOrFail($actor->tenant_id);
+        [$actor, $tenant] = $this->resolveTenant($request);
 
         $validated = $request->validate([
             'branch_id' => ['nullable', 'uuid'],
@@ -244,10 +238,7 @@ class ApprovalController extends Controller
 
     public function resubmit(Request $request, string $approvalId): JsonResponse
     {
-        /** @var User $actor */
-        $actor = $request->user();
-        /** @var Tenant $tenant */
-        $tenant = Tenant::findOrFail($actor->tenant_id);
+        [$actor, $tenant] = $this->resolveTenant($request);
 
         /** @var ApprovalItem $item */
         $item = ApprovalItem::query()
@@ -279,11 +270,8 @@ class ApprovalController extends Controller
 
     public function bulkApprove(Request $request): JsonResponse
     {
-        /** @var User $actor */
-        $actor = $request->user();
+        [$actor, $tenant] = $this->resolveTenant($request);
         $actor->loadMissing('roles');
-        /** @var Tenant $tenant */
-        $tenant = Tenant::findOrFail($actor->tenant_id);
 
         if ($tenant->status === 'SUSPENDED_READ_ONLY') {
             return $this->sodEngine->blockResponse(
@@ -385,10 +373,7 @@ class ApprovalController extends Controller
 
     private function handleDecision(Request $request, string $approvalId, string $decision): JsonResponse
     {
-        /** @var User $actor */
-        $actor = $request->user();
-        /** @var Tenant $tenant */
-        $tenant = Tenant::findOrFail($actor->tenant_id);
+        [$actor, $tenant] = $this->resolveTenant($request);
 
         /** @var ApprovalItem $item */
         $item = ApprovalItem::query()

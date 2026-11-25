@@ -118,8 +118,8 @@ class TenantScope
         // 4. Light CQRS connection selection (pgsql_read vs pgsql_write + stickiness)
         $stickinessKey = $this->stickinessKey($user->tenant_id, $user->id);
         $isSticky = Cache::has($stickinessKey);
-        $requiresPrimaryRead = $this->routeRequiresPrimaryRead($request);
-        $isStreamedRoute = $this->routeIsStreamed($request);
+        $requiresPrimaryRead = $this->routeHasAttribute($request, RequiresPrimaryRead::class, 'requires_primary_read');
+        $isStreamedRoute = $this->routeHasAttribute($request, StreamedRoute::class, 'is_streamed_route');
 
         $useReadReplica = $isStreamedRoute || $isSupportSession || ($isReadMethod && ! $requiresPrimaryRead && ! $isSticky);
         $connectionName = $useReadReplica ? 'pgsql_read' : 'pgsql_write';
@@ -206,7 +206,10 @@ class TenantScope
         return "rw_stickiness:{$tenantId}:{$userId}";
     }
 
-    private function routeRequiresPrimaryRead(Request $request): bool
+    /**
+     * @param  class-string  $attributeClass
+     */
+    private function routeHasAttribute(Request $request, string $attributeClass, string $defaultKey): bool
     {
         $route = $request->route();
         if (! $route instanceof Route) {
@@ -219,48 +222,19 @@ class TenantScope
 
             if (class_exists($controllerClass)) {
                 $reflectionClass = new ReflectionClass($controllerClass);
-                if ($reflectionClass->getAttributes(RequiresPrimaryRead::class) !== []) {
+                if ($reflectionClass->getAttributes($attributeClass) !== []) {
                     return true;
                 }
 
                 if ($reflectionClass->hasMethod($method)) {
                     $reflectionMethod = new ReflectionMethod($controllerClass, $method);
-                    if ($reflectionMethod->getAttributes(RequiresPrimaryRead::class) !== []) {
+                    if ($reflectionMethod->getAttributes($attributeClass) !== []) {
                         return true;
                     }
                 }
             }
         }
 
-        return (bool) ($route->defaults['requires_primary_read'] ?? false);
-    }
-
-    private function routeIsStreamed(Request $request): bool
-    {
-        $route = $request->route();
-        if (! $route instanceof Route) {
-            return false;
-        }
-
-        $action = $route->getAction('uses');
-        if (is_string($action) && str_contains($action, '@')) {
-            [$controllerClass, $method] = explode('@', $action, 2);
-
-            if (class_exists($controllerClass)) {
-                $reflectionClass = new ReflectionClass($controllerClass);
-                if ($reflectionClass->getAttributes(StreamedRoute::class) !== []) {
-                    return true;
-                }
-
-                if ($reflectionClass->hasMethod($method)) {
-                    $reflectionMethod = new ReflectionMethod($controllerClass, $method);
-                    if ($reflectionMethod->getAttributes(StreamedRoute::class) !== []) {
-                        return true;
-                    }
-                }
-            }
-        }
-
-        return (bool) ($route->defaults['is_streamed_route'] ?? false);
+        return (bool) ($route->defaults[$defaultKey] ?? false);
     }
 }

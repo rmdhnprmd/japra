@@ -43,7 +43,7 @@ Route::prefix('auth')->group(function (): void {
 
 // Tenant Onboarding Wizard (7-step Strict / 6-step Light 1-Approver) + Sample Data Purge
 Route::prefix('onboarding')
-    ->middleware(['auth:sanctum,web', 'tenant.scope'])
+    ->middleware(['auth:sanctum,web', 'tenant.scope', 'tenant.admin'])
     ->group(function (): void {
         Route::get('/state', [OnboardingController::class, 'state']);
         Route::put('/step-1', [OnboardingController::class, 'step1']);

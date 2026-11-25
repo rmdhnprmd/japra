@@ -35,9 +35,7 @@ class UnitBranchController extends Controller
     #[RequiresPrimaryRead]
     public function index(Request $request): JsonResponse
     {
-        /** @var User $user */
-        $user = $request->user();
-        $tenant = Tenant::findOrFail($user->tenant_id);
+        [$user, $tenant] = $this->resolveTenant($request);
 
         $units = BusinessUnit::where('tenant_id', $tenant->id)
             ->with(['branches' => static fn ($q) => $q->orderBy('created_at')])
@@ -84,9 +82,7 @@ class UnitBranchController extends Controller
 
     public function storeUnit(Request $request): JsonResponse
     {
-        /** @var User $user */
-        $user = $request->user();
-        $tenant = Tenant::findOrFail($user->tenant_id);
+        [$user, $tenant] = $this->resolveTenant($request);
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'min:2', 'max:150'],
@@ -148,9 +144,7 @@ class UnitBranchController extends Controller
 
     public function updateUnit(Request $request, string $unitId): JsonResponse
     {
-        /** @var User $user */
-        $user = $request->user();
-        $tenant = Tenant::findOrFail($user->tenant_id);
+        [$user, $tenant] = $this->resolveTenant($request);
 
         $unit = BusinessUnit::where('tenant_id', $tenant->id)->findOrFail($unitId);
 
@@ -231,9 +225,7 @@ class UnitBranchController extends Controller
 
     public function storeBranch(Request $request): JsonResponse
     {
-        /** @var User $user */
-        $user = $request->user();
-        $tenant = Tenant::findOrFail($user->tenant_id);
+        [$user, $tenant] = $this->resolveTenant($request);
 
         $validated = $request->validate([
             'business_unit_id' => ['required', 'uuid'],
@@ -291,21 +283,8 @@ class UnitBranchController extends Controller
             )));
 
         // Enforce plan addon entitlements on requested modules
-        foreach ($requestedModules as $moduleCode) {
-            if (in_array($moduleCode, WorkspaceQuotaService::ALL_STANDARD_ADDONS, true)
-                && ! $this->quotaService->isAddonAllowed($tenant, $moduleCode)) {
-                return $this->sodEngine->blockResponse(
-                    payload: $this->sodEngine->moduleNotInPlan(
-                        featureName: "Add-on module {$moduleCode}",
-                        currentTier: $tenant->subscription_tier,
-                        minimumTier: 'BUSINESS',
-                    ),
-                    httpStatus: Response::HTTP_FORBIDDEN,
-                    actor: $user,
-                    targetType: 'branch',
-                    ipAddress: $request->ip(),
-                );
-            }
+        if ($blocked = $this->validateBranchAddonEntitlements($tenant, $user, $requestedModules, null, $request->ip())) {
+            return $blocked;
         }
 
         $activeRoles = isset($validated['active_roles'])
@@ -355,9 +334,7 @@ class UnitBranchController extends Controller
 
     public function updateBranch(Request $request, string $branchId): JsonResponse
     {
-        /** @var User $user */
-        $user = $request->user();
-        $tenant = Tenant::findOrFail($user->tenant_id);
+        [$user, $tenant] = $this->resolveTenant($request);
 
         $branch = Branch::where('tenant_id', $tenant->id)->findOrFail($branchId);
 
@@ -378,22 +355,8 @@ class UnitBranchController extends Controller
 
         if (isset($validated['active_modules'])) {
             $normalizedModules = array_values(array_unique(array_map('strtoupper', $validated['active_modules'])));
-            foreach ($normalizedModules as $moduleCode) {
-                if (in_array($moduleCode, WorkspaceQuotaService::ALL_STANDARD_ADDONS, true)
-                    && ! $this->quotaService->isAddonAllowed($tenant, $moduleCode)) {
-                    return $this->sodEngine->blockResponse(
-                        payload: $this->sodEngine->moduleNotInPlan(
-                            featureName: "Add-on module {$moduleCode}",
-                            currentTier: $tenant->subscription_tier,
-                            minimumTier: 'BUSINESS',
-                        ),
-                        httpStatus: Response::HTTP_FORBIDDEN,
-                        actor: $user,
-                        targetType: 'branch',
-                        targetId: $branch->id,
-                        ipAddress: $request->ip(),
-                    );
-                }
+            if ($blocked = $this->validateBranchAddonEntitlements($tenant, $user, $normalizedModules, $branch->id, $request->ip())) {
+                return $blocked;
             }
             $validated['active_modules'] = $normalizedModules;
         }
@@ -457,5 +420,36 @@ class UnitBranchController extends Controller
             'branch' => $branch->fresh(),
             'quotas' => $this->quotaService->summaryForTenant($tenant),
         ]);
+    }
+
+    /**
+     * @param  list<string>  $modules
+     */
+    private function validateBranchAddonEntitlements(
+        Tenant $tenant,
+        User $actor,
+        array $modules,
+        ?string $branchId,
+        ?string $ipAddress,
+    ): ?JsonResponse {
+        foreach ($modules as $moduleCode) {
+            if (in_array($moduleCode, WorkspaceQuotaService::ALL_STANDARD_ADDONS, true)
+                && ! $this->quotaService->isAddonAllowed($tenant, $moduleCode)) {
+                return $this->sodEngine->blockResponse(
+                    payload: $this->sodEngine->moduleNotInPlan(
+                        featureName: "Add-on module {$moduleCode}",
+                        currentTier: $tenant->subscription_tier,
+                        minimumTier: 'BUSINESS',
+                    ),
+                    httpStatus: Response::HTTP_FORBIDDEN,
+                    actor: $actor,
+                    targetType: 'branch',
+                    targetId: $branchId,
+                    ipAddress: $ipAddress,
+                );
+            }
+        }
+
+        return null;
     }
 }

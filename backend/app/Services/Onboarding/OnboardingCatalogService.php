@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 namespace App\Services\Onboarding;
 
+use App\Services\Sod\RoleCombinationEvaluator;
+
 /**
  * Canonical onboarding catalog for module/role recommendations, manager limit presets,
  * and SoD role-combination warnings (PRD 03 §6.2 & PRD 13 §3).
  */
 final class OnboardingCatalogService
 {
+    public function __construct(
+        private readonly RoleCombinationEvaluator $roleEvaluator,
+    ) {}
     /** @var list<string> */
     public const APPROVAL_TRANSACTION_TYPES = [
         'PURCHASE_ORDER',
@@ -41,21 +46,6 @@ final class OnboardingCatalogService
             'hard_cap' => '50000000.0000',
             'label' => 'Atur Nanti (Default Sedang: Rp 10 jt / Rp 50 jt)',
         ],
-    ];
-
-    /** @var list<array{0: string, 1: string, 2: bool}> [roleA, roleB, strictBlocked] */
-    private const RISKY_ROLE_PAIRS = [
-        ['HR_PAYROLL', 'ACCOUNTANT', false],
-        ['ACCOUNTANT', 'PURCHASING', false],
-        ['PURCHASING', 'WAREHOUSE_STAFF', false],
-        ['SALES_STAFF', 'WAREHOUSE_STAFF', false],
-        ['BRANCH_MANAGER', 'CASHIER', true],
-        ['HR_PAYROLL', 'BRANCH_MANAGER', false],
-        ['SALES_STAFF', 'ACCOUNTANT', false],
-        ['BRANCH_MANAGER', 'ACCOUNTANT', false],
-        ['BRANCH_MANAGER', 'PURCHASING', false],
-        ['BRANCH_MANAGER', 'WAREHOUSE_STAFF', false],
-        ['WAREHOUSE_STAFF', 'ACCOUNTANT', false],
     ];
 
     /**
@@ -94,30 +84,15 @@ final class OnboardingCatalogService
     }
 
     /**
-     * Evaluates multi-role SoD conflicts for a staff invitation (PRD 03 §6.2 & PRD 13 Step 6).
+     * Evaluates multi-role SoD conflicts for a staff invitation via the canonical RoleCombinationEvaluator
+     * (PRD 03 §6.2 & PRD 13 Step 6).
      *
      * @param  list<string>  $roleCodes
-     * @return list<array{pair: list<string>, severity: 'BLOCK'|'WARNING', message: string}>
+     * @return list<array{pair: list<string>, severity: 'BLOCK'|'WARNING', source: 'ROLE_PAIR'|'TASK_MARKER', message: string}>
      */
     public function detectRoleConflicts(array $roleCodes, string $sodProfile): array
     {
-        $normalized = array_values(array_unique(array_map('strtoupper', $roleCodes)));
-        $warnings = [];
-
-        foreach (self::RISKY_ROLE_PAIRS as [$roleA, $roleB, $strictBlocked]) {
-            if (in_array($roleA, $normalized, true) && in_array($roleB, $normalized, true)) {
-                $isBlocked = $strictBlocked && strtoupper($sodProfile) === 'STRICT';
-                $warnings[] = [
-                    'pair' => [$roleA, $roleB],
-                    'severity' => $isBlocked ? 'BLOCK' : 'WARNING',
-                    'message' => $isBlocked
-                        ? "Combining {$roleA} + {$roleB} is strictly prohibited under STRICT SoD profile (use Cover Shift instead)."
-                        : "SoD Warning: Combining {$roleA} + {$roleB} spans maker/checker boundaries and will be tracked in SoD Audit Logs.",
-                ];
-            }
-        }
-
-        return $warnings;
+        return $this->roleEvaluator->evaluateRoleCodes($roleCodes, $sodProfile)['conflicts'];
     }
 
     /**

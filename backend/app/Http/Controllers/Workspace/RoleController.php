@@ -8,8 +8,6 @@ use App\Attributes\RequiresPrimaryRead;
 use App\Http\Controllers\Controller;
 use App\Models\Permission;
 use App\Models\Role;
-use App\Models\Tenant;
-use App\Models\User;
 use App\Services\Auth\BuiltInRoles;
 use App\Services\Rbac\PermissionCatalog;
 use App\Services\SecurityAuditLogger;
@@ -17,6 +15,7 @@ use App\Services\Sod\SodRuleEngine;
 use App\Services\Workspace\WorkspaceQuotaService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
@@ -39,9 +38,7 @@ class RoleController extends Controller
     #[RequiresPrimaryRead]
     public function index(Request $request): JsonResponse
     {
-        /** @var User $user */
-        $user = $request->user();
-        $tenant = Tenant::findOrFail($user->tenant_id);
+        [$user, $tenant] = $this->resolveTenant($request);
         $quotas = $this->quotaService->summaryForTenant($tenant);
 
         $roles = Role::where('tenant_id', $tenant->id)
@@ -79,9 +76,7 @@ class RoleController extends Controller
 
     public function duplicate(Request $request): JsonResponse
     {
-        /** @var User $user */
-        $user = $request->user();
-        $tenant = Tenant::findOrFail($user->tenant_id);
+        [$user, $tenant] = $this->resolveTenant($request);
         $quotas = $this->quotaService->summaryForTenant($tenant);
 
         if (! $quotas['can_create_custom_roles']) {
@@ -110,24 +105,11 @@ class RoleController extends Controller
             ? array_values(array_unique($validated['permission_codes']))
             : PermissionCatalog::defaultPermissionsForRole($baseCode);
 
-        $forbiddenPerms = $this->findForbiddenTenantPermissions($permissionCodes);
-        if ($forbiddenPerms !== []) {
-            return response()->json([
-                'status' => 'error',
-                'code' => 'TENANT_LEVEL_PERMISSION_FORBIDDEN',
-                'message' => 'Tenant-level permissions (Billing, Workspace, Roles, Payroll Final, System) cannot be assigned to custom branch roles.',
-                'forbidden_permissions' => $forbiddenPerms,
-            ], Response::HTTP_UNPROCESSABLE_ENTITY);
+        $permResult = $this->resolveValidatedBranchPermissions($permissionCodes);
+        if (isset($permResult['error'])) {
+            return $permResult['error'];
         }
-
-        $permissions = Permission::whereIn('code', $permissionCodes)->get();
-        if ($permissions->count() !== count($permissionCodes)) {
-            return response()->json([
-                'status' => 'error',
-                'code' => 'UNKNOWN_PERMISSION_CODE',
-                'message' => 'One or more permission codes are not in the canonical JapraERP catalog.',
-            ], Response::HTTP_UNPROCESSABLE_ENTITY);
-        }
+        $permissions = $permResult['permissions'];
 
         $slugCode = 'CUSTOM_'.strtoupper(Str::slug($validated['name'], '_'));
         $slugCode = substr($slugCode, 0, 52);
@@ -170,28 +152,13 @@ class RoleController extends Controller
         $role->load('permissions');
 
         return response()->json([
-            'role' => [
-                'id' => $role->id,
-                'code' => $role->code,
-                'name' => $role->name,
-                'is_built_in' => false,
-                'base_built_in_code' => $role->base_built_in_code,
-                'member_count' => 0,
-                'permissions' => $role->permissions->map(static fn (Permission $p): array => [
-                    'id' => $p->id,
-                    'code' => $p->code,
-                    'module' => $p->module,
-                    'task_marker' => $p->task_marker,
-                ])->values()->all(),
-            ],
+            'role' => $this->formatCustomRole($role),
         ], Response::HTTP_CREATED);
     }
 
     public function update(Request $request, string $roleId): JsonResponse
     {
-        /** @var User $user */
-        $user = $request->user();
-        $tenant = Tenant::findOrFail($user->tenant_id);
+        [$user, $tenant] = $this->resolveTenant($request);
 
         $role = Role::where('tenant_id', $tenant->id)->findOrFail($roleId);
 
@@ -216,24 +183,11 @@ class RoleController extends Controller
 
         if (isset($validated['permission_codes'])) {
             $permissionCodes = array_values(array_unique($validated['permission_codes']));
-            $forbiddenPerms = $this->findForbiddenTenantPermissions($permissionCodes);
-            if ($forbiddenPerms !== []) {
-                return response()->json([
-                    'status' => 'error',
-                    'code' => 'TENANT_LEVEL_PERMISSION_FORBIDDEN',
-                    'message' => 'Tenant-level permissions cannot be assigned to custom branch roles.',
-                    'forbidden_permissions' => $forbiddenPerms,
-                ], Response::HTTP_UNPROCESSABLE_ENTITY);
+            $permResult = $this->resolveValidatedBranchPermissions($permissionCodes);
+            if (isset($permResult['error'])) {
+                return $permResult['error'];
             }
-
-            $permissions = Permission::whereIn('code', $permissionCodes)->get();
-            if ($permissions->count() !== count($permissionCodes)) {
-                return response()->json([
-                    'status' => 'error',
-                    'code' => 'UNKNOWN_PERMISSION_CODE',
-                    'message' => 'One or more permission codes are invalid.',
-                ], Response::HTTP_UNPROCESSABLE_ENTITY);
-            }
+            $permissions = $permResult['permissions'];
 
             DB::table('role_permission')->where('role_id', $role->id)->delete();
             DB::table('role_permission')->insert(
@@ -275,28 +229,13 @@ class RoleController extends Controller
         $role->load('permissions')->loadCount('users');
 
         return response()->json([
-            'role' => [
-                'id' => $role->id,
-                'code' => $role->code,
-                'name' => $role->name,
-                'is_built_in' => false,
-                'base_built_in_code' => $role->base_built_in_code,
-                'member_count' => (int) ($role->users_count ?? 0),
-                'permissions' => $role->permissions->map(static fn (Permission $p): array => [
-                    'id' => $p->id,
-                    'code' => $p->code,
-                    'module' => $p->module,
-                    'task_marker' => $p->task_marker,
-                ])->values()->all(),
-            ],
+            'role' => $this->formatCustomRole($role),
         ]);
     }
 
     public function destroy(Request $request, string $roleId): JsonResponse
     {
-        /** @var User $user */
-        $user = $request->user();
-        $tenant = Tenant::findOrFail($user->tenant_id);
+        [$user, $tenant] = $this->resolveTenant($request);
 
         $role = Role::where('tenant_id', $tenant->id)->withCount('users')->findOrFail($roleId);
 
@@ -335,18 +274,59 @@ class RoleController extends Controller
 
     /**
      * @param  list<string>  $permissionCodes
-     * @return list<string>
+     * @return array{error: JsonResponse}|array{permissions: Collection<int, Permission>}
      */
-    private function findForbiddenTenantPermissions(array $permissionCodes): array
+    private function resolveValidatedBranchPermissions(array $permissionCodes): array
     {
-        $forbidden = [];
-        foreach ($permissionCodes as $code) {
-            if (PermissionCatalog::isTenantExclusive($code)) {
-                $forbidden[] = $code;
-            }
+        $forbiddenPerms = array_values(array_filter(
+            $permissionCodes,
+            static fn (string $code): bool => PermissionCatalog::isTenantExclusive($code),
+        ));
+
+        if ($forbiddenPerms !== []) {
+            return [
+                'error' => response()->json([
+                    'status' => 'error',
+                    'code' => 'TENANT_LEVEL_PERMISSION_FORBIDDEN',
+                    'message' => 'Tenant-level permissions (Billing, Workspace, Roles, Payroll Final, System) cannot be assigned to custom branch roles.',
+                    'forbidden_permissions' => $forbiddenPerms,
+                ], Response::HTTP_UNPROCESSABLE_ENTITY),
+            ];
         }
 
-        return $forbidden;
+        $permissions = Permission::whereIn('code', $permissionCodes)->get();
+        if ($permissions->count() !== count($permissionCodes)) {
+            return [
+                'error' => response()->json([
+                    'status' => 'error',
+                    'code' => 'UNKNOWN_PERMISSION_CODE',
+                    'message' => 'One or more permission codes are not in the canonical JapraERP catalog.',
+                ], Response::HTTP_UNPROCESSABLE_ENTITY),
+            ];
+        }
+
+        return ['permissions' => $permissions];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function formatCustomRole(Role $role): array
+    {
+        return [
+            'id' => $role->id,
+            'code' => $role->code,
+            'name' => $role->name,
+            'is_built_in' => false,
+            'base_built_in_code' => $role->base_built_in_code,
+            'member_count' => (int) ($role->users_count ?? 0),
+            'permissions' => $role->permissions->map(static fn (Permission $p): array => [
+                'id' => $p->id,
+                'code' => $p->code,
+                'module' => $p->module,
+                'task_marker' => $p->task_marker,
+            ])->values()->all(),
+        ];
     }
 }
 

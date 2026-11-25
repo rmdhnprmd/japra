@@ -8,11 +8,9 @@ use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\ApprovalItem;
 use App\Models\ApprovalRule;
-use App\Models\Tenant;
-use App\Models\User;
 use App\Services\Approvals\ApprovalWorkflowService;
-use App\Services\Security\PinSecurityService;
 use App\Services\SecurityAuditLogger;
+use App\Services\Sod\HighRiskActionGate;
 use App\Services\Sod\RoleCombinationEvaluator;
 use App\Services\Sod\SodRuleEngine;
 use Illuminate\Http\JsonResponse;
@@ -31,7 +29,7 @@ class ControlsController extends Controller
 {
     public function __construct(
         private readonly SodRuleEngine $sodEngine,
-        private readonly PinSecurityService $pinSecurity,
+        private readonly HighRiskActionGate $highRiskGate,
         private readonly RoleCombinationEvaluator $roleEvaluator,
         private readonly ApprovalWorkflowService $approvalWorkflow,
         private readonly SecurityAuditLogger $auditLogger,
@@ -39,75 +37,35 @@ class ControlsController extends Controller
 
     public function overview(Request $request): JsonResponse
     {
-        /** @var User $actor */
-        $actor = $request->user();
-        /** @var Tenant $tenant */
-        $tenant = Tenant::findOrFail($actor->tenant_id);
+        [, $tenant] = $this->resolveTenant($request);
 
         // Apply any matured 72-hour Auditor Email rotation transparently on read/load if elapsed
         $rotationEffective = $tenant->auditor_rotation_effective_at;
-        if (
-            $tenant->auditor_email_status === 'ROTATION_PENDING'
+        $rotationMatured = $tenant->auditor_email_status === 'ROTATION_PENDING'
             && $tenant->auditor_pending_email !== null
             && $rotationEffective !== null
-            && $rotationEffective->isPast()
-        ) {
-            // Note: overview may run on pgsql_read, so we only flag matured_ready_to_apply here;
-            // actual state transition happens on write endpoint or scheduled worker.
-            $rotationMatured = true;
-        } else {
-            $rotationMatured = false;
-        }
+            && $rotationEffective->isPast();
 
         $rules = ApprovalRule::query()
             ->where('tenant_id', $tenant->id)
             ->orderBy('transaction_type')
             ->get()
-            ->map(static fn (ApprovalRule $r): array => [
-                'id' => $r->id,
-                'transaction_type' => $r->transaction_type,
-                'manager_limit' => (float) $r->manager_limit,
-                'hard_cap' => (float) $r->hard_cap,
-                'recommended_hard_cap' => (float) $r->manager_limit * 5.0,
-                'branch_sla_business_days' => (int) $r->branch_sla_business_days,
-                'ta_sla_business_days' => (int) $r->ta_sla_business_days,
-                'updated_at' => $r->updated_at?->toIso8601String(),
-            ])
+            ->map(fn (ApprovalRule $r): array => $this->formatApprovalRule($r))
             ->values()
             ->all();
 
         // Detect active risky multi-role assignments across the workspace
-        $members = User::query()
-            ->where('tenant_id', $tenant->id)
-            ->where('status', 'ACTIVE')
-            ->with(['roles.permissions', 'branch:id,name,code'])
-            ->get();
-
-        $roleConflicts = [];
-        foreach ($members as $member) {
-            if ($member->roles->count() < 2) {
-                continue;
-            }
-            $eval = $this->roleEvaluator->evaluateRoles($member->roles, $tenant->sod_profile);
-            if ($eval['conflicts'] !== []) {
-                $warnings = array_values(array_filter(
-                    $eval['conflicts'],
-                    static fn (array $c): bool => ($c['severity'] ?? '') === 'WARNING',
-                ));
-                $hardBlocks = array_values(array_filter(
-                    $eval['conflicts'],
-                    static fn (array $c): bool => ($c['severity'] ?? '') === 'BLOCK',
-                ));
-                $roleConflicts[] = [
-                    'user_id' => $member->id,
-                    'full_name' => $member->full_name,
-                    'branch_name' => $member->branch?->name,
-                    'roles' => $member->roles->pluck('code')->values()->all(),
-                    'warnings' => $warnings,
-                    'hard_blocks' => $hardBlocks,
-                ];
-            }
-        }
+        $roleConflicts = array_map(
+            static fn (array $entry): array => [
+                'user_id' => $entry['user_id'],
+                'full_name' => $entry['full_name'],
+                'branch_name' => $entry['branch_name'],
+                'roles' => $entry['roles'],
+                'warnings' => $entry['warnings'],
+                'hard_blocks' => $entry['hard_blocks'],
+            ],
+            $this->roleEvaluator->scanWorkspaceConflicts($tenant),
+        );
 
         $since7Days = now()->subDays(7);
         $recentOverrideCount = ActivityLog::query()
@@ -172,10 +130,7 @@ class ControlsController extends Controller
 
     public function updateApprovalRule(Request $request, string $ruleId): JsonResponse
     {
-        /** @var User $actor */
-        $actor = $request->user();
-        /** @var Tenant $tenant */
-        $tenant = Tenant::findOrFail($actor->tenant_id);
+        [$actor, $tenant] = $this->resolveTenant($request);
 
         /** @var ApprovalRule $rule */
         $rule = ApprovalRule::query()
@@ -218,28 +173,18 @@ class ControlsController extends Controller
 
         if ($isLoosening) {
             // High-risk loosening gates: 2FA + outside 24h PIN cooling + Auditor Email verified + Online PIN (PRD 16 §2.1-2.2)
-            $mfaBlock = $this->sodEngine->mfaRequiredGuard($actor, 'Loosening Approval Rules / Hard Cap');
-            if ($mfaBlock !== null) {
-                return $this->sodEngine->blockResponse($mfaBlock, Response::HTTP_FORBIDDEN, $actor, 'approval_rule', $rule->id, $request->ip());
-            }
-
-            $coolingBlock = $this->sodEngine->pinCoolingGuard($tenant, 'Loosening Approval Rules / Hard Cap');
-            if ($coolingBlock !== null) {
-                return $this->sodEngine->blockResponse($coolingBlock, Response::HTTP_FORBIDDEN, $actor, 'approval_rule', $rule->id, $request->ip());
-            }
-
-            $auditorBlock = $this->sodEngine->auditorEmailGuard($tenant, 'Loosening Approval Rules / Hard Cap');
-            if ($auditorBlock !== null) {
-                return $this->sodEngine->blockResponse($auditorBlock, Response::HTTP_FORBIDDEN, $actor, 'approval_rule', $rule->id, $request->ip());
-            }
-
-            $pinCheck = $this->pinSecurity->verifyOnlinePin($actor, (string) ($validated['online_pin'] ?? ''));
-            if (! $pinCheck['ok']) {
-                return response()->json([
-                    'error' => $pinCheck['code'] ?? 'INVALID_ONLINE_PIN',
-                    'message' => $pinCheck['message'] ?? 'Valid Tenant Admin Online PIN is required to loosen approval thresholds.',
-                    'remaining_attempts' => $pinCheck['remaining_attempts'] ?? null,
-                ], Response::HTTP_UNPROCESSABLE_ENTITY);
+            $blocked = $this->highRiskGate->verify(
+                tenant: $tenant,
+                actor: $actor,
+                actionName: 'Loosening Approval Rules / Hard Cap',
+                onlinePin: (string) ($validated['online_pin'] ?? ''),
+                targetType: 'approval_rule',
+                targetId: $rule->id,
+                ipAddress: $request->ip(),
+                pinFallbackMessage: 'Valid Tenant Admin Online PIN is required to loosen approval thresholds.',
+            );
+            if ($blocked !== null) {
+                return $blocked;
             }
         }
 
@@ -276,16 +221,7 @@ class ControlsController extends Controller
         );
 
         return response()->json([
-            'rule' => [
-                'id' => $rule->id,
-                'transaction_type' => $rule->transaction_type,
-                'manager_limit' => (float) $rule->manager_limit,
-                'hard_cap' => (float) $rule->hard_cap,
-                'recommended_hard_cap' => (float) $rule->manager_limit * 5.0,
-                'branch_sla_business_days' => (int) $rule->branch_sla_business_days,
-                'ta_sla_business_days' => (int) $rule->ta_sla_business_days,
-                'updated_at' => $rule->updated_at?->toIso8601String(),
-            ],
+            'rule' => $this->formatApprovalRule($rule),
             'direction' => $isLoosening ? 'LOOSENED' : ($isTightening ? 'TIGHTENED' : 'UPDATED'),
             'in_flight_escalated_count' => $escalatedCount,
         ]);
@@ -293,10 +229,7 @@ class ControlsController extends Controller
 
     public function updateSodProfile(Request $request): JsonResponse
     {
-        /** @var User $actor */
-        $actor = $request->user();
-        /** @var Tenant $tenant */
-        $tenant = Tenant::findOrFail($actor->tenant_id);
+        [$actor, $tenant] = $this->resolveTenant($request);
 
         $validated = $request->validate([
             'target_profile' => ['required', 'in:STRICT,LIGHT'],
@@ -322,28 +255,18 @@ class ControlsController extends Controller
 
         // Downgrading CV STRICT -> LIGHT requires 2FA + outside 24h cooling + Auditor Email + Online PIN + written reason
         if ($tenant->sod_profile === 'STRICT' && $target === 'LIGHT') {
-            $mfaBlock = $this->sodEngine->mfaRequiredGuard($actor, 'CV SoD Profile Downgrade (Strict -> Light)');
-            if ($mfaBlock !== null) {
-                return $this->sodEngine->blockResponse($mfaBlock, Response::HTTP_FORBIDDEN, $actor, 'tenant', $tenant->id, $request->ip());
-            }
-
-            $coolingBlock = $this->sodEngine->pinCoolingGuard($tenant, 'CV SoD Profile Downgrade (Strict -> Light)');
-            if ($coolingBlock !== null) {
-                return $this->sodEngine->blockResponse($coolingBlock, Response::HTTP_FORBIDDEN, $actor, 'tenant', $tenant->id, $request->ip());
-            }
-
-            $auditorBlock = $this->sodEngine->auditorEmailGuard($tenant, 'CV SoD Profile Downgrade (Strict -> Light)');
-            if ($auditorBlock !== null) {
-                return $this->sodEngine->blockResponse($auditorBlock, Response::HTTP_FORBIDDEN, $actor, 'tenant', $tenant->id, $request->ip());
-            }
-
-            $pinCheck = $this->pinSecurity->verifyOnlinePin($actor, (string) ($validated['online_pin'] ?? ''));
-            if (! $pinCheck['ok']) {
-                return response()->json([
-                    'error' => $pinCheck['code'] ?? 'INVALID_ONLINE_PIN',
-                    'message' => $pinCheck['message'] ?? 'Valid Tenant Admin Online PIN is required to downgrade SoD profile.',
-                    'remaining_attempts' => $pinCheck['remaining_attempts'] ?? null,
-                ], Response::HTTP_UNPROCESSABLE_ENTITY);
+            $blocked = $this->highRiskGate->verify(
+                tenant: $tenant,
+                actor: $actor,
+                actionName: 'CV SoD Profile Downgrade (Strict -> Light)',
+                onlinePin: (string) ($validated['online_pin'] ?? ''),
+                targetType: 'tenant',
+                targetId: $tenant->id,
+                ipAddress: $request->ip(),
+                pinFallbackMessage: 'Valid Tenant Admin Online PIN is required to downgrade SoD profile.',
+            );
+            if ($blocked !== null) {
+                return $blocked;
             }
 
             $reason = trim((string) ($validated['reason'] ?? ''));
@@ -387,10 +310,7 @@ class ControlsController extends Controller
 
     public function toggleSingleOwnerOverride(Request $request): JsonResponse
     {
-        /** @var User $actor */
-        $actor = $request->user();
-        /** @var Tenant $tenant */
-        $tenant = Tenant::findOrFail($actor->tenant_id);
+        [$actor, $tenant] = $this->resolveTenant($request);
 
         $validated = $request->validate([
             'enabled' => ['required', 'boolean'],
@@ -446,10 +366,7 @@ class ControlsController extends Controller
 
     public function registerOrRotateAuditorEmail(Request $request): JsonResponse
     {
-        /** @var User $actor */
-        $actor = $request->user();
-        /** @var Tenant $tenant */
-        $tenant = Tenant::findOrFail($actor->tenant_id);
+        [$actor, $tenant] = $this->resolveTenant($request);
 
         $validated = $request->validate([
             'auditor_email' => ['required', 'email:rfc', 'max:255'],
@@ -469,23 +386,19 @@ class ControlsController extends Controller
 
         if ($isRotation) {
             // Rotating a verified Auditor Email requires 2FA + outside 24h cooling + Online PIN + 72h security delay (PRD 16 §2.2)
-            $mfaBlock = $this->sodEngine->mfaRequiredGuard($actor, 'Rotating Verified Auditor Email');
-            if ($mfaBlock !== null) {
-                return $this->sodEngine->blockResponse($mfaBlock, Response::HTTP_FORBIDDEN, $actor, 'tenant', $tenant->id, $request->ip());
-            }
-
-            $coolingBlock = $this->sodEngine->pinCoolingGuard($tenant, 'Rotating Verified Auditor Email');
-            if ($coolingBlock !== null) {
-                return $this->sodEngine->blockResponse($coolingBlock, Response::HTTP_FORBIDDEN, $actor, 'tenant', $tenant->id, $request->ip());
-            }
-
-            $pinCheck = $this->pinSecurity->verifyOnlinePin($actor, (string) ($validated['online_pin'] ?? ''));
-            if (! $pinCheck['ok']) {
-                return response()->json([
-                    'error' => $pinCheck['code'] ?? 'INVALID_ONLINE_PIN',
-                    'message' => $pinCheck['message'] ?? 'Valid Tenant Admin Online PIN is required to rotate a verified Auditor Email.',
-                    'remaining_attempts' => $pinCheck['remaining_attempts'] ?? null,
-                ], Response::HTTP_UNPROCESSABLE_ENTITY);
+            $blocked = $this->highRiskGate->verify(
+                tenant: $tenant,
+                actor: $actor,
+                actionName: 'Rotating Verified Auditor Email',
+                onlinePin: (string) ($validated['online_pin'] ?? ''),
+                targetType: 'tenant',
+                targetId: $tenant->id,
+                ipAddress: $request->ip(),
+                requireAuditorEmail: false,
+                pinFallbackMessage: 'Valid Tenant Admin Online PIN is required to rotate a verified Auditor Email.',
+            );
+            if ($blocked !== null) {
+                return $blocked;
             }
 
             $effectiveAt = now()->addHours(72);
@@ -571,10 +484,7 @@ class ControlsController extends Controller
 
     public function verifyAuditorEmail(Request $request): JsonResponse
     {
-        /** @var User $actor */
-        $actor = $request->user();
-        /** @var Tenant $tenant */
-        $tenant = Tenant::findOrFail($actor->tenant_id);
+        [$actor, $tenant] = $this->resolveTenant($request);
 
         $validated = $request->validate([
             'code' => ['required', 'digits:6'],
@@ -642,10 +552,7 @@ class ControlsController extends Controller
 
     public function cancelAuditorRotation(Request $request): JsonResponse
     {
-        /** @var User $actor */
-        $actor = $request->user();
-        /** @var Tenant $tenant */
-        $tenant = Tenant::findOrFail($actor->tenant_id);
+        [$actor, $tenant] = $this->resolveTenant($request);
 
         if ($tenant->auditor_email_status !== 'ROTATION_PENDING') {
             return response()->json([
@@ -682,5 +589,22 @@ class ControlsController extends Controller
             'auditor_email' => $tenant->auditor_email,
             'auditor_email_status' => $tenant->auditor_email_status,
         ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function formatApprovalRule(ApprovalRule $rule): array
+    {
+        return [
+            'id' => $rule->id,
+            'transaction_type' => $rule->transaction_type,
+            'manager_limit' => (float) $rule->manager_limit,
+            'hard_cap' => (float) $rule->hard_cap,
+            'recommended_hard_cap' => (float) $rule->manager_limit * 5.0,
+            'branch_sla_business_days' => (int) $rule->branch_sla_business_days,
+            'ta_sla_business_days' => (int) $rule->ta_sla_business_days,
+            'updated_at' => $rule->updated_at?->toIso8601String(),
+        ];
     }
 }
