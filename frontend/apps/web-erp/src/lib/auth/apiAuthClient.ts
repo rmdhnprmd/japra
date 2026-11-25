@@ -276,6 +276,8 @@ export async function exchangeHandoffTicket(
   return mapOutcome(res.status, res.data);
 }
 
+export { signUpTrialTenant } from "./signupClient";
+
 export interface PlatformLoginChallenge {
   email: string;
   fullName: string;

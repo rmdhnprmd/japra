@@ -114,3 +114,12 @@ export type AuthPreviewPresetId =
   | "auth-03-setup-nudge"
   | "auth-03-mfa-cooling";
 
+export type {
+  PlanIntent,
+  SignupErrorCode,
+  SignupErrorPayload,
+  TenantSignupInput,
+  TenantSignupOutcome,
+  TenantSignupSuccess,
+} from "./signupTypes";
+

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import type { EmailSignInInput, SsoProvider } from "@/lib/auth/types";
 import { AuthTextField } from "../primitives/AuthTextField";
@@ -131,6 +132,16 @@ export function EmailSignInForm({
           pendingLabel="Signing in..."
         />
       </form>
+
+      <p className="text-center text-[12.5px] text-muted">
+        New to JapraERP?{" "}
+        <Link
+          href="/signup"
+          className="font-medium text-accent transition-colors hover:underline"
+        >
+          Start 14-day free trial
+        </Link>
+      </p>
     </div>
   );
 }

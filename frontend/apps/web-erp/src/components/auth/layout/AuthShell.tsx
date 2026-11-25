@@ -7,6 +7,9 @@ import { AuthHelpMenu } from "./AuthHelpMenu";
 interface AuthShellProps {
   showBackToSignIn: boolean;
   onBackToSignIn?: () => void;
+  domainLabel?: string;
+  headerRight?: ReactNode;
+  footerRight?: ReactNode;
   showcase: ReactNode;
   children: ReactNode;
 }
@@ -14,6 +17,9 @@ interface AuthShellProps {
 export function AuthShell({
   showBackToSignIn,
   onBackToSignIn,
+  domainLabel = "app.japra.com",
+  headerRight,
+  footerRight,
   showcase,
   children,
 }: AuthShellProps) {
@@ -36,10 +42,12 @@ export function AuthShell({
 
           <div className="flex items-center gap-2">
             <span className="rounded-md border border-line bg-surface-2 px-2 py-1 font-mono text-[11px] text-muted">
-              app.japra.com
+              {domainLabel}
             </span>
 
-            {showBackToSignIn && onBackToSignIn ? (
+            {headerRight !== undefined ? (
+              headerRight
+            ) : showBackToSignIn && onBackToSignIn ? (
               <button
                 type="button"
                 onClick={onBackToSignIn}
@@ -62,6 +70,7 @@ export function AuthShell({
         {/* Bottom legal footer */}
         <footer className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[11.5px] text-muted">
           <span>© 2026 PT Japra Solusi Teknologi</span>
+          {footerRight}
         </footer>
       </div>
 

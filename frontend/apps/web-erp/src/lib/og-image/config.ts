@@ -1,4 +1,4 @@
-export type OgImageVariant = "home" | "pricing" | "about" | "login";
+export type OgImageVariant = "home" | "pricing" | "about" | "login" | "signup";
 
 export const OG_IMAGE_SIZE = { width: 1200, height: 630 };
 export const OG_IMAGE_VERSION = "2";
@@ -65,5 +65,17 @@ export const OG_VARIANTS: Record<OgImageVariant, OgVariantContent> = {
       { label: "Email · SSO · Staff ID" },
     ],
     routeLabel: "japra.com/login",
+  },
+  signup: {
+    badge: "JAPRA.COM/SIGNUP // 14-DAY FREE TRIAL",
+    headlinePrimary: "CREATE YOUR WORKSPACE.",
+    headlineSoft: "MULTI-BRANCH ERP, POS & SOD IN MINUTES.",
+    summary:
+      "Start a 14-day free trial with no credit card required. Adaptive 6-step UMKM or 7-step PT/CV onboarding with instant sandbox preview.",
+    specs: [
+      { label: "14-Day Free Trial", accent: true },
+      { label: "No Credit Card · UU PDP" },
+    ],
+    routeLabel: "japra.com/signup",
   },
 };
