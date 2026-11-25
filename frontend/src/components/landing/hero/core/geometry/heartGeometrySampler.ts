@@ -6,47 +6,23 @@ import {
   Vector3,
 } from "three";
 import { MeshSurfaceSampler } from "three/examples/jsm/math/MeshSurfaceSampler.js";
-import { buildStaticKnotMeshGeometry } from "./staticKnotGeometry";
 import {
-  centerHeartPositions,
+  allocateMorphRawArrays,
+  createSeededRng,
+  finalizeAndCacheMorphBuffers,
+  getMorphBufferCache,
+  type SampledMorphBuffers,
+} from "./morphBufferHelpers";
+import { buildStaticKnotMeshGeometry } from "./ribbonGeometry";
+import {
+  createStratifiedHeartPointSampler,
   heartF,
   sampleHeartPoints,
-  sampleSingleHeartPointAt,
 } from "./taubinHeartSampler";
 
-export { heartF, sampleHeartPoints };
-
-export type SampledMorphBuffers = {
-  pointCount: number;
-  knotPositions: Float32Array;
-  knotNormals: Float32Array;
-  heartPositions: Float32Array;
-  heartNormals: Float32Array;
-  delays: Float32Array;
-  knotHeight: number;
-};
-
-const MORPH_CACHE_KEY = Symbol.for("japra.heroMorphBufferCache");
-
-function getMorphBufferCache(): Map<number, SampledMorphBuffers> {
-  const g = globalThis as Record<symbol, Map<number, SampledMorphBuffers> | undefined>;
-  if (!g[MORPH_CACHE_KEY]) {
-    g[MORPH_CACHE_KEY] = new Map<number, SampledMorphBuffers>();
-  }
-  return g[MORPH_CACHE_KEY]!;
-}
+export { heartF, sampleHeartPoints, type SampledMorphBuffers };
 
 const morphBufferCache = getMorphBufferCache();
-
-function createSeededRng(seed: number): () => number {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) | 0;
-    let t = Math.imul(state ^ (state >>> 15), 1 | state);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 export type MorphBufferJob = {
   /** Advances sampling up to `budgetMs`; returns buffers once complete, or `null` if more work remains. */
@@ -75,17 +51,12 @@ export function createMorphBufferJob(
   }
 
   const rng = createSeededRng(0x4a415052 + pointCount);
+  const sampleHeartPoint = createStratifiedHeartPointSampler(pointCount, rng);
   const staticKnotGeo = buildStaticKnotMeshGeometry();
   const dummyMat = new MeshBasicMaterial();
-  const tempKnotMesh = new Mesh(staticKnotGeo, dummyMat);
-  const sampler = new MeshSurfaceSampler(tempKnotMesh).build();
+  const sampler = new MeshSurfaceSampler(new Mesh(staticKnotGeo, dummyMat)).build();
 
-  const knotPositions = new Float32Array(pointCount * 3);
-  const knotNormals = new Float32Array(pointCount * 3);
-  const heartPositions = new Float32Array(pointCount * 3);
-  const heartNormals = new Float32Array(pointCount * 3);
-  const delays = new Float32Array(pointCount);
-
+  const arrays = allocateMorphRawArrays(pointCount);
   const knotQuat = new Quaternion().setFromEuler(knotBaseEuler);
   const tmpPos = new Vector3();
   const tmpNorm = new Vector3();
@@ -107,6 +78,7 @@ export function createMorphBufferJob(
   };
 
   const sampleBatch = (endIdx: number) => {
+    const { knotPositions, knotNormals, heartPositions, heartNormals, delays } = arrays;
     for (; index < endIdx; index++) {
       sampler.sample(tmpPos, tmpNorm);
       tmpPos.applyQuaternion(knotQuat);
@@ -116,17 +88,15 @@ export function createMorphBufferJob(
       knotPositions[offset] = tmpPos.x;
       knotPositions[offset + 1] = tmpPos.y;
       knotPositions[offset + 2] = tmpPos.z;
-
       knotNormals[offset] = tmpNorm.x;
       knotNormals[offset + 1] = tmpNorm.y;
       knotNormals[offset + 2] = tmpNorm.z;
-
       delays[index] = rng();
 
       if (tmpPos.y < knotMinY) knotMinY = tmpPos.y;
       if (tmpPos.y > knotMaxY) knotMaxY = tmpPos.y;
 
-      const [hx, hy, hz] = sampleSingleHeartPointAt(index, rng, heartPositions, heartNormals);
+      const [hx, hy, hz] = sampleHeartPoint(index, heartPositions, heartNormals);
       sumX += hx;
       sumY += hy;
       sumZ += hz;
@@ -136,24 +106,15 @@ export function createMorphBufferJob(
   const finalize = (): SampledMorphBuffers => {
     if (finalized) return finalized;
     disposeTemp();
-
-    const knotHeight = Math.max(0.5, knotMaxY - knotMinY);
-    const rawHeartHeight = centerHeartPositions(heartPositions, pointCount, sumX, sumY, sumZ);
-    const heightScale = knotHeight / rawHeartHeight;
-    for (let i = 0; i < heartPositions.length; i++) {
-      heartPositions[i] *= heightScale;
-    }
-
-    finalized = {
+    finalized = finalizeAndCacheMorphBuffers(
       pointCount,
-      knotPositions,
-      knotNormals,
-      heartPositions,
-      heartNormals,
-      delays,
-      knotHeight,
-    };
-    morphBufferCache.set(pointCount, finalized);
+      arrays,
+      knotMinY,
+      knotMaxY,
+      sumX,
+      sumY,
+      sumZ,
+    );
     return finalized;
   };
 
@@ -167,7 +128,6 @@ export function createMorphBufferJob(
       sampleBatch(Math.min(pointCount, index + chunkSize));
       if (performance.now() - startMs >= budgetMs) break;
     }
-
     return index >= pointCount ? finalize() : null;
   };
 
@@ -177,11 +137,7 @@ export function createMorphBufferJob(
     return finalize();
   };
 
-  return {
-    step,
-    finishSync,
-    dispose: disposeTemp,
-  };
+  return { step, finishSync, dispose: disposeTemp };
 }
 
 /**

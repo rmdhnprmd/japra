@@ -1,10 +1,7 @@
 import {
-  BufferAttribute,
-  BufferGeometry,
   NormalBlending,
   Points,
   ShaderMaterial,
-  StaticDrawUsage,
   type Group,
 } from "three";
 import { MOBILE_BREAKPOINT_PX } from "../math/heroCoreMath";
@@ -13,10 +10,11 @@ import {
   INTRO_POINTS_VERTEX_SHADER,
 } from "../shaders/introPointsShaders";
 import { clearCachedIntroPoses, type UnpackedIntroPoses } from "./introMorphBinary";
+import { createIntroPointsBuffers } from "./introPointsBuffers";
 
-const DESKTOP_INTRO_POINTS = 24000;
-const MOBILE_INTRO_POINTS = 13000;
-const MIN_INTRO_POINTS = 6000;
+const DESKTOP_INTRO_POINTS = 40000;
+const MOBILE_INTRO_POINTS = 22000;
+const MIN_INTRO_POINTS = 12000;
 
 export type IntroPointsUniforms = {
   uMorphScaled: { value: number };
@@ -24,12 +22,14 @@ export type IntroPointsUniforms = {
   uAnimTime: { value: number };
   uBreathAmp: { value: number };
   uMorphArc: { value: number };
+  uKnotMorph: { value: number };
   uPointSize: { value: number };
   uPixelRatio: { value: number };
   uCamDist: { value: number };
   uBgMorph: { value: number };
   uIntroFade: { value: number };
   uScanFreq: { value: number };
+  uStageFreqScale: { value: number };
   uAaWidth: { value: number };
   uScanDrift: { value: number };
 };
@@ -43,8 +43,19 @@ export type IntroMorphSubsystem = {
   setPointRatio: (ratio: number) => void;
   syncDepthWrite: (fade: number) => void;
   getKnotHeight: () => number;
+  getActiveDrawRatio: () => number;
   dispose: () => void;
 };
+
+function resolveIntroTierMax(viewportWidth: number, maxPoints: number): number {
+  const tierLimit =
+    viewportWidth < MOBILE_BREAKPOINT_PX ? MOBILE_INTRO_POINTS : DESKTOP_INTRO_POINTS;
+  return Math.min(maxPoints, tierLimit);
+}
+
+function clampIntroPointRatio(ratio: number): number {
+  return Math.max(0.25, Math.min(1, ratio));
+}
 
 export function createIntroMorphSubsystem(params: {
   poses: UnpackedIntroPoses;
@@ -55,24 +66,7 @@ export function createIntroMorphSubsystem(params: {
 }): IntroMorphSubsystem {
   const { poses, assembly, initialWidth, initialPointRatio, uniforms } = params;
   const maxPoints = poses.pointCount;
-
-  const posAArr = new Float32Array(poses.positions[0]);
-  const normAArr = new Float32Array(poses.normals[0]);
-  const posBArr = new Float32Array(poses.positions[Math.min(1, poses.poseCount - 1)]);
-  const normBArr = new Float32Array(poses.normals[Math.min(1, poses.poseCount - 1)]);
-
-  const geometry = new BufferGeometry();
-  const posAAttr = new BufferAttribute(posAArr, 3).setUsage(StaticDrawUsage);
-  const normAAttr = new BufferAttribute(normAArr, 3).setUsage(StaticDrawUsage);
-  const posBAttr = new BufferAttribute(posBArr, 3).setUsage(StaticDrawUsage);
-  const normBAttr = new BufferAttribute(normBArr, 3).setUsage(StaticDrawUsage);
-  const delayAttr = new BufferAttribute(poses.delays, 1).setUsage(StaticDrawUsage);
-
-  geometry.setAttribute("position", posAAttr);
-  geometry.setAttribute("aNormA", normAAttr);
-  geometry.setAttribute("aPosB", posBAttr);
-  geometry.setAttribute("aNormB", normBAttr);
-  geometry.setAttribute("aDelay", delayAttr);
+  const buffers = createIntroPointsBuffers(poses);
 
   const material = new ShaderMaterial({
     vertexShader: INTRO_POINTS_VERTEX_SHADER,
@@ -84,24 +78,22 @@ export function createIntroMorphSubsystem(params: {
     depthTest: true,
   });
 
-  const points = new Points(geometry, material);
+  const points = new Points(buffers.geometry, material);
   points.frustumCulled = false;
   points.renderOrder = 2;
   assembly.add(points);
 
-  let currentPair = 0;
-  let tierMax = Math.min(
-    maxPoints,
-    initialWidth < MOBILE_BREAKPOINT_PX ? MOBILE_INTRO_POINTS : DESKTOP_INTRO_POINTS,
-  );
-  let pointRatio = Math.max(0.25, Math.min(1, initialPointRatio));
+  let tierMax = resolveIntroTierMax(initialWidth, maxPoints);
+  let pointRatio = clampIntroPointRatio(initialPointRatio);
+  let activeDrawCount = tierMax;
 
   const applyDrawRange = () => {
     const target = Math.max(
       MIN_INTRO_POINTS,
       Math.min(tierMax, Math.floor(tierMax * pointRatio)),
     );
-    geometry.setDrawRange(0, Math.min(maxPoints, target));
+    activeDrawCount = Math.min(maxPoints, target);
+    buffers.setDrawCount(activeDrawCount);
   };
   applyDrawRange();
 
@@ -112,51 +104,34 @@ export function createIntroMorphSubsystem(params: {
     material,
     uniforms,
     setPosePair: (pairIndex: number) => {
-      if (disposed) return;
-      const clampedPair = Math.max(0, Math.min(poses.poseCount - 2, pairIndex));
-      if (clampedPair === currentPair) return;
-      currentPair = clampedPair;
-
-      posAArr.set(poses.positions[clampedPair]);
-      normAArr.set(poses.normals[clampedPair]);
-      posBArr.set(poses.positions[clampedPair + 1]);
-      normBArr.set(poses.normals[clampedPair + 1]);
-
-      posAAttr.needsUpdate = true;
-      normAAttr.needsUpdate = true;
-      posBAttr.needsUpdate = true;
-      normBAttr.needsUpdate = true;
+      if (!disposed) buffers.setPosePair(pairIndex);
     },
     syncPointTier: (viewportWidth: number) => {
       if (disposed) return;
-      const nextMax = Math.min(
-        maxPoints,
-        viewportWidth < MOBILE_BREAKPOINT_PX ? MOBILE_INTRO_POINTS : DESKTOP_INTRO_POINTS,
-      );
+      const nextMax = resolveIntroTierMax(viewportWidth, maxPoints);
       if (nextMax === tierMax) return;
       tierMax = nextMax;
       applyDrawRange();
     },
     setPointRatio: (ratio: number) => {
       if (disposed) return;
-      const clamped = Math.max(0.25, Math.min(1, ratio));
+      const clamped = clampIntroPointRatio(ratio);
       if (clamped === pointRatio) return;
       pointRatio = clamped;
       applyDrawRange();
     },
     syncDepthWrite: (fade: number) => {
-      if (disposed) return;
-      material.depthWrite = fade >= 0.99;
+      if (!disposed) material.depthWrite = fade >= 0.99;
     },
     getKnotHeight: () => poses.knotHeight,
+    getActiveDrawRatio: () => (tierMax > 0 ? activeDrawCount / tierMax : 1),
     dispose: () => {
       if (disposed) return;
       disposed = true;
       assembly.remove(points);
-      geometry.dispose();
+      buffers.dispose();
       material.dispose();
       clearCachedIntroPoses();
     },
   };
 }
-

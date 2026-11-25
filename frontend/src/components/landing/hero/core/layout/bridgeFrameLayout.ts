@@ -1,108 +1,64 @@
 import { bridgeParams } from "../../../content/bridgeContent";
 import {
   HALF_FOV_TAN,
-  HEART_BOTTOM_EXTENT_RATIO,
-  HEART_HALF_WIDTH_RATIO,
-  HEART_TOP_EXTENT_RATIO,
   KNOT_PROJ_HEIGHT_UNITS,
   KNOT_PROJ_WIDTH_UNITS,
   MOBILE_BREAKPOINT_PX,
 } from "../math/heroCoreMath";
+import { readRootRemScale } from "./bridgeLayoutDom";
+import {
+  clampViewportDims,
+  computeBridgeCenter,
+  type BridgeFrameLayout,
+  type BridgeLayoutMetrics,
+  type BridgeViewportCenter,
+} from "./bridgeLayoutTypes";
 
-export type BridgeFrameLayout = {
-  viewportWidth: number;
-  viewportHeight: number;
-  isMobile: boolean;
-  centerXPx: number;
-  centerYPx: number;
-  centerXPercent: string;
-  centerYPercent: string;
-  compactW: number;
-  compactH: number;
-  expandedW: number;
-  expandedH: number;
-  frameLeftPx: number;
-  frameRightPx: number;
-  frameTopPx: number;
-  frameBottomPx: number;
-  navBottomPx: number;
-  outerGapPx: number;
-  dxLeft: number;
-  dxRight: number;
-  dxMid: number;
-  dyTop: number;
-  dyBottom: number;
-  dyMid: number;
-  sx: number;
-  sy: number;
-  originXPercent: string;
-  originYPercent: string;
-};
+export { computeTargetHeartLayout } from "./bridgeHeartLayout";
+export { applyBridgeLayoutCssVars, readRootRemScale } from "./bridgeLayoutDom";
+export type {
+  BridgeFrameLayout,
+  BridgeLayoutMetrics,
+  ComputedHeartLayout,
+} from "./bridgeLayoutTypes";
 
-export type BridgeLayoutMetrics = {
-  viewportWidth: number;
-  viewportHeight: number;
-  headlineHeightPx: number;
-  frameLeftPx: number;
-  frameRightPx: number;
-  frameTopPx: number;
-  frameBottomPx: number;
-};
+const DESKTOP_NAV_BREAKPOINT_PX = 1024;
+const SM_NAV_BREAKPOINT_PX = 640;
+const NAV_HEIGHT_DESKTOP_REM_PX = 58;
+const NAV_HEIGHT_SM_REM_PX = 78;
+const NAV_HEIGHT_XS_REM_PX = 76;
 
-export type ComputedHeartLayout = {
-  restHeightPx: number;
-  maxBeatTopPx: number;
-  maxBeatBottomPx: number;
-  heartHeightFraction: number;
-};
+const BASE_CAMERA_Z = 6.2;
+const PORTRAIT_CAMERA_Z_SLOPE = 2.6;
+const COMPACT_KNOT_Z = -0.65;
+const COMPACT_SCALE_MOBILE = 0.17;
+const COMPACT_SCALE_DESKTOP = 0.25;
+const COMPACT_MAX_FILL_RATIO = 0.88;
 
-/**
- * Reads root rem scale once per layout pass. Call BEFORE any DOM writes to avoid layout thrashing.
- */
-export function readRootRemScale(): number {
-  if (typeof document === "undefined") return 1;
-  return (Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) / 16;
-}
+type ExpandedFrameBounds = Pick<
+  BridgeFrameLayout,
+  | "expandedW"
+  | "expandedH"
+  | "frameLeftPx"
+  | "frameRightPx"
+  | "frameTopPx"
+  | "frameBottomPx"
+  | "navBottomPx"
+  | "outerGapPx"
+>;
 
-/**
- * Computes the single-source-of-truth center anchor, compact Phase 2 dimensions (~4:3 around knot),
- * and full-width symmetric Phase 3 expanded dimensions inside safe viewport margins.
- */
-export function computeBridgeFrameLayout(
-  viewportWidth: number,
-  viewportHeight: number,
-  remScale = readRootRemScale(),
-): BridgeFrameLayout {
-  const safeW = Math.max(300, viewportWidth);
-  const safeH = Math.max(300, viewportHeight);
-  const isMobile = safeW < MOBILE_BREAKPOINT_PX;
-
-  const normX = 0.5 + bridgeParams.HEART_OFFSET_X * 0.5;
-  const normY = 0.5 - bridgeParams.HEART_OFFSET_Y * 0.5;
-  const centerXPx = safeW * normX;
-  const centerYPx = safeH * normY;
-  const centerXPercent = `${(normX * 100).toFixed(4)}%`;
-  const centerYPercent = `${(normY * 100).toFixed(4)}%`;
-
-  const aspect = safeW / safeH;
-  const camZ = aspect < 1 ? 6.2 + (1 - aspect) * 2.6 : 6.2;
-  const compactScale = isMobile ? 0.17 : 0.25;
-  const depthAtCompact = camZ - -0.65;
-  const visibleHAtCompact = 2 * depthAtCompact * HALF_FOV_TAN;
-  const pxPerUnitAtCompact = safeH / visibleHAtCompact;
-
-  const knotW = KNOT_PROJ_WIDTH_UNITS * compactScale * pxPerUnitAtCompact;
-  const knotH = KNOT_PROJ_HEIGHT_UNITS * compactScale * pxPerUnitAtCompact;
-
-  const padRatio = Math.max(0.08, Math.min(0.24, bridgeParams.FRAME_PADDING_RATIO));
-  const frameAspect = Math.max(1.05, bridgeParams.FRAME_COMPACT_ASPECT);
-
-  const minCompactW = knotW * (1 + 2 * padRatio);
-  const minCompactH = knotH * (1 + 2 * padRatio);
-  const rawCompactH = Math.max(minCompactH, minCompactW / frameAspect);
-
-  const isDesktopNav = safeW >= 1024;
-  const navBottomPx = (isDesktopNav ? 58 : safeW >= 640 ? 78 : 76) * remScale;
+function computeExpandedBounds(
+  safeW: number,
+  safeH: number,
+  remScale: number,
+): ExpandedFrameBounds {
+  const isDesktopNav = safeW >= DESKTOP_NAV_BREAKPOINT_PX;
+  const navBasePx = isDesktopNav
+    ? NAV_HEIGHT_DESKTOP_REM_PX
+    : safeW >= SM_NAV_BREAKPOINT_PX
+      ? NAV_HEIGHT_SM_REM_PX
+      : NAV_HEIGHT_XS_REM_PX;
+  const navBottomPx = navBasePx * remScale;
 
   const minViewportDim = Math.min(safeW, safeH);
   const outerGapPx = Math.round(Math.min(48, Math.max(14, minViewportDim * 0.038)));
@@ -116,41 +72,7 @@ export function computeBridgeFrameLayout(
   const frameBottomPx = Math.max(frameTopPx + 140, safeH - outerGapPx);
   const expandedH = Math.max(140, frameBottomPx - frameTopPx);
 
-  const availHalfW = Math.max(60, Math.min(centerXPx - frameLeftPx, frameRightPx - centerXPx));
-  const availHalfH = Math.max(50, Math.min(centerYPx - frameTopPx, frameBottomPx - centerYPx));
-  const maxCompactH = Math.min(availHalfH * 2 * 0.88, (availHalfW * 2 * 0.88) / frameAspect);
-  const compactH = Math.min(rawCompactH, maxCompactH);
-  const compactW = compactH * frameAspect;
-
-  const compactLeft = centerXPx - compactW * 0.5;
-  const compactRight = centerXPx + compactW * 0.5;
-  const compactTop = centerYPx - compactH * 0.5;
-  const compactBottom = centerYPx + compactH * 0.5;
-
-  const dxLeft = Math.max(0, compactLeft - frameLeftPx);
-  const dxRight = Math.max(0, frameRightPx - compactRight);
-  const dxMid = (dxLeft - dxRight) * 0.5;
-
-  const dyTop = Math.max(0, compactTop - frameTopPx);
-  const dyBottom = Math.max(0, frameBottomPx - compactBottom);
-  const dyMid = (dyTop - dyBottom) * 0.5;
-
-  const sx = expandedW > 0 ? Math.max(0.12, Math.min(1, compactW / expandedW)) : 0.35;
-  const sy = expandedH > 0 ? Math.max(0.12, Math.min(1, compactH / expandedH)) : 0.35;
-
-  const originXPercent = `${(((centerXPx - frameLeftPx) / expandedW) * 100).toFixed(4)}%`;
-  const originYPercent = `${(((centerYPx - frameTopPx) / expandedH) * 100).toFixed(4)}%`;
-
   return {
-    viewportWidth: safeW,
-    viewportHeight: safeH,
-    isMobile,
-    centerXPx,
-    centerYPx,
-    centerXPercent,
-    centerYPercent,
-    compactW,
-    compactH,
     expandedW,
     expandedH,
     frameLeftPx,
@@ -159,6 +81,76 @@ export function computeBridgeFrameLayout(
     frameBottomPx,
     navBottomPx,
     outerGapPx,
+  };
+}
+
+function computeCompactSize(
+  safeW: number,
+  safeH: number,
+  isMobile: boolean,
+  center: BridgeViewportCenter,
+  expanded: ExpandedFrameBounds,
+) {
+  const aspect = safeW / safeH;
+  const camZ = aspect < 1 ? BASE_CAMERA_Z + (1 - aspect) * PORTRAIT_CAMERA_Z_SLOPE : BASE_CAMERA_Z;
+  const compactScale = isMobile ? COMPACT_SCALE_MOBILE : COMPACT_SCALE_DESKTOP;
+  const depthAtCompact = camZ - COMPACT_KNOT_Z;
+  const visibleHAtCompact = 2 * depthAtCompact * HALF_FOV_TAN;
+  const pxPerUnitAtCompact = safeH / visibleHAtCompact;
+
+  const knotW = KNOT_PROJ_WIDTH_UNITS * compactScale * pxPerUnitAtCompact;
+  const knotH = KNOT_PROJ_HEIGHT_UNITS * compactScale * pxPerUnitAtCompact;
+
+  const padRatio = Math.max(0.08, Math.min(0.24, bridgeParams.FRAME_PADDING_RATIO));
+  const frameAspect = Math.max(1.05, bridgeParams.FRAME_COMPACT_ASPECT);
+
+  const minCompactW = knotW * (1 + 2 * padRatio);
+  const minCompactH = knotH * (1 + 2 * padRatio);
+  const rawCompactH = Math.max(minCompactH, minCompactW / frameAspect);
+
+  const availHalfW = Math.max(
+    60,
+    Math.min(center.centerXPx - expanded.frameLeftPx, expanded.frameRightPx - center.centerXPx),
+  );
+  const availHalfH = Math.max(
+    50,
+    Math.min(center.centerYPx - expanded.frameTopPx, expanded.frameBottomPx - center.centerYPx),
+  );
+  const maxCompactH = Math.min(
+    availHalfH * 2 * COMPACT_MAX_FILL_RATIO,
+    (availHalfW * 2 * COMPACT_MAX_FILL_RATIO) / frameAspect,
+  );
+  const compactH = Math.min(rawCompactH, maxCompactH);
+  return { compactW: compactH * frameAspect, compactH };
+}
+
+function computeFrameDeltas(
+  center: BridgeViewportCenter,
+  compact: { compactW: number; compactH: number },
+  expanded: ExpandedFrameBounds,
+) {
+  const compactLeft = center.centerXPx - compact.compactW * 0.5;
+  const compactRight = center.centerXPx + compact.compactW * 0.5;
+  const compactTop = center.centerYPx - compact.compactH * 0.5;
+  const compactBottom = center.centerYPx + compact.compactH * 0.5;
+
+  const dxLeft = Math.max(0, compactLeft - expanded.frameLeftPx);
+  const dxRight = Math.max(0, expanded.frameRightPx - compactRight);
+  const dxMid = (dxLeft - dxRight) * 0.5;
+
+  const dyTop = Math.max(0, compactTop - expanded.frameTopPx);
+  const dyBottom = Math.max(0, expanded.frameBottomPx - compactBottom);
+  const dyMid = (dyTop - dyBottom) * 0.5;
+
+  const sx =
+    expanded.expandedW > 0 ? Math.max(0.12, Math.min(1, compact.compactW / expanded.expandedW)) : 0.35;
+  const sy =
+    expanded.expandedH > 0 ? Math.max(0.12, Math.min(1, compact.compactH / expanded.expandedH)) : 0.35;
+
+  const originXPercent = `${(((center.centerXPx - expanded.frameLeftPx) / expanded.expandedW) * 100).toFixed(4)}%`;
+  const originYPercent = `${(((center.centerYPx - expanded.frameTopPx) / expanded.expandedH) * 100).toFixed(4)}%`;
+
+  return {
     dxLeft,
     dxRight,
     dxMid,
@@ -172,54 +164,31 @@ export function computeBridgeFrameLayout(
   };
 }
 
-const lastAppliedLayoutSig = new WeakMap<HTMLElement, string>();
+/**
+ * Computes the single-source-of-truth center anchor, compact Phase 2 dimensions (~4:3 around knot),
+ * and full-width symmetric Phase 3 expanded dimensions inside safe viewport margins.
+ */
+export function computeBridgeFrameLayout(
+  viewportWidth: number,
+  viewportHeight: number,
+  remScale = readRootRemScale(),
+): BridgeFrameLayout {
+  const { safeW, safeH } = clampViewportDims(viewportWidth, viewportHeight);
+  const isMobile = safeW < MOBILE_BREAKPOINT_PX;
+  const center = computeBridgeCenter(safeW, safeH);
+  const expanded = computeExpandedBounds(safeW, safeH, remScale);
+  const compact = computeCompactSize(safeW, safeH, isMobile, center, expanded);
+  const deltas = computeFrameDeltas(center, compact, expanded);
 
-/** Writes shared center & frame boundary CSS variables onto the Bridge DOM nodes (cached to skip unchanged writes). */
-export function applyBridgeLayoutCssVars(
-  bridgeSectionEl: HTMLElement | null,
-  frameEl: HTMLElement | null,
-  layout: BridgeFrameLayout,
-): void {
-  if (bridgeSectionEl) {
-    const fLeft = `${layout.frameLeftPx.toFixed(2)}px`;
-    const fTop = `${layout.frameTopPx.toFixed(2)}px`;
-    const fW = `${layout.expandedW.toFixed(2)}px`;
-    const fH = `${layout.expandedH.toFixed(2)}px`;
-    const sig = `${layout.centerXPercent}|${layout.centerYPercent}|${fLeft}|${fTop}|${fW}|${fH}`;
-    if (lastAppliedLayoutSig.get(bridgeSectionEl) !== sig) {
-      lastAppliedLayoutSig.set(bridgeSectionEl, sig);
-      bridgeSectionEl.style.setProperty("--bridge-center-x", layout.centerXPercent);
-      bridgeSectionEl.style.setProperty("--bridge-center-y", layout.centerYPercent);
-      bridgeSectionEl.style.setProperty("--frame-expanded-left", fLeft);
-      bridgeSectionEl.style.setProperty("--frame-expanded-top", fTop);
-      bridgeSectionEl.style.setProperty("--frame-expanded-w", fW);
-      bridgeSectionEl.style.setProperty("--frame-expanded-h", fH);
-    }
-  }
-  if (frameEl) {
-    const dxL = `${layout.dxLeft.toFixed(2)}px`;
-    const dxR = `${layout.dxRight.toFixed(2)}px`;
-    const dxM = `${layout.dxMid.toFixed(2)}px`;
-    const dyT = `${layout.dyTop.toFixed(2)}px`;
-    const dyB = `${layout.dyBottom.toFixed(2)}px`;
-    const dyM = `${layout.dyMid.toFixed(2)}px`;
-    const sx = layout.sx.toFixed(4);
-    const sy = layout.sy.toFixed(4);
-    const sig = `${dxL}|${dxR}|${dxM}|${dyT}|${dyB}|${dyM}|${sx}|${sy}|${layout.originXPercent}|${layout.originYPercent}`;
-    if (lastAppliedLayoutSig.get(frameEl) !== sig) {
-      lastAppliedLayoutSig.set(frameEl, sig);
-      frameEl.style.setProperty("--frame-dx-left", dxL);
-      frameEl.style.setProperty("--frame-dx-right", dxR);
-      frameEl.style.setProperty("--frame-dx-mid", dxM);
-      frameEl.style.setProperty("--frame-dy-top", dyT);
-      frameEl.style.setProperty("--frame-dy-bottom", dyB);
-      frameEl.style.setProperty("--frame-dy-mid", dyM);
-      frameEl.style.setProperty("--frame-sx", sx);
-      frameEl.style.setProperty("--frame-sy", sy);
-      frameEl.style.setProperty("--frame-origin-x", layout.originXPercent);
-      frameEl.style.setProperty("--frame-origin-y", layout.originYPercent);
-    }
-  }
+  return {
+    viewportWidth: safeW,
+    viewportHeight: safeH,
+    isMobile,
+    ...center,
+    ...compact,
+    ...expanded,
+    ...deltas,
+  };
 }
 
 /**
@@ -244,60 +213,3 @@ export function measureBridgeLayoutMetrics(
     frameBottomPx: frameLayout.frameBottomPx,
   };
 }
-
-/**
- * Computes the rest pixel height and peak-beat vertical bounds for the 3D heart so it wraps
- * ~1.3-1.6x around the centered headline while never clipping the viewfinder frame at peak beat.
- */
-export function computeTargetHeartLayout(metrics: BridgeLayoutMetrics): ComputedHeartLayout {
-  const safeW = Math.max(300, metrics.viewportWidth);
-  const safeH = Math.max(300, metrics.viewportHeight);
-  const isDesktop = safeW >= MOBILE_BREAKPOINT_PX;
-
-  const fallbackHeightPx =
-    safeH *
-    (isDesktop
-      ? bridgeParams.HEART_HEIGHT_FRACTION_DESKTOP
-      : bridgeParams.HEART_HEIGHT_FRACTION_MOBILE);
-  const textTargetPx =
-    metrics.headlineHeightPx > 0
-      ? metrics.headlineHeightPx * bridgeParams.HEART_TO_TEXT_HEIGHT_RATIO
-      : fallbackHeightPx;
-
-  const mobileWidthTargetPx = isDesktop ? 0 : safeW * bridgeParams.HEART_MOBILE_WIDTH_RATIO;
-  const mobileTargetPx =
-    metrics.headlineHeightPx > 0
-      ? Math.max(textTargetPx, Math.min(mobileWidthTargetPx, metrics.headlineHeightPx * 1.6))
-      : Math.max(textTargetPx, mobileWidthTargetPx);
-
-  const desiredHeightPx = (isDesktop ? textTargetPx : mobileTargetPx) * bridgeParams.HEART_SCALE;
-
-  const centerX = safeW * 0.5 + bridgeParams.HEART_OFFSET_X * (safeW * 0.5);
-  const centerY = safeH * 0.5 - bridgeParams.HEART_OFFSET_Y * (safeH * 0.5);
-
-  const availLeft = Math.max(24, centerX - metrics.frameLeftPx);
-  const availRight = Math.max(24, metrics.frameRightPx - centerX);
-  const availTop = Math.max(24, centerY - metrics.frameTopPx);
-  const availBottom = Math.max(24, metrics.frameBottomPx - centerY);
-
-  const beatMax = Math.max(1, bridgeParams.HEART_BEAT_MAX_SCALE);
-  const fillRatio = Math.max(0.4, Math.min(1, bridgeParams.HEART_MAX_FRAME_FILL_RATIO));
-
-  const maxFromTop = (availTop * fillRatio) / (HEART_TOP_EXTENT_RATIO * beatMax);
-  const maxFromBottom = (availBottom * fillRatio) / (HEART_BOTTOM_EXTENT_RATIO * beatMax);
-  const maxFromWidth =
-    (Math.min(availLeft, availRight) * fillRatio) / (HEART_HALF_WIDTH_RATIO * beatMax);
-  const maxSafeHeightPx = Math.max(40, Math.min(maxFromTop, maxFromBottom, maxFromWidth));
-
-  const restHeightPx = Math.min(desiredHeightPx, maxSafeHeightPx);
-  const maxBeatTopPx = centerY - restHeightPx * HEART_TOP_EXTENT_RATIO * beatMax;
-  const maxBeatBottomPx = centerY + restHeightPx * HEART_BOTTOM_EXTENT_RATIO * beatMax;
-
-  return {
-    restHeightPx,
-    maxBeatTopPx,
-    maxBeatBottomPx,
-    heartHeightFraction: restHeightPx / safeH,
-  };
-}
-

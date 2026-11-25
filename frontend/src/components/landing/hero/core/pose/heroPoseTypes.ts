@@ -97,6 +97,17 @@ export function setUniformNum(uniform: { value: number }, next: number): void {
   if (uniform.value !== next) uniform.value = next;
 }
 
+/** Exponentially eases pointer coordinates in-place so cursor tilt stays frame-rate independent. */
+export function smoothPosePointer(state: HeroPoseState, dt: number): void {
+  const ptrAlpha = 1 - Math.exp(-4.8 * dt);
+  state.smoothPtrX += (state.pointerX - state.smoothPtrX) * ptrAlpha;
+  state.smoothPtrY += (state.pointerY - state.smoothPtrY) * ptrAlpha;
+}
+
+function getHeartPaletteSignature(): string {
+  return `${bridgeParams.heartColorShadow}|${bridgeParams.heartColorBase}|${bridgeParams.heartColorHighlight}|${bridgeParams.heartGlowColor}|${bridgeParams.ringColor}|${bridgeParams.ringOpacity}`;
+}
+
 /** Allocates shared sRGB palette vectors initialized from `bridgeParams`. */
 export function createHeartPaletteVectors(): HeartPaletteUniforms {
   const shadow = hexToSrgbVec3(bridgeParams.heartColorShadow);
@@ -105,8 +116,7 @@ export function createHeartPaletteVectors(): HeartPaletteUniforms {
   const glow = hexToSrgbVec3(bridgeParams.heartGlowColor);
   const ring = hexToSrgbVec3(bridgeParams.ringColor);
   const scanLit = new Vector3().copy(highlight).lerp(glow, 0.45);
-  const lastSig = `${bridgeParams.heartColorShadow}|${bridgeParams.heartColorBase}|${bridgeParams.heartColorHighlight}|${bridgeParams.heartGlowColor}|${bridgeParams.ringColor}|${bridgeParams.ringOpacity}`;
-  return { shadow, base, highlight, glow, ring, scanLit, lastSig };
+  return { shadow, base, highlight, glow, ring, scanLit, lastSig: getHeartPaletteSignature() };
 }
 
 /** Syncs shared shader uniforms in-place ONLY when `bridgeParams` colors or opacity actually change. */
@@ -114,7 +124,7 @@ export function syncHeartPaletteUniforms(
   palette: HeartPaletteUniforms,
   pulseUniforms: PulseUniforms,
 ): void {
-  const sig = `${bridgeParams.heartColorShadow}|${bridgeParams.heartColorBase}|${bridgeParams.heartColorHighlight}|${bridgeParams.heartGlowColor}|${bridgeParams.ringColor}|${bridgeParams.ringOpacity}`;
+  const sig = getHeartPaletteSignature();
   if (sig === palette.lastSig) return;
   palette.lastSig = sig;
   hexToSrgbVec3(bridgeParams.heartColorShadow, palette.shadow);

@@ -1,49 +1,45 @@
-const TWO_PI = Math.PI * 2;
+import { TWO_PI } from "../math/heroCoreMath";
+import {
+  centerHeartPositions,
+  evalRadialSurfaceHit,
+  HEART_JACOBIAN_MAX,
+  heartF,
+  writeHeartHitAt,
+} from "./taubinHeartMath";
 
-/**
- * Taubin implicit heart surface (z = vertical axis, y = depth):
- * f(x, y, z) = (x^2 + 2.25 y^2 + z^2 - 1)^3 - x^2 z^3 - (9/80) y^2 z^3 = 0
- * Inside is f < 0, outside is f > 0.
- */
-export function heartF(x: number, y: number, z: number): number {
-  const a = x * x + 2.25 * y * y + z * z - 1;
-  return a * a * a - x * x * z * z * z - (9 / 80) * y * y * z * z * z;
-}
+export { centerHeartPositions, heartF };
 
-function evalHeartOutwardNormal(
-  x: number,
-  y: number,
-  z: number,
-  fallbackDx: number,
-  fallbackDy: number,
-  fallbackDz: number,
-): [number, number, number] {
-  const a = x * x + 2.25 * y * y + z * z - 1;
-  const aa3 = 3 * a * a;
-  const z2 = z * z;
-  const z3 = z2 * z;
+const HEART_STRAT_OVERSAMPLE = 2.95;
 
-  const gx = 2 * x * (aa3 - z3);
-  const gy = y * (13.5 * a * a - 0.225 * z3);
-  const gz = z * (2 * aa3 - 3 * z * (x * x + 0.1125 * y * y));
-
-  // Map (gx, gy, gz) -> Three.js (X, Y=gz, Z=gy)
-  const nx = gx;
-  const ny = gz;
-  const nz = gy;
-  const len = Math.hypot(nx, ny, nz);
-
-  if (len > 1e-5) {
-    return [nx / len, ny / len, nz / len];
+function gcd(a: number, b: number): number {
+  let x = a;
+  let y = b;
+  while (y !== 0) {
+    const t = x % y;
+    x = y;
+    y = t;
   }
+  return x;
+}
 
-  const fbLen = Math.hypot(fallbackDx, fallbackDz, fallbackDy) || 1;
-  return [fallbackDx / fbLen, fallbackDz / fbLen, fallbackDy / fbLen];
+function tryWriteHeartHit(
+  i: number,
+  u: number,
+  theta: number,
+  rng: () => number,
+  positions: Float32Array,
+  normals: Float32Array,
+): [number, number, number] | null {
+  const hit = evalRadialSurfaceHit(u, theta);
+  if (rng() * HEART_JACOBIAN_MAX <= hit.areaWeight) {
+    return writeHeartHitAt(i, hit, positions, normals);
+  }
+  return null;
 }
 
 /**
- * Samples a single surface point & outward normal on the implicit heart into `positions`/`normals`
- * at particle index `i`, returning its uncentered `[px, py, pz]`.
+ * Samples a single area-uniform surface point & outward normal on the implicit heart into
+ * `positions`/`normals` at particle index `i`, returning its uncentered `[px, py, pz]`.
  */
 export function sampleSingleHeartPointAt(
   i: number,
@@ -51,77 +47,57 @@ export function sampleSingleHeartPointAt(
   positions: Float32Array,
   normals: Float32Array,
 ): [number, number, number] {
-  const u = rng() * 2 - 1;
-  const theta = rng() * TWO_PI;
-  const s = Math.sqrt(Math.max(0, 1 - u * u));
-  const dx = s * Math.cos(theta);
-  const dy = s * Math.sin(theta);
-  const dz = u;
-
-  let lo = 0;
-  let hi = 2.5;
-  for (let k = 0; k < 28; k++) {
-    const mid = (lo + hi) * 0.5;
-    if (heartF(dx * mid, dy * mid, dz * mid) < 0) {
-      lo = mid;
-    } else {
-      hi = mid;
-    }
+  while (true) {
+    const u = rng() * 2 - 1;
+    const theta = rng() * TWO_PI;
+    const point = tryWriteHeartHit(i, u, theta, rng, positions, normals);
+    if (point) return point;
   }
-
-  const r = (lo + hi) * 0.5;
-  const hx = dx * r;
-  const hy = dy * r;
-  const hz = dz * r;
-
-  // Formula z -> Three.js Y, formula y -> Three.js Z
-  const px = hx;
-  const py = hz;
-  const pz = hy;
-
-  const pIdx = i * 3;
-  positions[pIdx] = px;
-  positions[pIdx + 1] = py;
-  positions[pIdx + 2] = pz;
-
-  const [nx, ny, nz] = evalHeartOutwardNormal(hx, hy, hz, dx, dy, dz);
-  normals[pIdx] = nx;
-  normals[pIdx + 1] = ny;
-  normals[pIdx + 2] = nz;
-
-  return [px, py, pz];
-}
-
-export function centerHeartPositions(
-  positions: Float32Array,
-  n: number,
-  sumX: number,
-  sumY: number,
-  sumZ: number,
-): number {
-  const meanX = sumX / n;
-  const meanY = sumY / n;
-  const meanZ = sumZ / n;
-
-  let minY = Infinity;
-  let maxY = -Infinity;
-
-  for (let i = 0; i < n; i++) {
-    const pIdx = i * 3;
-    positions[pIdx] -= meanX;
-    const y = positions[pIdx + 1] - meanY;
-    positions[pIdx + 1] = y;
-    positions[pIdx + 2] -= meanZ;
-    if (y < minY) minY = y;
-    if (y > maxY) maxY = y;
-  }
-
-  return Math.max(1e-4, maxY - minY);
 }
 
 /**
- * Samples `n` surface points on the star-shaped implicit heart via 28-step radial bisection,
- * centered by subtracting the mean position (raw Three.js Y-up units before knot matching).
+ * Creates an incremental, coprime-strided stratified spherical sampler with surface-area
+ * Jacobian rejection so particles are evenly distributed without lobe holes or Poisson voids,
+ * while every index prefix remains spatially uniform under `setDrawRange`.
+ */
+export function createStratifiedHeartPointSampler(
+  targetPointCount: number,
+  rng: () => number,
+): (i: number, positions: Float32Array, normals: Float32Array) => [number, number, number] {
+  const candidateBudget = Math.max(16, Math.ceil(targetPointCount * HEART_STRAT_OVERSAMPLE));
+  const nu = Math.max(4, Math.round(Math.sqrt(candidateBudget / Math.PI)));
+  const ntheta = Math.max(4, Math.ceil(candidateBudget / nu));
+  const totalCells = nu * ntheta;
+
+  let stride = Math.max(1, Math.floor(totalCells * 0.61803398875));
+  while (gcd(stride, totalCells) !== 1) {
+    stride++;
+  }
+
+  let cellIdx = Math.floor(rng() * totalCells) % totalCells;
+  let cellsVisited = 0;
+
+  return (i: number, positions: Float32Array, normals: Float32Array) => {
+    while (cellsVisited < totalCells) {
+      const currentCell = cellIdx;
+      cellIdx = (cellIdx + stride) % totalCells;
+      cellsVisited++;
+
+      const iu = Math.floor(currentCell / ntheta);
+      const it = currentCell - iu * ntheta;
+      const u = ((iu + rng()) / nu) * 2 - 1;
+      const theta = ((it + rng()) / ntheta) * TWO_PI;
+      const point = tryWriteHeartHit(i, u, theta, rng, positions, normals);
+      if (point) return point;
+    }
+
+    return sampleSingleHeartPointAt(i, rng, positions, normals);
+  };
+}
+
+/**
+ * Samples `n` area-uniform surface points on the star-shaped implicit heart via stratified
+ * radial bisection, centered by subtracting the mean position (raw Three.js Y-up units).
  */
 export function sampleHeartPoints(
   n: number,
@@ -129,13 +105,14 @@ export function sampleHeartPoints(
 ): { positions: Float32Array; normals: Float32Array; height: number } {
   const positions = new Float32Array(n * 3);
   const normals = new Float32Array(n * 3);
+  const sampleNext = createStratifiedHeartPointSampler(n, rng);
 
   let sumX = 0;
   let sumY = 0;
   let sumZ = 0;
 
   for (let i = 0; i < n; i++) {
-    const [px, py, pz] = sampleSingleHeartPointAt(i, rng, positions, normals);
+    const [px, py, pz] = sampleNext(i, positions, normals);
     sumX += px;
     sumY += py;
     sumZ += pz;
@@ -144,4 +121,3 @@ export function sampleHeartPoints(
   const height = centerHeartPositions(positions, n, sumX, sumY, sumZ);
   return { positions, normals, height };
 }
-

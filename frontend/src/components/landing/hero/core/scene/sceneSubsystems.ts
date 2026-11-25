@@ -33,6 +33,7 @@ export type SceneSubsystemsController = {
   getBridge3D: () => Bridge3DSubsystem | null;
   getIntroSubsystem: () => IntroMorphSubsystem | null;
   getKnotHeight: () => number;
+  getPointDrawRatio: () => number;
   loadBridge3D: () => void;
   scheduleBridgeIdleLoad: (initialProgress: number, initialMorph: number) => void;
   ensureReadyForMorph: (pointsFade: number) => void;
@@ -170,6 +171,7 @@ export function createSceneSubsystemsController(
     getBridge3D: () => bridge3D,
     getIntroSubsystem: () => introSubsystem,
     getKnotHeight: () => bridge3D?.morphLoader.getKnotHeight() ?? 3.8,
+    getPointDrawRatio: () => bridge3D?.morphLoader.getActiveDrawRatio() ?? 1,
     loadBridge3D,
     scheduleBridgeIdleLoad,
     ensureReadyForMorph: (pointsFade: number) => {

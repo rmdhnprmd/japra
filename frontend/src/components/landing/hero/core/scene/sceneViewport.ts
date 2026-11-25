@@ -112,7 +112,7 @@ export function createSceneViewportController(
 
     pointsUniforms.uPixelRatio.value = effectiveDpr;
     pointsUniforms.uPointSizeKnot.value = isMobile ? 3.5 : 3.2;
-    pointsUniforms.uPointSizeHeart.value = isMobile ? 4.9 : 4.6;
+    pointsUniforms.uPointSizeHeart.value = isMobile ? 6.2 : 6.8;
     introPointsUniforms.uPixelRatio.value = effectiveDpr;
 
     const scanPitchCssPx = Math.min(7.2, Math.max(4.4, Math.min(width, height) * 0.0074));

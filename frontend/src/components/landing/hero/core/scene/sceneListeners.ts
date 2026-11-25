@@ -5,10 +5,9 @@ import {
   subscribeHeroBridgeProgress,
   subscribeHeroMorphProgress,
 } from "../state/bridgeProgressStore";
-import {
-  type HeroIntroProgress,
-  subscribeHeroIntroProgress,
-} from "../state/introProgressStore";
+import { subscribeHeroIntroProgress } from "../state/introProgressStore";
+import type { HeroSceneRuntimeState } from "./sceneSetup";
+import type { SceneTickerController } from "./sceneTicker";
 import type { SceneViewportController } from "./sceneViewport";
 
 export type HeroSceneListenersDeps = {
@@ -22,26 +21,10 @@ export type HeroSceneListenersDeps = {
   poseState: HeroPoseState;
   knotUniforms: KnotUniforms;
   pointsUniforms: PointsUniforms;
-  reduceMotionQuery: MediaQueryList;
-  isDisposed: () => boolean;
-  canAnimate: () => boolean;
-  isTickerAttached: () => boolean;
-  getState: () => {
-    isIntroActive: boolean;
-    isHeroRevealed: boolean;
-    isInView: boolean;
-    isTabVisible: boolean;
-    isCurtainHidden: boolean;
-  };
-  setIntroProgress: (next: HeroIntroProgress) => void;
-  setCurtainHidden: (hidden: boolean) => void;
-  setInView: (inView: boolean) => void;
-  setTabVisible: (visible: boolean) => void;
-  setContextLost: (lost: boolean) => void;
+  runtime: HeroSceneRuntimeState;
+  ticker: Pick<SceneTickerController, "sync" | "detach" | "isAttached">;
   onHeroReveal: () => void;
   onIntroComplete: () => void;
-  syncLoop: () => void;
-  detachTicker: () => void;
   renderZeroDt: () => void;
 };
 
@@ -62,26 +45,16 @@ export function bindHeroSceneListeners(deps: HeroSceneListenersDeps): () => void
     poseState,
     knotUniforms,
     pointsUniforms,
-    reduceMotionQuery,
-    isDisposed,
-    canAnimate,
-    isTickerAttached,
-    getState,
-    setIntroProgress,
-    setCurtainHidden,
-    setInView,
-    setTabVisible,
-    setContextLost,
+    runtime,
+    ticker,
     onHeroReveal,
     onIntroComplete,
-    syncLoop,
-    detachTicker,
     renderZeroDt,
   } = deps;
 
   const unsubscribeIntroProgress = subscribeHeroIntroProgress((nextProgress) => {
-    setIntroProgress(nextProgress);
-    if (getState().isIntroActive && !isTickerAttached() && canAnimate()) {
+    runtime.introProgress = nextProgress;
+    if (runtime.isIntroActive && !ticker.isAttached() && runtime.canAnimate()) {
       renderZeroDt();
     }
   });
@@ -90,18 +63,18 @@ export function bindHeroSceneListeners(deps: HeroSceneListenersDeps): () => void
     knotUniforms.uProgress.value = progress;
     pointsUniforms.uProgress.value = progress;
 
-    const wasCurtainHidden = getState().isCurtainHidden;
+    const wasCurtainHidden = runtime.isCurtainHidden;
     const nextHidden = progress >= 0.998;
-    setCurtainHidden(nextHidden);
+    runtime.isCurtainHidden = nextHidden;
 
     if (nextHidden) {
-      detachTicker();
+      ticker.detach();
       return;
     }
 
     if (wasCurtainHidden) {
-      syncLoop();
-      if (canAnimate()) renderZeroDt();
+      ticker.sync();
+      if (runtime.canAnimate()) renderZeroDt();
     }
   });
 
@@ -110,24 +83,24 @@ export function bindHeroSceneListeners(deps: HeroSceneListenersDeps): () => void
   });
 
   const onPointerMove = (e: PointerEvent) => {
-    if (!canAnimate()) return;
+    if (!runtime.canAnimate()) return;
     poseState.pointerX = (e.clientX / viewport.getViewportWidth() - 0.5) * 2;
     poseState.pointerY = (e.clientY / viewport.getViewportHeight() - 0.5) * 2;
   };
 
   const onContextLost = (e: Event) => {
     e.preventDefault();
-    setContextLost(true);
+    runtime.isContextLost = true;
     mount.removeAttribute("data-webgl-ready");
-    syncLoop();
+    ticker.sync();
   };
 
   const onContextRestored = () => {
-    setContextLost(false);
+    runtime.isContextLost = false;
     viewport.updateSize(true);
     mount.setAttribute("data-webgl-ready", "true");
     renderZeroDt();
-    syncLoop();
+    ticker.sync();
   };
 
   canvas.addEventListener("webglcontextlost", onContextLost);
@@ -139,10 +112,14 @@ export function bindHeroSceneListeners(deps: HeroSceneListenersDeps): () => void
     if (resizeRafId !== null) return;
     resizeRafId = window.requestAnimationFrame(() => {
       resizeRafId = null;
-      if (isDisposed()) return;
+      if (runtime.disposed) return;
       viewport.updateSize(false);
-      const { isInView, isTabVisible, isCurtainHidden, isHeroRevealed } = getState();
-      if (isInView && isTabVisible && !isCurtainHidden && (!isHeroRevealed || !isTickerAttached())) {
+      if (
+        runtime.isInView &&
+        runtime.isTabVisible &&
+        !runtime.isCurtainHidden &&
+        (!runtime.isHeroRevealed || !ticker.isAttached())
+      ) {
         renderZeroDt();
       }
     });
@@ -161,7 +138,7 @@ export function bindHeroSceneListeners(deps: HeroSceneListenersDeps): () => void
 
   if (document.fonts?.ready && document.fonts.status !== "loaded") {
     void document.fonts.ready.then(() => {
-      if (!isDisposed()) {
+      if (!runtime.disposed) {
         onResize();
       }
     });
@@ -171,9 +148,9 @@ export function bindHeroSceneListeners(deps: HeroSceneListenersDeps): () => void
   const io = new IntersectionObserver(
     (entries) => {
       const nextInView = entries.some((entry) => entry.isIntersecting);
-      if (nextInView !== getState().isInView) {
-        setInView(nextInView);
-        syncLoop();
+      if (nextInView !== runtime.isInView) {
+        runtime.isInView = nextInView;
+        ticker.sync();
       }
     },
     { threshold: 0.01 },
@@ -181,20 +158,20 @@ export function bindHeroSceneListeners(deps: HeroSceneListenersDeps): () => void
   io.observe(ioTarget);
 
   const unsubscribeVisibility = subscribeTabVisibility((visible) => {
-    if (visible !== getState().isTabVisible) {
-      setTabVisible(visible);
-      syncLoop();
+    if (visible !== runtime.isTabVisible) {
+      runtime.isTabVisible = visible;
+      ticker.sync();
     }
   });
 
   const onReduceMotionChange = () => {
-    if (reduceMotionQuery.matches) {
-      detachTicker();
+    if (runtime.reduceMotionQuery.matches) {
+      ticker.detach();
     } else {
-      syncLoop();
+      ticker.sync();
     }
   };
-  reduceMotionQuery.addEventListener("change", onReduceMotionChange);
+  runtime.reduceMotionQuery.addEventListener("change", onReduceMotionChange);
 
   window.addEventListener("pointermove", onPointerMove, { passive: true });
   window.addEventListener("resize", onWindowResize, { passive: true });
@@ -212,7 +189,7 @@ export function bindHeroSceneListeners(deps: HeroSceneListenersDeps): () => void
     ro.disconnect();
     io.disconnect();
     unsubscribeVisibility();
-    reduceMotionQuery.removeEventListener("change", onReduceMotionChange);
+    runtime.reduceMotionQuery.removeEventListener("change", onReduceMotionChange);
     canvas.removeEventListener("webglcontextlost", onContextLost);
     canvas.removeEventListener("webglcontextrestored", onContextRestored);
     window.removeEventListener("pointermove", onPointerMove);

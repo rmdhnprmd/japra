@@ -85,8 +85,12 @@ export function HeroCoreBackground3D() {
         <div
           data-intro-backdrop
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 z-0"
+          className="pointer-events-none absolute inset-0 z-0 bg-[#eef0f4]"
         >
+          <div
+            data-intro-backdrop-dark
+            className="pointer-events-none absolute inset-0 bg-[#121314] opacity-0 will-change-[opacity]"
+          />
           <div data-intro-portal className="pointer-events-none absolute inset-0" />
         </div>
 
