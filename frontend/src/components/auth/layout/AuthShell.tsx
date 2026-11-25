@@ -5,7 +5,6 @@ import { LogoMark } from "@/components/landing/primitives/primitives";
 import { AuthHelpMenu } from "./AuthHelpMenu";
 
 interface AuthShellProps {
-  securityFooterText: string;
   showBackToSignIn: boolean;
   onBackToSignIn?: () => void;
   showcase: ReactNode;
@@ -13,7 +12,6 @@ interface AuthShellProps {
 }
 
 export function AuthShell({
-  securityFooterText,
   showBackToSignIn,
   onBackToSignIn,
   showcase,
@@ -61,10 +59,9 @@ export function AuthShell({
           {children}
         </main>
 
-        {/* Bottom legal & security footer */}
+        {/* Bottom legal footer */}
         <footer className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[11.5px] text-muted">
           <span>© 2026 PT Japra Solusi Teknologi</span>
-          <span className="font-mono text-[11px]">{securityFooterText}</span>
         </footer>
       </div>
 

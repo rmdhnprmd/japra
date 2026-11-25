@@ -1,8 +1,6 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import Link from "next/link";
-import { Sparkles } from "lucide-react";
 import type { EmailSignInInput, SsoProvider } from "@/lib/auth/types";
 import { AuthTextField } from "../primitives/AuthTextField";
 import { PasswordField } from "../primitives/PasswordField";
@@ -133,17 +131,6 @@ export function EmailSignInForm({
           pendingLabel="Signing in..."
         />
       </form>
-
-      <div className="flex items-center justify-center gap-1.5 pt-1 text-[12.5px] text-muted">
-        <Sparkles className="size-3.5 text-accent" aria-hidden />
-        <span>New to JapraERP?</span>
-        <Link
-          href="/#cta"
-          className="font-medium text-ink underline-offset-4 hover:text-accent hover:underline"
-        >
-          Start 14-day free trial
-        </Link>
-      </div>
     </div>
   );
 }

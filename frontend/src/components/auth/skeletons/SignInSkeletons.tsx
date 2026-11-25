@@ -61,10 +61,6 @@ export function EmailSignInSkeleton() {
 
         <SkeletonSubmitButton labelWidth="w-32" />
       </div>
-
-      <div className="flex items-center justify-center pt-1">
-        <SkeletonBlock className="h-3.5 w-56" />
-      </div>
     </div>
   );
 }

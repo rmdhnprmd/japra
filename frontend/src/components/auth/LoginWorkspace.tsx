@@ -39,7 +39,6 @@ export function LoginWorkspace({ initialTab = "email" }: { initialTab?: AuthTab 
       </Suspense>
 
       <AuthShell
-        securityFooterText={showcase.securityFooterText}
         showBackToSignIn={flow.step !== "sign-in"}
         onBackToSignIn={flow.handleBackToSignIn}
         showcase={

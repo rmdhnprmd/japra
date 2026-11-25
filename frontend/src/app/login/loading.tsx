@@ -8,7 +8,6 @@ import {
 export default function LoginLoading() {
   return (
     <AuthShell
-      securityFooterText="Host-Only Cookie · 2FA & Zero JIT SSO"
       showBackToSignIn={false}
       showcase={<AuthShowcasePanelSkeleton variant="auth-01" />}
     >

@@ -4,19 +4,12 @@ import type { ShowcaseVariant } from "./AuthShowcasePanel";
 
 type LoginFlow = ReturnType<typeof useLoginFlow>;
 
-const FOOTER_TEXT_BY_VARIANT: Record<ShowcaseVariant, string> = {
-  "auth-01": "Host-Only Cookie · 2FA & Zero JIT SSO",
-  "auth-02": "5-Attempt Limit · (Staff + Slug + IP)",
-  "auth-03": "Host-Only Cookie · TOTP & FIDO2 WebAuthn",
-};
-
 export interface ShowcaseConfig {
   variant: ShowcaseVariant;
   motionKey: string;
-  securityFooterText: string;
 }
 
-/** Resolves showcase variant, animation key, and footer copy for the active auth step. */
+/** Resolves showcase variant and animation key for the active auth step. */
 export function getShowcaseConfig(
   step: LoginFlow["step"],
   tab: AuthTab,
@@ -35,7 +28,6 @@ export function getShowcaseConfig(
   return {
     variant,
     motionKey,
-    securityFooterText: FOOTER_TEXT_BY_VARIANT[variant],
   };
 }
 
