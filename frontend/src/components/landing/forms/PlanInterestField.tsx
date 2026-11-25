@@ -3,65 +3,59 @@
 import { cn } from "@/lib/utils";
 import { DEMO_FORM_OPTIONS } from "../content/ctaContent";
 import type { PlanInterest } from "../content/types";
-import { ScrambleSlot, useScrambleHover } from "../primitives/ScrambleLink";
+import { BlueprintMarkers, type BlueprintNodeSpec } from "../primitives/BlueprintGrid";
+import { PlanInterestOption } from "./PlanInterestOption";
 
-function PlanInterestOption({
-  value,
-  label,
-  checked,
-  onSelect,
-}: {
-  value: string;
-  label: string;
-  checked: boolean;
-  onSelect: () => void;
-}) {
-  const { displayRef, handlePointerEnter } = useScrambleHover(label);
-
-  return (
-    <label
-      onPointerEnter={handlePointerEnter}
-      data-cursor-mode="morph"
-      data-cursor-lavender={checked ? "true" : undefined}
-      className={cn(
-        "scramble-link group inline-flex min-h-[38px] cursor-pointer items-center justify-center rounded-sm border border-dotted px-3.5 py-2 font-mono text-xs uppercase tracking-[0.04em] transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent",
-        checked
-          ? "border-accent bg-accent-soft text-accent"
-          : "border-line bg-[#121314] text-muted hover:border-line-strong hover:text-ink",
-      )}
-    >
-      <input
-        type="radio"
-        name="plan_interest"
-        value={value}
-        checked={checked}
-        onChange={onSelect}
-        className="sr-only"
-      />
-      <ScrambleSlot label={label} displayRef={displayRef} />
-    </label>
-  );
+function getPlanTileNodes(index: number, total: number): readonly BlueprintNodeSpec[] {
+  const nodes: BlueprintNodeSpec[] = [];
+  if (index === 0) {
+    nodes.push({ corner: "tl", mode: "tee-right" });
+  }
+  if (index < total - 1) {
+    nodes.push(
+      { corner: "tr", mode: "tee-down" },
+      { corner: "br", mode: "tee-up" },
+    );
+  } else {
+    nodes.push({ corner: "tr", mode: "tee-left" });
+  }
+  return nodes;
 }
 
 export function PlanInterestField({
   value,
   onChange,
+  cellClassName,
+  nodes,
 }: {
   value: PlanInterest;
   onChange: (plan: PlanInterest) => void;
+  cellClassName?: string;
+  nodes?: readonly BlueprintNodeSpec[];
 }) {
+  const options = DEMO_FORM_OPTIONS.planInterest;
+
   return (
-    <fieldset>
-      <legend className="font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-muted">
-        Plan interest
-      </legend>
-      <div className="mt-2 flex flex-wrap gap-2">
-        {DEMO_FORM_OPTIONS.planInterest.map((option) => (
+    <fieldset className={cn("relative flex flex-col justify-between", cellClassName)}>
+      <BlueprintMarkers nodes={nodes} />
+      <legend className="sr-only">Plan interest</legend>
+      <div className="px-5 pt-4 pb-3 sm:px-6 sm:pt-5 sm:pb-3">
+        <span
+          aria-hidden="true"
+          className="block font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-[var(--nc-muted)]"
+        >
+          Plan interest
+        </span>
+      </div>
+      <div className="bp-border-t relative grid flex-1 grid-cols-3">
+        {options.map((option, idx) => (
           <PlanInterestOption
             key={option.value}
             value={option.value}
             label={option.label}
             checked={value === option.value}
+            hasRightBorder={idx < options.length - 1}
+            nodes={getPlanTileNodes(idx, options.length)}
             onSelect={() => onChange(option.value)}
           />
         ))}
@@ -69,4 +63,3 @@ export function PlanInterestField({
     </fieldset>
   );
 }
-
