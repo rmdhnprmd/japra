@@ -48,5 +48,18 @@ class Role extends Model
         return $this->belongsToMany(User::class, 'role_user', 'role_id', 'user_id')
             ->withPivot('tenant_id');
     }
+
+    public function permissions(): BelongsToMany
+    {
+        return $this->belongsToMany(Permission::class, 'role_permission', 'role_id', 'permission_id');
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function permissionCodes(): array
+    {
+        return $this->permissions->pluck('code')->values()->all();
+    }
 }
 

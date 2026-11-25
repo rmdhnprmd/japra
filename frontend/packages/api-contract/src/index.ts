@@ -189,4 +189,285 @@ export interface SampleDataPurgeResultDto {
   deleted_by_table: Record<string, number>;
 }
 
+// ============================================================================
+// Sprint 2A: WorkspaceContext, RBAC, 9 Task Markers, Units/Branches, Members, & Profile Security
+// ============================================================================
+
+export const TASK_MARKERS = [
+  "Create",
+  "Receive",
+  "Verify",
+  "Approve",
+  "Pay",
+  "Reconcile",
+  "View",
+  "Configure",
+  "Export",
+] as const;
+
+export type TaskMarker = (typeof TASK_MARKERS)[number];
+
+export interface PermissionCatalogItemDto {
+  id?: string;
+  code: string;
+  module: string;
+  task_marker: TaskMarker;
+  label: string;
+  is_tenant_exclusive: boolean;
+}
+
+export interface RoleSummaryDto {
+  id: string;
+  code: string;
+  name: string;
+  is_built_in: boolean;
+  base_built_in_code: string | null;
+  member_count?: number;
+  permissions?: PermissionCatalogItemDto[];
+}
+
+export interface RolesIndexResponseDto {
+  can_create_custom_roles: boolean;
+  subscription_tier: string;
+  task_markers: TaskMarker[];
+  permission_catalog: PermissionCatalogItemDto[];
+  roles: RoleSummaryDto[];
+}
+
+export interface RoleConflictDto {
+  pair: string[];
+  severity: "BLOCK" | "WARNING";
+  source: "ROLE_PAIR" | "TASK_MARKER";
+  message: string;
+}
+
+export interface RoleEvaluationResultDto {
+  sod_profile?: SodProfile;
+  status: "CLEAN" | "WARNING" | "BLOCKED";
+  has_blocking_conflict: boolean;
+  conflicts: RoleConflictDto[];
+  direct_staff_id_eligible?: boolean;
+  requires_pos_pin?: boolean;
+}
+
+export interface QuotaSummaryDto {
+  tier: string;
+  active_business_units: number;
+  max_business_units: number | null;
+  remaining_business_units: number | null;
+  active_branches: number;
+  max_branches: number | null;
+  remaining_branches: number | null;
+  max_pos_devices_per_branch: number | null;
+  allowed_unit_types: BusinessUnitType[];
+  allowed_addons: string[];
+  can_create_custom_roles: boolean;
+  can_inter_unit_requisition: boolean;
+  can_export_audit: boolean;
+}
+
+export interface BranchSummaryDto {
+  id: string;
+  business_unit_id: string;
+  code: string;
+  name: string;
+  address?: string | null;
+  phone_number?: string | null;
+  timezone: "Asia/Jakarta" | "Asia/Makassar" | "Asia/Jayapura" | string;
+  tax_scheme: "NONE" | "PPN" | "PB1" | string;
+  service_charge_rate?: string;
+  is_tax_inclusive?: boolean;
+  active_modules: string[];
+  active_roles: string[];
+  offline_sales_limit_hours?: number;
+  status: "ACTIVE" | "ARCHIVED";
+  member_count?: number;
+}
+
+export interface BusinessUnitSummaryDto {
+  id: string;
+  name: string;
+  unit_type: BusinessUnitType;
+  status: "ACTIVE" | "ARCHIVED";
+  created_at?: string | null;
+  branches: BranchSummaryDto[];
+}
+
+export interface UnitsIndexResponseDto {
+  quotas: QuotaSummaryDto;
+  business_units: BusinessUnitSummaryDto[];
+}
+
+export interface ActiveDeputySummaryDto {
+  id: string;
+  starts_at: string | null;
+  ends_at: string | null;
+  grant_payroll_final: boolean;
+  grant_bank_settlement: boolean;
+  delegator_name?: string | null;
+}
+
+export interface DeputyAssignmentListItemDto {
+  id: string;
+  status: "SCHEDULED" | "ACTIVE" | "REVOKED" | "EXPIRED";
+  is_currently_active: boolean;
+  starts_at: string | null;
+  ends_at: string | null;
+  grant_payroll_final: boolean;
+  grant_bank_settlement: boolean;
+  delegator_name: string | null;
+  deputy: {
+    id: string;
+    full_name: string;
+    email: string | null;
+    branch_id: string | null;
+    branch_name: string | null;
+    roles: string[];
+  } | null;
+}
+
+export interface WorkspaceContextDto {
+  user: {
+    id: string;
+    tenant_id: string;
+    branch_id: string | null;
+    full_name: string;
+    email: string | null;
+    staff_id: string | null;
+    username: string | null;
+    is_mfa_enabled: boolean;
+    is_tenant_admin: boolean;
+    has_export_permission: boolean;
+    has_online_pin: boolean;
+    has_pos_pin: boolean;
+    force_change_credentials: boolean;
+    acting_as_bm_branch_id: string | null;
+    context_version: number;
+    roles: string[];
+    permissions: string[];
+    task_markers: TaskMarker[];
+    branch: {
+      id: string;
+      business_unit_id: string;
+      code: string;
+      name: string;
+      timezone: string;
+      active_modules: string[];
+    } | null;
+  };
+  deputy: ActiveDeputySummaryDto | null;
+  tenant: {
+    id: string;
+    legal_name: string;
+    display_name: string;
+    slug: string;
+    entity_type: EntityType;
+    sod_profile: SodProfile;
+    status: "TRIAL" | "ACTIVE" | "GRACE_PERIOD" | "SUSPENDED_READ_ONLY" | "HARD_SUSPENDED" | "ARCHIVED" | string;
+    subscription_tier: "TRIAL" | "BASIC" | "BUSINESS" | "ENTERPRISE" | "CUSTOM" | string;
+    default_timezone: string;
+    onboarding_step: number;
+    total_onboarding_steps: 6 | 7;
+    onboarding_completed_at: string | null;
+    trial_ends_at: string | null;
+    trial_days_left: number | null;
+    auditor_email: string | null;
+    auditor_email_status: string;
+    pin_cooling_ends_at: string | null;
+    is_pin_cooling_active: boolean;
+    has_sample_data: boolean;
+    quotas: QuotaSummaryDto | null;
+  } | null;
+  organization: {
+    business_units: BusinessUnitSummaryDto[];
+    ddns: {
+      can_branch_transfer: boolean;
+      can_inter_unit_requisition: boolean;
+      active_inventory_units_count: number;
+      union_active_modules: string[];
+    };
+  };
+  connection: string;
+  is_support_session: boolean;
+  support_staff_name: string | null;
+}
+
+export interface MemberSummaryDto {
+  id: string;
+  full_name: string;
+  email: string | null;
+  staff_id: string | null;
+  username: string | null;
+  phone_number: string | null;
+  status: "INVITED" | "ACTIVE" | "DEACTIVATED";
+  is_mfa_enabled: boolean;
+  has_export_permission: boolean;
+  has_pos_pin: boolean;
+  force_change_credentials: boolean;
+  context_version: number;
+  branch: {
+    id: string;
+    code: string;
+    name: string;
+    timezone: string;
+    business_unit_id: string;
+    business_unit_name: string | null;
+  } | null;
+  roles: Array<{
+    id: string;
+    code: string;
+    name: string;
+    is_built_in: boolean;
+    base_built_in_code: string | null;
+  }>;
+  sod_evaluation: RoleEvaluationResultDto;
+  has_open_pos_shift: boolean;
+  has_open_cover_shift: boolean;
+  open_shortage_claim_balance: string;
+  active_deputy: ActiveDeputySummaryDto | null;
+}
+
+export interface MembersIndexResponseDto {
+  sod_profile: SodProfile;
+  members: MemberSummaryDto[];
+}
+
+export interface MemberCredentialSlipDto {
+  tenant_slug: string;
+  branch_name: string | null;
+  full_name: string;
+  staff_id: string | null;
+  username: string | null;
+  initial_password: string;
+  initial_pos_pin: string | null;
+  generated_at: string;
+}
+
+export interface MoveMemberPreviewDto {
+  member: {
+    id: string;
+    full_name: string;
+    origin_branch_id: string | null;
+    origin_branch_name: string | null;
+    roles: string[];
+  };
+  can_move: boolean;
+  blockers: Array<{
+    code: string;
+    message: string;
+  }>;
+  reassignment_preview: {
+    pending_submissions_count: number;
+    reassigned_to: "TENANT_ADMIN" | "ORIGIN_BRANCH_MANAGER";
+    is_sole_branch_manager: boolean;
+    session_will_be_revoked: boolean;
+  };
+}
+
+export interface MfaSetupPayloadDto {
+  secret: string;
+  otpauth_uri: string;
+  recovery_codes: string[];
+}
+
 

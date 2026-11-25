@@ -23,6 +23,14 @@ final class TotpService
         return $secret;
     }
 
+    public function buildOtpAuthUri(string $base32Secret, string $accountLabel, string $issuer = 'JapraERP'): string
+    {
+        $encodedIssuer = rawurlencode($issuer);
+        $encodedLabel = rawurlencode("{$issuer}:{$accountLabel}");
+
+        return "otpauth://totp/{$encodedLabel}?secret={$base32Secret}&issuer={$encodedIssuer}&algorithm=SHA1&digits=6&period=30";
+    }
+
     public function generateCode(string $base32Secret, ?int $timestamp = null, int $period = 30, int $digits = 6): string
     {
         $timeSlice = intdiv($timestamp ?? time(), $period);

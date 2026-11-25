@@ -420,7 +420,7 @@ export function OnboardingWizard({ initialStep }: { initialStep?: number }) {
               </p>
               <div className="flex justify-center gap-3 pt-2">
                 <Link
-                  href="/login"
+                  href="/dashboard"
                   className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[var(--cta-bg)] px-5 text-sm font-semibold text-[var(--cta-ink)]"
                 >
                   <span>Go to Workspace</span>

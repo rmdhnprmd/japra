@@ -5,6 +5,8 @@ declare(strict_types=1);
 use App\Http\Middleware\AuthenticatePlatform;
 use App\Http\Middleware\EnsureAdminHost;
 use App\Http\Middleware\EnsurePlatformRole;
+use App\Http\Middleware\EnsureTenantAdmin;
+use App\Http\Middleware\EnsureWorkspaceStatus;
 use App\Http\Middleware\ResolveHostSessionCookie;
 use App\Http\Middleware\TenantScope;
 use Illuminate\Auth\Middleware\Authenticate;
@@ -52,6 +54,8 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->alias([
             'tenant.scope' => TenantScope::class,
+            'tenant.admin' => EnsureTenantAdmin::class,
+            'workspace.status' => EnsureWorkspaceStatus::class,
             'platform.host' => EnsureAdminHost::class,
             'platform.auth' => AuthenticatePlatform::class,
             'platform.role' => EnsurePlatformRole::class,

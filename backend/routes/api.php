@@ -5,6 +5,11 @@ declare(strict_types=1);
 use App\Http\Controllers\Auth\PlatformAuthController;
 use App\Http\Controllers\Auth\TenantAuthController;
 use App\Http\Controllers\Onboarding\OnboardingController;
+use App\Http\Controllers\Profile\ProfileSecurityController;
+use App\Http\Controllers\Workspace\DeputyController;
+use App\Http\Controllers\Workspace\MemberController;
+use App\Http\Controllers\Workspace\RoleController;
+use App\Http\Controllers\Workspace\UnitBranchController;
 use Illuminate\Support\Facades\Route;
 
 // Public health probe
@@ -45,6 +50,45 @@ Route::prefix('onboarding')
         Route::put('/step-6', [OnboardingController::class, 'step6']);
         Route::post('/launch', [OnboardingController::class, 'launch']);
         Route::delete('/sample-data', [OnboardingController::class, 'purgeSampleData']);
+    });
+
+// Sprint 2A: Exclusive Tenant Admin Workspace Governance (Units & Branches, Roles, Members, Deputies)
+Route::prefix('workspace')
+    ->middleware(['auth:sanctum,web', 'tenant.scope', 'workspace.status', 'tenant.admin'])
+    ->group(function (): void {
+        Route::get('/units', [UnitBranchController::class, 'index']);
+        Route::post('/units', [UnitBranchController::class, 'storeUnit']);
+        Route::patch('/units/{unitId}', [UnitBranchController::class, 'updateUnit']);
+        Route::post('/branches', [UnitBranchController::class, 'storeBranch']);
+        Route::patch('/branches/{branchId}', [UnitBranchController::class, 'updateBranch']);
+
+        Route::get('/roles', [RoleController::class, 'index']);
+        Route::post('/roles/duplicate', [RoleController::class, 'duplicate']);
+        Route::patch('/roles/{roleId}', [RoleController::class, 'update']);
+        Route::delete('/roles/{roleId}', [RoleController::class, 'destroy']);
+
+        Route::get('/members', [MemberController::class, 'index']);
+        Route::post('/members/evaluate-roles', [MemberController::class, 'evaluateRoles']);
+        Route::post('/members', [MemberController::class, 'store']);
+        Route::patch('/members/{memberId}', [MemberController::class, 'update']);
+        Route::post('/members/{memberId}/move-preview', [MemberController::class, 'movePreview']);
+        Route::post('/members/{memberId}/move', [MemberController::class, 'move']);
+        Route::post('/members/{memberId}/deactivate', [MemberController::class, 'deactivate']);
+
+        Route::get('/deputies', [DeputyController::class, 'index']);
+        Route::post('/deputies', [DeputyController::class, 'store']);
+        Route::delete('/deputies/{deputyId}', [DeputyController::class, 'destroy']);
+    });
+
+// Sprint 2A: Self-Service Profile > Security (All authenticated ERP roles)
+Route::prefix('profile/security')
+    ->middleware(['auth:sanctum,web', 'tenant.scope', 'workspace.status'])
+    ->group(function (): void {
+        Route::post('/password', [ProfileSecurityController::class, 'updatePassword']);
+        Route::post('/pos-pin', [ProfileSecurityController::class, 'updatePosPin']);
+        Route::post('/online-pin', [ProfileSecurityController::class, 'updateOnlinePin']);
+        Route::post('/mfa/setup', [ProfileSecurityController::class, 'setupMfa']);
+        Route::post('/mfa/enable', [ProfileSecurityController::class, 'enableMfa']);
     });
 
 // Path 3: Isolated Super Admin Platform Console (admin.japra.com ONLY)
