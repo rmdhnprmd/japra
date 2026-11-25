@@ -1,5 +1,5 @@
 import { groupByVisualLine } from "../../motion/heroTextScroll";
-import { scheduleNavUnfurlSequence } from "./heroIntroNavReveal";
+import { scheduleNavSeamDrawSequence } from "./heroIntroNavReveal";
 import type {
   GsapInstance,
   HeroIntroTargets,
@@ -85,8 +85,8 @@ export function scheduleIntroTypography(
 }
 
 /**
- * Schedules the post-transform Hero reveal sequence (`5.08s -> ~7.30s`):
- * ledger grid, header container, and the Magnetic Unfurl navbar reveal.
+ * Schedules the post-transform Hero reveal sequence (`5.08s -> ~6.30s`):
+ * ledger grid, header container, and the Blueprint Seam Draw navbar reveal.
  */
 export function scheduleHeroRevealSequence(
   gsap: GsapInstance,
@@ -117,5 +117,5 @@ export function scheduleHeroRevealSequence(
     );
   }
 
-  scheduleNavUnfurlSequence(gsap, tl, targets);
+  scheduleNavSeamDrawSequence(gsap, tl, targets);
 }

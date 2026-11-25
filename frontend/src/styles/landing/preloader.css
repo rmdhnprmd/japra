@@ -6,7 +6,7 @@
 
 [data-intro-backdrop] {
   display: none;
-  background-color: var(--intro-bg, #eef0f4);
+  background-color: #eef0f4;
 }
 
 [data-intro-portal] {
@@ -49,12 +49,18 @@
   html[data-intro-state="pending"] body,
   html[data-intro-state="pending"] .hero-bridge-curtain,
   html[data-intro-state="pending"] #hero-section,
-  html[data-intro-state="running"],
-  html[data-intro-state="running"] body,
-  html[data-intro-state="running"] .hero-bridge-curtain,
-  html[data-intro-state="running"] #hero-section {
-    background-color: var(--intro-bg, #eef0f4) !important;
-    --intro-vignette-opacity: 0;
+  html[data-intro-state="running"]:not([data-intro-dark="true"]),
+  html[data-intro-state="running"]:not([data-intro-dark="true"]) body,
+  html[data-intro-state="running"]:not([data-intro-dark="true"]) .hero-bridge-curtain,
+  html[data-intro-state="running"]:not([data-intro-dark="true"]) #hero-section {
+    background-color: #eef0f4 !important;
+  }
+
+  html[data-intro-state="running"][data-intro-dark="true"],
+  html[data-intro-state="running"][data-intro-dark="true"] body,
+  html[data-intro-state="running"][data-intro-dark="true"] .hero-bridge-curtain,
+  html[data-intro-state="running"][data-intro-dark="true"] #hero-section {
+    background-color: #121314 !important;
   }
 
   /* Keep real Hero blueprint lines, markers & Bridge overlay hidden while HeroIntroLineOverlay owns them */
@@ -103,8 +109,10 @@
     overflow: visible;
   }
 
-  html[data-intro-state="pending"] .nav-glass,
-  html[data-intro-state="running"] .nav-glass {
+  html[data-intro-state="pending"] .nav-bar-backdrop,
+  html[data-intro-state="running"] .nav-bar-backdrop,
+  html[data-intro-state="pending"] .nav-seam-line,
+  html[data-intro-state="running"] .nav-seam-line {
     transition: none;
   }
 

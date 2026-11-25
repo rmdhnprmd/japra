@@ -32,14 +32,14 @@ export function HeroIntroLineOverlay({
   const lineHeadlineRef = useRef<SVGLineElement>(null);
   const lineSplitRef = useRef<SVGLineElement>(null);
 
-  const dotOuterTL = useRef<SVGRectElement>(null);
-  const dotOuterTR = useRef<SVGRectElement>(null);
-  const dotOuterBL = useRef<SVGRectElement>(null);
-  const dotOuterBR = useRef<SVGRectElement>(null);
-  const dotHbL = useRef<SVGRectElement>(null);
-  const dotHbR = useRef<SVGRectElement>(null);
-  const dotSpA = useRef<SVGRectElement>(null);
-  const dotSpB = useRef<SVGRectElement>(null);
+  const dotOuterTL = useRef<SVGPathElement>(null);
+  const dotOuterTR = useRef<SVGPathElement>(null);
+  const dotOuterBL = useRef<SVGPathElement>(null);
+  const dotOuterBR = useRef<SVGPathElement>(null);
+  const dotHbL = useRef<SVGPathElement>(null);
+  const dotHbR = useRef<SVGPathElement>(null);
+  const dotSpA = useRef<SVGPathElement>(null);
+  const dotSpB = useRef<SVGPathElement>(null);
 
   useImperativeHandle(controllerRef, () => {
     const ensureMetrics = (): HeroIntroMetrics => {
@@ -108,14 +108,14 @@ export function HeroIntroLineOverlay({
       <line ref={lineHeadlineRef} strokeWidth="1" vectorEffect="non-scaling-stroke" />
       <line ref={lineSplitRef} strokeWidth="1" vectorEffect="non-scaling-stroke" />
 
-      <rect ref={dotOuterTL} />
-      <rect ref={dotOuterTR} />
-      <rect ref={dotOuterBL} />
-      <rect ref={dotOuterBR} />
-      <rect ref={dotHbL} />
-      <rect ref={dotHbR} />
-      <rect ref={dotSpA} />
-      <rect ref={dotSpB} />
+      <path ref={dotOuterTL} fill="none" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+      <path ref={dotOuterTR} fill="none" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+      <path ref={dotOuterBL} fill="none" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+      <path ref={dotOuterBR} fill="none" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+      <path ref={dotHbL} fill="none" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+      <path ref={dotHbR} fill="none" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+      <path ref={dotSpA} fill="none" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+      <path ref={dotSpB} fill="none" strokeWidth="1" vectorEffect="non-scaling-stroke" />
     </svg>
   );
 }

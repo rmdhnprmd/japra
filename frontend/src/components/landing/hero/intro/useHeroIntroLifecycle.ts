@@ -13,6 +13,15 @@ import {
 /** In-memory flag: skips preloader on client-side back-navigation, resets on full page reload. */
 let hasPlayedIntroInPage = false;
 
+/** Marks the cold-load Act 1 preloader as already completed during client-side route transitions. */
+export function markHeroIntroPlayed(): void {
+  hasPlayedIntroInPage = true;
+  if (typeof document !== "undefined") {
+    document.documentElement.setAttribute("data-intro-state", "done");
+    document.documentElement.removeAttribute("data-intro-lines-docked");
+  }
+}
+
 export type HeroIntroElementRefs = {
   overlayRef: RefObject<HTMLDivElement | null>;
   lineOverlayRef: RefObject<HeroIntroLineOverlayHandle | null>;
@@ -69,6 +78,51 @@ function createPosesReadyRace(timeoutMs = 350): {
   return { promise, cancel };
 }
 
+function createWebglReadyRace(timeoutMs = 450): {
+  promise: Promise<void>;
+  cancel: () => void;
+} {
+  if (document.querySelector('[data-webgl-ready="true"]')) {
+    return { promise: Promise.resolve(), cancel: () => {} };
+  }
+
+  let timerId: number | null = null;
+  let resolved = false;
+  let onReady: (() => void) | null = null;
+
+  const cleanup = () => {
+    if (timerId !== null) {
+      window.clearTimeout(timerId);
+      timerId = null;
+    }
+    if (onReady) {
+      window.removeEventListener("japra:hero-webgl-ready", onReady);
+      onReady = null;
+    }
+  };
+
+  const promise = new Promise<void>((resolve) => {
+    const finish = () => {
+      if (resolved) return;
+      resolved = true;
+      cleanup();
+      resolve();
+    };
+
+    onReady = finish;
+    window.addEventListener("japra:hero-webgl-ready", finish, { once: true });
+    timerId = window.setTimeout(finish, timeoutMs);
+  });
+
+  return {
+    promise,
+    cancel: () => {
+      resolved = true;
+      cleanup();
+    },
+  };
+}
+
 /**
  * Orchestrates Act 1 intro preloader eligibility, morph asset preloading,
  * GSAP timeline lifecycle, and safe cleanup/unlock on unmount or skip.
@@ -108,12 +162,14 @@ export function useHeroIntroLifecycle({
     lineOverlayRef.current?.update(0);
 
     const posesRace = createPosesReadyRace();
+    const webglRace = createWebglReadyRace();
 
     const init = async () => {
       try {
         const [{ gsap, SplitText }] = await Promise.all([
           loadSplitText(),
           posesRace.promise,
+          webglRace.promise,
         ]);
         if (cancelled) return;
 
@@ -151,6 +207,7 @@ export function useHeroIntroLifecycle({
     return () => {
       cancelled = true;
       posesRace.cancel();
+      webglRace.cancel();
       if (cleanup) {
         cleanup();
       } else {

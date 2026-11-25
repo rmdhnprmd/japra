@@ -21,7 +21,7 @@ const PHASE_1_LOAD_STEPS: ReadonlyArray<{
   ease: string;
 }> = [
   // 0.00s -> 0.70s (0% -> 18%): Outer corner markers + 2H/2V hairlines converge on Aphrodite
-  { load: 0.18, duration: 0.7, at: 0, ease: "power2.out" },
+  { load: 0.18, duration: 0.7, at: 0, ease: "none" },
   // 0.70s -> 1.08s (18% -> 28%): Aphrodite settled dwell
   { load: 0.28, duration: 0.38, at: 0.7, ease: "none" },
   // 1.08s -> 1.88s (28% -> 52%): Morph Aphrodite -> Medusa
@@ -138,12 +138,17 @@ export function buildHeroIntroTimeline(
 
   const syncVisuals = createIntroVisualSync(rootEl, refs, targets, introState);
 
+  // Clamp frame hitches >= 50ms down to 16ms during Act 1 so shader/DOM stalls cannot jump 0% -> 18%.
+  gsap.ticker.lagSmoothing(50, 16);
+
   const tl = gsap.timeline({
+    paused: true,
     defaults: { ease: "power2.inOut" },
     onComplete: () => {
       isCompleted = true;
       cancelFontWait();
       detachResize();
+      gsap.ticker.lagSmoothing(500, 33);
       onSeen?.();
 
       if (refs.overlay) {
@@ -153,6 +158,7 @@ export function buildHeroIntroTimeline(
 
       rootEl.setAttribute("data-intro-state", "done");
       rootEl.removeAttribute("data-intro-lines-docked");
+      rootEl.removeAttribute("data-intro-dark");
       setHeroIntroProgress(1, 1);
       setHeroIntroActive(false);
       setScrollLocked(false);
@@ -195,12 +201,21 @@ export function buildHeroIntroTimeline(
 
   scheduleHeroRevealSequence(gsap, tl, targets);
 
+  // Start on the next clean rAF after initial DOM/SVG setup so frame 1 always begins at 000%.
+  const startRafId = window.requestAnimationFrame(() => {
+    if (!isDisposed && !isCompleted) {
+      tl.play(0);
+    }
+  });
+
   return () => {
     isDisposed = true;
+    window.cancelAnimationFrame(startRafId);
     cancelFontWait();
     detachResize();
     tl.kill();
     if (!isCompleted) {
+      gsap.ticker.lagSmoothing(500, 33);
       clearHeroTargets();
       if (refs.hudWrap) {
         gsap.set(refs.hudWrap, { clearProps: "all" });
@@ -214,6 +229,7 @@ export function buildHeroIntroTimeline(
       setScrollLocked(false);
       rootEl.setAttribute("data-intro-state", "done");
       rootEl.removeAttribute("data-intro-lines-docked");
+      rootEl.removeAttribute("data-intro-dark");
     }
   };
 }

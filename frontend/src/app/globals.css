@@ -10,8 +10,13 @@
 @media (prefers-reduced-motion: no-preference) {
   html[data-intro-state="pending"],
   html[data-intro-state="pending"] body,
-  html[data-intro-state="running"],
-  html[data-intro-state="running"] body {
-    background-color: var(--intro-bg, #eef0f4);
+  html[data-intro-state="running"]:not([data-intro-dark="true"]),
+  html[data-intro-state="running"]:not([data-intro-dark="true"]) body {
+    background-color: #eef0f4;
+  }
+
+  html[data-intro-state="running"][data-intro-dark="true"],
+  html[data-intro-state="running"][data-intro-dark="true"] body {
+    background-color: #121314;
   }
 }

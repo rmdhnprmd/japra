@@ -6,7 +6,7 @@ import {
   subProgress,
 } from "../core/math/heroCoreMath";
 import type { HeroIntroMetrics } from "./introLineMetrics";
-import { type IntroLineElements, setDot, setLine } from "./introSvgPrimitives";
+import { type IntroLineElements, setCrosshair, setLine } from "./introSvgPrimitives";
 
 export type { IntroLineElements };
 
@@ -84,33 +84,40 @@ function computeFrameBounds(
   };
 }
 
-function resolveLineStyle(r: number, splitT: number): IntroLineStyle {
-  // Color & dash transition: Alabaster solid hairlines -> Obsidian Hero 1px dotted borders
-  const colorT = subProgress(r, 0.04, 0.56);
-  const mixPct = Math.round(colorT * 100);
-  const lineStroke =
-    mixPct <= 0
-      ? "rgba(18, 22, 30, 0.24)"
-      : mixPct >= 100
-        ? "rgba(175, 184, 194, 0.38)"
-        : `color-mix(in srgb, rgba(175, 184, 194, 0.38) ${mixPct}%, rgba(18, 22, 30, 0.24))`;
-  const dotFill =
-    mixPct <= 0
-      ? "#181d26"
-      : mixPct >= 100
-        ? "#afb8c2"
-        : `color-mix(in srgb, #afb8c2 ${mixPct}%, #181d26)`;
+function mixRgba(
+  a: [number, number, number, number],
+  b: [number, number, number, number],
+  t: number,
+): string {
+  const k = clamp01(t);
+  const r = Math.round(a[0] + (b[0] - a[0]) * k);
+  const g = Math.round(a[1] + (b[1] - a[1]) * k);
+  const bl = Math.round(a[2] + (b[2] - a[2]) * k);
+  const al = a[3] + (b[3] - a[3]) * k;
+  return `rgba(${r}, ${g}, ${bl}, ${al.toFixed(3)})`;
+}
 
-  const dashGap = 1 * splitT;
-  const dashOn = 1 + (1 - splitT) * 14.5;
-  const dashAttr =
-    dashGap > 0.14 ? `${dashOn.toFixed(2)} ${dashGap.toFixed(2)}` : null;
+function resolveLineStyle(r: number): IntroLineStyle {
+  // Color transition: Alabaster solid hairlines/crosshairs -> Obsidian Hero --nc-border & --nc-crosshair
+  const colorT = subProgress(r, 0.04, 0.56);
+  const lineStroke =
+    colorT <= 0
+      ? "rgba(18, 22, 30, 0.24)"
+      : colorT >= 1
+        ? "rgba(175, 184, 194, 0.22)"
+        : mixRgba([18, 22, 30, 0.24], [175, 184, 194, 0.22], colorT);
+  const dotFill =
+    colorT <= 0
+      ? "rgba(24, 29, 38, 0.78)"
+      : colorT >= 1
+        ? "rgba(248, 252, 253, 0.6)"
+        : mixRgba([24, 29, 38, 0.78], [248, 252, 253, 0.6], colorT);
 
   return {
     lineStroke,
     dotFill,
-    dashAttr,
-    jointGap: 5.5 * splitT,
+    dashAttr: null,
+    jointGap: 0,
   };
 }
 
@@ -120,73 +127,57 @@ function renderOuterFrame(
   style: IntroLineStyle,
 ): void {
   const { curLeft, curRight, curTop, curBottom, hStart, hEnd, vStart, vEnd } = b;
-  const outerGap = style.jointGap * b.expandT;
   const lineOpacity = b.entryOpacity * b.dockFadeOut;
 
-  setLine(els.lineTop, hStart, curTop, hEnd, curTop, outerGap, style.dashAttr, style.lineStroke, lineOpacity);
-  setLine(els.lineBottom, hStart, curBottom, hEnd, curBottom, outerGap, style.dashAttr, style.lineStroke, lineOpacity);
-  setLine(els.lineLeft, curLeft, vStart, curLeft, vEnd, outerGap, style.dashAttr, style.lineStroke, lineOpacity);
-  setLine(els.lineRight, curRight, vStart, curRight, vEnd, outerGap, style.dashAttr, style.lineStroke, lineOpacity);
+  setLine(els.lineTop, hStart, curTop, hEnd, curTop, 0, style.dashAttr, style.lineStroke, lineOpacity);
+  setLine(els.lineBottom, hStart, curBottom, hEnd, curBottom, 0, style.dashAttr, style.lineStroke, lineOpacity);
+  setLine(els.lineLeft, curLeft, vStart, curLeft, vEnd, 0, style.dashAttr, style.lineStroke, lineOpacity);
+  setLine(els.lineRight, curRight, vStart, curRight, vEnd, 0, style.dashAttr, style.lineStroke, lineOpacity);
 
   const outerDotOpacity = b.entryOpacity * b.dockFadeOut;
-  setDot(els.dotOuterTL, curLeft, curTop, style.dotFill, outerDotOpacity);
-  setDot(els.dotOuterTR, curRight, curTop, style.dotFill, outerDotOpacity);
-  setDot(els.dotOuterBL, curLeft, curBottom, style.dotFill, outerDotOpacity);
-  setDot(els.dotOuterBR, curRight, curBottom, style.dotFill, outerDotOpacity);
+  const half = 5.5;
+  const extLeft = Math.min(half, Math.max(0, curLeft - hStart));
+  const extRight = Math.min(half, Math.max(0, hEnd - curRight));
+  const extUp = Math.min(half, Math.max(0, curTop - vStart));
+  const extDown = Math.min(half, Math.max(0, vEnd - curBottom));
+
+  setCrosshair(els.dotOuterTL, curLeft, curTop, style.dotFill, outerDotOpacity, 1, {
+    left: extLeft,
+    right: half,
+    up: extUp,
+    down: half,
+  });
+  setCrosshair(els.dotOuterTR, curRight, curTop, style.dotFill, outerDotOpacity, 1, {
+    left: half,
+    right: extRight,
+    up: extUp,
+    down: half,
+  });
+  setCrosshair(els.dotOuterBL, curLeft, curBottom, style.dotFill, outerDotOpacity, 1, {
+    left: extLeft,
+    right: half,
+    up: half,
+    down: extDown,
+  });
+  setCrosshair(els.dotOuterBR, curRight, curBottom, style.dotFill, outerDotOpacity, 1, {
+    left: half,
+    right: extRight,
+    up: half,
+    down: extDown,
+  });
 }
 
-function renderInternalDividers(
+function hideInternalDividers(
   els: IntroLineElements,
-  m: HeroIntroMetrics,
-  b: IntroFrameBounds,
   style: IntroLineStyle,
-  r: number,
 ): void {
-  const { curLeft, curRight, curBottom, expandT, splitT, dockFadeOut } = b;
-  const { lineStroke, dotFill, dashAttr, jointGap } = style;
-
-  // Internal Hero cell dividers extruding smoothly from the outer box post-100% (`splitT`)
-  const divOpacity = subProgress(r, 0.12, 0.42) * dockFadeOut;
-  const divHalfW = ((curRight - curLeft) * 0.5) * splitT;
-  const midX = (curLeft + curRight) * 0.5;
-  const curHeadlineY = lerp(
-    curBottom - (m.heroBottom - m.yHeadlineBot) * 0.5,
-    m.yHeadlineBot,
-    expandT,
-  );
-
-  setLine(
-    els.lineHeadline,
-    midX - divHalfW,
-    curHeadlineY,
-    midX + divHalfW,
-    curHeadlineY,
-    jointGap,
-    dashAttr,
-    lineStroke,
-    divOpacity,
-  );
-
-  const dotScale = 0.5 + 0.5 * splitT;
-  setDot(els.dotHbL, curLeft, curHeadlineY, dotFill, divOpacity, dotScale);
-  setDot(els.dotHbR, curRight, curHeadlineY, dotFill, divOpacity, dotScale);
-
-  if (m.xSubheadCtaSplit !== null) {
-    const splitX = lerp(midX, m.xSubheadCtaSplit, expandT);
-    const spanH = (curBottom - curHeadlineY) * splitT;
-    setLine(els.lineSplit, splitX, curHeadlineY, splitX, curHeadlineY + spanH, jointGap, dashAttr, lineStroke, divOpacity);
-    setDot(els.dotSpA, splitX, curHeadlineY, dotFill, divOpacity, dotScale);
-    setDot(els.dotSpB, splitX, curBottom, dotFill, divOpacity, dotScale);
-  } else if (m.yMobileStackSplit !== null) {
-    const splitY = lerp((curHeadlineY + curBottom) * 0.5, m.yMobileStackSplit, expandT);
-    setLine(els.lineSplit, midX - divHalfW, splitY, midX + divHalfW, splitY, jointGap, dashAttr, lineStroke, divOpacity);
-    setDot(els.dotSpA, curLeft, splitY, dotFill, divOpacity, dotScale);
-    setDot(els.dotSpB, curRight, splitY, dotFill, divOpacity, dotScale);
-  } else {
-    setLine(els.lineSplit, 0, 0, 0, 0, 0, null, lineStroke, 0);
-    setDot(els.dotSpA, 0, 0, dotFill, 0);
-    setDot(els.dotSpB, 0, 0, dotFill, 0);
-  }
+  const { lineStroke, dotFill } = style;
+  setLine(els.lineHeadline, 0, 0, 0, 0, 0, null, lineStroke, 0);
+  setCrosshair(els.dotHbL, 0, 0, dotFill, 0);
+  setCrosshair(els.dotHbR, 0, 0, dotFill, 0);
+  setLine(els.lineSplit, 0, 0, 0, 0, 0, null, lineStroke, 0);
+  setCrosshair(els.dotSpA, 0, 0, dotFill, 0);
+  setCrosshair(els.dotSpB, 0, 0, dotFill, 0);
 }
 
 /** Imperatively updates the Act 1 SVG crosshair/split-dock lines & corner nodes on each GSAP tick. */
@@ -199,8 +190,8 @@ export function updateIntroLines(
   const p = clamp01(loadProgress);
   const r = clamp01(revealProgress);
   const bounds = computeFrameBounds(m, p, r);
-  const style = resolveLineStyle(r, bounds.splitT);
+  const style = resolveLineStyle(r);
 
   renderOuterFrame(els, bounds, style);
-  renderInternalDividers(els, m, bounds, style, r);
+  hideInternalDividers(els, style);
 }

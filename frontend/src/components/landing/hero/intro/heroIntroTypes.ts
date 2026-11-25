@@ -4,13 +4,11 @@ export type GsapInstance = typeof import("gsap")["gsap"];
 export type SplitTextClass = typeof import("gsap/SplitText")["SplitText"];
 
 export const TOP_SCROLL_THRESHOLD_PX = 48;
-export const NAV_PILL_CLEAR_PROPS =
-  "transform,opacity,left,right,transformOrigin,willChange";
-export const NAV_PILL_BG_CLEAR_PROPS = "borderColor,boxShadow";
+export const NAV_SEAM_CLEAR_PROPS = "transform,opacity,transformOrigin,willChange";
 export const NAV_APERTURE_CLEAR_PROPS =
   "transform,opacity,scale,xPercent,transformOrigin,willChange";
 export const NAV_CLUSTER_CLEAR_PROPS = "transform,opacity,willChange";
-export const NAV_LINK_CLEAR_PROPS = "transform,opacity,filter,willChange";
+export const NAV_LINK_CLEAR_PROPS = "transform,opacity,willChange";
 export const NAV_CTA_ARROW_CLEAR_PROPS = "transform,opacity,willChange";
 
 export type HeroIntroOverlayRefs = {
@@ -24,14 +22,15 @@ export type HeroIntroOverlayRefs = {
 export type HeroIntroTargets = {
   heroSection: HTMLElement | null;
   backdropEl: HTMLElement | null;
+  backdropDarkEl: HTMLElement | null;
   portalEl: HTMLElement | null;
+  vignetteEl: HTMLElement | null;
   header: HTMLElement | null;
   grid: HTMLElement | null;
   coreBg: HTMLElement | null;
   ledgerGrid: HTMLElement | null;
   navCapsule: HTMLElement | null;
-  navPill: HTMLElement | null;
-  navPillBg: HTMLElement | null;
+  navSeam: HTMLElement | null;
   navApertureGlint: HTMLElement | null;
   navLeft: HTMLElement | null;
   navRight: HTMLElement | null;

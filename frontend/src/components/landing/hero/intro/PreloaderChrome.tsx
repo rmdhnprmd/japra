@@ -39,7 +39,7 @@ export function PreloaderHud({
         <div className="flex items-baseline justify-center gap-1.5">
           <span
             ref={counterRef}
-            className="inline-block min-w-[3.1ch] font-display tabular-nums text-[clamp(1.75rem,3.6vw,2.75rem)] leading-none font-semibold italic tracking-[-0.04em]"
+            className="inline-block min-w-[3.1ch] font-mono tabular-nums text-[clamp(1.75rem,3.6vw,2.75rem)] leading-none font-semibold tracking-[-0.04em]"
             style={HUD_INK_STYLE}
           >
             000
@@ -51,12 +51,6 @@ export function PreloaderHud({
             %
           </span>
         </div>
-        <p
-          className="mt-1 font-mono text-[10px] tracking-[0.18em] uppercase"
-          style={HUD_MUTED_STYLE}
-        >
-          MORPHING LEDGER MATRIX
-        </p>
       </div>
     </div>
   );

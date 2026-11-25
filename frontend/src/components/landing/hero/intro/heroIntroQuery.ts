@@ -4,8 +4,12 @@ export function queryHeroIntroTargets(gsap: GsapInstance): HeroIntroTargets {
   const heroSection = document.getElementById("hero-section");
   const backdropEl =
     heroSection?.querySelector<HTMLElement>("[data-intro-backdrop]") ?? null;
+  const backdropDarkEl =
+    backdropEl?.querySelector<HTMLElement>("[data-intro-backdrop-dark]") ?? null;
   const portalEl =
     heroSection?.querySelector<HTMLElement>("[data-intro-portal]") ?? null;
+  const vignetteEl =
+    heroSection?.querySelector<HTMLElement>("[data-hero-vignette]") ?? null;
   const ledgerGrid = document.querySelector<HTMLElement>("#main .ledger-grid");
   const grid = document.querySelector<HTMLElement>(
     "#hero-section [data-hero-grid]",
@@ -16,10 +20,8 @@ export function queryHeroIntroTargets(gsap: GsapInstance): HeroIntroTargets {
 
   const header = document.querySelector<HTMLElement>('[data-intro="header"]');
   const navCapsule = header?.querySelector<HTMLElement>(".nav-capsule") ?? null;
-  const navPill =
-    header?.querySelector<HTMLElement>('[data-intro="nav-pill"]') ?? null;
-  const navPillBg =
-    navPill?.querySelector<HTMLElement>(".nav-pill-bg") ?? null;
+  const navSeam =
+    header?.querySelector<HTMLElement>('[data-intro="nav-seam"]') ?? null;
   const navApertureGlint =
     header?.querySelector<HTMLElement>('[data-intro="nav-aperture-glint"]') ??
     null;
@@ -78,14 +80,15 @@ export function queryHeroIntroTargets(gsap: GsapInstance): HeroIntroTargets {
   return {
     heroSection,
     backdropEl,
+    backdropDarkEl,
     portalEl,
+    vignetteEl,
     header,
     ledgerGrid,
     grid,
     coreBg,
     navCapsule,
-    navPill,
-    navPillBg,
+    navSeam,
     navApertureGlint,
     navLeft,
     navRight,

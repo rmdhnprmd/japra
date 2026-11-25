@@ -44,7 +44,6 @@ export function measureHeroIntroMetrics(): HeroIntroMetrics {
     const heroRight = Math.max(hl.right, ct.right);
     const heroTop = hl.top;
     const heroBottom = Math.max(sh.bottom, ct.bottom);
-    const isDesktopSideBySide = ct.left >= sh.right - 8;
 
     return {
       vw,
@@ -58,8 +57,8 @@ export function measureHeroIntroMetrics(): HeroIntroMetrics {
       heroTop,
       heroBottom,
       yHeadlineBot: hl.bottom,
-      xSubheadCtaSplit: isDesktopSideBySide ? sh.right : null,
-      yMobileStackSplit: isDesktopSideBySide ? null : sh.bottom,
+      xSubheadCtaSplit: null,
+      yMobileStackSplit: null,
     };
   }
 
@@ -84,8 +83,8 @@ export function measureHeroIntroMetrics(): HeroIntroMetrics {
     heroTop,
     heroBottom,
     yHeadlineBot: heroBottom - 110,
-    xSubheadCtaSplit: vw >= 1024 ? heroLeft + (heroRight - heroLeft) * 0.5 : null,
-    yMobileStackSplit: vw >= 1024 ? null : heroBottom - 56,
+    xSubheadCtaSplit: null,
+    yMobileStackSplit: null,
   };
 }
 
