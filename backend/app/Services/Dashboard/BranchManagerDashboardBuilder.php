@@ -1,0 +1,115 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Dashboard;
+
+use App\Models\Branch;
+use App\Models\Tenant;
+use App\Models\User;
+use App\Services\TenantContext;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Builds the single-branch Manager dashboard summary with zero payroll leakage (PRD 17 §4.3).
+ */
+final class BranchManagerDashboardBuilder
+{
+    public function __construct(
+        private readonly TenantContext $tenantContext,
+    ) {}
+
+    /**
+     * @param  array{ta_escalations: int, ta_overdue: int, branch_pending: int, my_submissions: int}  $realtimeApprovals
+     * @return array<string, mixed>
+     */
+    public function build(Tenant $tenant, User $actor, array $realtimeApprovals): array
+    {
+        $branch = Branch::query()->where('tenant_id', $tenant->id)->findOrFail($actor->branch_id);
+        $tz = $branch->timezone ?: ($tenant->default_timezone ?: 'Asia/Jakarta');
+        $todayStartUtc = now()->setTimezone($tz)->startOfDay()->utc();
+        $todayEndUtc = now()->setTimezone($tz)->endOfDay()->utc();
+
+        $todayB2b = (float) (DB::table('sales_invoices')
+            ->where('tenant_id', $tenant->id)
+            ->where('branch_id', $branch->id)
+            ->whereNotIn('status', ['DRAFT', 'VOIDED'])
+            ->whereBetween('created_at', [$todayStartUtc, $todayEndUtc])
+            ->sum('total_amount') ?? 0);
+
+        $todayPos = (float) (DB::table('pos_orders')
+            ->where('tenant_id', $tenant->id)
+            ->where('branch_id', $branch->id)
+            ->whereIn('status', ['COMMITTED', 'PAID'])
+            ->whereBetween('transaction_timestamp', [$todayStartUtc, $todayEndUtc])
+            ->sum('total_amount') ?? 0);
+
+        $criticalStock = DB::table('branch_product_stocks as bps')
+            ->join('products as p', 'p.id', '=', 'bps.product_id')
+            ->where('bps.tenant_id', $tenant->id)
+            ->where('bps.branch_id', $branch->id)
+            ->whereRaw('bps.on_hand_qty <= bps.min_reorder_level')
+            ->where('bps.min_reorder_level', '>', 0)
+            ->orderByRaw('(bps.on_hand_qty - bps.min_reorder_level) ASC')
+            ->limit(10)
+            ->select([
+                'p.id as product_id',
+                'p.sku',
+                'p.name',
+                'bps.on_hand_qty',
+                'bps.min_reorder_level',
+            ])
+            ->get()
+            ->map(static fn (object $r): array => [
+                'product_id' => (string) $r->product_id,
+                'sku' => (string) $r->sku,
+                'name' => (string) $r->name,
+                'on_hand_qty' => (float) $r->on_hand_qty,
+                'min_reorder_level' => (float) $r->min_reorder_level,
+            ])
+            ->all();
+
+        $lastClosedShift = DB::table('pos_shifts')
+            ->where('tenant_id', $tenant->id)
+            ->where('branch_id', $branch->id)
+            ->whereIn('status', ['CLOSED', 'FORCE_CLOSED'])
+            ->orderByDesc('closed_at')
+            ->first(['id', 'status', 'closing_cash_variance', 'closed_at']);
+
+        $pendingSalesOrders = (int) DB::table('sales_orders')
+            ->where('tenant_id', $tenant->id)
+            ->where('branch_id', $branch->id)
+            ->where('status', 'PENDING_APPROVAL')
+            ->count();
+
+        $failedSyncCount = (int) DB::table('pos_sync_failed_items')
+            ->where('tenant_id', $tenant->id)
+            ->where('branch_id', $branch->id)
+            ->where('item_status', 'FAILED_PENDING')
+            ->count();
+
+        return [
+            'view_mode' => 'BRANCH_MANAGER',
+            'payroll_data_excluded' => true, // Zero payroll PII guarantee (PRD 17 §4.3)
+            'analytics_connection' => $this->tenantContext->connectionName() ?? 'pgsql_read',
+            'generated_at' => now()->toIso8601String(),
+            'branch' => [
+                'id' => $branch->id,
+                'code' => $branch->code,
+                'name' => $branch->name,
+                'timezone' => $tz,
+            ],
+            'kpis' => [
+                'today_sales_gross' => $todayB2b + $todayPos,
+                'branch_pending_approvals' => $realtimeApprovals['branch_pending'],
+                'critical_stock_count' => count($criticalStock),
+                'last_shift_cash_variance' => $lastClosedShift !== null ? (float) ($lastClosedShift->closing_cash_variance ?? 0) : null,
+                'last_shift_closed_at' => $lastClosedShift?->closed_at ? (string) $lastClosedShift->closed_at : null,
+                'pending_sales_orders' => $pendingSalesOrders,
+                'pos_failed_sync_count' => $failedSyncCount,
+            ],
+            'critical_stock_items' => $criticalStock,
+        ];
+    }
+}
+

@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Workspace;
 
+use App\Actions\Workspace\Members\CreateMemberAction;
+use App\Actions\Workspace\Members\DeactivateMemberAction;
+use App\Actions\Workspace\Members\MoveMemberAction;
+use App\Actions\Workspace\Members\UpdateMemberAction;
 use App\Attributes\RequiresPrimaryRead;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Workspace\EvaluateMemberRolesRequest;
@@ -11,24 +15,14 @@ use App\Http\Requests\Workspace\MoveMemberRequest;
 use App\Http\Requests\Workspace\StoreMemberRequest;
 use App\Http\Requests\Workspace\UpdateMemberRequest;
 use App\Http\Resources\Workspace\MemberResource;
-use App\Models\Branch;
 use App\Models\DeputyAssignment;
-use App\Models\Role;
 use App\Models\User;
-use App\Services\Approvals\ApprovalWorkflowService;
-use App\Services\Auth\BuiltInRoles;
-use App\Services\Security\PasswordPolicy;
-use App\Services\Security\PinSecurityService;
-use App\Services\SecurityAuditLogger;
 use App\Services\Sod\RoleCombinationEvaluator;
 use App\Services\Sod\SodRuleEngine;
+use App\Services\Workspace\MemberGuardService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
-use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Uid\Uuid;
 
 /**
  * Exclusive Tenant Admin Member Registration (5-step flow), SoD Role Evaluation,
@@ -39,16 +33,17 @@ class MemberController extends Controller
     public function __construct(
         private readonly RoleCombinationEvaluator $roleEvaluator,
         private readonly SodRuleEngine $sodEngine,
-        private readonly PinSecurityService $pinSecurity,
-        private readonly PasswordPolicy $passwordPolicy,
-        private readonly ApprovalWorkflowService $approvalWorkflow,
-        private readonly SecurityAuditLogger $auditLogger,
+        private readonly MemberGuardService $guards,
+        private readonly CreateMemberAction $createMember,
+        private readonly UpdateMemberAction $updateMember,
+        private readonly MoveMemberAction $moveMember,
+        private readonly DeactivateMemberAction $deactivateMember,
     ) {}
 
     #[RequiresPrimaryRead]
     public function index(Request $request): JsonResponse
     {
-        [$actor, $tenant] = $this->resolveTenant($request);
+        [, $tenant] = $this->resolveTenant($request);
 
         $members = User::where('tenant_id', $tenant->id)
             ->with(['roles.permissions', 'branch.businessUnit'])
@@ -93,10 +88,10 @@ class MemberController extends Controller
 
     public function evaluateRoles(EvaluateMemberRolesRequest $request): JsonResponse
     {
-        [$actor, $tenant] = $this->resolveTenant($request);
+        [, $tenant] = $this->resolveTenant($request);
         $validated = $request->validated();
 
-        $roles = $this->resolveTenantRoles(
+        $roles = $this->guards->resolveTenantRoles(
             $tenant->id,
             $validated['role_ids'] ?? [],
             $validated['role_codes'] ?? [],
@@ -109,640 +104,65 @@ class MemberController extends Controller
             'status' => $evaluation['status'],
             'has_blocking_conflict' => $evaluation['has_blocking_conflict'],
             'conflicts' => $evaluation['conflicts'],
-            'direct_staff_id_eligible' => $this->isDirectStaffIdEligible($roles),
-            'requires_pos_pin' => $this->requiresPosPin($roles),
+            'direct_staff_id_eligible' => $this->guards->isDirectStaffIdEligible($roles),
+            'requires_pos_pin' => $this->guards->requiresPosPin($roles),
         ]);
     }
 
     public function store(StoreMemberRequest $request): JsonResponse
     {
         [$actor, $tenant] = $this->resolveTenant($request);
-        $validated = $request->validated();
+        $result = $this->createMember->execute($tenant, $actor, $request->validated(), $request->ip());
 
-        $roles = $this->resolveTenantRoles(
-            $tenant->id,
-            $validated['role_ids'] ?? [],
-            $validated['role_codes'] ?? [],
-        );
-
-        if ($roles->isEmpty()) {
-            return response()->json([
-                'status' => 'error',
-                'code' => 'AT_LEAST_ONE_ROLE_REQUIRED',
-                'message' => 'Select at least one valid role for this member.',
-            ], Response::HTTP_UNPROCESSABLE_ENTITY);
-        }
-
-        $isCoAdmin = $roles->contains(static fn (Role $r): bool => in_array($r->code, ['TENANT_ADMIN', 'CO_ADMIN'], true));
-
-        // Step 1: 1 Akun = 1 Cabang for branch roles
-        $branch = null;
-        if (! $isCoAdmin) {
-            if (empty($validated['branch_id'])) {
-                return response()->json([
-                    'status' => 'error',
-                    'code' => 'BRANCH_ASSIGNMENT_REQUIRED',
-                    'message' => 'Branch operational roles must be assigned to exactly one active branch (1 Account = 1 Branch).',
-                ], Response::HTTP_UNPROCESSABLE_ENTITY);
-            }
-
-            $branch = Branch::where('tenant_id', $tenant->id)
-                ->where('status', 'ACTIVE')
-                ->findOrFail($validated['branch_id']);
-        }
-
-        // Step 3: Evaluate SoD multi-role conflicts
-        $evaluation = $this->roleEvaluator->evaluateRoles($roles, $tenant->sod_profile);
-        if ($evaluation['has_blocking_conflict']) {
-            $this->auditLogger->logTenantEvent(
-                tenantId: $tenant->id,
-                branchId: $branch?->id,
-                actorId: $actor->id,
-                eventType: 'SOD_ROLE_COMBINATION_BLOCKED',
+        if (! $result['ok'] && isset($result['block'])) {
+            return $this->sodEngine->blockResponse(
+                payload: $result['block'],
+                httpStatus: $result['http_status'],
+                actor: $actor,
                 targetType: 'member_invite',
-                auditMetadata: [
-                    'roles' => $roles->pluck('code')->values()->all(),
-                    'conflicts' => $evaluation['conflicts'],
-                ],
                 ipAddress: $request->ip(),
             );
-
-            return response()->json([
-                'status' => 'error',
-                'code' => 'SOD_ROLE_COMBINATION_BLOCKED',
-                'message' => $evaluation['conflicts'][0]['message'] ?? 'This role combination is prohibited under STRICT SoD profile.',
-                'sod_evaluation' => $evaluation,
-            ], Response::HTTP_FORBIDDEN);
         }
 
-        // Step 4: Validate credentials (Email vs Direct Staff ID)
-        $method = $validated['credential_method'];
-        $password = (string) $validated['password'];
-
-        if ($isCoAdmin && $method !== 'EMAIL') {
-            return response()->json([
-                'status' => 'error',
-                'code' => 'EMAIL_REQUIRED_FOR_ROLE',
-                'message' => 'Co-Tenant Admin accounts require a unique work email address.',
-            ], Response::HTTP_UNPROCESSABLE_ENTITY);
-        }
-
-        if ($passwordError = $this->passwordPolicy->validate($password, $isCoAdmin)) {
-            return response()->json([
-                'status' => 'error',
-                'code' => $passwordError['code'],
-                'message' => $passwordError['message'],
-            ], Response::HTTP_UNPROCESSABLE_ENTITY);
-        }
-
-        $email = null;
-        $staffId = null;
-        $username = null;
-
-        if ($method === 'EMAIL') {
-            if (empty($validated['email'])) {
-                return response()->json([
-                    'status' => 'error',
-                    'code' => 'EMAIL_REQUIRED',
-                    'message' => 'Work email is required for email-based invitations.',
-                ], Response::HTTP_UNPROCESSABLE_ENTITY);
-            }
-
-            $email = strtolower(trim((string) $validated['email']));
-
-            // Enforce global 1 Email = 1 Tenant via narrow app_auth_lookup (PRD 14 §3 Step 1)
-            $emailExists = DB::connection('pgsql_auth_lookup')
-                ->table('users')
-                ->select(['id'])
-                ->whereRaw('LOWER(email) = ?', [$email])
-                ->exists();
-
-            if ($emailExists) {
-                return $this->sodEngine->blockResponse(
-                    payload: $this->sodEngine->emailGloballyTaken(),
-                    httpStatus: Response::HTTP_CONFLICT,
-                    actor: $actor,
-                    targetType: 'member_invite',
-                    ipAddress: $request->ip(),
-                );
-            }
-        } else {
-            if (! $this->isDirectStaffIdEligible($roles)) {
-                return response()->json([
-                    'status' => 'error',
-                    'code' => 'DIRECT_STAFF_ID_RESTRICTED',
-                    'message' => 'Direct Staff ID login is only permitted for POS Cashier and Warehouse Staff roles.',
-                ], Response::HTTP_UNPROCESSABLE_ENTITY);
-            }
-
-            if (empty($validated['staff_id'])) {
-                return response()->json([
-                    'status' => 'error',
-                    'code' => 'STAFF_ID_REQUIRED',
-                    'message' => 'Staff ID is required for Direct Staff ID registration.',
-                ], Response::HTTP_UNPROCESSABLE_ENTITY);
-            }
-
-            $staffId = trim((string) $validated['staff_id']);
-            $username = ! empty($validated['username']) ? strtolower(trim((string) $validated['username'])) : strtolower($staffId);
-
-            $duplicateStaff = User::where('tenant_id', $tenant->id)
-                ->where(static function ($q) use ($staffId, $username): void {
-                    $q->whereRaw('LOWER(staff_id) = ?', [strtolower($staffId)])
-                        ->orWhereRaw('LOWER(username) = ?', [strtolower($username)]);
-                })
-                ->exists();
-
-            if ($duplicateStaff) {
-                return response()->json([
-                    'status' => 'error',
-                    'code' => 'STAFF_ID_ALREADY_TAKEN',
-                    'message' => 'Staff ID or username is already registered in this workspace.',
-                ], Response::HTTP_CONFLICT);
-            }
-        }
-
-        $posPin = $validated['pos_pin'] ?? null;
-        if ($this->requiresPosPin($roles) && $method === 'DIRECT_STAFF_ID' && empty($posPin)) {
-            return response()->json([
-                'status' => 'error',
-                'code' => 'POS_PIN_REQUIRED',
-                'message' => 'A 6-digit POS PIN is required when provisioning a POS Cashier via Direct Staff ID.',
-            ], Response::HTTP_UNPROCESSABLE_ENTITY);
-        }
-
-        if ($posPin !== null && $this->pinSecurity->isWeakPin($posPin)) {
-            return response()->json([
-                'status' => 'error',
-                'code' => 'WEAK_PIN_REJECTED',
-                'message' => 'Weak 6-digit PINs (such as 123456 or repeated digits) are not allowed.',
-            ], Response::HTTP_UNPROCESSABLE_ENTITY);
-        }
-
-        // Default export permission for Branch Manager & Accountant (PRD 14 §2.2)
-        $hasDefaultExport = $roles->contains(static fn (Role $r): bool => in_array($r->base_built_in_code ?: $r->code, ['TENANT_ADMIN', 'CO_ADMIN', 'BRANCH_MANAGER', 'ACCOUNTANT'], true));
-        $hasExportPermission = array_key_exists('has_export_permission', $validated)
-            ? (bool) $validated['has_export_permission']
-            : $hasDefaultExport;
-
-        $member = User::create([
-            'id' => Uuid::v7()->toRfc4122(),
-            'tenant_id' => $tenant->id,
-            'branch_id' => $branch?->id,
-            'full_name' => trim($validated['full_name']),
-            'email' => $email,
-            'staff_id' => $staffId,
-            'username' => $username,
-            'phone_number' => $validated['phone_number'] ?? null,
-            'password_hash' => Hash::make($password),
-            'pos_pin_hash' => $posPin !== null ? Hash::make($posPin) : null,
-            'has_export_permission' => $hasExportPermission,
-            'force_change_credentials' => $method === 'DIRECT_STAFF_ID',
-            'status' => 'ACTIVE',
-        ]);
-
-        $this->syncMemberRoles($tenant->id, $member->id, $roles, replaceExisting: false);
-
-        $this->auditLogger->logTenantEvent(
-            tenantId: $tenant->id,
-            branchId: $branch?->id,
-            actorId: $actor->id,
-            eventType: 'MEMBER_CREATED',
-            targetType: 'user',
-            targetId: $member->id,
-            auditMetadata: [
-                'credential_method' => $method,
-                'roles' => $roles->pluck('code')->values()->all(),
-                'sod_status' => $evaluation['status'],
-                'has_export_permission' => $hasExportPermission,
-            ],
-            ipAddress: $request->ip(),
-        );
-
-        $responseBody = [
-            'member' => [
-                'id' => $member->id,
-                'full_name' => $member->full_name,
-                'email' => $member->email,
-                'staff_id' => $member->staff_id,
-                'username' => $member->username,
-                'branch_id' => $member->branch_id,
-                'roles' => $roles->pluck('code')->values()->all(),
-                'has_export_permission' => $member->has_export_permission,
-                'status' => $member->status,
-            ],
-            'sod_evaluation' => $evaluation,
-        ];
-
-        if ($method === 'DIRECT_STAFF_ID') {
-            $responseBody['credential_slip'] = [
-                'tenant_slug' => $tenant->slug,
-                'branch_name' => $branch?->name,
-                'full_name' => $member->full_name,
-                'staff_id' => $member->staff_id,
-                'username' => $member->username,
-                'initial_password' => $password,
-                'initial_pos_pin' => $posPin,
-                'generated_at' => now()->toIso8601String(),
-            ];
-        }
-
-        return response()->json($responseBody, Response::HTTP_CREATED);
+        return response()->json($result['body'], $result['http_status']);
     }
 
     public function update(UpdateMemberRequest $request, string $memberId): JsonResponse
     {
         [$actor, $tenant] = $this->resolveTenant($request);
-
         $member = User::where('tenant_id', $tenant->id)->with('roles')->findOrFail($memberId);
-        $validated = $request->validated();
 
-        $evaluation = null;
-        if (isset($validated['role_ids']) || isset($validated['role_codes'])) {
-            $roles = $this->resolveTenantRoles(
-                $tenant->id,
-                $validated['role_ids'] ?? [],
-                $validated['role_codes'] ?? [],
-            );
+        $result = $this->updateMember->execute($tenant, $actor, $member, $request->validated(), $request->ip());
 
-            if ($roles->isEmpty()) {
-                return response()->json([
-                    'status' => 'error',
-                    'code' => 'AT_LEAST_ONE_ROLE_REQUIRED',
-                    'message' => 'Select at least one valid role.',
-                ], Response::HTTP_UNPROCESSABLE_ENTITY);
-            }
-
-            $evaluation = $this->roleEvaluator->evaluateRoles($roles, $tenant->sod_profile);
-            if ($evaluation['has_blocking_conflict']) {
-                return response()->json([
-                    'status' => 'error',
-                    'code' => 'SOD_ROLE_COMBINATION_BLOCKED',
-                    'message' => $evaluation['conflicts'][0]['message'] ?? 'Role combination blocked under STRICT SoD profile.',
-                    'sod_evaluation' => $evaluation,
-                ], Response::HTTP_FORBIDDEN);
-            }
-
-            $this->syncMemberRoles($tenant->id, $member->id, $roles);
-
-            $member->context_version = (int) $member->context_version + 1;
-        }
-
-        if (isset($validated['full_name'])) {
-            $member->full_name = trim($validated['full_name']);
-        }
-        if (array_key_exists('has_export_permission', $validated)) {
-            $member->has_export_permission = (bool) $validated['has_export_permission'];
-        }
-
-        $member->save();
-        $member->load('roles');
-
-        $this->auditLogger->logTenantEvent(
-            tenantId: $tenant->id,
-            branchId: $member->branch_id,
-            actorId: $actor->id,
-            eventType: 'MEMBER_UPDATED',
-            targetType: 'user',
-            targetId: $member->id,
-            auditMetadata: [
-                'roles' => $member->roleCodes(),
-                'has_export_permission' => $member->has_export_permission,
-                'context_version' => $member->context_version,
-            ],
-            ipAddress: $request->ip(),
-        );
-
-        return response()->json([
-            'member' => [
-                'id' => $member->id,
-                'full_name' => $member->full_name,
-                'roles' => $member->roleCodes(),
-                'has_export_permission' => $member->has_export_permission,
-                'context_version' => $member->context_version,
-            ],
-            'sod_evaluation' => $evaluation,
-        ]);
+        return response()->json($result['body'], $result['ok'] ? 200 : $result['http_status']);
     }
 
     #[RequiresPrimaryRead]
     public function movePreview(Request $request, string $memberId): JsonResponse
     {
-        [$actor, $tenant] = $this->resolveTenant($request);
-
+        [, $tenant] = $this->resolveTenant($request);
         $member = User::where('tenant_id', $tenant->id)
             ->with(['roles', 'branch.businessUnit'])
             ->findOrFail($memberId);
 
-        $blockers = $this->detectMoveBlockers($tenant->id, $member->id);
-
-        $pendingSubmissionsCount = DB::table('approval_items')
-            ->where('tenant_id', $tenant->id)
-            ->where('maker_user_id', $member->id)
-            ->whereIn('status', ['PENDING', 'ESCALATED'])
-            ->count();
-
-        $isSoleBranchManager = $member->branch_id !== null
-            && $member->hasRole('BRANCH_MANAGER')
-            && ! $this->approvalWorkflow->hasIndependentBranchManager($tenant->id, $member->branch_id, $member->id);
-
-        return response()->json([
-            'member' => [
-                'id' => $member->id,
-                'full_name' => $member->full_name,
-                'origin_branch_id' => $member->branch_id,
-                'origin_branch_name' => $member->branch?->name,
-                'roles' => $member->roleCodes(),
-            ],
-            'can_move' => $blockers === [],
-            'blockers' => $blockers,
-            'reassignment_preview' => [
-                'pending_submissions_count' => $pendingSubmissionsCount,
-                'reassigned_to' => $isSoleBranchManager ? 'TENANT_ADMIN' : 'ORIGIN_BRANCH_MANAGER',
-                'is_sole_branch_manager' => $isSoleBranchManager,
-                'session_will_be_revoked' => true,
-            ],
-        ]);
+        return response()->json($this->moveMember->preview($tenant, $member));
     }
 
     public function move(MoveMemberRequest $request, string $memberId): JsonResponse
     {
         [$actor, $tenant] = $this->resolveTenant($request);
+        $member = User::where('tenant_id', $tenant->id)->with('roles')->findOrFail($memberId);
 
-        $member = User::where('tenant_id', $tenant->id)
-            ->with('roles')
-            ->findOrFail($memberId);
+        $result = $this->moveMember->execute($tenant, $actor, $member, $request->validated(), $request->ip());
 
-        if ($member->isTenantAdmin()) {
-            return response()->json([
-                'status' => 'error',
-                'code' => 'TENANT_ADMIN_CANNOT_BE_MOVED',
-                'message' => 'Tenant Admin and Co-Admin accounts operate across all branches and cannot be moved to a single branch.',
-            ], Response::HTTP_UNPROCESSABLE_ENTITY);
-        }
-
-        $validated = $request->validated();
-
-        // 1. Pre-check Guard (POS Shift & Cover Shift)
-        $blockers = $this->detectMoveBlockers($tenant->id, $member->id);
-        if ($blockers !== []) {
-            $first = $blockers[0];
-
-            return response()->json([
-                'status' => 'error',
-                'code' => $first['code'],
-                'message' => $first['message'],
-                'blockers' => $blockers,
-            ], Response::HTTP_CONFLICT);
-        }
-
-        // 2. Verify Tenant Admin Online PIN
-        $pinCheck = $this->pinSecurity->verifyOnlinePin($actor, $validated['online_pin']);
-        if (! $pinCheck['ok']) {
-            return response()->json([
-                'status' => 'error',
-                'code' => $pinCheck['code'],
-                'message' => $pinCheck['message'],
-                'remaining_attempts' => $pinCheck['remaining_attempts'] ?? null,
-            ], Response::HTTP_FORBIDDEN);
-        }
-
-        // 3. Validate destination branch & new roles
-        $destinationBranch = Branch::where('tenant_id', $tenant->id)
-            ->where('status', 'ACTIVE')
-            ->findOrFail($validated['destination_branch_id']);
-
-        if (isset($validated['role_ids']) || isset($validated['role_codes'])) {
-            $roles = $this->resolveTenantRoles(
-                $tenant->id,
-                $validated['role_ids'] ?? [],
-                $validated['role_codes'] ?? [],
-            );
-
-            $evaluation = $this->roleEvaluator->evaluateRoles($roles, $tenant->sod_profile);
-            if ($evaluation['has_blocking_conflict']) {
-                return response()->json([
-                    'status' => 'error',
-                    'code' => 'SOD_ROLE_COMBINATION_BLOCKED',
-                    'message' => $evaluation['conflicts'][0]['message'] ?? 'Role combination blocked under STRICT SoD profile.',
-                    'sod_evaluation' => $evaluation,
-                ], Response::HTTP_FORBIDDEN);
-            }
-
-            $this->syncMemberRoles($tenant->id, $member->id, $roles);
-        }
-
-        $originBranchId = $member->branch_id;
-        $member->branch_id = $destinationBranch->id;
-        $member->context_version = (int) $member->context_version + 1;
-        $member->save();
-
-        // Revoke active sessions & Sanctum tokens (PRD 07 §6.10)
-        $this->revokeMemberSessions($member->id);
-
-        $this->auditLogger->logTenantEvent(
-            tenantId: $tenant->id,
-            branchId: $destinationBranch->id,
-            actorId: $actor->id,
-            eventType: 'MEMBER_BRANCH_MOVED',
-            targetType: 'user',
-            targetId: $member->id,
-            auditMetadata: [
-                'origin_branch_id' => $originBranchId,
-                'destination_branch_id' => $destinationBranch->id,
-                'new_context_version' => $member->context_version,
-            ],
-            ipAddress: $request->ip(),
-        );
-
-        return response()->json([
-            'status' => 'moved',
-            'member_id' => $member->id,
-            'destination_branch_id' => $destinationBranch->id,
-            'context_version' => $member->context_version,
-        ]);
+        return response()->json($result['body'], $result['ok'] ? 200 : $result['http_status']);
     }
 
     public function deactivate(Request $request, string $memberId): JsonResponse
     {
         [$actor, $tenant] = $this->resolveTenant($request);
+        $result = $this->deactivateMember->execute($tenant, $actor, $memberId, $request->ip());
 
-        if ($actor->id === $memberId) {
-            return response()->json([
-                'status' => 'error',
-                'code' => 'CANNOT_DEACTIVATE_SELF',
-                'message' => 'You cannot deactivate your own active Tenant Admin account.',
-            ], Response::HTTP_UNPROCESSABLE_ENTITY);
-        }
-
-        $member = User::where('tenant_id', $tenant->id)->findOrFail($memberId);
-
-        // Guard 1: Active POS Shift / Cover Shift
-        $blockers = $this->detectMoveBlockers($tenant->id, $member->id);
-        if ($blockers !== []) {
-            $first = $blockers[0];
-
-            return response()->json([
-                'status' => 'error',
-                'code' => $first['code'],
-                'message' => $first['message'],
-                'blockers' => $blockers,
-            ], Response::HTTP_CONFLICT);
-        }
-
-        // Guard 2: Open Employee Shortage Claims (PRD 14 & PRD 00 rc27)
-        $openClaimBalance = (float) DB::table('employee_shortage_claims')
-            ->where('tenant_id', $tenant->id)
-            ->where('employee_user_id', $member->id)
-            ->whereIn('status', ['OPEN', 'PARTIALLY_SETTLED'])
-            ->where('remaining_balance', '>', 0)
-            ->sum('remaining_balance');
-
-        if ($openClaimBalance > 0) {
-            return response()->json([
-                'status' => 'error',
-                'code' => 'OPEN_SHORTAGE_CLAIM_EXISTS',
-                'message' => 'Cannot deactivate account: employee still has an unsettled cash shortage claim balance. Settle or write off the claim first.',
-                'remaining_balance' => number_format($openClaimBalance, 4, '.', ''),
-            ], Response::HTTP_CONFLICT);
-        }
-
-        $member->status = 'DEACTIVATED';
-        $member->context_version = (int) $member->context_version + 1;
-        $member->save();
-
-        // Revoke active sessions, tokens, and deputy delegations
-        $this->revokeMemberSessions($member->id);
-        DeputyAssignment::where('tenant_id', $tenant->id)
-            ->where('deputy_user_id', $member->id)
-            ->whereIn('status', ['ACTIVE', 'SCHEDULED'])
-            ->update(['status' => 'REVOKED']);
-
-        $this->auditLogger->logTenantEvent(
-            tenantId: $tenant->id,
-            branchId: $member->branch_id,
-            actorId: $actor->id,
-            eventType: 'MEMBER_DEACTIVATED',
-            targetType: 'user',
-            targetId: $member->id,
-            auditMetadata: ['context_version' => $member->context_version],
-            ipAddress: $request->ip(),
-        );
-
-        return response()->json([
-            'status' => 'deactivated',
-            'member_id' => $member->id,
-            'context_version' => $member->context_version,
-        ]);
-    }
-
-    /**
-     * @param  list<string>  $roleIds
-     * @param  list<string>  $roleCodes
-     * @return Collection<int, Role>
-     */
-    private function resolveTenantRoles(string $tenantId, array $roleIds, array $roleCodes): Collection
-    {
-        if ($roleIds === [] && $roleCodes === []) {
-            return collect();
-        }
-
-        return Role::where('tenant_id', $tenantId)
-            ->with('permissions')
-            ->where(static function ($q) use ($roleIds, $roleCodes): void {
-                if ($roleIds !== []) {
-                    $q->orWhereIn('id', $roleIds);
-                }
-                if ($roleCodes !== []) {
-                    $q->orWhereIn('code', array_map('strtoupper', $roleCodes));
-                }
-            })
-            ->get();
-    }
-
-    /**
-     * @return list<array{code: string, message: string}>
-     */
-    private function detectMoveBlockers(string $tenantId, string $memberId): array
-    {
-        $blockers = [];
-
-        $openShifts = DB::table('pos_shifts')
-            ->where('tenant_id', $tenantId)
-            ->where('cashier_user_id', $memberId)
-            ->where('status', 'OPEN')
-            ->get(['id', 'is_cover_shift']);
-
-        foreach ($openShifts as $shift) {
-            if ((bool) $shift->is_cover_shift) {
-                $blockers[] = [
-                    'code' => 'ACTIVE_COVER_SHIFT_IN_PROGRESS',
-                    'message' => 'Cannot move or deactivate user: Active Cover Shift is currently in progress. Close the shift first.',
-                ];
-            } else {
-                $blockers[] = [
-                    'code' => 'POS_REGISTER_STILL_OPEN',
-                    'message' => 'Cannot move or deactivate user: POS Register is currently open. Run Force Close Shift first.',
-                ];
-            }
-        }
-
-        return $blockers;
-    }
-
-    /**
-     * @param  Collection<int, Role>  $roles
-     */
-    private function isDirectStaffIdEligible(Collection $roles): bool
-    {
-        if ($roles->isEmpty()) {
-            return false;
-        }
-
-        return $roles->every(static function (Role $role): bool {
-            $base = strtoupper((string) ($role->base_built_in_code ?: $role->code));
-
-            return in_array($base, BuiltInRoles::NON_EMAIL_ELIGIBLE_ROLES, true);
-        });
-    }
-
-    /**
-     * @param  Collection<int, Role>  $roles
-     */
-    private function requiresPosPin(Collection $roles): bool
-    {
-        return $roles->contains(static function (Role $role): bool {
-            $base = strtoupper((string) ($role->base_built_in_code ?: $role->code));
-
-            return in_array($base, ['CASHIER', 'BRANCH_MANAGER'], true);
-        });
-    }
-
-    /**
-     * @param  Collection<int, Role>  $roles
-     */
-    private function syncMemberRoles(string $tenantId, string $memberId, Collection $roles, bool $replaceExisting = true): void
-    {
-        if ($replaceExisting) {
-            DB::table('role_user')
-                ->where('tenant_id', $tenantId)
-                ->where('user_id', $memberId)
-                ->delete();
-        }
-
-        DB::table('role_user')->insert(
-            $roles->map(static fn (Role $role): array => [
-                'tenant_id' => $tenantId,
-                'user_id' => $memberId,
-                'role_id' => $role->id,
-            ])->all(),
-        );
-    }
-
-    private function revokeMemberSessions(string $memberId): void
-    {
-        DB::table('sessions')->where('user_id', $memberId)->delete();
-        DB::table('personal_access_tokens')->where('tokenable_id', $memberId)->delete();
+        return response()->json($result['body'], $result['ok'] ? 200 : $result['http_status']);
     }
 }
-

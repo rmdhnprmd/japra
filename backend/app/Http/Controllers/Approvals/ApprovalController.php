@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Approvals;
 
+use App\Actions\Approvals\BulkApproveAction;
 use App\Attributes\RequiresPrimaryRead;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Approvals\ApprovalDecisionRequest;
@@ -15,6 +16,7 @@ use App\Models\ApprovalItem;
 use App\Models\Branch;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Approvals\ApprovalInboxQuery;
 use App\Services\Approvals\ApprovalWorkflowService;
 use App\Services\Sod\SodRuleEngine;
 use Illuminate\Http\JsonResponse;
@@ -30,6 +32,8 @@ class ApprovalController extends Controller
 {
     public function __construct(
         private readonly ApprovalWorkflowService $workflow,
+        private readonly ApprovalInboxQuery $inboxQuery,
+        private readonly BulkApproveAction $bulkApproveAction,
         private readonly SodRuleEngine $sodEngine,
     ) {}
 
@@ -61,90 +65,11 @@ class ApprovalController extends Controller
             );
         }
 
-        // Compute badge counts across all tabs visible to this actor
-        $counts = $this->computeTabCounts($tenant, $actor, $isTa, $deputy, $isBm);
-
-        $query = ApprovalItem::query()
-            ->where('tenant_id', $tenant->id)
-            ->with(['branch:id,name,code,timezone', 'maker:id,full_name,email', 'decider:id,full_name,email']);
-
-        switch ($tab) {
-            case 'needs_my_decision':
-                // PRD 16 §4.1: ignores sidebar branch filter so no escalated item is ever missed!
-                if (! $isTa && $deputy === null) {
-                    $query->whereRaw('1 = 0');
-                } else {
-                    $query->where('tier_level', 2)
-                        ->whereIn('status', ['PENDING', 'ESCALATED'])
-                        ->where('is_payroll_final', false);
-
-                    if ($deputy !== null) {
-                        // Exclude items created by the deputy or originating from the deputy's own home branch
-                        $query->where('maker_user_id', '!=', $actor->id);
-                        if ($actor->branch_id !== null) {
-                            $query->where('branch_id', '!=', $actor->branch_id);
-                        }
-                    }
-                }
-                break;
-
-            case 'payroll_final':
-                if ($isTa) {
-                    $query->where('is_payroll_final', true)
-                        ->whereIn('status', ['PENDING', 'ESCALATED']);
-                } elseif ($deputy !== null && $deputy->grant_payroll_final) {
-                    // Deputy can ONLY see REGULAR staff payroll (strictly excluding EXECUTIVE & OWNER & self)
-                    $query->where('is_payroll_final', true)
-                        ->whereIn('status', ['PENDING', 'ESCALATED'])
-                        ->where('payroll_sub_batch', 'REGULAR')
-                        ->where('maker_user_id', '!=', $actor->id);
-                } else {
-                    $query->whereRaw('1 = 0');
-                }
-                break;
-
-            case 'pending':
-                $query->where('tier_level', 1)->where('status', 'PENDING');
-                if ($isTa && $requestedBranchId !== '') {
-                    $query->where('branch_id', $requestedBranchId);
-                } elseif (! $isTa && $actor->branch_id !== null) {
-                    $query->where('branch_id', $actor->branch_id);
-                }
-                break;
-
-            case 'escalated':
-                $query->where('tier_level', 2)->whereIn('status', ['PENDING', 'ESCALATED']);
-                if ($isTa && $requestedBranchId !== '') {
-                    $query->where('branch_id', $requestedBranchId);
-                } elseif (! $isTa && $actor->branch_id !== null) {
-                    $query->where('branch_id', $actor->branch_id);
-                }
-                break;
-
-            case 'history':
-                $query->whereIn('status', ['APPROVED', 'REJECTED', 'REQUEST_CHANGES', 'CANCELLED']);
-                if ($isTa && $requestedBranchId !== '') {
-                    $query->where('branch_id', $requestedBranchId);
-                } elseif (! $isTa && $deputy === null && $actor->branch_id !== null) {
-                    $query->where('branch_id', $actor->branch_id);
-                }
-                break;
-
-            case 'my_submissions':
-            default:
-                $tab = 'my_submissions';
-                $query->where('maker_user_id', $actor->id);
-                break;
-        }
-
-        $items = $query
-            ->orderBy('sla_due_at', 'asc')
-            ->orderByDesc('created_at')
-            ->limit(100)
-            ->get();
+        $counts = $this->inboxQuery->tabCounts($tenant, $actor, $isTa, $deputy, $isBm);
+        $fetched = $this->inboxQuery->fetchTabItems($tenant, $actor, $isTa, $deputy, $tab, $requestedBranchId);
 
         $ruleCache = [];
-        $formatted = $items->map(function (ApprovalItem $item) use ($request, $tenant, $actor, $isTa, $deputy, &$ruleCache): array {
+        $formatted = $fetched['items']->map(function (ApprovalItem $item) use ($request, $tenant, $actor, $isTa, $deputy, &$ruleCache): array {
             if (! array_key_exists($item->subject_type, $ruleCache)) {
                 $rule = $this->workflow->resolveRule($tenant->id, $item->subject_type);
                 $ruleCache[$item->subject_type] = $rule !== null
@@ -156,7 +81,7 @@ class ApprovalController extends Controller
         })->values()->all();
 
         return response()->json([
-            'tab' => $tab,
+            'tab' => $fetched['tab'],
             'counts' => $counts,
             'subscription_read_only' => $tenant->status === 'SUSPENDED_READ_ONLY',
             'can_access_payroll_final' => $isTa || ($deputy !== null && $deputy->grant_payroll_final),
@@ -237,9 +162,7 @@ class ApprovalController extends Controller
             ->where('tenant_id', $tenant->id)
             ->findOrFail($approvalId);
 
-        $validated = $request->validated();
-
-        $result = $this->workflow->resubmit($tenant, $actor, $item, $validated, $request->ip());
+        $result = $this->workflow->resubmit($tenant, $actor, $item, $request->validated(), $request->ip());
         if (! $result['ok']) {
             return response()->json([
                 'error' => $result['error'],
@@ -274,84 +197,13 @@ class ApprovalController extends Controller
 
         $validated = $request->validated();
 
-        $approvedIds = [];
-        $skipped = [];
-
-        foreach ($validated['items'] as $entry) {
-            $item = ApprovalItem::query()
-                ->where('tenant_id', $tenant->id)
-                ->find($entry['id']);
-
-            if (! $item instanceof ApprovalItem) {
-                $skipped[] = [
-                    'id' => (string) $entry['id'],
-                    'reason' => 'Approval item not found.',
-                    'rule_code' => null,
-                ];
-
-                continue;
-            }
-
-            $rule = $this->workflow->resolveRule($tenant->id, $item->subject_type);
-            $managerLimit = $rule !== null ? (float) $rule->manager_limit : ApprovalWorkflowService::DEFAULT_MANAGER_LIMIT;
-
-            // Enforce the 5 deterministic bulk criteria (PRD 03 §6.3 item 4)
-            $bulkCheck = $this->workflow->evaluateBulkEligibility($item, $managerLimit);
-            if (! $bulkCheck['eligible']) {
-                $skipped[] = [
-                    'id' => $item->id,
-                    'subject_reference' => $item->subject_reference,
-                    'reason' => (string) ($bulkCheck['reason'] ?? 'Not eligible for bulk approval.'),
-                    'rule_code' => 'BULK_APPROVE_INELIGIBLE',
-                ];
-
-                continue;
-            }
-
-            $decision = $this->workflow->decide($tenant, $actor, $item, 'APPROVE', [
-                'version' => (int) $entry['version'],
-                'decision_notes' => $validated['decision_notes'] ?? 'Bulk approved',
-            ], $request->ip());
-
-            if (! $decision['ok']) {
-                $skipped[] = [
-                    'id' => $item->id,
-                    'subject_reference' => $item->subject_reference,
-                    'reason' => isset($decision['block'])
-                        ? $decision['block']->userMessage
-                        : (string) ($decision['message'] ?? 'Skipped due to rule check.'),
-                    'rule_code' => isset($decision['block'])
-                        ? $decision['block']->ruleCode->value
-                        : (string) ($decision['error'] ?? null),
-                ];
-
-                continue;
-            }
-
-            if (! empty($decision['escalated'])) {
-                $skipped[] = [
-                    'id' => $item->id,
-                    'subject_reference' => $item->subject_reference,
-                    'reason' => 'Auto-escalated to Tenant Admin after in-flight Manager Limit check.',
-                    'rule_code' => 'MANAGER_LIMIT_EXCEEDED',
-                ];
-
-                continue;
-            }
-
-            $approvedIds[] = $item->id;
-        }
-
-        $approvedCount = count($approvedIds);
-        $skippedCount = count($skipped);
-
-        return response()->json([
-            'approved_count' => $approvedCount,
-            'skipped_count' => $skippedCount,
-            'summary' => "{$approvedCount} approved, {$skippedCount} skipped",
-            'approved_ids' => $approvedIds,
-            'skipped' => $skipped,
-        ]);
+        return response()->json($this->bulkApproveAction->execute(
+            tenant: $tenant,
+            actor: $actor,
+            entries: $validated['items'],
+            decisionNotes: (string) ($validated['decision_notes'] ?? 'Bulk approved'),
+            ipAddress: $request->ip(),
+        ));
     }
 
     private function handleDecision(ApprovalDecisionRequest $request, string $approvalId, string $decision): JsonResponse
@@ -363,9 +215,7 @@ class ApprovalController extends Controller
             ->where('tenant_id', $tenant->id)
             ->findOrFail($approvalId);
 
-        $validated = $request->validated();
-
-        $result = $this->workflow->decide($tenant, $actor, $item, $decision, $validated, $request->ip());
+        $result = $this->workflow->decide($tenant, $actor, $item, $decision, $request->validated(), $request->ip());
 
         if (! $result['ok']) {
             if (isset($result['block'])) {
@@ -404,87 +254,6 @@ class ApprovalController extends Controller
     }
 
     /**
-     * @return array<string, int>
-     */
-    private function computeTabCounts(
-        Tenant $tenant,
-        User $actor,
-        bool $isTa,
-        ?\App\Models\DeputyAssignment $deputy,
-        bool $isBm,
-    ): array {
-        $needsDecision = 0;
-        if ($isTa) {
-            $needsDecision = ApprovalItem::query()
-                ->where('tenant_id', $tenant->id)
-                ->where('tier_level', 2)
-                ->whereIn('status', ['PENDING', 'ESCALATED'])
-                ->where('is_payroll_final', false)
-                ->count();
-        } elseif ($deputy !== null) {
-            $q = ApprovalItem::query()
-                ->where('tenant_id', $tenant->id)
-                ->where('tier_level', 2)
-                ->whereIn('status', ['PENDING', 'ESCALATED'])
-                ->where('is_payroll_final', false)
-                ->where('maker_user_id', '!=', $actor->id);
-            if ($actor->branch_id !== null) {
-                $q->where('branch_id', '!=', $actor->branch_id);
-            }
-            $needsDecision = $q->count();
-        }
-
-        $payrollFinal = 0;
-        if ($isTa) {
-            $payrollFinal = ApprovalItem::query()
-                ->where('tenant_id', $tenant->id)
-                ->where('is_payroll_final', true)
-                ->whereIn('status', ['PENDING', 'ESCALATED'])
-                ->count();
-        } elseif ($deputy !== null && $deputy->grant_payroll_final) {
-            $payrollFinal = ApprovalItem::query()
-                ->where('tenant_id', $tenant->id)
-                ->where('is_payroll_final', true)
-                ->whereIn('status', ['PENDING', 'ESCALATED'])
-                ->where('payroll_sub_batch', 'REGULAR')
-                ->where('maker_user_id', '!=', $actor->id)
-                ->count();
-        }
-
-        $pendingQ = ApprovalItem::query()
-            ->where('tenant_id', $tenant->id)
-            ->where('tier_level', 1)
-            ->where('status', 'PENDING');
-        if (! $isTa && $actor->branch_id !== null) {
-            $pendingQ->where('branch_id', $actor->branch_id);
-        }
-        $pending = ($isTa || $isBm) ? $pendingQ->count() : 0;
-
-        $escalatedQ = ApprovalItem::query()
-            ->where('tenant_id', $tenant->id)
-            ->where('tier_level', 2)
-            ->whereIn('status', ['PENDING', 'ESCALATED']);
-        if (! $isTa && $actor->branch_id !== null) {
-            $escalatedQ->where('branch_id', $actor->branch_id);
-        }
-        $escalated = ($isTa || $isBm) ? $escalatedQ->count() : 0;
-
-        $mySubmissions = ApprovalItem::query()
-            ->where('tenant_id', $tenant->id)
-            ->where('maker_user_id', $actor->id)
-            ->whereIn('status', ['PENDING', 'ESCALATED', 'REQUEST_CHANGES'])
-            ->count();
-
-        return [
-            'needs_my_decision' => $needsDecision,
-            'payroll_final' => $payrollFinal,
-            'pending' => $pending,
-            'escalated' => $escalated,
-            'my_submissions' => $mySubmissions,
-        ];
-    }
-
-    /**
      * @return array<string, mixed>
      */
     private function serializeItem(
@@ -506,4 +275,3 @@ class ApprovalController extends Controller
         ))->resolve($request);
     }
 }
-

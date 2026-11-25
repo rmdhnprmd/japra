@@ -9,11 +9,12 @@ use App\Http\Controllers\Dashboard\DashboardController;
 use App\Http\Controllers\Onboarding\OnboardingController;
 use App\Http\Controllers\Profile\ProfileSecurityController;
 use App\Http\Controllers\Workspace\ActivityLogController;
+use App\Http\Controllers\Workspace\BranchController;
+use App\Http\Controllers\Workspace\BusinessUnitController;
 use App\Http\Controllers\Workspace\ControlsController;
 use App\Http\Controllers\Workspace\DeputyController;
 use App\Http\Controllers\Workspace\MemberController;
 use App\Http\Controllers\Workspace\RoleController;
-use App\Http\Controllers\Workspace\UnitBranchController;
 use Illuminate\Support\Facades\Route;
 
 // Public health probe
@@ -60,11 +61,11 @@ Route::prefix('onboarding')
 Route::prefix('workspace')
     ->middleware(['auth:sanctum,web', 'tenant.scope', 'workspace.status', 'tenant.admin'])
     ->group(function (): void {
-        Route::get('/units', [UnitBranchController::class, 'index']);
-        Route::post('/units', [UnitBranchController::class, 'storeUnit']);
-        Route::patch('/units/{unitId}', [UnitBranchController::class, 'updateUnit']);
-        Route::post('/branches', [UnitBranchController::class, 'storeBranch']);
-        Route::patch('/branches/{branchId}', [UnitBranchController::class, 'updateBranch']);
+        Route::get('/units', [BusinessUnitController::class, 'index']);
+        Route::post('/units', [BusinessUnitController::class, 'store']);
+        Route::patch('/units/{unitId}', [BusinessUnitController::class, 'update']);
+        Route::post('/branches', [BranchController::class, 'store']);
+        Route::patch('/branches/{branchId}', [BranchController::class, 'update']);
 
         Route::get('/roles', [RoleController::class, 'index']);
         Route::post('/roles/duplicate', [RoleController::class, 'duplicate']);
