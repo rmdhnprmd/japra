@@ -112,7 +112,7 @@ function demoteFromTopLayer(el: PopoverEl): void {
 /**
  * Root-mounted Melon Studio 3-Tier Page Transition Controller (`"burn" | "grain" | "fade"`):
  * - Pre-warms the 2D 3-octave fBm scalar field & prefetches target routes on `pointerdown`.
- * - Intercepts cross-page navigations across `/`, `/about`, `/pricing`, and `/login`.
+ * - Intercepts cross-page navigations across `/`, `/about`, `/pricing`, `/login`, and `/signup`.
  * - Coordinates Next.js App Router DOM commit with `document.startViewTransition`, Marching Squares
  *   SVG `clip-path`, top-layer WebGL ember/grain rim shader, and 55% Liquid/Ink H1 + Blueprint reveal.
  */

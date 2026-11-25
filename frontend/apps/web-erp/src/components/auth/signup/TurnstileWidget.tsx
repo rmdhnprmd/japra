@@ -21,7 +21,7 @@ export function TurnstileWidget({ disabled = false, onTokenChange }: TurnstileWi
         />
         {status === "error" ? (
           <div className="flex items-center justify-between text-[11.5px] text-danger">
-            <span>Turnstile verification expired or failed.</span>
+            <span>Verification expired. Try again.</span>
             <button
               type="button"
               disabled={disabled}
@@ -51,12 +51,10 @@ export function TurnstileWidget({ disabled = false, onTokenChange }: TurnstileWi
         )}
         <div className="min-w-0">
           <p className="truncate text-[12px] font-semibold text-ink">
-            {status === "verifying"
-              ? "Cloudflare Turnstile · Verifying session..."
-              : "Success · Human verified"}
+            {status === "verifying" ? "Verifying your browser..." : "Browser verified"}
           </p>
           <p className="truncate text-[10.5px] text-muted">
-            Non-interactive anti-bot check (no image CAPTCHA)
+            Automatic security check—no puzzle required
           </p>
         </div>
       </div>

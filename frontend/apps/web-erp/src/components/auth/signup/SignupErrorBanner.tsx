@@ -17,7 +17,7 @@ export function SignupErrorBanner({ error, onDismiss }: SignupErrorBannerProps) 
   return (
     <div
       role="alert"
-      className="mb-5 rounded-xl border border-line bg-surface p-3.5 shadow-xs"
+      className="auth-card-enter mb-5 rounded-xl border border-line bg-surface p-3.5 shadow-xs"
     >
       <div className="flex items-center justify-between gap-2">
         <span className="inline-flex items-center rounded border border-danger-border bg-danger-soft px-2 py-0.5 font-mono text-[10px] font-semibold text-danger">
@@ -47,14 +47,12 @@ export function SignupErrorBanner({ error, onDismiss }: SignupErrorBannerProps) 
 
       {isConflict ? (
         <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-md border border-line bg-surface-2 px-2.5 py-1.5 text-[11px]">
-          <span className="font-mono text-[10.5px] text-muted">
-            Neutral guard · No tenant name leaked
-          </span>
+          <span className="font-mono text-[10.5px] text-muted">1 Email = 1 Tenant</span>
           <Link
             href="/login"
             className="inline-flex items-center gap-1 font-medium text-accent transition-colors hover:underline"
           >
-            <span>Sign in / Reset password</span>
+            <span>Sign in or reset password</span>
             <ArrowRight className="size-3" aria-hidden />
           </Link>
         </div>

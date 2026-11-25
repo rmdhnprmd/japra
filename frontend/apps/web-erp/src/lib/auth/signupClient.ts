@@ -14,11 +14,11 @@ function mapSignupError(status: number, raw: Record<string, unknown>): SignupErr
     return {
       httpStatus: 409,
       code: "EMAIL_ALREADY_REGISTERED_GLOBALLY",
-      title: "Unable to complete registration with this email",
+      title: "Use another work email",
       message: String(
         raw.user_message ??
           raw.message ??
-          "This email address cannot be used for a new workspace because each active email is bound to one tenant (1 Email = 1 Tenant). Please sign in to your existing workspace or enter another work email.",
+          "Each email connects to one workspace (1 Email = 1 Tenant). Sign in to your existing account or enter a different work email.",
       ),
     };
   }
@@ -27,11 +27,11 @@ function mapSignupError(status: number, raw: Record<string, unknown>): SignupErr
     return {
       httpStatus: 429,
       code: "RATE_LIMIT_EXCEEDED",
-      title: "Too many registration attempts",
+      title: "Too many sign-up attempts",
       message: String(
         raw.user_message ??
           raw.message ??
-          "Public sign-up is limited to 3 requests per hour per IP address. Please wait before trying again.",
+          "You reached the limit of 3 sign-ups per hour from this IP. Wait a few minutes and try again.",
       ),
     };
   }
@@ -51,10 +51,10 @@ function mapSignupError(status: number, raw: Record<string, unknown>): SignupErr
     return {
       httpStatus: 422,
       code: "VALIDATION_ERROR",
-      title: "Please review your registration details",
+      title: "Check your details",
       message:
         Object.values(fieldErrors)[0] ??
-        String(raw.message ?? "Please review the highlighted fields and try again."),
+        String(raw.message ?? "Fix the highlighted fields and try again."),
       fieldErrors,
     };
   }
@@ -62,8 +62,8 @@ function mapSignupError(status: number, raw: Record<string, unknown>): SignupErr
   return {
     httpStatus: status || 400,
     code: "VALIDATION_ERROR",
-    title: "Registration could not be completed",
-    message: String(raw.user_message ?? raw.message ?? "Unable to create workspace right now."),
+    title: "Sign-up failed",
+    message: String(raw.user_message ?? raw.message ?? "We could not create your workspace. Try again."),
   };
 }
 
@@ -161,9 +161,10 @@ export async function signUpTrialTenant(input: TenantSignupInput): Promise<Tenan
       error: {
         httpStatus: 0,
         code: "API_UNAVAILABLE",
-        title: "API Connection Unavailable",
-        message: "Could not reach the JapraERP API server. Verify the backend is running.",
+        title: "Cannot reach JapraERP",
+        message: "We could not connect to the server. Check your connection and try again.",
       },
     };
   }
 }
+

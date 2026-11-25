@@ -43,8 +43,14 @@ export function SignupShowcasePanelSkeleton() {
             <div className="h-5 w-24 rounded-full bg-tint-mint/60" />
           </div>
           <div className="mt-3 space-y-2.5">
+            <div className="border-b border-line pb-2">
+              <SkeletonBlock className="h-3 w-44" />
+            </div>
             {SHOWCASE_ROWS.map((row) => (
-              <SkeletonBlock key={row} className="h-3.5 w-full" />
+              <div key={row} className="flex items-center justify-between gap-3">
+                <SkeletonBlock className="h-3 w-24" />
+                <SkeletonBlock className="h-3 w-44" />
+              </div>
             ))}
           </div>
         </div>
@@ -67,3 +73,4 @@ export function SignupShowcasePanelSkeleton() {
     </aside>
   );
 }
+

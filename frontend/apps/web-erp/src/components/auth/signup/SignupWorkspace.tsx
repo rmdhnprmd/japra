@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect } from "react";
@@ -10,7 +11,14 @@ import { parsePlanIntent } from "./passwordPolicy";
 import { SignupForm } from "./SignupForm";
 import { SignupHandoffCard } from "./SignupHandoffCard";
 import { SignupShowcasePanel } from "./SignupShowcasePanel";
+import { SignupShowcasePanelSkeleton } from "./SignupShowcaseSkeleton";
+import { SignupFormSkeleton, SignupHandoffSkeleton } from "./SignupSkeletons";
 import { useSignupFlow } from "./useSignupFlow";
+
+const SignupPreviewBar = dynamic(
+  () => import("./SignupPreviewBar").then((mod) => mod.SignupPreviewBar),
+  { ssr: false },
+);
 
 /** Isolated query-string reader so /signup stays statically pre-rendered under Suspense. */
 function SignupPlanQuerySync({ onPlanResolved }: { onPlanResolved: (plan: PlanIntent) => void }) {
@@ -47,17 +55,41 @@ export function SignupWorkspace() {
         footerRight={
           <span className="inline-flex items-center gap-1.5 font-mono text-[10.5px] text-muted">
             <Lock className="size-3 text-accent" aria-hidden />
-            <span>UU PDP · 60s One-Time Handoff Guard</span>
+            <span>UU PDP protected · 60s single-use handoff</span>
           </span>
         }
-        showcase={<SignupShowcasePanel planIntent={flow.planIntent} fullName={flow.fullName} />}
+        showcase={
+          flow.showSkeleton ? (
+            <SignupShowcasePanelSkeleton />
+          ) : (
+            <SignupShowcasePanel
+              planIntent={flow.planIntent}
+              fullName={flow.fullName}
+              motionKey={flow.completed ? "handoff" : flow.planIntent}
+            />
+          )
+        }
       >
         {flow.completed ? (
-          <SignupHandoffCard completed={flow.completed} />
+          flow.showSkeleton ? (
+            <SignupHandoffSkeleton />
+          ) : (
+            <SignupHandoffCard completed={flow.completed} />
+          )
+        ) : flow.showSkeleton ? (
+          <SignupFormSkeleton showErrorBanner={Boolean(flow.serverError)} />
         ) : (
           <SignupForm flow={flow} />
         )}
       </AuthShell>
+
+      <SignupPreviewBar
+        activePreset={flow.activePreset}
+        onSelectPreset={flow.handleSelectPreset}
+        skeletonPinned={flow.skeletonPinned}
+        onToggleSkeletonPin={flow.handleToggleSkeletonPin}
+        onReplaySkeleton={flow.handleReplaySkeleton}
+      />
     </>
   );
 }

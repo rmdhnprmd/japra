@@ -69,9 +69,9 @@ export const OG_VARIANTS: Record<OgImageVariant, OgVariantContent> = {
   signup: {
     badge: "JAPRA.COM/SIGNUP // 14-DAY FREE TRIAL",
     headlinePrimary: "CREATE YOUR WORKSPACE.",
-    headlineSoft: "MULTI-BRANCH ERP, POS & SOD IN MINUTES.",
+    headlineSoft: "ERP, POS, AND APPROVALS IN MINUTES.",
     summary:
-      "Start a 14-day free trial with no credit card required. Adaptive 6-step UMKM or 7-step PT/CV onboarding with instant sandbox preview.",
+      "Run a 14-day free trial without a credit card. Configure UMKM or PT/CV branches in minutes with an instant sandbox preview.",
     specs: [
       { label: "14-Day Free Trial", accent: true },
       { label: "No Credit Card · UU PDP" },

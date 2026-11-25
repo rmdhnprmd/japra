@@ -27,7 +27,10 @@ export function SignupForm({ flow }: { flow: SignupFlow }) {
   return (
     <div className="space-y-5">
       <div>
-        <div className="mb-3 inline-flex flex-wrap items-center gap-1.5 rounded-full border border-line bg-surface-2 px-3 py-1 font-mono text-[10px] font-semibold tracking-wider text-accent">
+        <div
+          data-ptx-eyebrow=""
+          className="mb-3 inline-flex flex-wrap items-center gap-1.5 rounded-full border border-line bg-surface-2 px-3 py-1 font-mono text-[10px] font-semibold tracking-wider text-accent"
+        >
           <Sparkles className="size-3" aria-hidden />
           <span>14-DAY FREE TRIAL · NO CREDIT CARD</span>
           {flow.planIntent !== "trial" ? (
@@ -41,7 +44,7 @@ export function SignupForm({ flow }: { flow: SignupFlow }) {
           Create your JapraERP workspace
         </h1>
         <p className="mt-1.5 text-[13.5px] leading-relaxed text-muted">
-          Launch multi-branch ERP, POS &amp; SoD approvals in minutes.
+          Run multi-branch ERP, POS, and approval controls in minutes.
         </p>
       </div>
 
@@ -68,7 +71,7 @@ export function SignupForm({ flow }: { flow: SignupFlow }) {
           id="signup-work-email"
           name="email"
           type="email"
-          label="Business email address"
+          label="Work email"
           hint={
             <span className="font-mono text-[10.5px] font-medium text-muted">
               1 Email = 1 Tenant
@@ -84,7 +87,7 @@ export function SignupForm({ flow }: { flow: SignupFlow }) {
 
         <div className="space-y-1.5">
           <label htmlFor="signup-phone" className="block text-[12.5px] font-medium text-ink">
-            WhatsApp / phone number
+            WhatsApp or phone
           </label>
           <div className="flex h-11 overflow-hidden rounded-lg border border-line-strong bg-surface focus-within:border-accent">
             <span
@@ -130,7 +133,7 @@ export function SignupForm({ flow }: { flow: SignupFlow }) {
             disabled={flow.isPending}
             value={flow.password}
             onChange={flow.handlePasswordChange}
-            placeholder="Min. 10 characters"
+            placeholder="At least 10 characters"
           />
           <PasswordStrengthMeter
             evaluation={passwordEval}
@@ -150,7 +153,7 @@ export function SignupForm({ flow }: { flow: SignupFlow }) {
               className="mt-0.5 size-4 shrink-0 rounded border-line-strong accent-[var(--accent)]"
             />
             <span>
-              I agree to the{" "}
+              I accept the{" "}
               <Link
                 href="/about"
                 className="font-medium text-ink underline-offset-2 hover:underline"
@@ -164,7 +167,7 @@ export function SignupForm({ flow }: { flow: SignupFlow }) {
               >
                 Privacy Policy
               </Link>{" "}
-              (UU PDP compliance).
+              under UU PDP.
             </span>
           </label>
           {flow.consentError ? (
@@ -190,9 +193,10 @@ export function SignupForm({ flow }: { flow: SignupFlow }) {
       <p className="text-center text-[12.5px] text-muted">
         Already have a workspace?{" "}
         <Link href="/login" className="font-medium text-accent transition-colors hover:underline">
-          Sign in at app.japra.com
+          Sign in
         </Link>
       </p>
     </div>
   );
 }
+

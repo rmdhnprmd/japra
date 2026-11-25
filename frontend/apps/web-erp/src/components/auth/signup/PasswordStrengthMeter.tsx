@@ -25,16 +25,16 @@ export function PasswordStrengthMeter({
           : "bg-danger";
 
   const rules = [
-    { key: "length", label: "Min. 10 characters", met: evaluation.minLength },
-    { key: "case", label: "Uppercase & lowercase", met: evaluation.hasUpperAndLower },
-    { key: "number", label: "Number (0-9)", met: evaluation.hasNumber },
-    { key: "symbol", label: "Symbol (!@#$%^&*)", met: evaluation.hasSymbol },
+    { key: "length", label: "10+ characters", met: evaluation.minLength },
+    { key: "case", label: "Uppercase and lowercase", met: evaluation.hasUpperAndLower },
+    { key: "number", label: "One number (0-9)", met: evaluation.hasNumber },
+    { key: "symbol", label: "One symbol (!@#$)", met: evaluation.hasSymbol },
   ] as const;
 
   if (!showChecklist) {
     return (
       <p className="text-[11.5px] leading-snug text-muted">
-        Min. 10 characters with uppercase, lowercase, number &amp; symbol.
+        Use 10+ characters with uppercase, lowercase, a number, and a symbol.
       </p>
     );
   }

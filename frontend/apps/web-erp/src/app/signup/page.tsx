@@ -3,10 +3,10 @@ import { SignupWorkspace } from "@/components/auth/signup/SignupWorkspace";
 import { OG_IMAGE_VERSION } from "@/lib/og-image/config";
 import { getSiteUrl } from "@/lib/site-url";
 
-const TITLE = "Start 14-Day Free Trial";
+const TITLE = "Start Your 14-Day Free Trial";
 const OG_TITLE = `${TITLE} | JapraERP`;
 const DESCRIPTION =
-  "Create your JapraERP multi-branch ERP, POS & SoD workspace with a 14-day free trial—no credit card required.";
+  "Launch multi-branch ERP, POS, and approval controls in one workspace. Start your 14-day free trial without a credit card.";
 
 export async function generateMetadata(): Promise<Metadata> {
   const siteUrl = await getSiteUrl();

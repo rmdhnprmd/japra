@@ -27,15 +27,15 @@ export function parsePlanIntent(raw: string | null): PlanIntent {
 export function formatPlanIntentLabel(plan: PlanIntent): string {
   switch (plan) {
     case "basic":
-      return "Basic Plan Intent";
+      return "Basic plan";
     case "business":
-      return "Business Plan Intent";
+      return "Business plan";
     case "enterprise":
-      return "Enterprise Intent";
+      return "Enterprise plan";
     case "custom":
-      return "Custom Plan Intent";
+      return "Custom plan";
     default:
-      return "Trial 14d";
+      return "14-day trial";
   }
 }
 
@@ -59,10 +59,10 @@ export function evaluatePasswordPolicy(password: string): PasswordPolicyEvaluati
 
   let missingHint: string | null = null;
   if (password.length > 0 && !isValid) {
-    if (!minLength) missingHint = `${password.length} / 10 chars`;
-    else if (!hasUpperAndLower) missingHint = "Missing upper & lowercase";
-    else if (!hasNumber) missingHint = "Missing number";
-    else if (!hasSymbol) missingHint = "Missing symbol";
+    if (!minLength) missingHint = `${password.length}/10 chars`;
+    else if (!hasUpperAndLower) missingHint = "Add upper & lowercase";
+    else if (!hasNumber) missingHint = "Add a number";
+    else if (!hasSymbol) missingHint = "Add a symbol";
   }
 
   return {

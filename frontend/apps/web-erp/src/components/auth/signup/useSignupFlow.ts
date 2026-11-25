@@ -8,11 +8,16 @@ import type {
   SignupErrorPayload,
   TenantSignupSuccess,
 } from "@/lib/auth/signupTypes";
+import { useSkeletonTransition } from "../hooks/useSkeletonTransition";
 import {
   evaluatePasswordPolicy,
   isValidIndonesianPhone,
   normalizeIndonesianPhone,
 } from "./passwordPolicy";
+import {
+  resolveSignupPreviewPreset,
+  type SignupPreviewPresetId,
+} from "./signupPreviewPresets";
 
 export function useSignupFlow() {
   const router = useRouter();
@@ -28,12 +33,25 @@ export function useSignupFlow() {
   const [validationError, setValidationError] = useState<string | null>(null);
   const [serverError, setServerError] = useState<SignupErrorPayload | null>(null);
   const [completed, setCompleted] = useState<TenantSignupSuccess | null>(null);
+  const [activePreset, setActivePreset] = useState<SignupPreviewPresetId | null>("signup-01");
   const [isPending, startTransition] = useTransition();
+  const { skeletonPinned, showSkeleton, handleToggleSkeletonPin, handleReplaySkeleton } =
+    useSkeletonTransition();
 
   const passwordEval = useMemo(() => evaluatePasswordPolicy(password), [password]);
 
   const handlePlanResolved = useCallback((nextPlan: PlanIntent) => {
     setPlanIntent(nextPlan);
+  }, []);
+
+  const handleSelectPreset = useCallback((preset: SignupPreviewPresetId) => {
+    const patch = resolveSignupPreviewPreset(preset);
+    setActivePreset(preset);
+    setPlanIntent(patch.planIntent);
+    setServerError(patch.serverError);
+    setCompleted(patch.completed);
+    setValidationError(null);
+    setConsentError(null);
   }, []);
 
   const handleTurnstileToken = useCallback((token: string | null) => {
@@ -86,30 +104,30 @@ export function useSignupFlow() {
     }
 
     if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-      setValidationError("Enter a valid business email address.");
+      setValidationError("Enter a valid work email.");
       return;
     }
 
     if (!isValidIndonesianPhone(phoneInput)) {
-      setValidationError("Enter a valid WhatsApp / phone number (e.g. 812-3456-7890).");
+      setValidationError("Enter a valid WhatsApp or phone number (e.g., 812-3456-7890).");
       return;
     }
 
     if (!passwordEval.isValid) {
       setShowPasswordChecklist(true);
       setValidationError(
-        "Password must be at least 10 characters with uppercase, lowercase, number, and symbol.",
+        "Use at least 10 characters with uppercase, lowercase, a number, and a symbol.",
       );
       return;
     }
 
     if (!turnstileToken) {
-      setValidationError("Wait for Cloudflare Turnstile verification to complete.");
+      setValidationError("Wait for the security check to finish.");
       return;
     }
 
     if (!uupdpAccepted) {
-      setConsentError("Consent under UU PDP is required before creating a tenant account.");
+      setConsentError("Accept the Terms of Service and Privacy Policy to continue.");
       return;
     }
 
@@ -147,9 +165,15 @@ export function useSignupFlow() {
     validationError,
     serverError,
     completed,
+    activePreset,
     isPending,
+    skeletonPinned,
+    showSkeleton,
     passwordEval,
     handlePlanResolved,
+    handleSelectPreset,
+    handleToggleSkeletonPin,
+    handleReplaySkeleton,
     handleTurnstileToken,
     handleFullNameChange,
     handleEmailChange,
@@ -160,3 +184,4 @@ export function useSignupFlow() {
     handleSubmit,
   };
 }
+

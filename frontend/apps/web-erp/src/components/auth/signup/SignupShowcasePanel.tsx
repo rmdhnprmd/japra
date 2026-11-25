@@ -8,28 +8,31 @@ import { HoloCard } from "@/components/ui/HoloCard";
 import type { PlanIntent } from "@/lib/auth/signupTypes";
 import { ShowcaseStatusCard } from "../showcase/cards/ShowcaseStatusCard";
 import { DOT_GRID_STYLE } from "../showcase/showcaseData";
+import { formatPlanIntentLabel } from "./passwordPolicy";
 
 const PROVISIONING_STEPS = [
-  { code: "01", title: "Tenant account & UU PDP consent", status: "Verified" },
-  { code: "02", title: "Global uniqueness & trial lock", status: "1 Email = 1 Tenant" },
-  { code: "03", title: "60s Handoff → /onboarding/step-1", status: "app.japra.com" },
+  { code: "01", title: "Create account & accept UU PDP", status: "Ready" },
+  { code: "02", title: "Verify unique workspace email", status: "1 Email = 1 Tenant" },
+  { code: "03", title: "Launch guided setup wizard", status: "60s Handoff" },
 ] as const;
 
 const WORKSPACE_SPECS = [
-  { key: "Adaptive Wizard", value: "6-step (UMKM) or 7-step (PT/CV SoD)" },
-  { key: "All 4 Business Types", value: "Retail, Jasa, Manufacturing & Agency" },
-  { key: "Sandbox Role Preview", value: "SANDBOX-POS-01 & demo dataset" },
-  { key: "Session Handoff", value: "no-referrer · HttpOnly session cookie" },
+  { key: "Guided Setup", value: "6 steps for UMKM or 7 steps for PT/CV" },
+  { key: "Business Modes", value: "Retail, Services, Manufacturing, and Agency" },
+  { key: "Live Sandbox", value: "SANDBOX-POS-01 with sample data" },
+  { key: "Session Guard", value: "Strict no-referrer · HttpOnly cookie" },
 ] as const;
 
 interface SignupShowcasePanelProps {
   planIntent: PlanIntent;
   fullName?: string;
+  motionKey?: string;
 }
 
 export const SignupShowcasePanel = memo(function SignupShowcasePanel({
   planIntent,
   fullName,
+  motionKey,
 }: SignupShowcasePanelProps) {
   const planBadge =
     planIntent === "trial" ? "TRIAL · 14D" : `${planIntent.toUpperCase()} · 14D TRIAL`;
@@ -39,7 +42,7 @@ export const SignupShowcasePanel = memo(function SignupShowcasePanel({
 
   return (
     <aside
-      aria-label="JapraERP trial provisioning highlights"
+      aria-label="JapraERP trial workspace highlights"
       className="relative hidden min-w-0 overflow-hidden rounded-[14px] border border-line bg-[var(--band)] p-9 lg:flex lg:h-full lg:flex-col lg:justify-between"
     >
       <div
@@ -53,16 +56,19 @@ export const SignupShowcasePanel = memo(function SignupShowcasePanel({
           <span className="ping-dot absolute inline-flex size-full animate-ping rounded-full bg-positive opacity-60 motion-reduce:hidden" />
           <span className="relative inline-flex size-2 rounded-full bg-positive" />
         </span>
-        <span>14-day free trial · No credit card required · Instant setup</span>
+        <span>14-day free trial · No credit card · Instant setup</span>
       </div>
 
-      <div className="relative z-10 mx-auto my-6 w-full max-w-[540px] space-y-4">
+      <div
+        key={motionKey ?? planIntent}
+        className="relative z-10 mx-auto my-6 w-full max-w-[540px] space-y-4"
+      >
         <HoloCard className="auth-card-enter w-[84%]" surfaceClassName="shadow-sm">
           <div className="flex items-center justify-between gap-2">
             <span className="font-mono text-[10.5px] font-semibold tracking-wide text-muted">
-              SELF-SERVICE PROVISIONING
+              INSTANT WORKSPACE SETUP
             </span>
-            <span className="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-accent">
+            <span className="auth-kpi-badge rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-accent">
               {planBadge}
             </span>
           </div>
@@ -94,7 +100,8 @@ export const SignupShowcasePanel = memo(function SignupShowcasePanel({
           badgeClassName="shrink-0 text-[10.5px]"
         >
           <li className="border-b border-line pb-2 font-mono text-[10.5px] text-muted">
-            selected_plan_intent: <span className="font-semibold text-ink">{planIntent}</span> · 14
+            Selected plan:{" "}
+            <span className="font-semibold text-ink">{formatPlanIntentLabel(planIntent)}</span> · 14
             days
           </li>
           {WORKSPACE_SPECS.map((row, index) => (
@@ -115,8 +122,8 @@ export const SignupShowcasePanel = memo(function SignupShowcasePanel({
       <figure className="relative z-10 space-y-3">
         <Quote className="size-5 text-accent" aria-hidden />
         <blockquote className="text-[15.5px] leading-[1.45] font-medium text-ink">
-          We launched three retail branches in under 15 minutes with JapraERP&apos;s guided trial
-          onboarding—POS, inventory, and approval limits ready on day one.
+          We opened three retail branches in under 15 minutes. POS, inventory, and approval limits
+          worked from day one.
         </blockquote>
         <figcaption className="flex items-center gap-3 pt-1">
           <span className="flex size-8 items-center justify-center rounded-full border border-line bg-surface-2 font-mono text-[11px] font-semibold text-ink">

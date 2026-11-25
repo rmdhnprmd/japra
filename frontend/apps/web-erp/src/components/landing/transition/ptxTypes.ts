@@ -101,5 +101,5 @@ export const PTX_CONFIG = {
 } as const;
 
 /** Routes participating in the Melon Studio transition system */
-export const PTX_ELIGIBLE_ROUTES = new Set(["/", "/about", "/pricing", "/login"]);
+export const PTX_ELIGIBLE_ROUTES = new Set(["/", "/about", "/pricing", "/login", "/signup"]);
 

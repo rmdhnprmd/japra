@@ -12,7 +12,7 @@ export type PtxRevealTargets = {
 const MOBILE_PHONE_MQ = "(max-width: 809.98px)";
 
 /**
- * Queries cohesive above-the-fold elements on the newly mounted route (`/`, `/about`, `/pricing`, `/login`)
+ * Queries cohesive above-the-fold elements on the newly mounted route (`/`, `/about`, `/pricing`, `/login`, `/signup`)
  * so they can be primed right before the burn reveal and animated cleanly at 55% (`605ms`).
  */
 export function queryDestinationRevealTargets(): PtxRevealTargets {
@@ -29,7 +29,7 @@ export function queryDestinationRevealTargets(): PtxRevealTargets {
     return rect.height > 0 && rect.top < maxFoldY && rect.bottom > 0;
   };
 
-  // Primary display H1 across /, /about, /pricing, and /login
+  // Primary display H1 across /, /about, /pricing, /login, and /signup
   const rawHeading =
     document.querySelector<HTMLElement>("#hero-title") ??
     document.querySelector<HTMLElement>("#about-title") ??
@@ -65,11 +65,13 @@ export function queryDestinationRevealTargets(): PtxRevealTargets {
     if (isInFold(pricingIntroGrid)) subElements.push(pricingIntroGrid);
     if (isInFold(pricingTierGrid)) cardElements.push(pricingTierGrid);
   } else {
-    // /login workspace
-    const loginSub = document.querySelector<HTMLElement>("main h1 + p");
-    const loginForm = document.querySelector<HTMLElement>("main form");
-    if (isInFold(loginSub)) subElements.push(loginSub);
-    if (isInFold(loginForm)) cardElements.push(loginForm);
+    // /login and /signup auth workspaces
+    const authEyebrow = document.querySelector<HTMLElement>("main [data-ptx-eyebrow]");
+    const authSub = document.querySelector<HTMLElement>("main h1 + p");
+    const authForm = document.querySelector<HTMLElement>("main form");
+    if (isInFold(authEyebrow)) subElements.push(authEyebrow);
+    if (isInFold(authSub)) subElements.push(authSub);
+    if (isInFold(authForm)) cardElements.push(authForm);
   }
 
   return {
