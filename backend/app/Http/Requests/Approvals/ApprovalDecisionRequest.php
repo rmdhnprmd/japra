@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Requests\Approvals;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class ApprovalDecisionRequest extends FormRequest
 {
@@ -24,7 +25,13 @@ class ApprovalDecisionRequest extends FormRequest
             'online_pin' => ['nullable', 'string'],
             'override_reason' => ['nullable', 'string', 'max:500'],
             'settlement' => ['nullable', 'array'],
-            'settlement.cash_bank_account_name' => ['required_with:settlement', 'string', 'max:150'],
+            'settlement.cash_bank_account_id' => ['nullable', 'uuid'],
+            'settlement.cash_bank_account_name' => [
+                Rule::requiredIf(fn (): bool => is_array($this->input('settlement')) && empty($this->input('settlement.cash_bank_account_id'))),
+                'nullable',
+                'string',
+                'max:150',
+            ],
             'settlement.payment_date' => ['required_with:settlement', 'date'],
             'settlement.transfer_reference' => ['required_with:settlement', 'string', 'max:120'],
             'settlement.proof_note' => ['nullable', 'string', 'max:255'],

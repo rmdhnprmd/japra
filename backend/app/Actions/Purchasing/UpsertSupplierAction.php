@@ -1,0 +1,140 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Actions\Purchasing;
+
+use App\Models\Branch;
+use App\Models\Supplier;
+use App\Models\Tenant;
+use App\Models\User;
+use App\Services\Approvals\ApprovalWorkflowService;
+use App\Services\SecurityAuditLogger;
+use Illuminate\Support\Facades\DB;
+use Symfony\Component\Uid\Uuid;
+
+/**
+ * Manages Supplier Master Data with SoD Bank Account Change Approval routing (PRD 21 §4).
+ */
+final class UpsertSupplierAction
+{
+    public function __construct(
+        private readonly ApprovalWorkflowService $approvalWorkflow,
+        private readonly SecurityAuditLogger $auditLogger,
+    ) {}
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function create(Tenant $tenant, Branch $branch, User $actor, array $data, ?string $ipAddress = null): Supplier
+    {
+        return DB::transaction(function () use ($tenant, $branch, $actor, $data, $ipAddress): Supplier {
+            $supplier = Supplier::create([
+                'id' => Uuid::v7()->toRfc4122(),
+                'tenant_id' => $tenant->id,
+                'code' => strtoupper(trim((string) $data['code'])),
+                'name' => trim((string) $data['name']),
+                'contact_email' => isset($data['contact_email']) ? trim((string) $data['contact_email']) ?: null : null,
+                'phone_number' => isset($data['phone_number']) ? trim((string) $data['phone_number']) ?: null : null,
+                'tax_id_npwp' => isset($data['tax_id_npwp']) ? trim((string) $data['tax_id_npwp']) ?: null : null,
+                'payment_terms_days' => (int) ($data['payment_terms_days'] ?? 30),
+                'bank_code' => isset($data['bank_code']) ? strtoupper(trim((string) $data['bank_code'])) ?: null : null,
+                'bank_account_number' => isset($data['bank_account_number']) ? trim((string) $data['bank_account_number']) ?: null : null,
+                'bank_account_holder' => isset($data['bank_account_holder']) ? trim((string) $data['bank_account_holder']) ?: null : null,
+                'bank_change_status' => 'NONE',
+                'is_sample_data' => false,
+            ]);
+
+            $this->auditLogger->logTenantEvent(
+                tenantId: $tenant->id,
+                branchId: $branch->id,
+                actorId: $actor->id,
+                eventType: 'SUPPLIER_CREATED',
+                targetType: 'supplier',
+                targetId: $supplier->id,
+                auditMetadata: ['code' => $supplier->code, 'name' => $supplier->name],
+                ipAddress: $ipAddress,
+            );
+
+            return $supplier;
+        });
+    }
+
+    /**
+     * Updates general supplier profile directly; routes bank account modifications to Approval Inbox.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array{ok: true, supplier: Supplier, bank_change_submitted: bool}|array{ok: false, status: int, block?: \App\Data\StructuredBlockPayload}
+     */
+    public function update(Tenant $tenant, Branch $branch, User $actor, Supplier $supplier, array $data, ?string $ipAddress = null): array
+    {
+        $bankChanged = (
+            (array_key_exists('bank_code', $data) && strtoupper(trim((string) $data['bank_code'])) !== (string) $supplier->bank_code)
+            || (array_key_exists('bank_account_number', $data) && trim((string) $data['bank_account_number']) !== (string) $supplier->bank_account_number)
+            || (array_key_exists('bank_account_holder', $data) && trim((string) $data['bank_account_holder']) !== (string) $supplier->bank_account_holder)
+        );
+
+        $existingHasBank = $supplier->bank_account_number !== null && $supplier->bank_account_number !== '';
+
+        $profileUpdates = [];
+        foreach (['name', 'contact_email', 'phone_number', 'tax_id_npwp'] as $field) {
+            if (array_key_exists($field, $data)) {
+                $profileUpdates[$field] = $data[$field] !== null ? trim((string) $data[$field]) : null;
+            }
+        }
+        if (array_key_exists('payment_terms_days', $data)) {
+            $profileUpdates['payment_terms_days'] = (int) $data['payment_terms_days'];
+        }
+
+        if ($bankChanged && ! $existingHasBank) {
+            $profileUpdates['bank_code'] = isset($data['bank_code']) ? strtoupper(trim((string) $data['bank_code'])) ?: null : $supplier->bank_code;
+            $profileUpdates['bank_account_number'] = isset($data['bank_account_number']) ? trim((string) $data['bank_account_number']) ?: null : $supplier->bank_account_number;
+            $profileUpdates['bank_account_holder'] = isset($data['bank_account_holder']) ? trim((string) $data['bank_account_holder']) ?: null : $supplier->bank_account_holder;
+        }
+
+        if ($profileUpdates !== []) {
+            $supplier->forceFill($profileUpdates)->save();
+        }
+
+        $bankChangeSubmitted = false;
+        if ($bankChanged && $existingHasBank) {
+            $pendingPayload = [
+                'bank_code' => isset($data['bank_code']) ? strtoupper(trim((string) $data['bank_code'])) : $supplier->bank_code,
+                'bank_account_number' => isset($data['bank_account_number']) ? trim((string) $data['bank_account_number']) : $supplier->bank_account_number,
+                'bank_account_holder' => isset($data['bank_account_holder']) ? trim((string) $data['bank_account_holder']) : $supplier->bank_account_holder,
+            ];
+
+            $approval = $this->approvalWorkflow->submit($tenant, $actor, $branch, [
+                'subject_type' => 'SUPPLIER_BANK_CHANGE',
+                'subject_id' => $supplier->id,
+                'subject_reference' => $supplier->code,
+                'subject_summary' => sprintf('Bank account update for supplier %s (%s)', $supplier->name, $pendingPayload['bank_code']),
+                'amount' => 0,
+            ], $ipAddress);
+
+            if (! $approval['ok']) {
+                return $approval;
+            }
+
+            $supplier->forceFill([
+                'pending_bank_payload' => $pendingPayload,
+                'bank_change_status' => 'PENDING_APPROVAL',
+            ])->save();
+
+            $bankChangeSubmitted = true;
+        }
+
+        $this->auditLogger->logTenantEvent(
+            tenantId: $tenant->id,
+            branchId: $branch->id,
+            actorId: $actor->id,
+            eventType: $bankChangeSubmitted ? 'SUPPLIER_BANK_CHANGE_REQUESTED' : 'SUPPLIER_UPDATED',
+            targetType: 'supplier',
+            targetId: $supplier->id,
+            auditMetadata: ['code' => $supplier->code, 'bank_change_submitted' => $bankChangeSubmitted],
+            ipAddress: $ipAddress,
+        );
+
+        return ['ok' => true, 'supplier' => $supplier->fresh(), 'bank_change_submitted' => $bankChangeSubmitted];
+    }
+}

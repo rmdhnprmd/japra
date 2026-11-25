@@ -1,0 +1,196 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Actions\Inventory;
+
+use App\Models\Branch;
+use App\Models\BranchProductStock;
+use App\Models\StockOpname;
+use App\Models\StockOpnameLine;
+use App\Models\Tenant;
+use App\Models\User;
+use App\Services\Approvals\ApprovalWorkflowService;
+use App\Services\SecurityAuditLogger;
+use App\Services\Shared\DocumentNumberGenerator;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Uid\Uuid;
+
+/**
+ * Manages physical Stock Opname sessions with per-line counted_at timestamped snapshots (PRD 19 §5).
+ */
+final class ManageStockOpnameAction
+{
+    public function __construct(
+        private readonly DocumentNumberGenerator $numberGenerator,
+        private readonly ApprovalWorkflowService $approvalWorkflow,
+        private readonly SecurityAuditLogger $auditLogger,
+    ) {}
+
+    public function start(Tenant $tenant, Branch $branch, User $actor, ?string $notes = null, ?string $ipAddress = null): StockOpname
+    {
+        return DB::transaction(function () use ($tenant, $branch, $actor, $notes, $ipAddress): StockOpname {
+            $opname = StockOpname::create([
+                'id' => Uuid::v7()->toRfc4122(),
+                'tenant_id' => $tenant->id,
+                'branch_id' => $branch->id,
+                'opname_number' => $this->numberGenerator->next($tenant->id, 'stock_opnames', 'opname_number', 'OPN'),
+                'status' => 'IN_PROGRESS',
+                'started_at' => now(),
+                'notes' => $notes,
+                'created_by' => $actor->id,
+                'is_sample_data' => false,
+            ]);
+
+            $this->auditLogger->logTenantEvent(
+                tenantId: $tenant->id,
+                branchId: $branch->id,
+                actorId: $actor->id,
+                eventType: 'STOCK_OPNAME_STARTED',
+                targetType: 'stock_opname',
+                targetId: $opname->id,
+                auditMetadata: ['opname_number' => $opname->opname_number],
+                ipAddress: $ipAddress,
+            );
+
+            return $opname->load(['branch', 'creator', 'lines.product']);
+        });
+    }
+
+    /**
+     * Records counted_at_snapshot_qty at the exact moment each SKU is physically counted.
+     *
+     * @param  list<array{product_id: string, counted_qty: float|int|string, counted_at?: string|null, notes?: string|null}>  $lines
+     * @return array{ok: true, opname: StockOpname}|array{ok: false, status: int, error: string, message: string}
+     */
+    public function recordLines(Tenant $tenant, User $actor, StockOpname $opname, array $lines, ?string $ipAddress = null): array
+    {
+        if ($opname->status !== 'IN_PROGRESS') {
+            return [
+                'ok' => false,
+                'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                'error' => 'OPNAME_NOT_EDITABLE',
+                'message' => 'Stock Opname lines can only be recorded while status is IN_PROGRESS.',
+            ];
+        }
+
+        DB::transaction(function () use ($tenant, $actor, $opname, $lines, $ipAddress): void {
+            foreach ($lines as $line) {
+                $stock = BranchProductStock::query()
+                    ->where('tenant_id', $tenant->id)
+                    ->where('branch_id', $opname->branch_id)
+                    ->where('product_id', $line['product_id'])
+                    ->first();
+
+                $snapshotQty = $stock instanceof BranchProductStock ? (float) $stock->on_hand_qty : 0.0;
+                $unitCost = $stock instanceof BranchProductStock ? (float) $stock->avg_unit_cost : 0.0;
+                $countedQty = round((float) $line['counted_qty'], 4);
+                $variance = round($countedQty - $snapshotQty, 4);
+                $countedAt = isset($line['counted_at']) && $line['counted_at'] !== null
+                    ? Carbon::parse($line['counted_at'])
+                    : now();
+
+                $existing = StockOpnameLine::query()
+                    ->where('tenant_id', $tenant->id)
+                    ->where('stock_opname_id', $opname->id)
+                    ->where('product_id', $line['product_id'])
+                    ->first();
+
+                $payload = [
+                    'counted_at_snapshot_qty' => number_format($snapshotQty, 4, '.', ''),
+                    'counted_qty' => number_format($countedQty, 4, '.', ''),
+                    'adjustment_variance' => number_format($variance, 4, '.', ''),
+                    'unit_cost_snapshot' => number_format($unitCost, 4, '.', ''),
+                    'counted_at' => $countedAt,
+                    'notes' => $line['notes'] ?? null,
+                ];
+
+                if ($existing instanceof StockOpnameLine) {
+                    $existing->forceFill($payload)->save();
+                } else {
+                    StockOpnameLine::create([
+                        'id' => Uuid::v7()->toRfc4122(),
+                        'tenant_id' => $tenant->id,
+                        'stock_opname_id' => $opname->id,
+                        'product_id' => $line['product_id'],
+                        ...$payload,
+                    ]);
+                }
+            }
+
+            $this->auditLogger->logTenantEvent(
+                tenantId: $tenant->id,
+                branchId: $opname->branch_id,
+                actorId: $actor->id,
+                eventType: 'STOCK_OPNAME_LINES_RECORDED',
+                targetType: 'stock_opname',
+                targetId: $opname->id,
+                auditMetadata: ['line_count' => count($lines)],
+                ipAddress: $ipAddress,
+            );
+        });
+
+        return ['ok' => true, 'opname' => $opname->fresh(['branch', 'creator', 'lines.product'])];
+    }
+
+    /**
+     * Submits an IN_PROGRESS Stock Opname into the multi-tier Approval Inbox.
+     *
+     * @return array{ok: true, opname: StockOpname, approval_item: \App\Models\ApprovalItem}|array{ok: false, status: int, block?: \App\Data\StructuredBlockPayload, error?: string, message?: string}
+     */
+    public function submit(Tenant $tenant, Branch $branch, User $actor, StockOpname $opname, ?string $ipAddress = null): array
+    {
+        if ($opname->status !== 'IN_PROGRESS') {
+            return [
+                'ok' => false,
+                'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                'error' => 'OPNAME_NOT_SUBMITTABLE',
+                'message' => 'Only IN_PROGRESS stock opnames can be submitted for approval.',
+            ];
+        }
+
+        $opname->load('lines');
+        if ($opname->lines->isEmpty()) {
+            return [
+                'ok' => false,
+                'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                'error' => 'OPNAME_EMPTY_LINES',
+                'message' => 'Record at least one counted SKU before submitting the stock opname.',
+            ];
+        }
+
+        $totalAbsVarianceValue = $opname->lines->sum(
+            static fn (StockOpnameLine $l): float => abs((float) $l->adjustment_variance * (float) $l->unit_cost_snapshot),
+        );
+
+        $approval = $this->approvalWorkflow->submit($tenant, $actor, $branch, [
+            'subject_type' => 'STOCK_OPNAME',
+            'subject_id' => $opname->id,
+            'subject_reference' => $opname->opname_number,
+            'subject_summary' => sprintf(
+                'Stock Opname %s (%d SKUs, abs variance Rp %s)',
+                $opname->opname_number,
+                $opname->lines->count(),
+                number_format($totalAbsVarianceValue, 0, ',', '.'),
+            ),
+            'amount' => round($totalAbsVarianceValue, 2),
+        ], $ipAddress);
+
+        if (! $approval['ok']) {
+            return $approval;
+        }
+
+        $opname->forceFill([
+            'status' => 'PENDING_APPROVAL',
+            'submitted_at' => now(),
+        ])->save();
+
+        return [
+            'ok' => true,
+            'opname' => $opname->fresh(['branch', 'creator', 'lines.product']),
+            'approval_item' => $approval['item'],
+        ];
+    }
+}

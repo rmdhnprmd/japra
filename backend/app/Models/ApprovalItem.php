@@ -44,6 +44,7 @@ class ApprovalItem extends Model
         'payroll_sub_batch',
         'is_period_reopen',
         'timeline',
+        'action_payload',
         'is_sample_data',
     ];
 
@@ -70,6 +71,7 @@ class ApprovalItem extends Model
             'is_payroll_final' => 'boolean',
             'is_period_reopen' => 'boolean',
             'timeline' => 'array',
+            'action_payload' => 'array',
             'is_sample_data' => 'boolean',
         ];
     }

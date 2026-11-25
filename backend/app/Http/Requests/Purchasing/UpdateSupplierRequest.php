@@ -1,0 +1,31 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Requests\Purchasing;
+
+use Illuminate\Foundation\Http\FormRequest;
+
+final class UpdateSupplierRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return true;
+    }
+
+    /** @return array<string, mixed> */
+    public function rules(): array
+    {
+        return [
+            'branch_id' => ['nullable', 'uuid'],
+            'name' => ['sometimes', 'string', 'max:200'],
+            'contact_email' => ['nullable', 'email', 'max:255'],
+            'phone_number' => ['nullable', 'string', 'max:40'],
+            'tax_id_npwp' => ['nullable', 'string', 'max:40'],
+            'payment_terms_days' => ['sometimes', 'integer', 'min:0', 'max:365'],
+            'bank_code' => ['nullable', 'string', 'max:30'],
+            'bank_account_number' => ['nullable', 'string', 'max:60'],
+            'bank_account_holder' => ['nullable', 'string', 'max:150'],
+        ];
+    }
+}

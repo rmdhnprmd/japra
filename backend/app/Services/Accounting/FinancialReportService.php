@@ -1,0 +1,218 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Accounting;
+
+use App\Models\Branch;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Generates Branch and Read-Only Consolidated Financial Reports (Trial Balance, P&L, Balance Sheet) on pgsql_read.
+ * Automatically eliminates inter-branch clearing accounts (`is_interbranch_clearing = true`, e.g. 1190/2190) in Consolidated view (PRD 05 §6.6).
+ */
+final class FinancialReportService
+{
+    /**
+     * @return array<string, mixed>
+     */
+    public function trialBalance(string $tenantId, ?Branch $branch, ?string $dateFrom = null, ?string $dateTo = null): array
+    {
+        $isConsolidated = $branch === null;
+        $rows = $this->aggregateAccountBalances($tenantId, $branch?->id, $dateFrom, $dateTo);
+
+        $eliminated = [];
+        $filtered = [];
+        $debitTotal = 0.0;
+        $creditTotal = 0.0;
+
+        foreach ($rows as $row) {
+            if ($isConsolidated && $row['is_interbranch_clearing']) {
+                $eliminated[] = $row;
+
+                continue;
+            }
+            $filtered[] = $row;
+            $debitTotal += $row['debit'];
+            $creditTotal += $row['credit'];
+        }
+
+        return [
+            'view_scope' => $isConsolidated ? 'CONSOLIDATED' : 'BRANCH',
+            'branch_id' => $branch?->id,
+            'branch_name' => $branch?->name ?? 'All Branches (Consolidated)',
+            'elimination_applied' => $isConsolidated,
+            'eliminated_interbranch_accounts' => $eliminated,
+            'rows' => $filtered,
+            'totals' => [
+                'debit' => round($debitTotal, 4),
+                'credit' => round($creditTotal, 4),
+                'is_balanced' => abs($debitTotal - $creditTotal) < 0.01,
+            ],
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function profitAndLoss(string $tenantId, ?Branch $branch, ?string $dateFrom = null, ?string $dateTo = null): array
+    {
+        $isConsolidated = $branch === null;
+        $rows = $this->aggregateAccountBalances($tenantId, $branch?->id, $dateFrom, $dateTo);
+
+        $revenueItems = [];
+        $cogsItems = [];
+        $expenseItems = [];
+        $revenueTotal = 0.0;
+        $cogsTotal = 0.0;
+        $expenseTotal = 0.0;
+
+        foreach ($rows as $row) {
+            if ($isConsolidated && $row['is_interbranch_clearing']) {
+                continue;
+            }
+
+            if ($row['account_type'] === 'REVENUE') {
+                $amount = round($row['credit'] - $row['debit'], 4);
+                $revenueItems[] = [...$row, 'amount' => $amount];
+                $revenueTotal += $amount;
+            } elseif ($row['account_type'] === 'COGS') {
+                $amount = round($row['debit'] - $row['credit'], 4);
+                $cogsItems[] = [...$row, 'amount' => $amount];
+                $cogsTotal += $amount;
+            } elseif ($row['account_type'] === 'EXPENSE') {
+                $amount = round($row['debit'] - $row['credit'], 4);
+                $expenseItems[] = [...$row, 'amount' => $amount];
+                $expenseTotal += $amount;
+            }
+        }
+
+        $grossProfit = round($revenueTotal - $cogsTotal, 4);
+        $netProfit = round($grossProfit - $expenseTotal, 4);
+
+        return [
+            'view_scope' => $isConsolidated ? 'CONSOLIDATED' : 'BRANCH',
+            'branch_id' => $branch?->id,
+            'branch_name' => $branch?->name ?? 'All Branches (Consolidated)',
+            'elimination_applied' => $isConsolidated,
+            'sections' => [
+                'revenue' => $revenueItems,
+                'cogs' => $cogsItems,
+                'expenses' => $expenseItems,
+            ],
+            'summary' => [
+                'total_revenue' => round($revenueTotal, 4),
+                'total_cogs' => round($cogsTotal, 4),
+                'gross_profit' => $grossProfit,
+                'total_expenses' => round($expenseTotal, 4),
+                'net_profit' => $netProfit,
+            ],
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function balanceSheet(string $tenantId, ?Branch $branch, ?string $asOfDate = null): array
+    {
+        $isConsolidated = $branch === null;
+        $rows = $this->aggregateAccountBalances($tenantId, $branch?->id, null, $asOfDate);
+        $pl = $this->profitAndLoss($tenantId, $branch, null, $asOfDate);
+        $currentNetProfit = (float) $pl['summary']['net_profit'];
+
+        $assets = [];
+        $liabilities = [];
+        $equity = [];
+        $eliminated = [];
+        $assetTotal = 0.0;
+        $liabilityTotal = 0.0;
+        $equityTotal = 0.0;
+
+        foreach ($rows as $row) {
+            if ($isConsolidated && $row['is_interbranch_clearing']) {
+                $eliminated[] = $row;
+
+                continue;
+            }
+
+            if ($row['account_type'] === 'ASSET') {
+                $bal = round($row['debit'] - $row['credit'], 4);
+                $assets[] = [...$row, 'balance' => $bal];
+                $assetTotal += $bal;
+            } elseif ($row['account_type'] === 'LIABILITY') {
+                $bal = round($row['credit'] - $row['debit'], 4);
+                $liabilities[] = [...$row, 'balance' => $bal];
+                $liabilityTotal += $bal;
+            } elseif ($row['account_type'] === 'EQUITY') {
+                $bal = round($row['credit'] - $row['debit'], 4);
+                $equity[] = [...$row, 'balance' => $bal];
+                $equityTotal += $bal;
+            }
+        }
+
+        $totalLiabAndEquity = round($liabilityTotal + $equityTotal + $currentNetProfit, 4);
+
+        return [
+            'view_scope' => $isConsolidated ? 'CONSOLIDATED' : 'BRANCH',
+            'branch_id' => $branch?->id,
+            'branch_name' => $branch?->name ?? 'All Branches (Consolidated)',
+            'elimination_applied' => $isConsolidated,
+            'eliminated_interbranch_accounts' => $eliminated,
+            'sections' => [
+                'assets' => $assets,
+                'liabilities' => $liabilities,
+                'equity' => $equity,
+            ],
+            'summary' => [
+                'total_assets' => round($assetTotal, 4),
+                'total_liabilities' => round($liabilityTotal, 4),
+                'total_equity' => round($equityTotal, 4),
+                'current_period_net_profit' => $currentNetProfit,
+                'total_liabilities_and_equity' => $totalLiabAndEquity,
+                'is_balanced' => abs($assetTotal - $totalLiabAndEquity) < 0.01,
+            ],
+        ];
+    }
+
+    /**
+     * @return list<array{coa_id: string, code: string, name: string, account_type: string, is_interbranch_clearing: bool, debit: float, credit: float, net_balance: float}>
+     */
+    private function aggregateAccountBalances(string $tenantId, ?string $branchId, ?string $dateFrom, ?string $dateTo): array
+    {
+        $rows = DB::table('journal_entry_lines as jel')
+            ->join('journal_entries as je', 'je.id', '=', 'jel.journal_entry_id')
+            ->join('chart_of_accounts as coa', 'coa.id', '=', 'jel.coa_id')
+            ->where('je.tenant_id', $tenantId)
+            ->when($branchId !== null, static fn ($q) => $q->where('je.branch_id', $branchId))
+            ->when($dateFrom !== null && $dateFrom !== '', static fn ($q) => $q->where('je.posting_date', '>=', $dateFrom))
+            ->when($dateTo !== null && $dateTo !== '', static fn ($q) => $q->where('je.posting_date', '<=', $dateTo))
+            ->groupBy('coa.id', 'coa.code', 'coa.name', 'coa.account_type', 'coa.is_interbranch_clearing')
+            ->orderBy('coa.code')
+            ->selectRaw('
+                coa.id as coa_id,
+                coa.code,
+                coa.name,
+                coa.account_type,
+                coa.is_interbranch_clearing,
+                COALESCE(SUM(jel.debit), 0) as total_debit,
+                COALESCE(SUM(jel.credit), 0) as total_credit
+            ')
+            ->get();
+
+        return $rows->map(static function (object $r): array {
+            $debit = round((float) $r->total_debit, 4);
+            $credit = round((float) $r->total_credit, 4);
+
+            return [
+                'coa_id' => (string) $r->coa_id,
+                'code' => (string) $r->code,
+                'name' => (string) $r->name,
+                'account_type' => (string) $r->account_type,
+                'is_interbranch_clearing' => (bool) $r->is_interbranch_clearing,
+                'debit' => $debit,
+                'credit' => $credit,
+                'net_balance' => round($debit - $credit, 4),
+            ];
+        })->values()->all();
+    }
+}

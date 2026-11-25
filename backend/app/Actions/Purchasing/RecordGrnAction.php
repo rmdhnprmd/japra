@@ -1,0 +1,269 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Actions\Purchasing;
+
+use App\Exceptions\DomainBlockException;
+use App\Models\Branch;
+use App\Models\GoodsReceivedNote;
+use App\Models\GoodsReceivedNoteLine;
+use App\Models\PurchaseOrder;
+use App\Models\PurchaseOrderLine;
+use App\Models\Tenant;
+use App\Models\User;
+use App\Services\Accounting\LedgerPostingService;
+use App\Services\Accounting\SystemCoaCatalog;
+use App\Services\Inventory\MovingAverageValuationService;
+use App\Services\SecurityAuditLogger;
+use App\Services\Shared\DocumentNumberGenerator;
+use App\Services\Sod\SodRuleEngine;
+use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Uid\Uuid;
+
+/**
+ * Records Physical Goods Received Notes (GRN) against APPROVED / PARTIALLY_RECEIVED POs (PRD 19 §3, PRD 21 §3):
+ * - Enforces PO status guard (422 if not APPROVED/PARTIALLY_RECEIVED)
+ * - Enforces Anti-Self-GRN SoD guard (403 SOD_SELF_APPROVAL if receiver == PO creator)
+ * - Enforces Over-Received Guard (422 if received + damaged > open PO qty)
+ * - Triggers PSAK 202 Moving Average valuation + balanced GL (Inventory + COGS Variance vs GRN Clearing)
+ */
+final class RecordGrnAction
+{
+    public function __construct(
+        private readonly DocumentNumberGenerator $numberGenerator,
+        private readonly MovingAverageValuationService $valuation,
+        private readonly LedgerPostingService $ledger,
+        private readonly SodRuleEngine $sodEngine,
+        private readonly SecurityAuditLogger $auditLogger,
+    ) {}
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array{ok: true, grn: GoodsReceivedNote, cogs_variance_total: float}|array{ok: false, status: int, block?: \App\Data\StructuredBlockPayload, error?: string, message?: string}
+     */
+    public function execute(Tenant $tenant, Branch $branch, User $actor, array $data, ?string $ipAddress = null): array
+    {
+        $po = PurchaseOrder::query()
+            ->with('lines')
+            ->where('tenant_id', $tenant->id)
+            ->find($data['purchase_order_id']);
+
+        if (! $po instanceof PurchaseOrder) {
+            return [
+                'ok' => false,
+                'status' => Response::HTTP_NOT_FOUND,
+                'error' => 'PO_NOT_FOUND',
+                'message' => 'Purchase Order was not found.',
+            ];
+        }
+
+        if ($po->branch_id !== $branch->id) {
+            return [
+                'ok' => false,
+                'status' => Response::HTTP_FORBIDDEN,
+                'block' => $this->sodEngine->branchContextMismatch($branch->id, $po->branch_id),
+            ];
+        }
+
+        if (! in_array($po->status, ['APPROVED', 'PARTIALLY_RECEIVED'], true)) {
+            return [
+                'ok' => false,
+                'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                'error' => 'PO_NOT_RECEIVABLE',
+                'message' => "Purchase Order {$po->po_number} must be APPROVED or PARTIALLY_RECEIVED before recording GRN (current: {$po->status}).",
+            ];
+        }
+
+        if ($po->created_by === $actor->id) {
+            return [
+                'ok' => false,
+                'status' => Response::HTTP_FORBIDDEN,
+                'block' => $this->sodEngine->selfApprovalGuard($po->created_by, $actor->id),
+            ];
+        }
+
+        /** @var array<string, PurchaseOrderLine> $poLinesById */
+        $poLinesById = $po->lines->keyBy('id')->all();
+
+        foreach ($data['lines'] as $row) {
+            $poLine = $poLinesById[$row['purchase_order_line_id']] ?? null;
+            if (! $poLine instanceof PurchaseOrderLine) {
+                return [
+                    'ok' => false,
+                    'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                    'error' => 'INVALID_PO_LINE',
+                    'message' => 'One or more GRN lines do not belong to the specified Purchase Order.',
+                ];
+            }
+
+            $goodQty = round((float) $row['received_qty'], 4);
+            $damagedQty = round((float) ($row['damaged_qty'] ?? 0), 4);
+            $remaining = round((float) $poLine->ordered_qty - (float) $poLine->received_qty, 4);
+
+            if (($goodQty + $damagedQty) > ($remaining + 0.0001)) {
+                return [
+                    'ok' => false,
+                    'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                    'error' => 'GRN_OVER_RECEIVED_BLOCKED',
+                    'message' => sprintf(
+                        'Over-received quantity blocked: received + damaged (%.4f) exceeds remaining PO quantity (%.4f).',
+                        $goodQty + $damagedQty,
+                        $remaining,
+                    ),
+                ];
+            }
+        }
+
+        $cogsVarianceTotal = 0.0;
+
+        try {
+            $grn = DB::transaction(function () use ($tenant, $branch, $actor, $po, $poLinesById, $data, $ipAddress, &$cogsVarianceTotal): GoodsReceivedNote {
+                $grn = GoodsReceivedNote::create([
+                    'id' => Uuid::v7()->toRfc4122(),
+                    'tenant_id' => $tenant->id,
+                    'branch_id' => $branch->id,
+                    'purchase_order_id' => $po->id,
+                    'grn_number' => $this->numberGenerator->next($tenant->id, 'goods_received_notes', 'grn_number', 'GRN'),
+                    'vendor_delivery_no' => isset($data['vendor_delivery_no']) ? trim((string) $data['vendor_delivery_no']) ?: null : null,
+                    'status' => 'POSTED',
+                    'notes' => $data['notes'] ?? null,
+                    'received_by' => $actor->id,
+                    'received_at' => now(),
+                    'is_sample_data' => false,
+                ]);
+
+                $inventoryAddedTotal = 0.0;
+                $clearingCreditTotal = 0.0;
+
+                foreach ($data['lines'] as $row) {
+                    $poLine = $poLinesById[$row['purchase_order_line_id']];
+                    $goodQty = round((float) $row['received_qty'], 4);
+                    $damagedQty = round((float) ($row['damaged_qty'] ?? 0), 4);
+                    $conversion = (float) $poLine->conversion_to_base;
+                    $unitPricePerOrderUom = (float) $poLine->unit_price;
+                    $unitCostPerBase = $conversion > 0.0 ? round($unitPricePerOrderUom / $conversion, 4) : $unitPricePerOrderUom;
+                    $baseGoodQty = round($goodQty * $conversion, 4);
+                    $lineTotal = round($goodQty * $unitPricePerOrderUom, 4);
+
+                    GoodsReceivedNoteLine::create([
+                        'id' => Uuid::v7()->toRfc4122(),
+                        'tenant_id' => $tenant->id,
+                        'goods_received_note_id' => $grn->id,
+                        'purchase_order_line_id' => $poLine->id,
+                        'product_id' => $poLine->product_id,
+                        'uom_name' => $poLine->uom_name,
+                        'conversion_to_base' => number_format($conversion, 4, '.', ''),
+                        'received_qty' => number_format($goodQty, 4, '.', ''),
+                        'damaged_qty' => number_format($damagedQty, 4, '.', ''),
+                        'unit_cost' => number_format($unitCostPerBase, 4, '.', ''),
+                        'line_total' => number_format($lineTotal, 4, '.', ''),
+                        'notes' => $row['notes'] ?? null,
+                        'is_sample_data' => false,
+                    ]);
+
+                    // Only accepted good quantity updates PO received_qty; damaged items are RTV / excluded from stock
+                    if ($goodQty > 0.0) {
+                        $poLine->forceFill([
+                            'received_qty' => number_format((float) $poLine->received_qty + $goodQty, 4, '.', ''),
+                        ])->save();
+
+                        $val = $this->valuation->recordInbound(
+                            tenantId: $tenant->id,
+                            branchId: $branch->id,
+                            productId: $poLine->product_id,
+                            inQty: $baseGoodQty,
+                            inUnitCost: $unitCostPerBase,
+                            movementType: 'GRN',
+                            referenceType: 'GOODS_RECEIVED_NOTE',
+                            referenceId: $grn->id,
+                        );
+
+                        $inventoryAddedTotal += $val['inventory_value_added'];
+                        $cogsVarianceTotal += $val['cogs_variance'];
+                        $clearingCreditTotal += ($val['inventory_value_added'] + $val['cogs_variance']);
+                    }
+                }
+
+                // Refresh PO lines to compute PARTIALLY_RECEIVED vs FULLY_RECEIVED
+                $po->load('lines');
+                $allReceived = $po->lines->every(
+                    static fn (PurchaseOrderLine $l): bool => ((float) $l->received_qty + 0.0001) >= (float) $l->ordered_qty,
+                );
+                $po->forceFill(['status' => $allReceived ? 'FULLY_RECEIVED' : 'PARTIALLY_RECEIVED'])->save();
+
+                $this->postGrnJournal(
+                    tenantId: $tenant->id,
+                    branchId: $branch->id,
+                    actorId: $actor->id,
+                    grn: $grn,
+                    inventoryValue: round($inventoryAddedTotal, 4),
+                    cogsVariance: round($cogsVarianceTotal, 4),
+                    clearingCredit: round($clearingCreditTotal, 4),
+                );
+
+                $this->auditLogger->logTenantEvent(
+                    tenantId: $tenant->id,
+                    branchId: $branch->id,
+                    actorId: $actor->id,
+                    eventType: 'GRN_POSTED',
+                    targetType: 'goods_received_note',
+                    targetId: $grn->id,
+                    auditMetadata: [
+                        'grn_number' => $grn->grn_number,
+                        'po_number' => $po->po_number,
+                        'po_status_after' => $po->status,
+                        'cogs_variance' => round($cogsVarianceTotal, 4),
+                    ],
+                    ipAddress: $ipAddress,
+                );
+
+                return $grn->load(['branch', 'purchaseOrder.supplier', 'receiver', 'lines.product']);
+            });
+        } catch (DomainBlockException $e) {
+            return ['ok' => false, 'status' => $e->httpStatus, 'block' => $e->payload];
+        }
+
+        return ['ok' => true, 'grn' => $grn, 'cogs_variance_total' => round($cogsVarianceTotal, 4)];
+    }
+
+    private function postGrnJournal(
+        string $tenantId,
+        string $branchId,
+        string $actorId,
+        GoodsReceivedNote $grn,
+        float $inventoryValue,
+        float $cogsVariance,
+        float $clearingCredit,
+    ): void {
+        if ($clearingCredit < 0.0001 && abs($inventoryValue) < 0.0001) {
+            return;
+        }
+
+        $lines = [];
+        if ($inventoryValue >= 0.0001) {
+            $lines[] = ['coa_code' => SystemCoaCatalog::INVENTORY, 'debit' => $inventoryValue, 'memo' => "Inventory receipt {$grn->grn_number}"];
+        }
+        if ($cogsVariance > 0.0001) {
+            $lines[] = ['coa_code' => SystemCoaCatalog::COGS_VARIANCE, 'debit' => $cogsVariance, 'memo' => "Negative-stock COGS variance {$grn->grn_number}"];
+        } elseif ($cogsVariance < -0.0001) {
+            $lines[] = ['coa_code' => SystemCoaCatalog::COGS_VARIANCE, 'credit' => abs($cogsVariance), 'memo' => "Negative-stock COGS variance {$grn->grn_number}"];
+        }
+        if ($clearingCredit >= 0.0001) {
+            $lines[] = ['coa_code' => SystemCoaCatalog::GRN_CLEARING, 'credit' => $clearingCredit, 'memo' => "Unbilled AP clearing {$grn->grn_number}"];
+        }
+
+        if (count($lines) >= 2) {
+            $this->ledger->post(
+                tenantId: $tenantId,
+                branchId: $branchId,
+                actorId: $actorId,
+                sourceType: 'GRN',
+                sourceId: $grn->id,
+                description: "Goods Received Note {$grn->grn_number}",
+                lines: $lines,
+            );
+        }
+    }
+}

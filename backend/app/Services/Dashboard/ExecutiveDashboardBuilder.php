@@ -194,6 +194,23 @@ final class ExecutiveDashboardBuilder
             }
         }
 
+        $openApBalance = (float) (DB::table('supplier_bills')
+            ->where('tenant_id', $tenant->id)
+            ->whereIn('status', ['PENDING_VERIFICATION', 'APPROVED', 'PARTIALLY_PAID'])
+            ->selectRaw('COALESCE(SUM(total_amount - paid_amount), 0) as open_ap')
+            ->value('open_ap') ?? 0);
+
+        $openArBalance = (float) (DB::table('sales_invoices')
+            ->where('tenant_id', $tenant->id)
+            ->whereIn('status', ['ISSUED', 'PARTIALLY_PAID'])
+            ->selectRaw('COALESCE(SUM(total_amount - paid_amount - credited_amount), 0) as open_ar')
+            ->value('open_ar') ?? 0);
+
+        $openShortageClaims = (int) DB::table('employee_shortage_claims')
+            ->where('tenant_id', $tenant->id)
+            ->whereIn('status', ['OPEN', 'PARTIALLY_SETTLED'])
+            ->count();
+
         return [
             'view_mode' => 'EXECUTIVE_TA',
             'analytics_connection' => $this->tenantContext->connectionName() ?? 'pgsql_read',
@@ -207,6 +224,9 @@ final class ExecutiveDashboardBuilder
                 'active_sod_warnings_count' => count($sodWarnings) + $overrideLogs7d,
                 'single_owner_overrides_7d' => $overrideLogs7d,
                 'overdue_branches_count' => $overdueBranchesCount,
+                'open_ap_balance' => round($openApBalance, 4),
+                'open_ar_balance' => round($openArBalance, 4),
+                'open_shortage_claims_count' => $openShortageClaims,
             ],
             'cash_by_branch' => $cashByBranch,
             'sod_warnings' => $sodWarnings,

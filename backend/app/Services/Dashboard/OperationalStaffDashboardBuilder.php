@@ -38,7 +38,7 @@ final class OperationalStaffDashboardBuilder
                 'module' => 'PURCHASING',
                 'title' => 'Open Purchase Orders',
                 'count' => $openPo,
-                'href' => '/approvals',
+                'href' => '/purchasing/orders',
             ];
         }
 
@@ -52,7 +52,19 @@ final class OperationalStaffDashboardBuilder
                 'module' => 'INVENTORY',
                 'title' => 'Inbound Branch Transfers (In-Transit)',
                 'count' => $inTransit,
-                'href' => '/approvals',
+                'href' => '/inventory/transfers',
+            ];
+
+            $outboundConfirmedDo = (int) DB::table('sales_orders')
+                ->where('tenant_id', $tenant->id)
+                ->when($branchId !== null, static fn ($q) => $q->where('branch_id', $branchId))
+                ->whereIn('status', ['CONFIRMED', 'PARTIALLY_DELIVERED'])
+                ->count();
+            $tasks[] = [
+                'module' => 'INVENTORY',
+                'title' => 'Confirmed SOs Ready for Delivery Order',
+                'count' => $outboundConfirmedDo,
+                'href' => '/inventory/movements?tab=delivery-orders',
             ];
         }
 
@@ -67,7 +79,19 @@ final class OperationalStaffDashboardBuilder
                 'module' => 'SALES',
                 'title' => 'Quotations Expiring <= 3 Days',
                 'count' => $expiringQuotes,
-                'href' => '/approvals',
+                'href' => '/sales/quotations',
+            ];
+
+            $openSo = (int) DB::table('sales_orders')
+                ->where('tenant_id', $tenant->id)
+                ->when($branchId !== null, static fn ($q) => $q->where('branch_id', $branchId))
+                ->whereIn('status', ['DRAFT', 'PENDING_APPROVAL', 'CONFIRMED', 'PARTIALLY_DELIVERED'])
+                ->count();
+            $tasks[] = [
+                'module' => 'SALES',
+                'title' => 'Active B2B Sales Orders',
+                'count' => $openSo,
+                'href' => '/sales/orders',
             ];
         }
 
@@ -75,14 +99,50 @@ final class OperationalStaffDashboardBuilder
             $apDueSoon = (int) DB::table('supplier_bills')
                 ->where('tenant_id', $tenant->id)
                 ->when($branchId !== null, static fn ($q) => $q->where('branch_id', $branchId))
-                ->whereIn('status', ['VERIFIED', 'APPROVED', 'PARTIALLY_PAID'])
+                ->whereIn('status', ['PENDING_VERIFICATION', 'APPROVED', 'PARTIALLY_PAID'])
                 ->where('due_date', '<=', now()->addDays(7)->toDateString())
                 ->count();
             $tasks[] = [
                 'module' => 'FINANCE',
-                'title' => 'Supplier Bills Due <= 7 Days',
+                'title' => 'Supplier Bills Due / Verify <= 7 Days',
                 'count' => $apDueSoon,
-                'href' => '/approvals',
+                'href' => '/finance/ap',
+            ];
+
+            $openArInvoices = (int) DB::table('sales_invoices')
+                ->where('tenant_id', $tenant->id)
+                ->when($branchId !== null, static fn ($q) => $q->where('branch_id', $branchId))
+                ->whereIn('status', ['ISSUED', 'PARTIALLY_PAID'])
+                ->count();
+            $tasks[] = [
+                'module' => 'SALES',
+                'title' => 'Open B2B AR Invoices to Verify',
+                'count' => $openArInvoices,
+                'href' => '/sales/invoices',
+            ];
+
+            $draftRecs = (int) DB::table('bank_reconciliations')
+                ->where('tenant_id', $tenant->id)
+                ->when($branchId !== null, static fn ($q) => $q->where('branch_id', $branchId))
+                ->where('status', 'DRAFT')
+                ->count();
+            $tasks[] = [
+                'module' => 'FINANCE',
+                'title' => 'Draft Bank Reconciliations',
+                'count' => $draftRecs,
+                'href' => '/finance/cash-bank',
+            ];
+
+            $openClaims = (int) DB::table('employee_shortage_claims')
+                ->where('tenant_id', $tenant->id)
+                ->when($branchId !== null, static fn ($q) => $q->where('branch_id', $branchId))
+                ->whereIn('status', ['OPEN', 'PARTIALLY_SETTLED'])
+                ->count();
+            $tasks[] = [
+                'module' => 'FINANCE',
+                'title' => 'Open Cashier Shortage Claims',
+                'count' => $openClaims,
+                'href' => '/finance/periods',
             ];
         }
 

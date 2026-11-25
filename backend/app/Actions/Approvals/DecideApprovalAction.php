@@ -6,15 +6,19 @@ namespace App\Actions\Approvals;
 
 use App\Data\StructuredBlockPayload;
 use App\Enums\RuleCode;
+use App\Exceptions\DomainBlockException;
 use App\Models\ApprovalItem;
 use App\Models\ApprovalRule;
 use App\Models\DeputyAssignment;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Approvals\ApprovalOutcomeDispatcher;
 use App\Services\Approvals\ApprovalTimelineRecorder;
 use App\Services\Approvals\ApprovalWorkflowService;
 use App\Services\Approvals\BusinessDaySlaCalculator;
 use App\Services\Approvals\SingleOwnerOverrideValidator;
+use App\Services\Rbac\BranchRoleDirectoryService;
+use App\Services\Security\PinSecurityService;
 use App\Services\SecurityAuditLogger;
 use App\Services\Sod\SodRuleEngine;
 use Illuminate\Support\Facades\DB;
@@ -32,6 +36,9 @@ final class DecideApprovalAction
         private readonly SecurityAuditLogger $auditLogger,
         private readonly ApprovalTimelineRecorder $timelineRecorder,
         private readonly SingleOwnerOverrideValidator $overrideValidator,
+        private readonly ApprovalOutcomeDispatcher $outcomeDispatcher,
+        private readonly PinSecurityService $pinSecurity,
+        private readonly BranchRoleDirectoryService $roleDirectory,
     ) {}
 
     /**
@@ -112,9 +119,47 @@ final class DecideApprovalAction
             return $this->escalateInFlight($tenant, $actor, $item, $rule, $amount, $managerLimit, $ipAddress);
         }
 
-        // 10. Executive Emergency Settlement check for Deputy when settlement sub-form is passed
+        // 9B. High-Risk Period Reopen Governance Gate (TA Online PIN + MFA + 24h cooling + Auditor Email when solo TA)
+        if ($item->is_period_reopen || strtoupper((string) $item->subject_type) === 'PERIOD_REOPEN') {
+            if (! $isTa) {
+                return [
+                    'ok' => false,
+                    'status' => Response::HTTP_FORBIDDEN,
+                    'error' => 'TENANT_ADMIN_REQUIRED',
+                    'message' => 'Accounting Period Reopen requires Tenant Admin authorization with Online PIN.',
+                ];
+            }
+
+            if ($mfaBlock = $this->sodEngine->mfaRequiredGuard($actor, 'Accounting Period Reopen')) {
+                return ['ok' => false, 'status' => Response::HTTP_FORBIDDEN, 'block' => $mfaBlock];
+            }
+
+            if ($coolingBlock = $this->sodEngine->pinCoolingGuard($tenant, 'Accounting Period Reopen')) {
+                return ['ok' => false, 'status' => Response::HTTP_FORBIDDEN, 'block' => $coolingBlock];
+            }
+
+            if ($this->roleDirectory->countActiveTenantAdmins($tenant->id) < 2) {
+                if ($auditorBlock = $this->sodEngine->auditorEmailGuard($tenant, 'Accounting Period Reopen')) {
+                    return ['ok' => false, 'status' => Response::HTTP_FORBIDDEN, 'block' => $auditorBlock];
+                }
+            }
+
+            if (! $singleOwnerOverrideUsed) {
+                $pinCheck = $this->pinSecurity->verifyOnlinePin($actor, (string) ($input['online_pin'] ?? ''));
+                if (! $pinCheck['ok']) {
+                    return [
+                        'ok' => false,
+                        'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                        'error' => (string) ($pinCheck['code'] ?? 'INVALID_ONLINE_PIN'),
+                        'message' => (string) ($pinCheck['message'] ?? 'Valid Tenant Admin Online PIN is required for Accounting Period Reopen.'),
+                    ];
+                }
+            }
+        }
+
+        // 10. Executive Emergency Settlement check for Deputy when settlement sub-form is passed or AP_SETTLEMENT
         $settlement = isset($input['settlement']) && is_array($input['settlement']) ? $input['settlement'] : null;
-        if ($settlement !== null && $deputy !== null && ! $deputy->grant_bank_settlement) {
+        if (($settlement !== null || strtoupper((string) $item->subject_type) === 'AP_SETTLEMENT') && $deputy !== null && ! $deputy->grant_bank_settlement) {
             return [
                 'ok' => false,
                 'status' => Response::HTTP_FORBIDDEN,
@@ -258,6 +303,8 @@ final class DecideApprovalAction
                 'timeline' => $timeline,
             ])->save();
 
+            $this->outcomeDispatcher->handle($item, $newStatus, $actor);
+
             $this->auditLogger->logTenantEvent(
                 tenantId: $tenant->id,
                 branchId: $item->branch_id,
@@ -368,50 +415,59 @@ final class DecideApprovalAction
             'at' => $now->toIso8601String(),
         ]);
 
-        DB::transaction(function () use (
-            $tenant,
-            $actor,
-            $item,
-            $now,
-            $notes,
-            $timeline,
-            $singleOwnerOverrideUsed,
-            $amount,
-            $deputy,
-            $settlement,
-            $ipAddress,
-        ): void {
-            $item->forceFill([
-                'status' => 'APPROVED',
-                'rule_code' => $singleOwnerOverrideUsed ? RuleCode::SINGLE_OWNER_OVERRIDE->value : $item->rule_code,
-                'decided_by' => $actor->id,
-                'decided_at' => $now,
-                'decision_notes' => $notes !== '' ? $notes : null,
-                'version' => (int) $item->version + 1,
-                'timeline' => $timeline,
-            ])->save();
+        try {
+            DB::transaction(function () use (
+                $tenant,
+                $actor,
+                $item,
+                $input,
+                $now,
+                $notes,
+                $timeline,
+                $singleOwnerOverrideUsed,
+                $amount,
+                $deputy,
+                $settlement,
+                $ipAddress,
+            ): void {
+                $item->forceFill([
+                    'status' => 'APPROVED',
+                    'rule_code' => $singleOwnerOverrideUsed ? RuleCode::SINGLE_OWNER_OVERRIDE->value : $item->rule_code,
+                    'decided_by' => $actor->id,
+                    'decided_at' => $now,
+                    'decision_notes' => $notes !== '' ? $notes : null,
+                    'version' => (int) $item->version + 1,
+                    'timeline' => $timeline,
+                ])->save();
 
-            $this->auditLogger->logTenantEvent(
-                tenantId: $tenant->id,
-                branchId: $item->branch_id,
-                actorId: $actor->id,
-                eventType: $singleOwnerOverrideUsed ? 'SINGLE_OWNER_OVERRIDE' : 'APPROVAL_APPROVED',
-                ruleCode: $singleOwnerOverrideUsed ? RuleCode::SINGLE_OWNER_OVERRIDE->value : null,
-                targetType: 'approval_item',
-                targetId: $item->id,
-                auditMetadata: [
-                    'subject_type' => $item->subject_type,
-                    'subject_reference' => $item->subject_reference,
-                    'amount' => $amount,
-                    'tier_level' => (int) $item->tier_level,
-                    'is_deputy' => $deputy !== null,
-                    'single_owner_override' => $singleOwnerOverrideUsed,
-                    'auditor_email_notified' => $singleOwnerOverrideUsed || $settlement !== null ? $tenant->auditor_email : null,
-                    'settlement' => $settlement,
-                ],
-                ipAddress: $ipAddress,
-            );
-        });
+                $this->outcomeDispatcher->handle($item, 'APPROVED', $actor, $input, $ipAddress);
+
+                $this->auditLogger->logTenantEvent(
+                    tenantId: $tenant->id,
+                    branchId: $item->branch_id,
+                    actorId: $actor->id,
+                    eventType: $singleOwnerOverrideUsed ? 'SINGLE_OWNER_OVERRIDE' : 'APPROVAL_APPROVED',
+                    ruleCode: $singleOwnerOverrideUsed ? RuleCode::SINGLE_OWNER_OVERRIDE->value : null,
+                    targetType: 'approval_item',
+                    targetId: $item->id,
+                    auditMetadata: [
+                        'subject_type' => $item->subject_type,
+                        'subject_reference' => $item->subject_reference,
+                        'amount' => $amount,
+                        'tier_level' => (int) $item->tier_level,
+                        'is_deputy' => $deputy !== null,
+                        'single_owner_override' => $singleOwnerOverrideUsed,
+                        'auditor_email_notified' => $singleOwnerOverrideUsed || $settlement !== null ? $tenant->auditor_email : null,
+                        'settlement' => $settlement,
+                    ],
+                    ipAddress: $ipAddress,
+                );
+            });
+        } catch (DomainBlockException $e) {
+            return ['ok' => false, 'status' => $e->httpStatus, 'block' => $e->payload];
+        } catch (\InvalidArgumentException $e) {
+            return ['ok' => false, 'status' => Response::HTTP_UNPROCESSABLE_ENTITY, 'error' => 'APPROVAL_EXECUTION_ERROR', 'message' => $e->getMessage()];
+        }
 
         return ['ok' => true, 'item' => $item->fresh(['branch', 'maker', 'decider'])];
     }

@@ -1,0 +1,241 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Actions\Sales;
+
+use App\Exceptions\DomainBlockException;
+use App\Models\Branch;
+use App\Models\Customer;
+use App\Models\SalesInvoice;
+use App\Models\SalesInvoiceLine;
+use App\Models\SalesOrder;
+use App\Models\Tenant;
+use App\Models\User;
+use App\Services\Accounting\LedgerPostingService;
+use App\Services\Accounting\SystemCoaCatalog;
+use App\Services\Sales\SalesDocumentSupportService;
+use App\Services\SecurityAuditLogger;
+use App\Services\Shared\DocumentNumberGenerator;
+use App\Services\Sod\SodRuleEngine;
+use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Uid\Uuid;
+
+/**
+ * Issues B2B Commercial Sales Invoices (from confirmed/delivered Sales Order or manual Accountant draft)
+ * and posts balanced AR + Revenue + PPN Output GL entries (PRD 03 §6.4.1 & PRD 18 §5.1).
+ */
+final class CreateSalesInvoiceAction
+{
+    public function __construct(
+        private readonly DocumentNumberGenerator $numberGenerator,
+        private readonly SalesDocumentSupportService $support,
+        private readonly LedgerPostingService $ledger,
+        private readonly SodRuleEngine $sodEngine,
+        private readonly SecurityAuditLogger $auditLogger,
+    ) {}
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array{ok: true, invoice: SalesInvoice}|array{ok: false, status: int, block?: \App\Data\StructuredBlockPayload, error?: string, message?: string}
+     */
+    public function execute(
+        Tenant $tenant,
+        Branch $branch,
+        User $actor,
+        array $data,
+        ?string $idempotencyKey = null,
+        ?string $ipAddress = null,
+    ): array {
+        $salesOrder = null;
+        if (! empty($data['sales_order_id'])) {
+            $salesOrder = SalesOrder::query()
+                ->with(['lines.product', 'customer'])
+                ->where('tenant_id', $tenant->id)
+                ->find($data['sales_order_id']);
+
+            if (! $salesOrder instanceof SalesOrder) {
+                return ['ok' => false, 'status' => Response::HTTP_NOT_FOUND, 'error' => 'SO_NOT_FOUND', 'message' => 'Sales Order not found.'];
+            }
+
+            if ($salesOrder->branch_id !== $branch->id) {
+                return ['ok' => false, 'status' => Response::HTTP_FORBIDDEN, 'block' => $this->sodEngine->branchContextMismatch($branch->id, $salesOrder->branch_id)];
+            }
+
+            if (! in_array($salesOrder->status, ['CONFIRMED', 'PARTIALLY_DELIVERED', 'DELIVERED'], true)) {
+                return [
+                    'ok' => false,
+                    'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                    'error' => 'SO_NOT_INVOICABLE',
+                    'message' => "Sales Order {$salesOrder->so_number} cannot be invoiced from status {$salesOrder->status}.",
+                ];
+            }
+        }
+
+        $customerId = $salesOrder?->customer_id ?? (string) $data['customer_id'];
+        $customer = Customer::query()->where('tenant_id', $tenant->id)->find($customerId);
+        if (! $customer instanceof Customer) {
+            return ['ok' => false, 'status' => Response::HTTP_NOT_FOUND, 'error' => 'CUSTOMER_NOT_FOUND', 'message' => 'Customer not found.'];
+        }
+
+        try {
+            $invoice = DB::transaction(function () use (
+                $tenant,
+                $branch,
+                $actor,
+                $salesOrder,
+                $customer,
+                $data,
+                $idempotencyKey,
+                $ipAddress,
+            ): SalesInvoice {
+                $invoice = SalesInvoice::create([
+                    'id' => Uuid::v7()->toRfc4122(),
+                    'tenant_id' => $tenant->id,
+                    'branch_id' => $branch->id,
+                    'sales_order_id' => $salesOrder?->id,
+                    'delivery_order_id' => $data['delivery_order_id'] ?? null,
+                    'customer_id' => $customer->id,
+                    'invoice_number' => $this->numberGenerator->next($tenant->id, 'sales_invoices', 'invoice_number', 'INV'),
+                    'tax_invoice_no' => $data['tax_invoice_no'] ?? null,
+                    'status' => 'ISSUED',
+                    'total_amount' => '0.0000',
+                    'paid_amount' => '0.0000',
+                    'credited_amount' => '0.0000',
+                    'due_date' => $data['due_date'],
+                    'notes' => $data['notes'] ?? null,
+                    'idempotency_key' => $idempotencyKey && Uuid::isValid($idempotencyKey) ? $idempotencyKey : null,
+                    'created_by' => $actor->id,
+                    'is_sample_data' => false,
+                ]);
+
+                [$subtotal, $taxTotal, $grandTotal] = $this->insertLines($tenant->id, $invoice, $salesOrder, $data['lines'] ?? []);
+                $invoice->forceFill(['total_amount' => number_format($grandTotal, 4, '.', '')])->save();
+
+                if ($salesOrder instanceof SalesOrder) {
+                    $salesOrder->forceFill(['status' => 'INVOICED'])->save();
+                }
+
+                if ($grandTotal >= 0.0001) {
+                    $glLines = [
+                        ['coa_code' => SystemCoaCatalog::AR, 'debit' => $grandTotal, 'memo' => "AR {$invoice->invoice_number}"],
+                    ];
+                    if ($subtotal >= 0.0001) {
+                        $glLines[] = ['coa_code' => SystemCoaCatalog::SALES_REVENUE, 'credit' => $subtotal, 'memo' => "Sales revenue {$invoice->invoice_number}"];
+                    }
+                    if ($taxTotal >= 0.0001) {
+                        $glLines[] = ['coa_code' => SystemCoaCatalog::VAT_OUTPUT, 'credit' => $taxTotal, 'memo' => "VAT output {$invoice->invoice_number}"];
+                    }
+                    // Guard rounding parity if subtotal was 0
+                    if (count($glLines) === 2 && abs($grandTotal - $subtotal) > 0.0001 && $taxTotal < 0.0001) {
+                        $glLines[1]['credit'] = $grandTotal;
+                    }
+
+                    $this->ledger->post(
+                        tenantId: $tenant->id,
+                        branchId: $branch->id,
+                        actorId: $actor->id,
+                        sourceType: 'SALES_INVOICE',
+                        sourceId: $invoice->id,
+                        description: "Sales Invoice {$invoice->invoice_number} ({$customer->name})",
+                        lines: $glLines,
+                    );
+                }
+
+                $this->auditLogger->logTenantEvent(
+                    tenantId: $tenant->id,
+                    branchId: $branch->id,
+                    actorId: $actor->id,
+                    eventType: 'SALES_INVOICE_ISSUED',
+                    targetType: 'sales_invoice',
+                    targetId: $invoice->id,
+                    auditMetadata: ['invoice_number' => $invoice->invoice_number, 'total_amount' => $grandTotal],
+                    ipAddress: $ipAddress,
+                );
+
+                return $invoice->load(['branch', 'customer', 'salesOrder', 'creator', 'verifier', 'lines']);
+            });
+        } catch (DomainBlockException $e) {
+            return ['ok' => false, 'status' => $e->httpStatus, 'block' => $e->payload];
+        }
+
+        return ['ok' => true, 'invoice' => $invoice];
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $manualLines
+     * @return array{0: float, 1: float, 2: float}
+     */
+    private function insertLines(string $tenantId, SalesInvoice $invoice, ?SalesOrder $salesOrder, array $manualLines): array
+    {
+        $subtotal = 0.0;
+        $taxTotal = 0.0;
+        $grandTotal = 0.0;
+
+        if ($salesOrder instanceof SalesOrder && $manualLines === []) {
+            foreach ($salesOrder->lines as $soLine) {
+                $qty = (float) $soLine->ordered_qty;
+                $price = (float) $soLine->unit_price;
+                $discount = (float) $soLine->discount_amount;
+                $taxRate = (float) $soLine->tax_rate;
+                $calc = $this->support->calculateLineTotals($qty, $price, $discount, $taxRate);
+                $effectiveUnitPrice = $qty > 0 ? round($calc['subtotal'] / $qty, 4) : $price;
+
+                $subtotal += $calc['subtotal'];
+                $taxTotal += $calc['tax'];
+                $grandTotal += $calc['total'];
+
+                SalesInvoiceLine::create([
+                    'id' => Uuid::v7()->toRfc4122(),
+                    'tenant_id' => $tenantId,
+                    'sales_invoice_id' => $invoice->id,
+                    'sales_order_line_id' => $soLine->id,
+                    'product_id' => $soLine->product_id,
+                    'description' => $soLine->product?->name ?? 'Sales Order Item',
+                    'qty' => number_format($qty, 4, '.', ''),
+                    'unit_price' => number_format($effectiveUnitPrice, 4, '.', ''),
+                    'tax_rate' => number_format($taxRate, 4, '.', ''),
+                    'line_total' => number_format($calc['total'], 4, '.', ''),
+                    'is_sample_data' => false,
+                ]);
+            }
+
+            $grand = round($grandTotal, 4);
+            $sub = round($subtotal, 4);
+
+            return [$sub, round($grand - $sub, 4), $grand];
+        }
+
+        foreach ($manualLines as $row) {
+            $qty = round((float) $row['qty'], 4);
+            $price = round((float) $row['unit_price'], 4);
+            $taxRate = (float) ($row['tax_rate'] ?? 0.11);
+            $calc = $this->support->calculateLineTotals($qty, $price, 0.0, $taxRate);
+
+            $subtotal += $calc['subtotal'];
+            $taxTotal += $calc['tax'];
+            $grandTotal += $calc['total'];
+
+            SalesInvoiceLine::create([
+                'id' => Uuid::v7()->toRfc4122(),
+                'tenant_id' => $tenantId,
+                'sales_invoice_id' => $invoice->id,
+                'sales_order_line_id' => null,
+                'product_id' => $row['product_id'] ?? null,
+                'description' => trim((string) $row['description']),
+                'qty' => number_format($qty, 4, '.', ''),
+                'unit_price' => number_format($price, 4, '.', ''),
+                'tax_rate' => number_format($taxRate, 4, '.', ''),
+                'line_total' => number_format($calc['total'], 4, '.', ''),
+                'is_sample_data' => false,
+            ]);
+        }
+
+        $grand = round($grandTotal, 4);
+        $sub = round($subtotal, 4);
+
+        return [$sub, round($grand - $sub, 4), $grand];
+    }
+}
+

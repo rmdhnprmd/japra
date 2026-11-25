@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Middleware\AuthenticatePlatform;
+use App\Http\Middleware\EnforceIdempotency;
 use App\Http\Middleware\EnsureAdminHost;
 use App\Http\Middleware\EnsurePlatformRole;
 use App\Http\Middleware\EnsureTenantAdmin;
@@ -56,6 +57,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'tenant.scope' => TenantScope::class,
             'tenant.admin' => EnsureTenantAdmin::class,
             'workspace.status' => EnsureWorkspaceStatus::class,
+            'idempotent' => EnforceIdempotency::class,
             'platform.host' => EnsureAdminHost::class,
             'platform.auth' => AuthenticatePlatform::class,
             'platform.role' => EnsurePlatformRole::class,

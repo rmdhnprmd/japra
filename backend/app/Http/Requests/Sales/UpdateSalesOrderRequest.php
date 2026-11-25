@@ -1,0 +1,33 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Requests\Sales;
+
+use Illuminate\Foundation\Http\FormRequest;
+
+class UpdateSalesOrderRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return true;
+    }
+
+    /** @return array<string, mixed> */
+    public function rules(): array
+    {
+        return [
+            'payment_terms_type' => ['sometimes', 'string', 'in:CASH,CREDIT'],
+            'has_special_discount' => ['sometimes', 'boolean'],
+            'notes' => ['nullable', 'string', 'max:1000'],
+            'lines' => ['sometimes', 'array', 'min:1'],
+            'lines.*.product_id' => ['required_with:lines', 'uuid'],
+            'lines.*.uom_name' => ['nullable', 'string', 'max:30'],
+            'lines.*.ordered_qty' => ['required_with:lines', 'numeric', 'gt:0'],
+            'lines.*.unit_price' => ['required_with:lines', 'numeric', 'min:0'],
+            'lines.*.discount_amount' => ['nullable', 'numeric', 'min:0'],
+            'lines.*.tax_rate' => ['nullable', 'numeric', 'min:0', 'max:1'],
+        ];
+    }
+}
+

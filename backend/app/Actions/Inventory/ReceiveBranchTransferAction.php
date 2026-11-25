@@ -1,0 +1,237 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Actions\Inventory;
+
+use App\Exceptions\DomainBlockException;
+use App\Models\BranchTransfer;
+use App\Models\BranchTransferLine;
+use App\Models\Tenant;
+use App\Models\User;
+use App\Services\Accounting\LedgerPostingService;
+use App\Services\Accounting\SystemCoaCatalog;
+use App\Services\Inventory\MovingAverageValuationService;
+use App\Services\SecurityAuditLogger;
+use App\Services\Sod\SodRuleEngine;
+use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpFoundation\Response;
+
+/**
+ * Receives an IN_TRANSIT Branch Transfer at the destination branch (PRD 05 §6.6 & PRD 19 §6):
+ * - Enforces Anti-Self-Receive (SOD_SELF_APPROVAL) when receiver == dispatcher
+ * - Handles exact receive, Shortage (3 options: ESCALATE_SHORTAGE, LOGISTICS_CLAIM, SHRINKAGE_WRITE_OFF),
+ *   and Over-Received (2 options: RETURN_EXCESS, ACCEPT_EXCESS)
+ * - Posts Due To clearing GL at 0% markup matching origin's unit_cost_snapshot
+ */
+final class ReceiveBranchTransferAction
+{
+    public function __construct(
+        private readonly MovingAverageValuationService $valuation,
+        private readonly LedgerPostingService $ledger,
+        private readonly SodRuleEngine $sodEngine,
+        private readonly SecurityAuditLogger $auditLogger,
+    ) {}
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array{ok: true, transfer: BranchTransfer}|array{ok: false, status: int, block?: \App\Data\StructuredBlockPayload, error?: string, message?: string}
+     */
+    public function execute(Tenant $tenant, User $actor, BranchTransfer $transfer, array $data, ?string $ipAddress = null): array
+    {
+        if ($transfer->status !== 'IN_TRANSIT') {
+            return [
+                'ok' => false,
+                'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                'error' => 'TRANSFER_NOT_IN_TRANSIT',
+                'message' => 'Only IN_TRANSIT branch transfers can be received.',
+            ];
+        }
+
+        if (! $actor->isTenantAdmin() && $actor->branch_id !== $transfer->destination_branch_id) {
+            return [
+                'ok' => false,
+                'status' => Response::HTTP_FORBIDDEN,
+                'error' => 'DESTINATION_BRANCH_ONLY',
+                'message' => 'Only staff assigned to the destination branch may receive this transfer.',
+            ];
+        }
+
+        if ($transfer->dispatched_by !== null && $transfer->dispatched_by === $actor->id) {
+            return [
+                'ok' => false,
+                'status' => Response::HTTP_FORBIDDEN,
+                'block' => $this->sodEngine->selfApprovalGuard($transfer->dispatched_by, $actor->id),
+            ];
+        }
+
+        $receivedByLine = [];
+        foreach ($data['lines'] as $row) {
+            $receivedByLine[$row['line_id']] = round((float) $row['received_qty'], 4);
+        }
+
+        $shortageResolution = isset($data['shortage_resolution']) ? strtoupper((string) $data['shortage_resolution']) : null;
+        $overResolution = isset($data['over_receive_resolution']) ? strtoupper((string) $data['over_receive_resolution']) : null;
+
+        try {
+            DB::transaction(function () use ($tenant, $actor, $transfer, $receivedByLine, $shortageResolution, $overResolution, $data, $ipAddress): void {
+                $transfer->load('lines');
+
+                $hasShortage = false;
+                $hasOver = false;
+                $dispatchedValue = 0.0;
+                $receivedInventoryValue = 0.0;
+                $shortageValue = 0.0;
+                $cogsVarianceTotal = 0.0;
+
+                foreach ($transfer->lines as $line) {
+                    /** @var BranchTransferLine $line */
+                    $dispatched = (float) $line->dispatched_qty;
+                    $unitCost = (float) $line->unit_cost_snapshot;
+                    $received = $receivedByLine[$line->id] ?? $dispatched;
+
+                    if ($received < $dispatched) {
+                        $hasShortage = true;
+                        $shortageValue += ($dispatched - $received) * $unitCost;
+                    } elseif ($received > $dispatched) {
+                        $hasOver = true;
+                    }
+
+                    $effectiveInbound = ($received > $dispatched && $overResolution === 'RETURN_EXCESS')
+                        ? $dispatched
+                        : $received;
+
+                    $line->forceFill([
+                        'received_qty' => number_format($received, 4, '.', ''),
+                    ])->save();
+
+                    $destStock = $this->valuation->lockOrCreateStock($tenant->id, $transfer->destination_branch_id, $line->product_id);
+                    $destStock->forceFill([
+                        'in_transit_qty' => number_format(max(0.0, (float) $destStock->in_transit_qty - $dispatched), 4, '.', ''),
+                    ])->save();
+
+                    if ($effectiveInbound > 0.0) {
+                        $inRes = $this->valuation->recordInbound(
+                            tenantId: $tenant->id,
+                            branchId: $transfer->destination_branch_id,
+                            productId: $line->product_id,
+                            inQty: $effectiveInbound,
+                            inUnitCost: $unitCost,
+                            movementType: 'TRANSFER_IN',
+                            referenceType: 'BRANCH_TRANSFER',
+                            referenceId: $transfer->id,
+                        );
+                        $receivedInventoryValue += $inRes['inventory_value_added'];
+                        $cogsVarianceTotal += $inRes['cogs_variance'];
+                    }
+
+                    $dispatchedValue += $dispatched * $unitCost;
+                }
+
+                $finalStatus = 'RECEIVED';
+                if ($hasShortage) {
+                    $finalStatus = ($shortageResolution === 'LOGISTICS_CLAIM' || $shortageResolution === 'SHRINKAGE_WRITE_OFF')
+                        ? 'RESOLVED'
+                        : 'SHORTAGE_ESCALATED';
+                } elseif ($hasOver) {
+                    $finalStatus = ($overResolution === 'RETURN_EXCESS' || $overResolution === 'ACCEPT_EXCESS')
+                        ? 'RESOLVED'
+                        : 'OVER_RECEIVED';
+                }
+
+                $transfer->forceFill([
+                    'status' => $finalStatus,
+                    'received_by' => $actor->id,
+                    'received_at' => now(),
+                    'shortage_resolution' => $hasShortage ? ($shortageResolution ?? 'ESCALATE_SHORTAGE') : null,
+                    'over_receive_resolution' => $hasOver ? ($overResolution ?? 'RETURN_EXCESS') : null,
+                    'resolution_notes' => $data['resolution_notes'] ?? null,
+                    'resolved_by' => $finalStatus === 'RESOLVED' ? $actor->id : null,
+                    'resolved_at' => $finalStatus === 'RESOLVED' ? now() : null,
+                ])->save();
+
+                $this->postDestinationJournal(
+                    tenantId: $tenant->id,
+                    transfer: $transfer,
+                    actorId: $actor->id,
+                    dispatchedValue: round($dispatchedValue, 4),
+                    receivedInventoryValue: round($receivedInventoryValue, 4),
+                    shortageValue: round($shortageValue, 4),
+                    cogsVariance: round($cogsVarianceTotal, 4),
+                    shortageResolution: $shortageResolution,
+                );
+
+                $this->auditLogger->logTenantEvent(
+                    tenantId: $tenant->id,
+                    branchId: $transfer->destination_branch_id,
+                    actorId: $actor->id,
+                    eventType: 'BRANCH_TRANSFER_RECEIVED',
+                    targetType: 'branch_transfer',
+                    targetId: $transfer->id,
+                    auditMetadata: [
+                        'transfer_number' => $transfer->transfer_number,
+                        'status' => $finalStatus,
+                        'has_shortage' => $hasShortage,
+                        'has_over_receive' => $hasOver,
+                    ],
+                    ipAddress: $ipAddress,
+                );
+            });
+        } catch (DomainBlockException $e) {
+            return ['ok' => false, 'status' => $e->httpStatus, 'block' => $e->payload];
+        }
+
+        return ['ok' => true, 'transfer' => $transfer->fresh(['originBranch', 'destinationBranch', 'lines.product'])];
+    }
+
+    private function postDestinationJournal(
+        string $tenantId,
+        BranchTransfer $transfer,
+        string $actorId,
+        float $dispatchedValue,
+        float $receivedInventoryValue,
+        float $shortageValue,
+        float $cogsVariance,
+        ?string $shortageResolution,
+    ): void {
+        if ($dispatchedValue < 0.0001 && $receivedInventoryValue < 0.0001) {
+            return;
+        }
+
+        $lines = [];
+        if ($receivedInventoryValue >= 0.0001) {
+            $lines[] = ['coa_code' => SystemCoaCatalog::INVENTORY, 'debit' => $receivedInventoryValue, 'memo' => "Transfer in {$transfer->transfer_number}"];
+        }
+        if ($cogsVariance > 0.0001) {
+            $lines[] = ['coa_code' => SystemCoaCatalog::COGS_VARIANCE, 'debit' => $cogsVariance, 'memo' => "Negative-stock COGS variance {$transfer->transfer_number}"];
+        } elseif ($cogsVariance < -0.0001) {
+            $lines[] = ['coa_code' => SystemCoaCatalog::COGS_VARIANCE, 'credit' => abs($cogsVariance), 'memo' => "Negative-stock COGS variance {$transfer->transfer_number}"];
+        }
+        if ($shortageValue >= 0.0001) {
+            $shortageCoa = $shortageResolution === 'SHRINKAGE_WRITE_OFF'
+                ? SystemCoaCatalog::INVENTORY_SHRINKAGE
+                : SystemCoaCatalog::LOGISTICS_CLAIM;
+            $lines[] = ['coa_code' => $shortageCoa, 'debit' => $shortageValue, 'memo' => "Transfer shortage ({$shortageResolution}) {$transfer->transfer_number}"];
+        }
+
+        $totalDebits = array_sum(array_map(static fn (array $l): float => (float) ($l['debit'] ?? 0), $lines));
+        $totalCredits = array_sum(array_map(static fn (array $l): float => (float) ($l['credit'] ?? 0), $lines));
+        $dueToAmount = round($totalDebits - $totalCredits, 4);
+
+        if ($dueToAmount >= 0.0001) {
+            $lines[] = ['coa_code' => SystemCoaCatalog::INTERBRANCH_DUE_TO, 'credit' => $dueToAmount, 'memo' => "Due To origin {$transfer->transfer_number}"];
+        }
+
+        if (count($lines) >= 2) {
+            $this->ledger->post(
+                tenantId: $tenantId,
+                branchId: $transfer->destination_branch_id,
+                actorId: $actorId,
+                sourceType: 'BRANCH_TRANSFER_RECEIVE',
+                sourceId: $transfer->id,
+                description: "Inter-branch transfer receipt {$transfer->transfer_number} (0% markup)",
+                lines: $lines,
+            );
+        }
+    }
+}

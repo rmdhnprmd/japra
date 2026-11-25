@@ -88,6 +88,26 @@ final class BranchManagerDashboardBuilder
             ->where('item_status', 'FAILED_PENDING')
             ->count();
 
+        $openApBalance = (float) (DB::table('supplier_bills')
+            ->where('tenant_id', $tenant->id)
+            ->where('branch_id', $branch->id)
+            ->whereIn('status', ['PENDING_VERIFICATION', 'APPROVED', 'PARTIALLY_PAID'])
+            ->selectRaw('COALESCE(SUM(total_amount - paid_amount), 0) as open_ap')
+            ->value('open_ap') ?? 0);
+
+        $openArBalance = (float) (DB::table('sales_invoices')
+            ->where('tenant_id', $tenant->id)
+            ->where('branch_id', $branch->id)
+            ->whereIn('status', ['ISSUED', 'PARTIALLY_PAID'])
+            ->selectRaw('COALESCE(SUM(total_amount - paid_amount - credited_amount), 0) as open_ar')
+            ->value('open_ar') ?? 0);
+
+        $openShortageClaims = (int) DB::table('employee_shortage_claims')
+            ->where('tenant_id', $tenant->id)
+            ->where('branch_id', $branch->id)
+            ->whereIn('status', ['OPEN', 'PARTIALLY_SETTLED'])
+            ->count();
+
         return [
             'view_mode' => 'BRANCH_MANAGER',
             'payroll_data_excluded' => true, // Zero payroll PII guarantee (PRD 17 §4.3)
@@ -107,6 +127,9 @@ final class BranchManagerDashboardBuilder
                 'last_shift_closed_at' => $lastClosedShift?->closed_at ? (string) $lastClosedShift->closed_at : null,
                 'pending_sales_orders' => $pendingSalesOrders,
                 'pos_failed_sync_count' => $failedSyncCount,
+                'open_ap_balance' => round($openApBalance, 4),
+                'open_ar_balance' => round($openArBalance, 4),
+                'open_shortage_claims_count' => $openShortageClaims,
             ],
             'critical_stock_items' => $criticalStock,
         ];

@@ -1,0 +1,144 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Accounting;
+
+use App\Models\ChartOfAccount;
+use Symfony\Component\Uid\Uuid;
+
+/**
+ * Canonical Indonesian System Chart of Accounts catalog (aligned with SampleDataSeederService & PRD 05).
+ */
+final class SystemCoaCatalog
+{
+    public const CASH = '1101';
+
+    public const BANK = '1102';
+
+    public const AR = '1120';
+
+    public const INVENTORY = '1130';
+
+    public const GOODS_IN_TRANSIT = '1135';
+
+    public const LOGISTICS_CLAIM = '1140';
+
+    public const EMPLOYEE_RECEIVABLE = '1145';
+
+    public const VAT_INPUT = '1150';
+
+    public const INTERBRANCH_DUE_FROM = '1190';
+
+    public const AP = '2101';
+
+    public const GRN_CLEARING = '2105';
+
+    public const VAT_OUTPUT = '2110';
+
+    public const INTERBRANCH_DUE_TO = '2190';
+
+    public const PAID_IN_CAPITAL = '3101';
+
+    public const OPENING_BALANCE_EQUITY = '3999';
+
+    public const SALES_REVENUE = '4101';
+
+    public const SALES_RETURNS = '4102';
+
+    public const COGS = '5101';
+
+    public const COGS_VARIANCE = '5102';
+
+    public const INVENTORY_SHRINKAGE = '5103';
+
+    public const BANK_ADMIN_EXPENSE = '6101';
+
+    public const OPERATING_EXPENSE = '6102';
+
+    public const BAD_DEBT_EXPENSE = '6105';
+
+    /**
+     * @return array<string, array{name: string, type: string, interbranch: bool}>
+     */
+    public static function definitions(): array
+    {
+        return [
+            self::CASH => ['name' => 'Kas Cabang', 'type' => 'ASSET', 'interbranch' => false],
+            self::BANK => ['name' => 'Bank Operasional', 'type' => 'ASSET', 'interbranch' => false],
+            self::AR => ['name' => 'Piutang Usaha', 'type' => 'ASSET', 'interbranch' => false],
+            self::INVENTORY => ['name' => 'Persediaan Barang Dagang', 'type' => 'ASSET', 'interbranch' => false],
+            self::GOODS_IN_TRANSIT => ['name' => 'Persediaan Dalam Perjalanan', 'type' => 'ASSET', 'interbranch' => false],
+            self::LOGISTICS_CLAIM => ['name' => 'Piutang Klaim Logistik / Ekspedisi', 'type' => 'ASSET', 'interbranch' => false],
+            self::EMPLOYEE_RECEIVABLE => ['name' => 'Piutang Karyawan (Klaim Kasir)', 'type' => 'ASSET', 'interbranch' => false],
+            self::VAT_INPUT => ['name' => 'PPN Masukan', 'type' => 'ASSET', 'interbranch' => false],
+            self::INTERBRANCH_DUE_FROM => ['name' => 'Piutang Antar Cabang (Due From)', 'type' => 'ASSET', 'interbranch' => true],
+            self::AP => ['name' => 'Utang Usaha', 'type' => 'LIABILITY', 'interbranch' => false],
+            self::GRN_CLEARING => ['name' => 'Utang Penerimaan Belum Ditagih (GRN Clearing)', 'type' => 'LIABILITY', 'interbranch' => false],
+            self::VAT_OUTPUT => ['name' => 'Utang Pajak / PPN Keluaran', 'type' => 'LIABILITY', 'interbranch' => false],
+            self::INTERBRANCH_DUE_TO => ['name' => 'Utang Antar Cabang (Due To)', 'type' => 'LIABILITY', 'interbranch' => true],
+            self::PAID_IN_CAPITAL => ['name' => 'Modal Disetor', 'type' => 'EQUITY', 'interbranch' => false],
+            self::OPENING_BALANCE_EQUITY => ['name' => 'Opening Balance Equity', 'type' => 'EQUITY', 'interbranch' => false],
+            self::SALES_REVENUE => ['name' => 'Pendapatan Penjualan', 'type' => 'REVENUE', 'interbranch' => false],
+            self::SALES_RETURNS => ['name' => 'Retur & Potongan Penjualan', 'type' => 'REVENUE', 'interbranch' => false],
+            self::COGS => ['name' => 'Harga Pokok Penjualan (COGS)', 'type' => 'COGS', 'interbranch' => false],
+            self::COGS_VARIANCE => ['name' => 'Selisih HPP / COGS Variance', 'type' => 'COGS', 'interbranch' => false],
+            self::INVENTORY_SHRINKAGE => ['name' => 'Selisih & Susut Persediaan', 'type' => 'COGS', 'interbranch' => false],
+            self::BANK_ADMIN_EXPENSE => ['name' => 'Beban Administrasi Bank', 'type' => 'EXPENSE', 'interbranch' => false],
+            self::OPERATING_EXPENSE => ['name' => 'Beban Operasional Umum', 'type' => 'EXPENSE', 'interbranch' => false],
+            self::BAD_DEBT_EXPENSE => ['name' => 'Beban Piutang Tak Tertagih', 'type' => 'EXPENSE', 'interbranch' => false],
+        ];
+    }
+
+    public function ensureAccount(string $tenantId, string $code): ChartOfAccount
+    {
+        $existing = ChartOfAccount::query()
+            ->where('tenant_id', $tenantId)
+            ->where('code', $code)
+            ->first();
+
+        if ($existing instanceof ChartOfAccount) {
+            return $existing;
+        }
+
+        $def = self::definitions()[$code] ?? throw new \InvalidArgumentException("Unknown COA code [{$code}].");
+
+        return ChartOfAccount::create([
+            'id' => Uuid::v7()->toRfc4122(),
+            'tenant_id' => $tenantId,
+            'branch_id' => null,
+            'code' => $code,
+            'name' => $def['name'],
+            'account_type' => $def['type'],
+            'is_interbranch_clearing' => $def['interbranch'],
+            'is_system_account' => true,
+        ]);
+    }
+
+    public function ensureAllSystemAccounts(string $tenantId): void
+    {
+        $existingCodes = ChartOfAccount::query()
+            ->where('tenant_id', $tenantId)
+            ->pluck('code')
+            ->all();
+
+        $existingSet = array_flip($existingCodes);
+
+        foreach (self::definitions() as $code => $def) {
+            if (isset($existingSet[$code])) {
+                continue;
+            }
+
+            ChartOfAccount::create([
+                'id' => Uuid::v7()->toRfc4122(),
+                'tenant_id' => $tenantId,
+                'branch_id' => null,
+                'code' => $code,
+                'name' => $def['name'],
+                'account_type' => $def['type'],
+                'is_interbranch_clearing' => $def['interbranch'],
+                'is_system_account' => true,
+            ]);
+        }
+    }
+}
