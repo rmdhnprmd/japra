@@ -54,6 +54,14 @@ return [
 
     'url' => env('APP_URL', 'http://localhost'),
 
+    'trusted_hosts' => array_values(array_filter(array_map(
+        static fn (string $host): string => strtolower(trim($host)),
+        explode(',', (string) env(
+            'TRUSTED_HOSTS',
+            'app.japra.com,admin.japra.com,pos.japra.com,japra.com,www.japra.com,app.japra.local,admin.japra.local,pos.japra.local,localhost,127.0.0.1'
+        )),
+    ))),
+
     /*
     |--------------------------------------------------------------------------
     | Application Timezone

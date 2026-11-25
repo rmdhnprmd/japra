@@ -1,0 +1,103 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Actions\Onboarding;
+
+use App\Models\Tenant;
+use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpFoundation\Response;
+
+/**
+ * One-click Trial Sample Data Purge (DELETE /api/onboarding/sample-data).
+ * Executes atomically via pgsql_compliance (app_compliance_worker) with
+ * SET LOCAL app.allow_sample_data_purge = 'true', satisfying trigger
+ * enforce_immutable_audit_tables() while leaving real (is_sample_data = false) rows intact (PRD 13 Step 3, Tech 04 §6).
+ */
+final class PurgeSampleDataAction
+{
+    /**
+     * Ordered child-to-parent across every tenant table carrying is_sample_data.
+     *
+     * @var list<string>
+     */
+    private const SAMPLE_TABLES_IN_DELETE_ORDER = [
+        'journal_entry_lines',
+        'journal_entries',
+        'pos_order_lines',
+        'pos_orders',
+        'pos_shift_events',
+        'pos_shifts',
+        'stock_movements',
+        'stock_opnames',
+        'approval_items',
+        'activity_logs',
+        'sales_invoices',
+        'sales_orders',
+        'supplier_bills',
+        'goods_received_notes',
+        'purchase_orders',
+        'products',
+        'customers',
+        'suppliers',
+        'employees',
+    ];
+
+    /**
+     * @return array{http_status: int, body: array<string, mixed>}
+     */
+    public function execute(Tenant $tenant): array
+    {
+        if ($tenant->status !== 'TRIAL') {
+            return [
+                'http_status' => Response::HTTP_FORBIDDEN,
+                'body' => [
+                    'status' => 'error',
+                    'code' => 'SAMPLE_DATA_PURGE_TRIAL_ONLY',
+                    'message' => 'One-click sample data purge is only available while the workspace is in Trial status.',
+                ],
+            ];
+        }
+
+        $conn = DB::connection('pgsql_compliance');
+
+        /** @var array<string, int> $deletedCounts */
+        $deletedCounts = $conn->transaction(static function () use ($conn, $tenant): array {
+            $conn->statement("SELECT set_config('app.current_tenant_id', ?, true)", [$tenant->id]);
+            $conn->statement("SELECT set_config('app.allow_sample_data_purge', 'true', true)");
+
+            $counts = [];
+            foreach (self::SAMPLE_TABLES_IN_DELETE_ORDER as $table) {
+                $deleted = $conn->table($table)
+                    ->where('tenant_id', $tenant->id)
+                    ->where('is_sample_data', true)
+                    ->delete();
+
+                if ($deleted > 0) {
+                    $counts[$table] = $deleted;
+                }
+            }
+
+            $conn->table('tenants')
+                ->where('id', $tenant->id)
+                ->update([
+                    'has_sample_data' => false,
+                    'updated_at' => now(),
+                ]);
+
+            return $counts;
+        });
+
+        return [
+            'http_status' => Response::HTTP_OK,
+            'body' => [
+                'status' => 'sample_data_purged',
+                'tenant_id' => $tenant->id,
+                'has_sample_data' => false,
+                'total_deleted_rows' => array_sum($deletedCounts),
+                'deleted_by_table' => $deletedCounts,
+            ],
+        ];
+    }
+}
+

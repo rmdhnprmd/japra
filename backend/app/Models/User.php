@@ -10,15 +10,20 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Laravel\Sanctum\HasApiTokens;
 use Symfony\Component\Uid\Uuid;
 
 #[Fillable([
+    'id',
     'tenant_id',
     'branch_id',
     'full_name',
     'email',
+    'phone_number',
     'username',
     'staff_id',
     'pseudonym_id',
@@ -27,17 +32,31 @@ use Symfony\Component\Uid\Uuid;
     'pos_pin_hash',
     'pin_verifiers_version',
     'is_mfa_enabled',
+    'mfa_secret',
+    'mfa_recovery_codes',
+    'online_pin_failed_attempts',
+    'online_pin_locked_until',
+    'email_verified_at',
+    'last_active_at',
     'force_change_credentials',
     'has_export_permission',
     'acting_as_bm_branch_id',
     'context_version',
     'status',
 ])]
-#[Hidden(['password_hash', 'online_pin_hash', 'pos_pin_hash', 'remember_token'])]
+#[Hidden(['password_hash', 'online_pin_hash', 'pos_pin_hash', 'mfa_secret', 'mfa_recovery_codes', 'remember_token'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
-    use BelongsToTenant, HasFactory, HasUuids, Notifiable;
+    use BelongsToTenant, HasApiTokens, HasFactory, HasUuids, Notifiable;
+
+    /** @var array<string, mixed> */
+    protected $attributes = [
+        'context_version' => 1,
+        'pin_verifiers_version' => 1,
+        'is_mfa_enabled' => false,
+        'status' => 'ACTIVE',
+    ];
 
     public function newUniqueId(): string
     {
@@ -65,6 +84,52 @@ class User extends Authenticatable
             'has_export_permission' => 'boolean',
             'pin_verifiers_version' => 'integer',
             'context_version' => 'integer',
+            'online_pin_failed_attempts' => 'integer',
+            'mfa_recovery_codes' => 'array',
+            'online_pin_locked_until' => 'datetime',
+            'email_verified_at' => 'datetime',
+            'last_active_at' => 'datetime',
         ];
+    }
+
+    public function tenant(): BelongsTo
+    {
+        return $this->belongsTo(Tenant::class, 'tenant_id');
+    }
+
+    public function branch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class, 'branch_id');
+    }
+
+    public function roles(): BelongsToMany
+    {
+        return $this->belongsToMany(Role::class, 'role_user', 'user_id', 'role_id')
+            ->withPivot('tenant_id');
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function roleCodes(): array
+    {
+        return $this->roles->pluck('code')->values()->all();
+    }
+
+    public function hasRole(string $code): bool
+    {
+        return in_array($code, $this->roleCodes(), true);
+    }
+
+    public function isTenantAdmin(): bool
+    {
+        return $this->hasRole('TENANT_ADMIN') || $this->hasRole('CO_ADMIN');
+    }
+
+    public function isPureCashier(): bool
+    {
+        $codes = $this->roleCodes();
+
+        return $codes === ['CASHIER'];
     }
 }

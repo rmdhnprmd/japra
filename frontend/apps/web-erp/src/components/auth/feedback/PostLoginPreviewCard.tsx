@@ -56,14 +56,24 @@ export function PostLoginPreviewCard({ routing, onReset }: PostLoginPreviewCardP
       </dl>
 
       <div className="flex flex-wrap gap-2.5">
-        <button
-          type="button"
-          onClick={onReset}
-          className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-lg bg-[var(--cta-bg)] px-3.5 text-[13px] font-semibold text-[var(--cta-ink)] shadow-[var(--shadow-cta)] transition-colors hover:bg-[var(--cta-hover)]"
-        >
-          <RotateCcw className="size-3.5" aria-hidden />
-          <span>Test Another Auth Flow</span>
-        </button>
+        {routing.destinationPath.startsWith("/onboarding") ? (
+          <Link
+            href={routing.destinationPath}
+            className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-lg bg-[var(--cta-bg)] px-3.5 text-[13px] font-semibold text-[var(--cta-ink)] shadow-[var(--shadow-cta)] transition-colors hover:bg-[var(--cta-hover)]"
+          >
+            <span>Continue to Onboarding</span>
+            <ArrowRight className="size-3.5" aria-hidden />
+          </Link>
+        ) : (
+          <button
+            type="button"
+            onClick={onReset}
+            className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-lg bg-[var(--cta-bg)] px-3.5 text-[13px] font-semibold text-[var(--cta-ink)] shadow-[var(--shadow-cta)] transition-colors hover:bg-[var(--cta-hover)]"
+          >
+            <RotateCcw className="size-3.5" aria-hidden />
+            <span>Switch Account / Flow</span>
+          </button>
+        )}
         <Link
           href="/"
           className="inline-flex min-h-10 items-center justify-center rounded-lg border border-line-strong bg-surface px-3.5 text-[13px] font-medium text-ink transition-colors hover:bg-surface-2"

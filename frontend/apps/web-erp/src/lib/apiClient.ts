@@ -1,0 +1,54 @@
+/**
+ * Shared credentialed HTTP client for communicating with the JapraERP Laravel 13 API.
+ * Always includes Host-Only session cookies (`japra_erp_session` / `japra_admin_session`).
+ */
+
+const DEFAULT_API_BASE = "http://localhost:8000";
+
+export function getApiBaseUrl(): string {
+  const configured = process.env.NEXT_PUBLIC_API_URL?.trim();
+  return (configured && configured.length > 0 ? configured : DEFAULT_API_BASE).replace(/\/+$/, "");
+}
+
+export interface ApiResponse<TData = Record<string, unknown>> {
+  ok: boolean;
+  status: number;
+  data: TData;
+}
+
+export async function apiRequest<TData = Record<string, unknown>>(
+  path: string,
+  init: RequestInit = {},
+): Promise<ApiResponse<TData>> {
+  const url = `${getApiBaseUrl()}${path.startsWith("/") ? path : `/${path}`}`;
+
+  const headers = new Headers(init.headers);
+  headers.set("Accept", "application/json");
+  if (init.body && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+
+  const response = await fetch(url, {
+    ...init,
+    headers,
+    credentials: "include",
+    cache: "no-store",
+  });
+
+  let data: unknown = {};
+  const contentType = response.headers.get("content-type") ?? "";
+  if (contentType.includes("application/json")) {
+    try {
+      data = await response.json();
+    } catch {
+      data = {};
+    }
+  }
+
+  return {
+    ok: response.ok,
+    status: response.status,
+    data: data as TData,
+  };
+}
+

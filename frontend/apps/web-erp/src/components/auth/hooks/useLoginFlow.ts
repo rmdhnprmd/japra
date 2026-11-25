@@ -7,8 +7,9 @@ import {
   signInWithEmail,
   signInWithSso,
   signInWithStaffId,
+  skipTrialTwoFactorSetup,
   verifyTwoFactorChallenge,
-} from "@/lib/auth/mockAuthClient";
+} from "@/lib/auth/apiAuthClient";
 import type {
   AuthOutcome,
   AuthPreviewPresetId,
@@ -80,9 +81,14 @@ export function useLoginFlow(initialTab: AuthTab) {
   );
 
   const handleSkipTrialSetup = useCallback(() => {
-    requestEpochRef.current += 1;
-    dispatch({ type: "SKIP_TRIAL_SETUP" });
-  }, []);
+    if (process.env.NEXT_PUBLIC_AUTH_MODE === "mock") {
+      requestEpochRef.current += 1;
+      dispatch({ type: "SKIP_TRIAL_SETUP" });
+      return;
+    }
+
+    runAuthAction(() => skipTrialTwoFactorSetup());
+  }, [runAuthAction]);
 
   const handlePasswordReset = useCallback((email: string) => {
     const epoch = ++requestEpochRef.current;
