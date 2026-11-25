@@ -8,7 +8,11 @@ import {
 import {
   COSMOS_PLANETS,
   COSMOS_STARS,
+  MILKYWAY_PLANETS,
+  MILKYWAY_STARS,
   ORBITAL_STARS,
+  UFO_PLANETS,
+  UFO_STARS,
   VAULT_PLANETS,
   VAULT_STARS,
 } from "./dither.presets";
@@ -71,6 +75,20 @@ export function collectActivePlanets(
         activePlanets.push({ planet: p });
       }
     }
+  } else if (variant === "milkyway") {
+    for (let i = 0; i < MILKYWAY_PLANETS.length; i++) {
+      const p = MILKYWAY_PLANETS[i];
+      if (Math.abs(p.x) + p.r <= aspect * 0.485) {
+        activePlanets.push({ planet: p });
+      }
+    }
+  } else if (variant === "ufo") {
+    for (let i = 0; i < UFO_PLANETS.length; i++) {
+      const p = UFO_PLANETS[i];
+      if (Math.abs(p.x) + p.r <= aspect * 0.485) {
+        activePlanets.push({ planet: p });
+      }
+    }
   }
   return activePlanets;
 }
@@ -92,7 +110,11 @@ export function populateStarLookupMaps(
         ? ORBITAL_STARS
         : variant === "vault"
           ? VAULT_STARS
-          : [];
+          : variant === "milkyway"
+            ? MILKYWAY_STARS
+            : variant === "ufo"
+              ? UFO_STARS
+              : [];
   const activeStars: CosmosStar[] = [];
 
   const applyPulse = (idx: number, weight: number, starIdx: number) => {

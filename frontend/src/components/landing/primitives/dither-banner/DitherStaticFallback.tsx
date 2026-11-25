@@ -130,6 +130,80 @@ export function DitherStaticFallback({ variant }: { variant: DitherBannerVariant
           <circle cx="315" cy="40" r="3" fill="currentColor" />
           <circle cx="525" cy="42" r="3" fill="currentColor" />
         </>
+      ) : variant === "milkyway" ? (
+        <>
+          {/* Diagonal Milky Way dust band & galactic core */}
+          <ellipse
+            cx="440"
+            cy="118"
+            rx="380"
+            ry="44"
+            transform="rotate(-10 440 118)"
+            fill="currentColor"
+            fillOpacity="0.16"
+          />
+          <ellipse
+            cx="470"
+            cy="114"
+            rx="120"
+            ry="24"
+            transform="rotate(-10 470 114)"
+            fill="currentColor"
+            fillOpacity="0.28"
+          />
+          {/* Ascending Spaceship */}
+          <g transform="translate(290 132) rotate(-26)">
+            <path
+              d="M52,0 C34,-14 8,-16 -24,-14 L-36,-28 L-28,-8 L-34,-8 L-34,8 L-28,8 L-36,28 L-24,14 C8,16 34,14 52,0 Z"
+              fill="currentColor"
+              fillOpacity="0.42"
+              stroke="currentColor"
+              strokeWidth="2"
+            />
+            <circle cx="10" cy="0" r="5" fill="var(--nc-bg)" stroke="currentColor" strokeWidth="2" />
+            <polygon points="-36,-6 -68,0 -36,6" fill="currentColor" fillOpacity="0.3" />
+          </g>
+          {/* Cratered Moon */}
+          <circle cx="672" cy="94" r="46" fill="currentColor" fillOpacity="0.32" stroke="currentColor" strokeDasharray="2 4" />
+          <circle cx="660" cy="84" r="9" fill="currentColor" fillOpacity="0.22" />
+          <circle cx="684" cy="106" r="7" fill="currentColor" fillOpacity="0.22" />
+          <circle cx="176" cy="42" r="3" fill="currentColor" />
+          <circle cx="520" cy="34" r="3" fill="currentColor" />
+          <circle cx="420" cy="204" r="3" fill="currentColor" />
+        </>
+      ) : variant === "ufo" ? (
+        <>
+          {/* Crescent Moon */}
+          <path
+            d="M172,46 A42,42 0 1,0 172,130 A32,38 0 1,1 172,46 Z"
+            fill="currentColor"
+            fillOpacity="0.36"
+          />
+          {/* UFO Tractor Beam Cone */}
+          <polygon
+            points="418,128 470,128 538,236 350,236"
+            fill="currentColor"
+            fillOpacity="0.14"
+            stroke="currentColor"
+            strokeDasharray="3 5"
+            strokeOpacity="0.45"
+          />
+          {/* Hero UFO Saucer + Dome */}
+          <g transform="translate(444 96) rotate(-6)">
+            <ellipse cx="0" cy="-14" rx="46" ry="30" fill="currentColor" fillOpacity="0.26" stroke="currentColor" strokeWidth="2" />
+            <ellipse cx="0" cy="6" rx="104" ry="24" fill="currentColor" fillOpacity="0.42" stroke="currentColor" strokeWidth="2" />
+            <circle cx="-64" cy="6" r="5" fill="var(--nc-bg)" />
+            <circle cx="-32" cy="6" r="5" fill="var(--nc-bg)" />
+            <circle cx="0" cy="6" r="5" fill="var(--nc-bg)" />
+            <circle cx="32" cy="6" r="5" fill="var(--nc-bg)" />
+            <circle cx="64" cy="6" r="5" fill="var(--nc-bg)" />
+          </g>
+          {/* Distant Moonlet & Stars */}
+          <circle cx="702" cy="172" r="22" fill="currentColor" fillOpacity="0.26" />
+          <circle cx="290" cy="38" r="3" fill="currentColor" />
+          <circle cx="590" cy="40" r="3" fill="currentColor" />
+          <circle cx="604" cy="198" r="3" fill="currentColor" />
+        </>
       ) : (
         <>
           <circle

@@ -42,6 +42,10 @@ export type PainterFrameUniforms = {
   flareY: number;
   cosVW: number;
   sinVW: number;
+  tThrust: number;
+  tSparkle: number;
+  tUfoRim: number;
+  tUfoBeam: number;
 };
 
 export function evalForegroundDensity(
@@ -98,6 +102,47 @@ export function evalForegroundDensity(
     const pointerGlow = cache.fgNx[idx] * u.lx + cache.fgNy[idx] * u.ly;
     const raw = cache.fgVal1[idx] + plasma + pointerGlow;
     return raw < 0.76 ? 0.76 : raw > 1.32 ? 1.32 : raw;
+  }
+  if (fg === FG_MODE.SHIP_HULL || fg === FG_MODE.UFO_HULL) {
+    return clampRimLit(
+      cache.fgBase[idx],
+      cache.fgNx[idx],
+      cache.fgNy[idx],
+      u.defaultLdx,
+      u.defaultLdy,
+      cache.fgRimMin[idx],
+    );
+  }
+  if (fg === FG_MODE.THRUSTER_PLUME) {
+    const plumeT = cache.fgVal1[idx];
+    const rad = cache.fgVal2[idx];
+    const pulse = 0.84 + 0.16 * Math.sin(u.tThrust - plumeT * 7.5);
+    const tailFade = Math.max(0, 1 - plumeT * 0.92);
+    const core = (1 - rad * 0.45) * tailFade * pulse;
+    if (core < 0.16) return 0.0;
+    const raw = 0.34 + core * 0.98;
+    return raw > 1.32 ? 1.32 : raw;
+  }
+  if (fg === FG_MODE.MILKYWAY_SPARKLE) {
+    const twinkle = 0.72 + 0.28 * Math.sin(u.tSparkle + cache.fgVal2[idx]);
+    return cache.fgVal1[idx] * twinkle;
+  }
+  if (fg === FG_MODE.UFO_RIM_LIGHT) {
+    const lampIdx = cache.fgVal1[idx];
+    const chase = 0.5 + 0.5 * Math.sin(u.tUfoRim - lampIdx * 1.15);
+    return 0.52 + chase * 0.82;
+  }
+  if (fg === FG_MODE.UFO_BEAM) {
+    const progress = cache.fgVal1[idx];
+    const edgeFade = cache.fgVal2[idx];
+    const moteSeed = cache.fgBase[idx];
+    // Ascending holographic wave rings drifting upward toward the UFO emitter
+    const wave = 0.5 + 0.5 * Math.sin(progress * 17.0 + u.tUfoBeam);
+    const rail = edgeFade < 0.20 ? 0.24 : 0.0;
+    const mote = moteSeed > 0.91 && wave > 0.62 ? 0.26 : 0.0;
+    const verticalFade = 1 - progress * 0.28;
+    const raw = (0.34 + wave * 0.34 + edgeFade * 0.16 + rail + mote) * verticalFade;
+    return raw > 1.14 ? 1.14 : raw;
   }
   return 0.0;
 }

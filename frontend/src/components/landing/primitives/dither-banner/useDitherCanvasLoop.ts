@@ -8,6 +8,7 @@ import { CELL } from "./dither.math";
 import { paintGridCache } from "./dither.painter";
 import { attachPointerLight } from "./dither.pointer";
 import { attachDitherReveal } from "./dither.reveal";
+import { subscribeIdleTick, unsubscribeIdleTick } from "./dither.scheduler";
 import {
   prepareCanvasFrame,
   stepSceneLight,
@@ -18,7 +19,6 @@ import type { DitherBannerVariant, GridCache } from "./dither.types";
 
 const BASE_LIGHT = { x: 0.45, y: -0.35 };
 const ACTIVE_FRAME_INTERVAL_MS = 1000 / 60 - 3.5; // Caps 120Hz ProMotion hover repaints cleanly at 60fps VSync.
-const IDLE_FRAME_INTERVAL_MS = 1000 / 30 - 3.5; // Aligns cleanly to 30fps on 60Hz/120Hz without 120Hz rAF idle spins.
 
 export function useDitherCanvasLoop(variant: DitherBannerVariant) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -41,10 +41,10 @@ export function useDitherCanvasLoop(variant: DitherBannerVariant) {
     let hasEntered = false;
     let hasPaintedOnce = false;
     let forceDraw = true;
+    let isIdleSubscribed = false;
     let lastDrawTime = 0;
     let prevPaintTime = 0;
     let gridCache: GridCache | null = null;
-    let idleTimerId: number | null = null;
 
     const surface: CanvasSurfaceState = {
       width: 0,
@@ -57,50 +57,62 @@ export function useDitherCanvasLoop(variant: DitherBannerVariant) {
     };
     syncCanvasSurfaceDimensions(container, surface);
 
-    const clearIdleTimer = () => {
-      if (idleTimerId !== null) {
-        window.clearTimeout(idleTimerId);
-        idleTimerId = null;
+    const stopIdleSubscription = () => {
+      if (isIdleSubscribed) {
+        unsubscribeIdleTick(onIdleTick);
+        isIdleSubscribed = false;
       }
     };
 
-    const stopLoop = () => {
-      clearIdleTimer();
+    const stopActiveRaf = () => {
       if (rafRef.current !== null) {
         window.cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
       }
     };
 
+    const stopLoop = () => {
+      stopIdleSubscription();
+      stopActiveRaf();
+    };
+
     const canAnimate = () => isInView && isTabVisible && hasEntered && !isPaused;
 
-    const scheduleDraw = () => {
+    const startIdleSubscription = () => {
       if (!canAnimate()) {
         stopLoop();
         return;
       }
-      clearIdleTimer();
+      if (gridCache && gridCache.idleAnimatedCount === 0) {
+        stopIdleSubscription();
+        return;
+      }
+      stopActiveRaf();
+      if (!isIdleSubscribed) {
+        isIdleSubscribed = true;
+        subscribeIdleTick(onIdleTick);
+      }
+    };
+
+    const scheduleActiveDraw = () => {
+      if (!canAnimate()) {
+        stopLoop();
+        return;
+      }
+      stopIdleSubscription();
       if (rafRef.current === null) {
-        rafRef.current = window.requestAnimationFrame(draw);
+        rafRef.current = window.requestAnimationFrame(drawActive);
       }
     };
 
-    const scheduleIdleDraw = (elapsedSinceDraw: number) => {
-      if (!canAnimate()) {
-        stopLoop();
-        return;
-      }
-      if (rafRef.current !== null || idleTimerId !== null) return;
-      const delayMs = Math.max(4, IDLE_FRAME_INTERVAL_MS - elapsedSinceDraw - 4);
-      idleTimerId = window.setTimeout(() => {
-        idleTimerId = null;
-        scheduleDraw();
-      }, delayMs);
-    };
+    const pointer = attachPointerLight(
+      container,
+      BASE_LIGHT,
+      canAnimate,
+      scheduleActiveDraw,
+    );
 
-    const pointer = attachPointerLight(container, BASE_LIGHT, canAnimate, scheduleDraw);
-
-    const paintFrame = (now: number) => {
+    const paintFrame = (now: number): { lightSettled: boolean } => {
       hasPaintedOnce = true;
       lastDrawTime = now;
       if (surface.width <= 0 || surface.height <= 0) {
@@ -113,7 +125,12 @@ export function useDitherCanvasLoop(variant: DitherBannerVariant) {
           : 1 / 60;
       prevPaintTime = now;
       const tSec = now * 0.001;
-      stepSceneLight(lightRef.current, BASE_LIGHT, pointer, tSec, dtSec);
+      const { changed: lightChanged, settled: lightSettled } = stepSceneLight(
+        lightRef.current,
+        BASE_LIGHT,
+        pointer,
+        dtSec,
+      );
 
       const cols = Math.floor(surface.width / CELL);
       const rows = Math.floor(surface.height / CELL);
@@ -149,37 +166,52 @@ export function useDitherCanvasLoop(variant: DitherBannerVariant) {
         lightRef.current.y,
         tSec,
         fullRepaint,
+        lightChanged,
       );
+
+      return { lightSettled };
     };
 
-    const draw = (now: number) => {
+    function onIdleTick(now: number) {
+      if (!canAnimate()) {
+        stopLoop();
+        return;
+      }
+      if (now < pointer.moveUntil) {
+        scheduleActiveDraw();
+        return;
+      }
+      forceDraw = false;
+      const { lightSettled } = paintFrame(now);
+      if (!lightSettled) {
+        scheduleActiveDraw();
+      } else if (gridCache && gridCache.idleAnimatedCount === 0) {
+        stopIdleSubscription();
+      }
+    }
+
+    function drawActive(now: number) {
       rafRef.current = null;
       if (!canAnimate()) {
         forceDraw = true;
         return;
       }
 
-      const isActive = now < pointer.moveUntil;
+      const isPointerHot = now < pointer.moveUntil;
       const elapsedSinceDraw = now - lastDrawTime;
-      if (!forceDraw) {
-        if (!isActive && elapsedSinceDraw < IDLE_FRAME_INTERVAL_MS) {
-          scheduleIdleDraw(elapsedSinceDraw);
-          return;
-        }
-        if (isActive && elapsedSinceDraw < ACTIVE_FRAME_INTERVAL_MS) {
-          scheduleDraw();
-          return;
-        }
+      if (!forceDraw && isPointerHot && elapsedSinceDraw < ACTIVE_FRAME_INTERVAL_MS) {
+        scheduleActiveDraw();
+        return;
       }
 
       forceDraw = false;
-      paintFrame(now);
-      if (now >= pointer.moveUntil) {
-        scheduleIdleDraw(0);
+      const { lightSettled } = paintFrame(now);
+      if (isPointerHot || !lightSettled) {
+        scheduleActiveDraw();
       } else {
-        scheduleDraw();
+        startIdleSubscription();
       }
-    };
+    }
 
     const ensureInitialPaint = () => {
       if (!hasPaintedOnce) {
@@ -187,17 +219,26 @@ export function useDitherCanvasLoop(variant: DitherBannerVariant) {
       }
     };
 
+    const resumeAnimation = () => {
+      if (!canAnimate()) return;
+      ensureInitialPaint();
+      if (performance.now() < pointer.moveUntil) {
+        forceDraw = true;
+        scheduleActiveDraw();
+      } else {
+        startIdleSubscription();
+      }
+    };
+
     const cleanupReveal = attachDitherReveal(container, canvas, () => {
       hasEntered = true;
       isInView = true;
-      forceDraw = true;
       if (!isPaused) {
-        ensureInitialPaint();
-        scheduleDraw();
+        resumeAnimation();
       }
     });
 
-    // Pre-warm cache/first paint just before viewport entry and pause loop when scrolled off-screen.
+    // Pre-warm cache/first paint just before viewport entry and stop ticking promptly off-screen.
     const visIo = new IntersectionObserver(
       (entries) => {
         const entry = entries[0];
@@ -209,11 +250,9 @@ export function useDitherCanvasLoop(variant: DitherBannerVariant) {
           stopLoop();
           return;
         }
-        ensureInitialPaint();
-        forceDraw = true;
-        scheduleDraw();
+        resumeAnimation();
       },
-      { rootMargin: "240px 0px" },
+      { rootMargin: "120px 0px" },
     );
     visIo.observe(container);
 
@@ -226,9 +265,7 @@ export function useDitherCanvasLoop(variant: DitherBannerVariant) {
         return;
       }
       if (isInView && hasEntered) {
-        ensureInitialPaint();
-        forceDraw = true;
-        scheduleDraw();
+        resumeAnimation();
       }
     });
     mo.observe(container, { attributes: true, attributeFilter: ["data-dither-paused"] });
@@ -239,8 +276,7 @@ export function useDitherCanvasLoop(variant: DitherBannerVariant) {
         stopLoop();
         return;
       }
-      forceDraw = true;
-      scheduleDraw();
+      resumeAnimation();
     });
 
     const ro = new ResizeObserver((entries) => {
@@ -258,7 +294,12 @@ export function useDitherCanvasLoop(variant: DitherBannerVariant) {
       pointer.invalidateRect();
       forceDraw = true;
       if (canAnimate()) {
-        scheduleDraw();
+        paintFrame(performance.now());
+        if (performance.now() < pointer.moveUntil) {
+          scheduleActiveDraw();
+        } else {
+          startIdleSubscription();
+        }
       } else if (isInView && !isPaused && hasPaintedOnce) {
         paintFrame(performance.now());
       } else {

@@ -31,6 +31,10 @@ const frameUniforms: PainterFrameUniforms = {
   flareY: 0,
   cosVW: 0,
   sinVW: 0,
+  tThrust: 0,
+  tSparkle: 0,
+  tUfoRim: 0,
+  tUfoBeam: 0,
 };
 
 function updateFrameUniforms(
@@ -78,7 +82,87 @@ function updateFrameUniforms(
   frameUniforms.cosVW = isVault ? Math.cos(tVaultWisp) : 0;
   frameUniforms.sinVW = isVault ? Math.sin(tVaultWisp) : 0;
 
+  frameUniforms.tThrust = tSec * 6.4;
+  frameUniforms.tSparkle = tSec * 1.8;
+  frameUniforms.tUfoRim = tSec * 3.8;
+  frameUniforms.tUfoBeam = tSec * 3.2;
+
   return frameUniforms;
+}
+
+function evalCellDensity(
+  cache: GridCache,
+  idx: number,
+  c: number,
+  u: PainterFrameUniforms,
+  sinLxNeb: number,
+  cosLxNeb: number,
+  sinLyNeb: number,
+  cosLyNeb: number,
+  tTwinkle: number,
+): number {
+  const fg = cache.fgMode[idx];
+  if (fg !== 0) {
+    return evalForegroundDensity(cache, cache.orbital, idx, fg, u);
+  }
+
+  let val = 0.0;
+  const mNeb = cache.nebMaxVal[idx];
+  if (mNeb > 0) {
+    const s = cache.nebSinA[idx] * cosLxNeb + cache.nebCosA[idx] * sinLxNeb;
+    const cs = cache.nebCosB[idx] * cosLyNeb + cache.nebSinB[idx] * sinLyNeb;
+    const wisp = 0.5 + 0.32 * s + 0.18 * cs;
+    const cloudStrength = Math.max(0.08, cache.nebBandProfile[idx] * 0.55 + wisp * 0.45);
+    if (cloudStrength * 0.34 > cache.nebThresh[idx]) {
+      val = mNeb;
+    }
+  }
+
+  const pk = cache.pinpointKind[idx];
+  if (pk === PINPOINT_KIND.TWINKLE) {
+    const twinkle = 0.78 + 0.22 * Math.sin(tTwinkle + cache.pinpointPhase[idx]);
+    const tv = 1.02 * twinkle;
+    if (tv > val) val = tv;
+  } else if (pk === PINPOINT_KIND.STATIC) {
+    if (0.68 > val) val = 0.68;
+  }
+
+  const vlt = cache.vault;
+  if (vlt && vlt.vaultWaveCell[idx]) {
+    const waveY1 = vlt.vaultWaveColY[c];
+    const cellPy = cache.py[idx];
+    if (Math.abs(cellPy - waveY1) < 0.015 || Math.abs(cellPy + waveY1) < 0.015) {
+      if (0.54 > val) val = 0.54;
+    }
+  }
+
+  const bm = cache.bgMode[idx];
+  if (bm === BG_MODE.SET) {
+    val = cache.bgVal[idx];
+  } else if (bm === BG_MODE.MAX && cache.bgVal[idx] > val) {
+    val = cache.bgVal[idx];
+  }
+
+  if (cache.starClear[idx]) {
+    val = 0.0;
+  }
+  if (cache.starConstVal[idx] > val) {
+    val = cache.starConstVal[idx];
+  }
+  const psi = cache.starPulseIdx[idx];
+  if (psi >= 0) {
+    const sv = cache.starPulseWeight[idx] * cache.starPulses[psi];
+    if (sv > val) val = sv;
+  }
+
+  const orb = cache.orbital;
+  if (orb && orb.inCoronaZone[idx]) {
+    val = evalOrbitalCoronaDensity(orb, idx, u, val);
+  } else if (vlt && vlt.inVaultEclipseZone[idx] > 0) {
+    val = evalVaultEclipseDensity(vlt, idx, cache.px[idx], cache.py[idx], u, val);
+  }
+
+  return val;
 }
 
 export function paintGridCache(
@@ -90,6 +174,7 @@ export function paintGridCache(
   ly: number,
   tSec: number,
   fullRepaint: boolean,
+  lightChanged: boolean,
 ) {
   const {
     variant,
@@ -98,29 +183,16 @@ export function paintGridCache(
     px,
     py,
     bayerScaled,
-    nebBandProfile,
-    nebSinA,
-    nebCosA,
-    nebCosB,
-    nebSinB,
-    nebMaxVal,
-    nebThresh,
-    pinpointKind,
-    pinpointPhase,
-    bgMode,
-    bgVal,
-    starClear,
-    starConstVal,
-    starPulseIdx,
-    starPulseWeight,
     activeStars,
     starPulses,
-    fgMode,
-    orbital: orb,
     vault: vlt,
     cellLevels,
     clearCells,
     drawCells,
+    idleAnimatedCells,
+    idleAnimatedCount,
+    lightSensitiveCells,
+    lightSensitiveCount,
   } = cache;
 
   for (let i = 0; i < activeStars.length; i++) {
@@ -145,111 +217,70 @@ export function paintGridCache(
     }
   }
 
-  let clearCount = 0;
-  let drawCount = 0;
+  if (fullRepaint) {
+    for (let r = 0; r < rows; r++) {
+      const drawY = offsetY + r * CELL;
+      const vPoly = isPolyhedron ? (r + 0.5) / rows : 0;
+      const rowBase = r * cols;
 
-  for (let r = 0; r < rows; r++) {
-    const drawY = offsetY + r * CELL;
-    const vPoly = isPolyhedron ? (r + 0.5) / rows : 0;
-    const rowBase = r * cols;
+      for (let c = 0; c < cols; c++) {
+        const idx = rowBase + c;
+        const density = isPolyhedron
+          ? samplePolyhedronDensity((c + 0.5) / cols, vPoly, px[idx], py[idx], lx, ly)
+          : evalCellDensity(cache, idx, c, u, sinLxNeb, cosLxNeb, sinLyNeb, cosLyNeb, tTwinkle);
 
-    for (let c = 0; c < cols; c++) {
-      const idx = rowBase + c;
-      const cellPx = px[idx];
-      const cellPy = py[idx];
-      let density = 0.0;
-
-      if (isPolyhedron) {
-        density = samplePolyhedronDensity(
-          (c + 0.5) / cols,
-          vPoly,
-          cellPx,
-          cellPy,
-          lx,
-          ly,
-        );
-      } else {
-        const fg = fgMode[idx];
-        if (fg !== 0) {
-          density = evalForegroundDensity(cache, orb, idx, fg, u);
-        } else {
-          let val = 0.0;
-          const mNeb = nebMaxVal[idx];
-          if (mNeb > 0) {
-            const s = nebSinA[idx] * cosLxNeb + nebCosA[idx] * sinLxNeb;
-            const cs = nebCosB[idx] * cosLyNeb + nebSinB[idx] * sinLyNeb;
-            const wisp = 0.5 + 0.32 * s + 0.18 * cs;
-            const cloudStrength = Math.max(0.08, nebBandProfile[idx] * 0.55 + wisp * 0.45);
-            if (cloudStrength * 0.34 > nebThresh[idx]) {
-              val = mNeb;
-            }
-          }
-
-          const pk = pinpointKind[idx];
-          if (pk === PINPOINT_KIND.TWINKLE) {
-            const twinkle = 0.78 + 0.22 * Math.sin(tTwinkle + pinpointPhase[idx]);
-            const tv = 1.02 * twinkle;
-            if (tv > val) val = tv;
-          } else if (pk === PINPOINT_KIND.STATIC) {
-            if (0.68 > val) val = 0.68;
-          }
-
-          if (vlt && vlt.vaultWaveCell[idx]) {
-            const waveY1 = vlt.vaultWaveColY[c];
-            if (Math.abs(cellPy - waveY1) < 0.015 || Math.abs(cellPy + waveY1) < 0.015) {
-              if (0.54 > val) val = 0.54;
-            }
-          }
-
-          const bm = bgMode[idx];
-          if (bm === BG_MODE.SET) {
-            val = bgVal[idx];
-          } else if (bm === BG_MODE.MAX && bgVal[idx] > val) {
-            val = bgVal[idx];
-          }
-
-          if (starClear[idx]) {
-            val = 0.0;
-          }
-          if (starConstVal[idx] > val) {
-            val = starConstVal[idx];
-          }
-          const psi = starPulseIdx[idx];
-          if (psi >= 0) {
-            const sv = starPulseWeight[idx] * starPulses[psi];
-            if (sv > val) val = sv;
-          }
-
-          if (orb && orb.inCoronaZone[idx]) {
-            val = evalOrbitalCoronaDensity(orb, idx, u, val);
-          } else if (vlt && vlt.inVaultEclipseZone[idx] > 0) {
-            val = evalVaultEclipseDensity(vlt, idx, cellPx, cellPy, u, val);
-          }
-
-          density = val;
-        }
-      }
-
-      const delta = density - bayerScaled[idx];
-      const level = delta <= 0 ? 0 : Math.min(5, Math.floor(delta * 6.2));
-
-      if (fullRepaint) {
+        const delta = density - bayerScaled[idx];
+        const level = delta <= 0 ? 0 : Math.min(5, Math.floor(delta * 6.2));
         cellLevels[idx] = level;
         if (level > 0) {
           drawGlyphRects(ctx, level, offsetX + c * CELL, drawY);
         }
-      } else {
-        const prevLevel = cellLevels[idx];
-        if (level !== prevLevel) {
-          if (prevLevel !== 0) clearCells[clearCount++] = idx;
-          cellLevels[idx] = level;
-          if (level !== 0) drawCells[drawCount++] = idx;
-        }
       }
+    }
+    return;
+  }
+
+  let clearCount = 0;
+  let drawCount = 0;
+
+  const diffCell = (idx: number) => {
+    const r = (idx / cols) | 0;
+    const c = idx - r * cols;
+    const density = isPolyhedron
+      ? samplePolyhedronDensity(
+          (c + 0.5) / cols,
+          (r + 0.5) / rows,
+          px[idx],
+          py[idx],
+          lx,
+          ly,
+        )
+      : evalCellDensity(cache, idx, c, u, sinLxNeb, cosLxNeb, sinLyNeb, cosLyNeb, tTwinkle);
+
+    const delta = density - bayerScaled[idx];
+    const level = delta <= 0 ? 0 : Math.min(5, Math.floor(delta * 6.2));
+    const prevLevel = cellLevels[idx];
+    if (level !== prevLevel) {
+      if (prevLevel !== 0) clearCells[clearCount++] = idx;
+      cellLevels[idx] = level;
+      if (level !== 0) drawCells[drawCount++] = idx;
+    }
+  };
+
+  // Idle fast-path: evaluate only the compact list of time-animated cells (~5-10% of grid).
+  for (let i = 0; i < idleAnimatedCount; i++) {
+    diffCell(idleAnimatedCells[i]);
+  }
+
+  // Hover/settling path: also evaluate disjoint pointer-lit cells only when (lx, ly) moved.
+  if (lightChanged) {
+    for (let i = 0; i < lightSensitiveCount; i++) {
+      diffCell(lightSensitiveCells[i]);
     }
   }
 
-  if (fullRepaint) return;
+  // Zero-touch GPU skip: if no quantized cell changed level, issue 0 Canvas 2D draw calls.
+  if (clearCount === 0 && drawCount === 0) return;
 
   for (let i = 0; i < clearCount; i++) {
     const idx = clearCells[i];

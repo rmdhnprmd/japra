@@ -123,6 +123,75 @@ export const VAULT_PLANETS: readonly CosmosPlanet[] = [
   { x: 1.72, y: 0.12, r: 0.048, style: "solid" },
 ];
 
+export const MILKYWAY_STARS: readonly CosmosStar[] = [
+  // Dense edge-to-edge starfield across inner, mid, and outer wings
+  { x: -1.04, y: -0.36, kind: "big", phase: 0.5 },
+  { x: -0.68, y: -0.38, kind: "med", phase: 2.4 },
+  { x: -0.18, y: -0.37, kind: "big", phase: 1.9 },
+  { x: 0.42, y: -0.39, kind: "big", phase: 3.2 },
+  { x: 0.72, y: -0.38, kind: "dot", phase: 5.0 },
+  { x: -0.04, y: 0.36, kind: "big", phase: 4.6 },
+  { x: 0.58, y: 0.34, kind: "big", phase: 1.1 },
+  { x: -0.98, y: 0.38, kind: "med", phase: 2.7 },
+  { x: 1.04, y: 0.37, kind: "med", phase: 0.4 },
+  { x: -1.52, y: -0.36, kind: "big", phase: 3.9 },
+  { x: -1.64, y: 0.36, kind: "med", phase: 5.3 },
+  { x: -1.24, y: 0.02, kind: "dot", phase: 1.3 },
+  { x: 1.44, y: -0.37, kind: "med", phase: 0.8 },
+  { x: 1.66, y: 0.06, kind: "big", phase: 2.3 },
+  { x: 1.84, y: -0.26, kind: "big", phase: 4.1 },
+  { x: 1.94, y: 0.34, kind: "med", phase: 5.7 },
+  { x: -1.86, y: -0.06, kind: "big", phase: 1.6 },
+  { x: -2.14, y: -0.34, kind: "med", phase: 3.1 },
+  { x: 2.18, y: -0.04, kind: "med", phase: 4.9 },
+];
+
+export const MILKYWAY_COMETS: readonly CosmosComet[] = [
+  { hx: -1.16, hy: -0.14, dirX: -0.92, dirY: 0.39, len: 0.28 },
+  { hx: 1.32, hy: -0.36, dirX: 0.93, dirY: -0.36, len: 0.26 },
+];
+
+export const MILKYWAY_PLANETS: readonly CosmosPlanet[] = [
+  { x: -1.48, y: 0.18, r: 0.15, style: "banded" },
+  { x: -1.22, y: -0.26, r: 0.078, style: "crater" },
+  { x: 1.56, y: -0.22, r: 0.095, style: "banded", hasRing: true },
+  { x: 1.98, y: 0.14, r: 0.155, style: "crater" },
+  { x: -2.02, y: -0.12, r: 0.145, style: "banded", hasRing: true },
+];
+
+export const UFO_STARS: readonly CosmosStar[] = [
+  // Dense edge-to-edge starfield framing Crescent Moon, Hero UFO, Ringed Planet & Galaxies
+  { x: -0.54, y: -0.37, kind: "big", phase: 0.6 },
+  { x: 0.66, y: -0.36, kind: "big", phase: 2.1 },
+  { x: -0.62, y: 0.34, kind: "big", phase: 3.5 },
+  { x: 0.68, y: 0.33, kind: "big", phase: 4.8 },
+  { x: -0.22, y: -0.40, kind: "med", phase: 1.4 },
+  { x: 0.42, y: -0.39, kind: "med", phase: 2.9 },
+  { x: -1.04, y: 0.36, kind: "med", phase: 0.7 },
+  { x: -1.48, y: -0.37, kind: "big", phase: 4.2 },
+  { x: -1.68, y: 0.35, kind: "med", phase: 5.5 },
+  { x: -1.78, y: -0.04, kind: "big", phase: 2.5 },
+  { x: 1.06, y: -0.36, kind: "med", phase: 0.9 },
+  { x: 1.38, y: 0.36, kind: "med", phase: 1.8 },
+  { x: 1.66, y: -0.34, kind: "big", phase: 3.1 },
+  { x: 1.84, y: -0.04, kind: "big", phase: 4.7 },
+  { x: -2.08, y: -0.26, kind: "med", phase: 1.2 },
+  { x: 2.12, y: 0.28, kind: "med", phase: 3.8 },
+];
+
+export const UFO_COMETS: readonly CosmosComet[] = [
+  { hx: 0.84, hy: -0.28, dirX: 0.92, dirY: -0.39, len: 0.30 },
+  { hx: -1.16, hy: 0.34, dirX: -0.93, dirY: 0.36, len: 0.26 },
+];
+
+export const UFO_PLANETS: readonly CosmosPlanet[] = [
+  { x: 1.06, y: 0.20, r: 0.135, style: "banded", hasRing: true },
+  { x: -1.48, y: 0.18, r: 0.145, style: "banded" },
+  { x: 1.62, y: 0.14, r: 0.105, style: "crater" },
+  { x: -1.98, y: -0.14, r: 0.14, style: "crater" },
+  { x: 2.02, y: -0.18, r: 0.135, style: "banded" },
+];
+
 export function buildOrbitalSetup(aspect: number): OrbitalSetup {
   const sunR = aspect < 2.4 ? 0.30 : 0.365;
   const sunX = -aspect * 0.5 + sunR + (aspect < 2.4 ? 0.14 : 0.24);

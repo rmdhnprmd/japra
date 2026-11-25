@@ -9,6 +9,13 @@ import {
   type CrescentMoonSpec,
 } from "./dither.grid-celestial";
 import {
+  populateFullGalaxyDust,
+  populateFullMoonCell,
+  populateMilkyWayBgCell,
+  populateSpaceshipCell,
+  populateUfoCell,
+} from "./dither.grid-cosmic";
+import {
   populateOrbitalBgOverlay,
   populateOrbitalSunCell,
   populateSaturnBodyCell,
@@ -17,15 +24,20 @@ import {
 import { BAYER_SCALED } from "./dither.math";
 import {
   COSMOS_COMETS,
+  MILKYWAY_COMETS,
+  UFO_COMETS,
   VAULT_COMETS,
   buildOrbitalSetup,
 } from "./dither.presets";
-import type {
-  DitherBannerVariant,
-  GridCache,
-  OrbitalGridBuffers,
-  OrbitalSetup,
-  VaultGridBuffers,
+import {
+  FG_MODE,
+  PINPOINT_KIND,
+  VAULT_ECLIPSE_ZONE,
+  type DitherBannerVariant,
+  type GridCache,
+  type OrbitalGridBuffers,
+  type OrbitalSetup,
+  type VaultGridBuffers,
 } from "./dither.types";
 
 function allocateOrbitalBuffers(
@@ -141,6 +153,10 @@ function allocateGridCache(
     cellLevels: new Uint8Array(total),
     clearCells: new Int32Array(total),
     drawCells: new Int32Array(total),
+    idleAnimatedCells: new Int32Array(total),
+    idleAnimatedCount: 0,
+    lightSensitiveCells: new Int32Array(total),
+    lightSensitiveCount: 0,
   };
 }
 
@@ -181,7 +197,109 @@ function createMoonSpec(
       dynamicLit: false,
     };
   }
+  if (variant === "ufo") {
+    return {
+      x: aspect < 2.5 ? -0.72 : -0.96,
+      y: -0.14,
+      r: aspect < 2.5 ? 0.16 : 0.195,
+      haloMargin: 0.036,
+      cutX: 0.44,
+      cutY: 0.20,
+      cutR: 0.78,
+      craters: [
+        [0.34, -0.12, 0.17],
+        [0.12, 0.36, 0.13],
+        [0.48, 0.18, 0.11],
+      ],
+      dynamicLit: true,
+    };
+  }
   return null;
+}
+
+function populateDynamicCellIndices(cache: GridCache): void {
+  const {
+    variant,
+    total,
+    fgMode,
+    nebMaxVal,
+    pinpointKind,
+    starPulseIdx,
+    orbital: orb,
+    vault: vlt,
+    idleAnimatedCells,
+    lightSensitiveCells,
+  } = cache;
+
+  if (variant === "polyhedron") {
+    for (let idx = 0; idx < total; idx++) {
+      lightSensitiveCells[idx] = idx;
+    }
+    cache.idleAnimatedCount = 0;
+    cache.lightSensitiveCount = total;
+    return;
+  }
+
+  let idleCount = 0;
+  let lightCount = 0;
+
+  for (let idx = 0; idx < total; idx++) {
+    const fg = fgMode[idx];
+    let isIdle = false;
+    let isLight = false;
+
+    if (fg !== FG_MODE.NONE) {
+      if (
+        fg === FG_MODE.SUN_PROMINENCE ||
+        fg === FG_MODE.SUN_SURFACE ||
+        fg === FG_MODE.THRUSTER_PLUME ||
+        fg === FG_MODE.UFO_RIM_LIGHT ||
+        fg === FG_MODE.UFO_BEAM ||
+        fg === FG_MODE.MILKYWAY_SPARKLE
+      ) {
+        isIdle = true;
+      }
+      if (
+        fg === FG_MODE.PLANET_LIT ||
+        fg === FG_MODE.MOON_LIT ||
+        fg === FG_MODE.SATURN_BODY ||
+        fg === FG_MODE.SATURN_OUTER_RING ||
+        fg === FG_MODE.SATURN_INNER_RING ||
+        fg === FG_MODE.SUN_SURFACE ||
+        fg === FG_MODE.SHIP_HULL ||
+        fg === FG_MODE.UFO_HULL
+      ) {
+        isLight = true;
+      }
+    } else {
+      if (
+        pinpointKind[idx] === PINPOINT_KIND.TWINKLE ||
+        starPulseIdx[idx] >= 0 ||
+        (orb !== null && orb.inCoronaZone[idx] === 1) ||
+        (vlt !== null &&
+          (vlt.vaultWaveCell[idx] === 1 ||
+            vlt.inVaultEclipseZone[idx] === VAULT_ECLIPSE_ZONE.CORONA))
+      ) {
+        isIdle = true;
+      }
+      if (
+        nebMaxVal[idx] > 0 ||
+        (vlt !== null && vlt.inVaultEclipseZone[idx] > 0)
+      ) {
+        isLight = true;
+      }
+    }
+
+    if (isIdle) {
+      idleAnimatedCells[idleCount++] = idx;
+    } else if (isLight) {
+      // Strictly disjoint from idleAnimatedCells so hover frames never evaluate a cell twice.
+      lightSensitiveCells[lightCount++] = idx;
+    }
+  }
+
+  cache.idleAnimatedCount = idleCount;
+  cache.lightSensitiveCount = lightCount;
 }
 
 export function buildGridCache(
@@ -192,10 +310,31 @@ export function buildGridCache(
   const aspect = Math.max(1.4, cols / Math.max(1, rows));
   const isOrbital = variant === "orbital";
   const isVault = variant === "vault";
-  const seedOffset = isOrbital ? 7 : isVault ? 13 : 0;
+  const isMilkyWay = variant === "milkyway";
+  const isUfo = variant === "ufo";
+  const seedOffset = isOrbital
+    ? 7
+    : isVault
+      ? 13
+      : isMilkyWay
+        ? 19
+        : isUfo
+          ? 23
+          : 0;
   const orbital = isOrbital ? buildOrbitalSetup(aspect) : null;
   const cache = allocateGridCache(variant, cols, rows, aspect, orbital);
   const moonSpec = createMoonSpec(variant, aspect);
+
+  const shipX = aspect < 2.5 ? -0.36 : -0.62;
+  const shipY = 0.06;
+  const shipScale = aspect < 2.5 ? 0.27 : 0.34;
+  const mwMoonX = aspect < 2.5 ? 0.68 : 1.06;
+  const mwMoonY = -0.10;
+  const mwMoonR = aspect < 2.5 ? 0.175 : 0.215;
+
+  const ufoX = aspect < 2.5 ? 0.16 : 0.08;
+  const ufoY = -0.11;
+  const ufoScale = aspect < 2.5 ? 0.84 : 1.0;
 
   const probeSc =
     orbital && aspect > 2.6
@@ -226,6 +365,18 @@ export function buildGridCache(
       if (moonSpec && populateCrescentMoonCell(cache, idx, cellPx, cellPy, moonSpec)) {
         continue;
       }
+      if (isMilkyWay) {
+        if (populateSpaceshipCell(cache, idx, cellPx, cellPy, shipX, shipY, shipScale)) {
+          continue;
+        }
+        if (populateFullMoonCell(cache, idx, cellPx, cellPy, mwMoonX, mwMoonY, mwMoonR)) {
+          continue;
+        }
+      } else if (isUfo) {
+        if (populateUfoCell(cache, idx, c, r, cellPx, cellPy, ufoX, ufoY, ufoScale)) {
+          continue;
+        }
+      }
       if (populateActivePlanetsCell(cache, idx, cellPx, cellPy)) {
         continue;
       }
@@ -235,6 +386,65 @@ export function buildGridCache(
         if (populateOrbitalSunCell(cache, idx, cellPx, cellPy, orbital)) continue;
       } else if (isVault) {
         populateVaultEclipseCell(cache, idx, c, r, cellPx, cellPy);
+      }
+
+      if (isMilkyWay) {
+        populateFullGalaxyDust(cache, idx, c, r, cellPx, cellPy, seedOffset, "milkyway");
+        populateMilkyWayBgCell(cache, idx, c, r, cellPx, cellPy);
+        if (cache.fgMode[idx] !== FG_MODE.NONE) continue;
+        if (aspect > 2.8) {
+          applyGalaxyOverlay(
+            cache.bgMode,
+            cache.bgVal,
+            idx,
+            cellPx,
+            cellPy,
+            aspect * 0.39,
+            0.25,
+            0.22,
+          );
+          applyGalaxyOverlay(
+            cache.bgMode,
+            cache.bgVal,
+            idx,
+            cellPx,
+            cellPy,
+            -aspect * 0.28,
+            -0.30,
+            0.18,
+          );
+        }
+        applyCometOverlay(cache.bgMode, cache.bgVal, idx, MILKYWAY_COMETS, aspect, cellPx, cellPy);
+        continue;
+      }
+
+      if (isUfo) {
+        populateFullGalaxyDust(cache, idx, c, r, cellPx, cellPy, seedOffset, "ufo");
+        if (cache.fgMode[idx] !== FG_MODE.NONE) continue;
+        if (aspect > 2.7) {
+          applyGalaxyOverlay(
+            cache.bgMode,
+            cache.bgVal,
+            idx,
+            cellPx,
+            cellPy,
+            aspect * 0.38,
+            -0.21,
+            0.23,
+          );
+          applyGalaxyOverlay(
+            cache.bgMode,
+            cache.bgVal,
+            idx,
+            cellPx,
+            cellPy,
+            -aspect * 0.39,
+            -0.24,
+            0.21,
+          );
+        }
+        applyCometOverlay(cache.bgMode, cache.bgVal, idx, UFO_COMETS, aspect, cellPx, cellPy);
+        continue;
       }
 
       populateNebulaAndPinpoints(cache, idx, c, r, cellPx, cellPy, seedOffset);
@@ -263,5 +473,6 @@ export function buildGridCache(
     }
   }
 
+  populateDynamicCellIndices(cache);
   return cache;
 }

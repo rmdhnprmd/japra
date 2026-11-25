@@ -1,4 +1,10 @@
-export type DitherBannerVariant = "polyhedron" | "vault" | "orbital" | "saturn";
+export type DitherBannerVariant =
+  | "polyhedron"
+  | "vault"
+  | "orbital"
+  | "saturn"
+  | "milkyway"
+  | "ufo";
 
 export const FG_MODE = {
   NONE: 0,
@@ -10,6 +16,12 @@ export const FG_MODE = {
   SUN_PROMINENCE: 6,
   SATURN_OUTER_RING: 7,
   SATURN_INNER_RING: 8,
+  SHIP_HULL: 9,
+  THRUSTER_PLUME: 10,
+  UFO_HULL: 11,
+  UFO_RIM_LIGHT: 12,
+  UFO_BEAM: 13,
+  MILKYWAY_SPARKLE: 14,
 } as const;
 
 export const BG_MODE = {
@@ -139,4 +151,10 @@ export type GridCache = {
   cellLevels: Uint8Array;
   clearCells: Int32Array;
   drawCells: Int32Array;
+  /** Compacted indices of cells whose density varies over time when pointer light is settled. */
+  idleAnimatedCells: Int32Array;
+  idleAnimatedCount: number;
+  /** Compacted indices of cells whose density depends on pointer light (lx, ly). */
+  lightSensitiveCells: Int32Array;
+  lightSensitiveCount: number;
 };

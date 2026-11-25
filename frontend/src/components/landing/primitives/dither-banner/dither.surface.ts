@@ -72,24 +72,41 @@ export function prepareCanvasFrame(
   return fullRepaint;
 }
 
-/** Frame-rate independent blend between active pointer lighting and subtle ambient drift. */
+const LIGHT_SETTLE_EPSILON = 0.0015;
+const LIGHT_CHANGE_EPSILON = 0.0002;
+
+/**
+ * Frame-rate independent blend toward active pointer lighting, settling cleanly
+ * back to `baseLight` when idle so static scene cells never churn GPU repaints.
+ */
 export function stepSceneLight(
   light: { x: number; y: number },
   baseLight: { x: number; y: number },
   pointer: PointerLightState,
-  tSec: number,
   dtSec: number,
-): void {
-  const ambientX =
-    baseLight.x +
-    Math.sin(tSec * 0.8) * 0.14 +
-    Math.cos(tSec * 0.35) * 0.05;
-  const ambientY = baseLight.y + Math.cos(tSec * 0.65) * 0.11;
-  const targetX = pointer.active ? pointer.targetX : ambientX;
-  const targetY = pointer.active ? pointer.targetY : ambientY;
-  const lerpSpeed = pointer.active ? 14.9 : 2.45;
+): { changed: boolean; settled: boolean } {
+  const targetX = pointer.active ? pointer.targetX : baseLight.x;
+  const targetY = pointer.active ? pointer.targetY : baseLight.y;
+  const dx = targetX - light.x;
+  const dy = targetY - light.y;
+
+  if (Math.abs(dx) < LIGHT_SETTLE_EPSILON && Math.abs(dy) < LIGHT_SETTLE_EPSILON) {
+    const snapped = light.x !== targetX || light.y !== targetY;
+    light.x = targetX;
+    light.y = targetY;
+    return { changed: snapped, settled: !pointer.active };
+  }
+
+  const prevX = light.x;
+  const prevY = light.y;
+  const lerpSpeed = pointer.active ? 14.9 : 5.2;
   const lerpFactor = 1 - Math.exp(-lerpSpeed * dtSec);
-  light.x += (targetX - light.x) * lerpFactor;
-  light.y += (targetY - light.y) * lerpFactor;
+  light.x += dx * lerpFactor;
+  light.y += dy * lerpFactor;
+
+  const changed =
+    Math.abs(light.x - prevX) > LIGHT_CHANGE_EPSILON ||
+    Math.abs(light.y - prevY) > LIGHT_CHANGE_EPSILON;
+  return { changed, settled: false };
 }
 

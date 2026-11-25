@@ -22,7 +22,7 @@ export function BlueprintDitherBanner({
       data-dither-banner={variant}
       aria-hidden="true"
       className={cn(
-        "relative overflow-hidden bg-[var(--nc-bg)] select-none",
+        "relative overflow-hidden bg-[var(--nc-bg)] select-none [contain:layout_style_paint]",
         className,
       )}
     >
