@@ -1,0 +1,9 @@
+{
+  "shell": {
+    "badge": "PWA Terisolasi · Mode Offline",
+    "title": "Kasir POS JapraERP",
+    "subtitle": "Kerangka Sprint 0 siap untuk Dexie IndexedDB, pairing perangkat DPoP, dan antrean struk offline 72 jam.",
+    "sampleTotalLabel": "Total Keranjang Aktif"
+  }
+}
+

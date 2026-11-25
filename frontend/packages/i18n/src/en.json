@@ -1,0 +1,9 @@
+{
+  "shell": {
+    "badge": "Isolated PWA · Offline-First",
+    "title": "JapraERP Cashier POS",
+    "subtitle": "Sprint 0 shell ready for Dexie IndexedDB, DPoP device binding, and offline receipt queue.",
+    "sampleTotalLabel": "Active Cart Total"
+  }
+}
+

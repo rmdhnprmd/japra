@@ -2,6 +2,12 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  transpilePackages: [
+    "@japra/api-contract",
+    "@japra/i18n",
+    "@japra/shared",
+    "@japra/ui",
+  ],
   images: {
     formats: ["image/avif", "image/webp"],
   },

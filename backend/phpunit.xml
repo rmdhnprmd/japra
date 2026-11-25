@@ -8,6 +8,9 @@
         <testsuite name="Unit">
             <directory>tests/Unit</directory>
         </testsuite>
+        <testsuite name="Arch">
+            <directory>tests/Arch</directory>
+        </testsuite>
         <testsuite name="Feature">
             <directory>tests/Feature</directory>
         </testsuite>
@@ -23,8 +26,29 @@
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="BROADCAST_CONNECTION" value="null"/>
         <env name="CACHE_STORE" value="array"/>
-        <env name="DB_CONNECTION" value="sqlite"/>
-        <env name="DB_DATABASE" value=":memory:"/>
+        <env name="DB_CONNECTION" value="pgsql_write"/>
+        <env name="DB_HOST" value="127.0.0.1"/>
+        <env name="DB_READ_HOST" value="127.0.0.1"/>
+        <env name="DB_PORT" value="5432"/>
+        <env name="DB_DATABASE" value="japra_erp_testing"/>
+        <env name="DB_USERNAME" value="app_migrator"/>
+        <env name="DB_PASSWORD" value="japra_migrator_local"/>
+        <env name="DB_MIGRATOR_USERNAME" value="app_migrator"/>
+        <env name="DB_MIGRATOR_PASSWORD" value="japra_migrator_local"/>
+        <env name="DB_RUNTIME_USERNAME" value="app_runtime"/>
+        <env name="DB_RUNTIME_PASSWORD" value="japra_runtime_local"/>
+        <env name="DB_AUDIT_USERNAME" value="app_audit_writer"/>
+        <env name="DB_AUDIT_PASSWORD" value="japra_audit_local"/>
+        <env name="DB_COMPLIANCE_USERNAME" value="app_compliance_worker"/>
+        <env name="DB_COMPLIANCE_PASSWORD" value="japra_compliance_local"/>
+        <env name="DB_AUTH_LOOKUP_USERNAME" value="app_auth_lookup"/>
+        <env name="DB_AUTH_LOOKUP_PASSWORD" value="japra_auth_lookup_local"/>
+        <env name="DB_PLATFORM_AUTH_USERNAME" value="app_platform_auth"/>
+        <env name="DB_PLATFORM_AUTH_PASSWORD" value="japra_platform_auth_local"/>
+        <env name="DB_PLATFORM_CMS_USERNAME" value="app_platform_cms"/>
+        <env name="DB_PLATFORM_CMS_PASSWORD" value="japra_platform_cms_local"/>
+        <env name="DB_SUPER_ADMIN_USERNAME" value="app_super_admin"/>
+        <env name="DB_SUPER_ADMIN_PASSWORD" value="japra_super_admin_local"/>
         <env name="DB_URL" value=""/>
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
