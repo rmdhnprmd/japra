@@ -41,7 +41,7 @@ export function DialClosingOverlay({
         href={closing.cta.href}
         label={closing.cta.label}
         tabIndex={isVisible ? 0 : -1}
-        className="btn btn-glass mt-4 rounded-md border border-dotted border-line font-mono text-[0.8125rem] uppercase tracking-[0.04em] sm:mt-5"
+        className="btn btn-glass mt-4 rounded-md border border-solid border-line font-mono text-[0.8125rem] uppercase tracking-[0.04em] sm:mt-5"
       >
         <ArrowDown
           className="size-4 transition-transform duration-200 group-hover:translate-y-0.5"

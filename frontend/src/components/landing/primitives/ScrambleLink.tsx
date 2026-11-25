@@ -49,6 +49,7 @@ type ScrambleLinkProps = {
   hoverInk?: boolean;
   useNextLink?: boolean;
   cursorMode?: "morph" | "link";
+  dataCursorLavender?: "true";
   tabIndex?: number;
   onClick?: MouseEventHandler<HTMLAnchorElement>;
   children?: ReactNode;
@@ -66,6 +67,7 @@ export function ScrambleLink({
   hoverInk = false,
   useNextLink = false,
   cursorMode = "link",
+  dataCursorLavender,
   tabIndex,
   onClick,
   children,
@@ -78,6 +80,9 @@ export function ScrambleLink({
     onClick,
     onPointerEnter: handlePointerEnter,
     "data-cursor-mode": cursorMode,
+    ...(dataCursorLavender !== undefined
+      ? { "data-cursor-lavender": dataCursorLavender }
+      : {}),
     className: cn("scramble-link group", className),
   };
 

@@ -61,7 +61,7 @@ function CadenceLane({ direction, rowClassName, blocks }: CadenceLaneSpec) {
 
   return (
     <div className="bp-cadence-lane relative overflow-hidden">
-      <span className="pointer-events-none absolute inset-x-0 top-1/2 h-px -translate-y-1/2 border-t border-dotted border-[var(--nc-border)] opacity-60" />
+      <span className="pointer-events-none absolute inset-x-0 top-1/2 h-px -translate-y-1/2 border-t border-solid border-[var(--nc-border)] opacity-60" />
       <div className={cn("relative flex items-center", rowClassName)}>
         {blocks.map((block, index) => (
           <CadenceBlock

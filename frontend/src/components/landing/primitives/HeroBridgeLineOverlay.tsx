@@ -45,9 +45,14 @@ export function HeroBridgeLineOverlay({
         ))}
       </g>
 
-      <g shapeRendering="crispEdges">
+      <g shapeRendering="crispEdges" fill="none">
         {SLIDE_DOT_KEYS.map((key) => (
-          <rect key={key} data-hb-sdot={key} />
+          <path
+            key={key}
+            data-hb-sdot={key}
+            strokeWidth={1}
+            vectorEffect="non-scaling-stroke"
+          />
         ))}
       </g>
 
@@ -59,6 +64,13 @@ export function HeroBridgeLineOverlay({
               fill="none"
               strokeLinecap="square"
               strokeLinejoin="miter"
+            />
+            <path
+              data-hb-corner-cross={corner}
+              fill="none"
+              strokeWidth={1}
+              vectorEffect="non-scaling-stroke"
+              shapeRendering="crispEdges"
             />
             <rect data-hb-corner-dot={corner} shapeRendering="crispEdges" />
           </g>

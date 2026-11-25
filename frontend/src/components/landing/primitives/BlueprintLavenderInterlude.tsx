@@ -6,7 +6,8 @@ const LAVENDER_ZONE_VARS = {
   "--nc-fg": "#121314",
   "--nc-strong": "#121314",
   "--nc-muted": "#2c1e38",
-  "--nc-border": "rgba(18, 19, 20, 0.44)",
+  "--nc-border": "rgba(18, 19, 20, 0.26)",
+  "--nc-crosshair": "rgba(18, 19, 20, 0.72)",
 } as CSSProperties;
 
 /** Precomputed 40 horizontal halftone scanline bars shaped as a 3D isometric ledger cube profile. */
@@ -73,10 +74,10 @@ export function BlueprintLavenderInterlude() {
         <BlueprintCell
           borders={{ top: true, right: true, bottom: true, left: true }}
           nodes={["tl", "tr", "bl", "br"]}
-          className="relative flex min-h-[26rem] items-center justify-center overflow-hidden px-4 py-14 sm:min-h-[34rem] sm:px-8 lg:min-h-[38rem]"
+          className="relative flex min-h-[26rem] items-center justify-center px-4 py-14 sm:min-h-[34rem] sm:px-8 lg:min-h-[38rem]"
         >
           {/* Central 3D horizontal-scanline relief */}
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden">
             <ScanlineLedgerReliefSvg />
           </div>
 

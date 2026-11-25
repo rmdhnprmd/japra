@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback } from "react";
-import { loadScrollTrigger } from "./load-gsap";
+import { isIntroActiveInDom, loadScrollTrigger } from "./load-gsap";
 import { registerScrollEngine, resolveArchitectureScrollY } from "./scroll-control";
 import { HEADER_OFFSET, MQ } from "./tokens";
 import { useIdleEffect } from "./use-idle-effect";
@@ -131,7 +131,9 @@ export function SmoothScroll() {
       ScrollTrigger.update();
     };
     lenis.on("scroll", handleScroll);
-    gsap.ticker.lagSmoothing(0);
+    if (!isIntroActiveInDom()) {
+      gsap.ticker.lagSmoothing(0);
+    }
 
     return () => {
       stopTick();

@@ -15,6 +15,49 @@ let splitTextPromise: Promise<SplitTextBundle> | null = null;
 let refreshDebounceTimerId: number | null = null;
 let refreshRafId: number | null = null;
 let fontsRefreshBound = false;
+let introRefreshBound = false;
+
+export function isIntroActiveInDom(): boolean {
+  if (typeof document === "undefined") return false;
+  const state = document.documentElement.getAttribute("data-intro-state");
+  return state === "pending" || state === "running";
+}
+
+/** Invokes `onDone` once Act 1 intro leaves `"pending"`/`"running"`, returning a cleanup callback. */
+export function onIntroDoneOnce(onDone: () => void): () => void {
+  if (!isIntroActiveInDom()) {
+    onDone();
+    return () => {};
+  }
+
+  let finished = false;
+  let observer: MutationObserver | null = null;
+
+  const cleanup = () => {
+    window.removeEventListener("japra:intro-complete", check);
+    observer?.disconnect();
+    observer = null;
+  };
+
+  const check = () => {
+    if (finished || isIntroActiveInDom()) return;
+    finished = true;
+    cleanup();
+    onDone();
+  };
+
+  window.addEventListener("japra:intro-complete", check);
+  observer = new MutationObserver(check);
+  observer.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["data-intro-state"],
+  });
+
+  return () => {
+    finished = true;
+    cleanup();
+  };
+}
 
 /** Lazily load and cache the GSAP module on demand so it stays out of initial critical bundles. */
 export function loadGsap() {
@@ -69,6 +112,16 @@ export function scheduleScrollTriggerRefresh(
 
   const flush = () => {
     refreshDebounceTimerId = null;
+    if (isIntroActiveInDom()) {
+      if (!introRefreshBound) {
+        introRefreshBound = true;
+        onIntroDoneOnce(() => {
+          introRefreshBound = false;
+          scheduleScrollTriggerRefresh(ScrollTrigger, 40);
+        });
+      }
+      return;
+    }
     if (refreshRafId !== null) return;
     refreshRafId = window.requestAnimationFrame(() => {
       refreshRafId = null;

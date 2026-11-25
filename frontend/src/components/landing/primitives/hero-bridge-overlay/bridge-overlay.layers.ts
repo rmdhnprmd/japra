@@ -1,5 +1,6 @@
 import type { HeroGridMetrics } from "../../hero/core/layout/heroGridMetrics";
 import {
+  setCrosshairPath,
   setLineSegment,
   setSquareRect,
   type OverlayElements,
@@ -48,13 +49,9 @@ export function updateDockAndSideLines(
     lineStroke,
   );
 
-  const hasSeg2 = curBottom - hBotY > 0.25;
+  const hasSeg2 = false;
   if (els.lines.hBot) {
-    if (!hasSeg2) {
-      els.lines.hBot.style.visibility = "hidden";
-    } else {
-      setLineSegment(els.lines.hBot, curLeft, hBotY, curRight, hBotY, jointGap, dashAttr, lineStroke);
-    }
+    els.lines.hBot.style.visibility = "hidden";
   }
 
   let hSplitY = curBottom;
@@ -83,7 +80,7 @@ export function updateDockAndSideLines(
         );
       }
     }
-  } else {
+  } else if (metrics.bottomSplit.mode === "vertical") {
     const heroSpanW = Math.max(1, metrics.heroRight - metrics.heroLeft);
     const splitRatio = clamp01((metrics.bottomSplit.splitX - metrics.heroLeft) / heroSpanW);
     curSplitX = curLeft + splitRatio * (curRight - curLeft);
@@ -97,6 +94,8 @@ export function updateDockAndSideLines(
       dashAttr,
       lineStroke,
     );
+  } else if (els.lines.botSplit) {
+    els.lines.botSplit.style.visibility = "hidden";
   }
 
   const sideStops: readonly [boolean, number, number][] = [
@@ -120,7 +119,7 @@ export function updateDockAndSideLines(
   return { hSplitY, curSplitX };
 }
 
-/** Updates sliding internal junction blocks so they shrink cleanly into target vertices upon docking. */
+/** Updates sliding internal junction crosshairs so they shrink cleanly into target vertices upon docking. */
 export function updateSlideJunctionDots(
   els: OverlayElements,
   metrics: HeroGridMetrics,
@@ -128,34 +127,49 @@ export function updateSlideJunctionDots(
   split: SplitLinePositions,
 ): void {
   const { curLeft, curRight, curBottom, hBotY, cornerColor, innerDockT, splitSlideT } = frame;
-  const slideSize = 7 * (1 - subProgress(innerDockT, 0.48, 0.98));
+  const slideSpan = 11 * (1 - subProgress(innerDockT, 0.48, 0.98));
+  const slideHalf = slideSpan * 0.5;
 
-  setSquareRect(els.slideDots.hBotLeft, curLeft, hBotY, slideSize, cornerColor);
-  setSquareRect(els.slideDots.hBotRight, curRight, hBotY, slideSize, cornerColor);
+  setCrosshairPath(els.slideDots.hBotLeft, 0, 0, 0, cornerColor);
+  setCrosshairPath(els.slideDots.hBotRight, 0, 0, 0, cornerColor);
 
   if (metrics.bottomSplit.mode === "vertical") {
-    const splitSlideSize = 7 * (1 - subProgress(splitSlideT, 0.5, 0.98));
-    setSquareRect(
+    const splitSlideSpan = 11 * (1 - subProgress(splitSlideT, 0.5, 0.98));
+    const splitHalf = splitSlideSpan * 0.5;
+    setCrosshairPath(
       els.slideDots.splitA,
-      lerp(split.curSplitX, curLeft, splitSlideT),
+      lerp(split.curSplitX, curLeft, splitSlideSpan > 0 ? splitSlideT : 1),
       hBotY,
-      splitSlideSize,
+      splitSlideSpan,
       cornerColor,
+      { left: splitHalf, right: splitHalf, down: splitHalf },
     );
-    setSquareRect(
+    setCrosshairPath(
       els.slideDots.splitB,
-      lerp(split.curSplitX, curRight, splitSlideT),
+      lerp(split.curSplitX, curRight, splitSlideSpan > 0 ? splitSlideT : 1),
       curBottom,
-      splitSlideSize,
+      splitSlideSpan,
       cornerColor,
+      { left: splitHalf, right: splitHalf, up: splitHalf },
     );
+  } else if (metrics.bottomSplit.mode === "horizontal") {
+    setCrosshairPath(els.slideDots.splitA, curLeft, split.hSplitY, slideSpan, cornerColor, {
+      up: slideHalf,
+      down: slideHalf,
+      right: slideHalf,
+    });
+    setCrosshairPath(els.slideDots.splitB, curRight, split.hSplitY, slideSpan, cornerColor, {
+      up: slideHalf,
+      down: slideHalf,
+      left: slideHalf,
+    });
   } else {
-    setSquareRect(els.slideDots.splitA, curLeft, split.hSplitY, slideSize, cornerColor);
-    setSquareRect(els.slideDots.splitB, curRight, split.hSplitY, slideSize, cornerColor);
+    setCrosshairPath(els.slideDots.splitA, 0, 0, 0, cornerColor);
+    setCrosshairPath(els.slideDots.splitB, 0, 0, 0, cornerColor);
   }
 }
 
-/** Extrudes the 4 outer 7x7 squares into CornerCropMark 11x11 L-brackets and 2x2 inner dots. */
+/** Transitions outer 11x11 corner brackets into CornerCropMark 11x11 L-brackets and optional 2x2 inner dots. */
 export function updateExtrudeCorners(
   els: OverlayElements,
   metrics: HeroGridMetrics,
@@ -172,12 +186,15 @@ export function updateExtrudeCorners(
 
   const armLen = cornerT <= 0.005 ? 0 : 3.2 + 7.8 * cornerT;
   const armStrokeW = cornerT <= 0.005 ? 0 : 1.35 + (1 - cornerT) * 1.4;
+  const crossSpan = 11 * (1 - clamp01(cornerT * 1.45));
+  const crossHalf = crossSpan * 0.5;
 
   for (const key of CORNERS) {
     const { vx, vy } = cornerVerts[key];
     const { sx, sy } = CORNER_SIGNS[key];
 
     const bracketEl = els.brackets[key];
+    const crossEl = els.cornerCrosses[key];
     const dotEl = els.cornerDots[key];
 
     if (bracketEl) {
@@ -194,16 +211,21 @@ export function updateExtrudeCorners(
       }
     }
 
+    setCrosshairPath(crossEl, vx, vy, crossSpan, cornerColor, {
+      left: sx < 0 ? crossHalf : 0,
+      right: sx > 0 ? crossHalf : 0,
+      up: sy < 0 ? crossHalf : 0,
+      down: sy > 0 ? crossHalf : 0,
+    });
+
     if (metrics.showCornerDots) {
-      const dotSize = lerp(7, 2, cornerT);
+      const dotT = subProgress(cornerT, 0.3, 1);
+      const dotSize = lerp(0, 2, dotT);
       const cx = vx + sx * 4 * cornerT;
       const cy = vy + sy * 4 * cornerT;
       setSquareRect(dotEl, cx, cy, dotSize, cornerColor);
     } else {
-      const dotSize = lerp(7, 0, clamp01(cornerT * 1.3));
-      const cx = vx + sx * 1.5 * cornerT;
-      const cy = vy + sy * 1.5 * cornerT;
-      setSquareRect(dotEl, cx, cy, dotSize, cornerColor);
+      setSquareRect(dotEl, vx, vy, 0, cornerColor);
     }
   }
 }

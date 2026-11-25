@@ -1,3 +1,5 @@
+import { getModulesDeckLayout } from "../../sections/modules/useModulesStickyDeck";
+
 export type SeamTargets = {
   pinEl: HTMLElement | null;
   modulesEl: HTMLElement | null;
@@ -21,7 +23,11 @@ export type SeamMetrics = {
   bpLeft: number;
   bpRight: number;
   bpBottom: number;
-  headerClearance: number;
+  mod1AnchorTop: number;
+  mod1UnstuckTopAtPin: number;
+  modulesFrameTop: number;
+  stickyTops: number[];
+  stickyFreezeDeltas: number[];
   archFrameTop: number;
   archFrameBottom: number;
   leadDist: number;
@@ -125,18 +131,84 @@ export function measureSeamMetrics(
       ? parseFloat(window.getComputedStyle(modulesContainer).paddingBottom) || 0
       : 0;
 
-  const headerBar =
-    document.querySelector<HTMLElement>('[data-intro="header"] .nav-inner') ??
-    document.querySelector<HTMLElement>('[data-intro="header"]');
-  const headerBottom = headerBar
-    ? Math.round(headerBar.getBoundingClientRect().bottom)
-    : isDesktop
-      ? 72
-      : 76;
-  const headerClearance = Math.min(Math.round(vh * 0.22), headerBottom + 12);
+  const stackEl = modulesClipEl.querySelector<HTMLElement>("[data-modules-stack]");
+  const stackItems = stackEl ? (Array.from(stackEl.children) as HTMLElement[]) : [];
+  const stackCount = stackItems.length;
+  const firstItem = stackItems[0] ?? null;
+  const lastItem = stackCount > 0 ? stackItems[stackCount - 1] : null;
+  const { anchorTop: defaultAnchorTop, step: defaultStep } = getModulesDeckLayout(
+    vh,
+    window.innerWidth < 768,
+  );
+  const parsedAnchorTop = firstItem ? parseFloat(firstItem.style.top) : Number.NaN;
+  const mod1AnchorTop =
+    firstItem && !firstItem.hasAttribute("data-seam-frozen") && Number.isFinite(parsedAnchorTop)
+      ? parsedAnchorTop
+      : defaultAnchorTop;
+  const secondItem = stackItems[1] ?? null;
+  const parsedSecondTop = secondItem ? parseFloat(secondItem.style.top) : Number.NaN;
+  const deckStep =
+    secondItem &&
+    !secondItem.hasAttribute("data-seam-frozen") &&
+    Number.isFinite(parsedSecondTop) &&
+    Number.isFinite(parsedAnchorTop)
+      ? parsedSecondTop - parsedAnchorTop
+      : defaultStep;
+
+  const cardHeights = stackItems.map((item) => {
+    const cardEl = (item.firstElementChild as HTMLElement | null) ?? item;
+    const rectH = cardEl.getBoundingClientRect().height;
+    return rectH > 0 ? rectH : cardEl.offsetHeight;
+  });
+
+  const lastCardTopInPin = lastItem ? getOffsetTopWithin(lastItem, pinEl) : 0;
+  const lastCardH = stackCount > 0 ? cardHeights[stackCount - 1] : 0;
+  const lastCardBottomAtPin = lastItem
+    ? lastCardTopInPin + lastCardH - chromeTopInPin
+    : vh - modulesPadBottom;
+
+  // Reconstruct each card's unstuck flow top backward from non-sticky MOD_06 so
+  // sticky offsets never skew the measurement. Consecutive cards advance by (cardH - 1).
+  const flowTopInPin = new Array<number>(stackCount);
+  if (stackCount > 0) {
+    flowTopInPin[stackCount - 1] = lastCardTopInPin;
+    for (let i = stackCount - 2; i >= 0; i--) {
+      flowTopInPin[i] = flowTopInPin[i + 1] - (cardHeights[i] - 1);
+    }
+  }
+
+  const stickyTops: number[] = [];
+  const stickyFreezeDeltas: number[] = [];
+  let mod1UnstuckTopAtPin = mod1AnchorTop;
+  let mod1PinnedTop = mod1AnchorTop;
+
+  for (let i = 0; i < stackCount - 1; i++) {
+    const item = stackItems[i];
+    const parsedTop = parseFloat(item.style.top);
+    const stickyTop =
+      !item.hasAttribute("data-seam-frozen") && Number.isFinite(parsedTop)
+        ? parsedTop
+        : defaultAnchorTop + i * defaultStep;
+    const naturalVpTop = flowTopInPin[i] - chromeTopInPin;
+    // Sticky items span down to MOD_06's bottom without negative margin-bottom, so each
+    // unsticks once MOD_06 reaches anchorTop + (stackCount - 1) * deckStep.
+    const lastCardTopAtPin = lastCardBottomAtPin - lastCardH;
+    const unstuckTop = lastCardTopAtPin - (stackCount - 1 - i) * deckStep;
+    const pinnedVpTop = Math.max(naturalVpTop, Math.min(stickyTop, unstuckTop));
+    stickyTops.push(stickyTop);
+    stickyFreezeDeltas.push(pinnedVpTop - naturalVpTop);
+    if (i === 0) {
+      mod1UnstuckTopAtPin = unstuckTop;
+      mod1PinnedTop = pinnedVpTop;
+    }
+  }
+
+  // Start the shrink frame directly on MOD_01's actual visible top border at pin start.
+  const modulesFrameTop = Math.round(mod1PinnedTop);
+
   const bpBottom = Math.max(
-    headerClearance + 32,
-    Math.round(vh - modulesPadBottom - 1),
+    modulesFrameTop + 32,
+    Math.round(lastCardBottomAtPin - 1),
   );
 
   const archContainer = archClipEl.querySelector<HTMLElement>(".bp-container");
@@ -153,7 +225,7 @@ export function measureSeamMetrics(
   const archFrameTop = Math.max(0, archContainerTop);
   const archFrameBottom = Math.max(
     archFrameTop + 32,
-    Math.min(vh - 1, Math.round(archContentBottom - 1)),
+    Math.min(vh, Math.round(archContentBottom - 1)),
   );
 
   const leadDist = Math.round(vh * (isDesktop ? 0.34 : 0.28));
@@ -168,7 +240,11 @@ export function measureSeamMetrics(
     bpLeft,
     bpRight,
     bpBottom,
-    headerClearance,
+    mod1AnchorTop,
+    mod1UnstuckTopAtPin,
+    modulesFrameTop,
+    stickyTops,
+    stickyFreezeDeltas,
     archFrameTop,
     archFrameBottom,
     leadDist,

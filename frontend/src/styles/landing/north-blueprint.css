@@ -30,13 +30,20 @@
   initial-value: #d591fe;
 }
 
+@property --nc-crosshair {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: rgba(248, 252, 253, 0.6);
+}
+
 [data-scroll-theme] {
   transition:
     --nc-bg 0.38s ease,
     --nc-fg 0.38s ease,
     --nc-strong 0.38s ease,
     --nc-muted 0.38s ease,
-    --nc-accent 0.38s ease;
+    --nc-accent 0.38s ease,
+    --nc-crosshair 0.38s ease;
   background-color: var(--nc-bg);
   color: var(--nc-fg);
 }
@@ -47,7 +54,8 @@
   --nc-strong: #f8fcfd;
   --nc-muted: #848d98;
   --nc-accent: #d591fe;
-  --nc-border: color-mix(in srgb, var(--nc-fg) 38%, transparent);
+  --nc-border: color-mix(in srgb, var(--nc-fg) 22%, transparent);
+  --nc-crosshair: color-mix(in srgb, var(--nc-strong) 60%, transparent);
 }
 
 [data-scroll-theme="neue"] {
@@ -56,7 +64,8 @@
   --nc-strong: #121314;
   --nc-muted: #2c3239;
   --nc-accent: #d591fe;
-  --nc-border: color-mix(in srgb, var(--nc-fg) 42%, transparent);
+  --nc-border: color-mix(in srgb, var(--nc-fg) 26%, transparent);
+  --nc-crosshair: color-mix(in srgb, var(--nc-fg) 72%, transparent);
 }
 
 [data-scroll-theme="nebula-light"] {
@@ -65,7 +74,8 @@
   --nc-strong: #121314;
   --nc-muted: #26292e;
   --nc-accent: #121314;
-  --nc-border: color-mix(in srgb, #121314 38%, transparent);
+  --nc-border: color-mix(in srgb, #121314 26%, transparent);
+  --nc-crosshair: color-mix(in srgb, #121314 72%, transparent);
 }
 
 /* pxpush.com-inspired 10-bar horizontal curtain, clip-path wipe & sticky top fade */
@@ -100,6 +110,12 @@ html[data-exit-reveal-ready="true"] .north-explainer-reveal {
   margin-top: -78svh;
 }
 
+/* GSAP ScrollTrigger copies z-index onto .pin-spacer without pointer-events: none,
+   so the -78svh overlap spacer would otherwise intercept taps/clicks on #explainer on mobile/tablet. */
+.pin-spacer:has(> [data-north-portal]) {
+  pointer-events: none;
+}
+
 @media (min-width: 1024px) {
   html[data-exit-reveal-ready="true"] .north-explainer-reveal {
     margin-top: -72svh;
@@ -116,8 +132,8 @@ html[data-exit-reveal-ready="true"] .north-explainer-reveal {
   position: sticky;
   top: 0;
   z-index: 25;
-  height: 18svh;
-  margin-bottom: -18svh;
+  height: min(18svh, 5rem);
+  margin-bottom: calc(-1 * min(18svh, 5rem));
   pointer-events: none;
   opacity: 0;
   background: linear-gradient(180deg, #afb8c2 8%, transparent 100%);
@@ -145,10 +161,130 @@ html[data-seam-ready="true"] .seam-arch-section {
   will-change: transform;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  [data-modules-saturn][data-saturn-anim="true"] {
-    will-change: opacity;
+/* Hand over outer frame borders & 4 corner markers 1:1 to BlueprintSeamChrome during Phase 2-4
+   so translucent lines/crosshairs never double-stack or pop in as "new" lines. */
+[data-seam-modules-clip][data-seam-frame-owned="true"] [data-modules-upper] {
+  visibility: hidden;
+}
+
+[data-seam-modules-clip][data-seam-frame-owned="true"] [data-modules-stack] > li > div {
+  border-left-color: transparent;
+  border-right-color: transparent;
+}
+
+[data-seam-modules-clip][data-seam-frame-owned="true"] [data-modules-stack] > li:first-child > div {
+  border-top-color: transparent;
+}
+
+[data-seam-modules-clip][data-seam-frame-owned="true"] [data-modules-stack] > li:last-child > div {
+  border-bottom-color: transparent;
+}
+
+[data-seam-modules-clip][data-seam-frame-owned="true"]
+  [data-modules-stack]
+  > li:first-child
+  > div
+  > [data-bp-corner="tl"],
+[data-seam-modules-clip][data-seam-frame-owned="true"]
+  [data-modules-stack]
+  > li:first-child
+  > div
+  > [data-bp-corner="tr"],
+[data-seam-modules-clip][data-seam-frame-owned="true"]
+  [data-modules-stack]
+  > li:last-child
+  > div
+  > [data-bp-corner="bl"],
+[data-seam-modules-clip][data-seam-frame-owned="true"]
+  [data-modules-stack]
+  > li:last-child
+  > div
+  > [data-bp-corner="br"] {
+  opacity: 0;
+}
+
+[data-seam-arch-clip][data-seam-frame-owned="true"] #architecture-pin > div:nth-child(1) {
+  border-top-color: transparent;
+  border-left-color: transparent;
+  border-right-color: transparent;
+}
+
+[data-seam-arch-clip][data-seam-frame-owned="true"]
+  #architecture-pin
+  > div:nth-child(1)
+  > [data-bp-corner="tl"],
+[data-seam-arch-clip][data-seam-frame-owned="true"]
+  #architecture-pin
+  > div:nth-child(1)
+  > [data-bp-corner="tr"] {
+  opacity: 0;
+}
+
+[data-seam-arch-clip][data-seam-frame-owned="true"]
+  #architecture-pin
+  > div:nth-child(2)
+  > div:first-child {
+  border-left-color: transparent;
+}
+
+[data-seam-arch-clip][data-seam-frame-owned="true"]
+  #architecture-pin
+  > div:nth-child(2)
+  > div:last-child {
+  border-right-color: transparent;
+}
+
+[data-seam-arch-clip][data-seam-frame-owned="true"] #architecture-stage > div:first-child {
+  border-left-color: transparent;
+}
+
+@media (min-width: 1024px) {
+  [data-seam-arch-clip][data-seam-frame-owned="true"] #architecture-stage > div:first-child {
+    border-bottom-color: transparent;
   }
+}
+
+[data-seam-arch-clip][data-seam-frame-owned="true"]
+  #architecture-stage
+  > div:first-child
+  > [data-bp-corner="bl"] {
+  opacity: 0;
+}
+
+[data-seam-arch-clip][data-seam-frame-owned="true"]
+  #architecture-stage
+  > div:last-child
+  > div {
+  border-right-color: transparent;
+}
+
+@media (max-width: 1023px) {
+  [data-seam-arch-clip][data-seam-frame-owned="true"]
+    #architecture-stage
+    > div:last-child
+    > div {
+    border-left-color: transparent;
+  }
+}
+
+[data-seam-arch-clip][data-seam-frame-owned="true"]
+  #architecture-stage
+  > div:last-child
+  > div:last-child {
+  border-bottom-color: transparent;
+}
+
+[data-seam-arch-clip][data-seam-frame-owned="true"]
+  #architecture-stage
+  > div:last-child
+  > div:last-child
+  > [data-bp-corner="bl"],
+[data-seam-arch-clip][data-seam-frame-owned="true"]
+  #architecture-stage
+  > div:last-child
+  > div:last-child
+  > [data-bp-corner="br"] {
+  opacity: 0;
 }
 
 @media (max-height: 519px) {
@@ -157,7 +293,7 @@ html[data-seam-ready="true"] .seam-arch-section {
   }
 }
 
-/* Swiss 1px dotted blueprint borders & container frame */
+/* Craft 1px solid hairline blueprint borders & container frame */
 @layer components {
   .bp-container {
     width: 100%;
@@ -178,23 +314,21 @@ html[data-seam-ready="true"] .seam-arch-section {
   .bp-lavender-tile:focus-visible {
     background-color: #e3b5ff;
   }
-}
 
-@layer utilities {
   .bp-border-t {
-    border-top: 1px dotted var(--nc-border);
+    border-top: 1px solid var(--nc-border);
   }
 
   .bp-border-b {
-    border-bottom: 1px dotted var(--nc-border);
+    border-bottom: 1px solid var(--nc-border);
   }
 
   .bp-border-l {
-    border-left: 1px dotted var(--nc-border);
+    border-left: 1px solid var(--nc-border);
   }
 
   .bp-border-r {
-    border-right: 1px dotted var(--nc-border);
+    border-right: 1px solid var(--nc-border);
   }
 
   .bp-border-l-dashed {
@@ -202,7 +336,7 @@ html[data-seam-ready="true"] .seam-arch-section {
   }
 
   .bp-grid-box {
-    border: 1px dotted var(--nc-border);
+    border: 1px solid var(--nc-border);
   }
 
   /* Extend opaque blueprint cell fill past 11px corner markers so sticky layers underneath cannot peek out. */
@@ -326,5 +460,24 @@ html[data-seam-ready="true"] .seam-arch-section {
 
   [data-px-wipe] {
     clip-path: none !important;
+  }
+}
+
+/* Explainer comparison toggle & counter transition */
+@media (prefers-reduced-motion: no-preference) {
+  .explainer-swap-in {
+    animation: explainer-swap-in 320ms cubic-bezier(0.22, 1, 0.36, 1) var(--explainer-delay, 0ms)
+      both;
+  }
+}
+
+@keyframes explainer-swap-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
   }
 }

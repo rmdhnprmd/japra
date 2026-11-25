@@ -1,4 +1,8 @@
 import {
+  buildJunctionPath,
+  type JunctionArms,
+} from "../../hero/intro/introSvgPrimitives";
+import {
   DOCK_LINE_KEYS,
   SIDE_SEG_KEYS,
   SLIDE_DOT_KEYS,
@@ -9,8 +13,9 @@ export type OverlayElements = {
   lines: Record<(typeof DOCK_LINE_KEYS)[number], SVGLineElement | null>;
   leftSegs: readonly (SVGLineElement | null)[];
   rightSegs: readonly (SVGLineElement | null)[];
-  slideDots: Record<(typeof SLIDE_DOT_KEYS)[number], SVGRectElement | null>;
+  slideDots: Record<(typeof SLIDE_DOT_KEYS)[number], SVGPathElement | null>;
   brackets: Record<CornerKey, SVGPathElement | null>;
+  cornerCrosses: Record<CornerKey, SVGPathElement | null>;
   cornerDots: Record<CornerKey, SVGRectElement | null>;
 };
 
@@ -34,16 +39,22 @@ export function getOverlayElements(svgEl: SVGSVGElement): OverlayElements {
       svgEl.querySelector<SVGLineElement>(`[data-hb-side="r-${k}"]`),
     ),
     slideDots: {
-      hBotLeft: svgEl.querySelector<SVGRectElement>('[data-hb-sdot="hBotLeft"]'),
-      hBotRight: svgEl.querySelector<SVGRectElement>('[data-hb-sdot="hBotRight"]'),
-      splitA: svgEl.querySelector<SVGRectElement>('[data-hb-sdot="splitA"]'),
-      splitB: svgEl.querySelector<SVGRectElement>('[data-hb-sdot="splitB"]'),
+      hBotLeft: svgEl.querySelector<SVGPathElement>('[data-hb-sdot="hBotLeft"]'),
+      hBotRight: svgEl.querySelector<SVGPathElement>('[data-hb-sdot="hBotRight"]'),
+      splitA: svgEl.querySelector<SVGPathElement>('[data-hb-sdot="splitA"]'),
+      splitB: svgEl.querySelector<SVGPathElement>('[data-hb-sdot="splitB"]'),
     },
     brackets: {
       tl: svgEl.querySelector<SVGPathElement>('[data-hb-corner-bracket="tl"]'),
       tr: svgEl.querySelector<SVGPathElement>('[data-hb-corner-bracket="tr"]'),
       bl: svgEl.querySelector<SVGPathElement>('[data-hb-corner-bracket="bl"]'),
       br: svgEl.querySelector<SVGPathElement>('[data-hb-corner-bracket="br"]'),
+    },
+    cornerCrosses: {
+      tl: svgEl.querySelector<SVGPathElement>('[data-hb-corner-cross="tl"]'),
+      tr: svgEl.querySelector<SVGPathElement>('[data-hb-corner-cross="tr"]'),
+      bl: svgEl.querySelector<SVGPathElement>('[data-hb-corner-cross="bl"]'),
+      br: svgEl.querySelector<SVGPathElement>('[data-hb-corner-cross="br"]'),
     },
     cornerDots: {
       tl: svgEl.querySelector<SVGRectElement>('[data-hb-corner-dot="tl"]'),
@@ -93,6 +104,35 @@ export function setLineSegment(
   } else {
     lineEl.removeAttribute("stroke-dasharray");
   }
+}
+
+export function setCrosshairPath(
+  pathEl: SVGPathElement | null,
+  cx: number,
+  cy: number,
+  span: number,
+  strokeColor: string,
+  arms?: JunctionArms,
+): void {
+  if (!pathEl) return;
+  if (span <= 0.3) {
+    pathEl.style.visibility = "hidden";
+    return;
+  }
+
+  const half = span * 0.5;
+  const d = buildJunctionPath(
+    cx,
+    cy,
+    arms ?? { left: half, right: half, up: half, down: half },
+  );
+  if (!d) {
+    pathEl.style.visibility = "hidden";
+    return;
+  }
+  pathEl.style.visibility = "";
+  pathEl.setAttribute("d", d);
+  pathEl.setAttribute("stroke", strokeColor);
 }
 
 export function setSquareRect(

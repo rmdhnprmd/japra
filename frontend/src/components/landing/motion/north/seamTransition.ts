@@ -16,7 +16,7 @@ const SHORT_LANDSCAPE_MQ = "(max-height: 519px)";
 
 /**
  * Sets up the unified `#modules` → `#architecture` blueprint seam transition:
- * - Phase 1 (unpinned lead-in): clips `#modules` down to navbar clearance while fading in the seam frame at `headerClearance`.
+ * - Phase 1 (unpinned lead-in): wipes the top shutter down to `MOD_01`'s existing top border without drawing an extra line.
  * - Phase 2–4 (pinned handover): 4 corners shrink in sync to center reticle, swap to `#architecture`,
  *   then expand symmetrically to unveil `#architecture` across `100svh`.
  * - Short landscape viewports (`max-height: 519px`) fall back to an unpinned wipe without overlap.
@@ -60,6 +60,38 @@ export function setupSeamTransition(
     );
     let leadProgress = 0;
     let pinProgress = 0;
+    let isStickyFrozen = false;
+
+    const getStickyStackItems = (): HTMLElement[] => {
+      const stackEl = modulesClipEl.querySelector<HTMLElement>("[data-modules-stack]");
+      if (!stackEl || stackEl.children.length < 2) return [];
+      return Array.from(stackEl.children).slice(0, -1) as HTMLElement[];
+    };
+
+    const applyStickyFreeze = (frozen: boolean) => {
+      if (!useTransformPin) return;
+      if (frozen === isStickyFrozen) return;
+      isStickyFrozen = frozen;
+
+      const items = getStickyStackItems();
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        if (frozen) {
+          const deltaY = metrics.stickyFreezeDeltas[i] ?? 0;
+          item.setAttribute("data-seam-frozen", "true");
+          item.style.position = "relative";
+          item.style.top = "0px";
+          item.style.transform = `translate3d(0, ${deltaY.toFixed(2)}px, 0)`;
+        } else {
+          item.removeAttribute("data-seam-frozen");
+          item.style.position = "sticky";
+          if (Number.isFinite(metrics.stickyTops[i])) {
+            item.style.top = `${metrics.stickyTops[i]}px`;
+          }
+          item.style.transform = "";
+        }
+      }
+    };
 
     const syncChromeTop = () => {
       chromeEl.style.top = `${Math.max(0, metrics.modulesH - metrics.vh)}px`;
@@ -75,6 +107,7 @@ export function setupSeamTransition(
         archClipEl,
         paintChrome,
         syncAnimLatch,
+        syncStickyFreeze: applyStickyFreeze,
       });
     };
 
@@ -89,6 +122,7 @@ export function setupSeamTransition(
       invalidateOnRefresh: true,
       refreshPriority: 1.25,
       onRefreshInit: () => {
+        applyStickyFreeze(false);
         metrics = measureSeamMetrics(
           pinEl,
           modulesEl,
@@ -142,6 +176,7 @@ export function setupSeamTransition(
     onStageReady();
 
     return () => {
+      applyStickyFreeze(false);
       leadTrigger.kill();
       pinTrigger.kill();
       clearSeamStyles(targets);

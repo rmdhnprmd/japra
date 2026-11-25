@@ -24,7 +24,7 @@ export function Logo({ className }: { className?: string }) {
       <span className="font-display text-[0.9375rem] font-semibold uppercase tracking-[0.06em]">
         Japra
       </span>
-      <span className="mono-tag border border-dotted border-line px-1.5 py-0.5 text-[0.625rem] tracking-[0.06em] text-muted">
+      <span className="mono-tag border border-solid border-line px-1.5 py-0.5 text-[0.625rem] tracking-[0.06em] text-muted">
         v1.0
       </span>
     </Link>

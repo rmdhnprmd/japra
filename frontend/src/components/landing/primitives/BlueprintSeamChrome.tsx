@@ -4,23 +4,23 @@ const SEAM_EDGES = [
   {
     edge: "top",
     className:
-      "absolute top-0 left-0 h-px w-full border-t border-dotted border-[var(--nc-border)]",
+      "absolute top-0 left-0 h-px w-full border-t border-solid border-[var(--nc-border)]",
   },
   {
     edge: "bottom",
     className:
-      "absolute top-0 left-0 h-px w-full border-t border-dotted border-[var(--nc-border)]",
+      "absolute top-0 left-0 h-px w-full border-t border-solid border-[var(--nc-border)]",
   },
   // 200% height anchored at -100% so Phase 1 top clearance above chromeEl connects cleanly
   {
     edge: "left",
     className:
-      "absolute -top-full left-0 h-[200%] w-px border-l border-dotted border-[var(--nc-border)]",
+      "absolute -top-full left-0 h-[200%] w-px border-l border-solid border-[var(--nc-border)]",
   },
   {
     edge: "right",
     className:
-      "absolute -top-full left-0 h-[200%] w-px border-l border-dotted border-[var(--nc-border)]",
+      "absolute -top-full left-0 h-[200%] w-px border-l border-solid border-[var(--nc-border)]",
   },
 ] as const;
 
@@ -31,13 +31,18 @@ const SEAM_BLADES = [
   { edge: "right", className: "inset-y-0 left-0 w-full" },
 ] as const;
 
-const SEAM_NODES = ["tl", "tr", "bl", "br"] as const;
+const SEAM_NODES = [
+  { key: "tl", mode: "corner-tl" },
+  { key: "tr", mode: "corner-tr" },
+  { key: "bl", mode: "corner-bl" },
+  { key: "br", mode: "corner-br" },
+] as const;
 
 /**
  * GPU-composited blueprint shutter & border overlay for `#modules` -> `#architecture`:
  * - Four opaque `var(--nc-bg)` shutter blades driven purely via `translate3d(...)` replace
  *   heavy `clip-path: inset(...)` passes on multi-viewport `#modules` / `#architecture` layers.
- * - Four 1px dotted lines and four 11x11 corner PixelXMarker nodes render crisp above the shutters.
+ * - Four 1px solid hairline edges and four 11x11 corner PixelXMarker nodes render crisp above the shutters.
  */
 export function BlueprintSeamChrome() {
   return (
@@ -60,13 +65,13 @@ export function BlueprintSeamChrome() {
           <div key={edge} data-seam-edge={edge} className={className} />
         ))}
 
-        {SEAM_NODES.map((node) => (
+        {SEAM_NODES.map(({ key, mode }) => (
           <span
-            key={node}
-            data-seam-node={node}
-            className="absolute top-0 left-0 grid size-[11px] place-items-center bg-[var(--nc-bg)] text-[var(--nc-fg)]"
+            key={key}
+            data-seam-node={key}
+            className="absolute top-0 left-0 grid size-[11px] place-items-center text-[var(--nc-crosshair,var(--nc-fg))]"
           >
-            <PixelXMarker />
+            <PixelXMarker mode={mode} />
           </span>
         ))}
       </div>

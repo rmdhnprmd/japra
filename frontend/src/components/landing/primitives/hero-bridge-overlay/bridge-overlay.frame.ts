@@ -58,22 +58,24 @@ export function computeBridgeOverlayFrame(
     curBottom - (1 - innerDockT) * Math.max(0, metrics.heroBottom - metrics.yBotDiv);
   const hBotY = Math.max(rawBotY, curTop);
 
-  // Dot-Fuse stroke dash & joint halo gap (starts at 1px dotted to match CSS border-dotted)
-  const dashGap = 1 * (1 - fuseT);
-  const dashOn = 1 + fuseT * 9;
-  const dashAttr = dashGap > 0.12 ? `${dashOn.toFixed(2)} ${dashGap.toFixed(2)}` : null;
-  const jointGap = 5.5 * (1 - clamp01(fuseT * 1.45));
+  // Continuous solid hairlines from Hero (--nc-border) into Bridge (--bridge-frame)
+  const dashAttr: string | null = null;
+  const jointGap = 0;
 
   // Color progression with zero opacity fade (Hero tokens -> Bridge frame & ink tokens)
   const fusePct = Math.round(fuseT * 100);
   const lineStroke = mixSrgbToken(
     "var(--bridge-frame)",
-    "var(--nc-border, rgba(175, 184, 194, 0.38))",
+    "var(--nc-border, rgba(175, 184, 194, 0.22))",
     fusePct,
   );
 
   const cornerPct = Math.round(cornerT * 100);
-  const cornerColor = mixSrgbToken("var(--bridge-ink)", "var(--nc-fg, #afb8c2)", cornerPct);
+  const cornerColor = mixSrgbToken(
+    "var(--bridge-ink)",
+    "var(--nc-crosshair, var(--nc-fg, #afb8c2))",
+    cornerPct,
+  );
 
   return {
     innerDockT,

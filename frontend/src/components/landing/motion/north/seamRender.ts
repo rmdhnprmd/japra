@@ -21,16 +21,19 @@ type RenderSeamParams = {
   archClipEl: HTMLElement;
   paintChrome: ChromePainter;
   syncAnimLatch: (active: boolean) => void;
+  syncStickyFreeze: (frozen: boolean) => void;
 };
 
 function setLayerState(
   el: HTMLElement,
   visible: boolean,
   pointerEvents: string,
+  frameOwned = false,
 ): void {
   el.style.opacity = visible ? "1" : "0";
   el.style.visibility = visible ? "" : "hidden";
   el.style.pointerEvents = pointerEvents;
+  el.toggleAttribute("data-seam-frame-owned", frameOwned);
   if (el.style.clipPath) {
     el.style.clipPath = "";
   }
@@ -48,6 +51,7 @@ export function renderSeamFrame({
   archClipEl,
   paintChrome,
   syncAnimLatch,
+  syncStickyFreeze,
 }: RenderSeamParams): void {
   const {
     pinW,
@@ -55,7 +59,9 @@ export function renderSeamFrame({
     bpLeft,
     bpRight,
     bpBottom,
-    headerClearance,
+    mod1AnchorTop,
+    mod1UnstuckTopAtPin,
+    modulesFrameTop,
     archFrameTop,
     archFrameBottom,
     leadDist,
@@ -64,6 +70,9 @@ export function renderSeamFrame({
   const isActive =
     (leadProgress > 0 && leadProgress < 1) || (pinProgress > 0 && pinProgress < 1);
   syncAnimLatch(isActive);
+  // Freeze sticky MOD_01..MOD_05 during transform pinning so they never double-translate
+  // downward inside `[data-seam-pin]` and detach from `edgeTop`.
+  syncStickyFreeze(pinProgress > 0);
 
   // Phase 1: unpinned lead-in while user scrolls the final ~leadDist of #modules
   if (pinProgress <= 0) {
@@ -81,26 +90,29 @@ export function renderSeamFrame({
     }
 
     const t = easeInOutCubic(Math.min(1, Math.max(0, leadProgress)));
-    const chromeTopVp = (1 - leadProgress) * leadDist;
-    const clipTopVp = lerp(0, headerClearance, t);
+    const remainingPx = (1 - leadProgress) * leadDist;
+    const chromeTopVp = remainingPx;
+    const mod1TopNow = Math.min(mod1AnchorTop, mod1UnstuckTopAtPin + remainingPx);
+    const clipTopVp = lerp(0, Math.max(0, mod1TopNow), t);
     const clipTopLocal = clipTopVp - chromeTopVp;
 
     setLayerState(modulesClipEl, true, "");
 
-    // Keep top edge & corner markers below navbar clearance so they never descend behind the glass header.
-    const frameTopLocal = headerClearance - chromeTopVp;
+    // Keep seam overlay edges hidden during Phase 1 so no extra cutoff line appears;
+    // the top shutter simply clears the sticky upper banner down to MOD_01's existing top border.
+    const frameTopLocal = mod1TopNow - chromeTopVp;
     paintChrome(
       { top: frameTopLocal, right: bpRight, bottom: bpBottom, left: bpLeft },
       pinW,
       vh,
-      { visible: true, opacity: t, maskMode: "top-only", topCut: clipTopLocal },
+      { visible: true, opacity: 0, maskMode: "top-only", topCut: clipTopLocal },
     );
     return;
   }
 
   // Phase 2-4: pinned handover
   const cx = (bpLeft + bpRight) * 0.5;
-  const cy = Math.round(lerp(headerClearance, vh, 0.5));
+  const cy = Math.round(lerp(modulesFrameTop, bpBottom, 0.5));
   const reticle: FrameRect = {
     top: cy - RETICLE_HALF_PX,
     right: cx + RETICLE_HALF_PX,
@@ -109,17 +121,17 @@ export function renderSeamFrame({
   };
 
   if (pinProgress < PHASE_2_END) {
-    // Phase 2: 4 corners shrink synchronously to center reticle
+    // Phase 2: 4 corners shrink synchronously from MOD_01..MOD_06 bounds to center reticle
     const t = easeInOutCubic(pinProgress / PHASE_2_END);
     const rect: FrameRect = {
-      top: lerp(headerClearance, reticle.top, t),
+      top: lerp(modulesFrameTop, reticle.top, t),
       right: lerp(bpRight, reticle.right, t),
       bottom: lerp(bpBottom, reticle.bottom, t),
       left: lerp(bpLeft, reticle.left, t),
     };
 
-    setLayerState(modulesClipEl, true, "");
-    setLayerState(archClipEl, false, "none");
+    setLayerState(modulesClipEl, true, "", true);
+    setLayerState(archClipEl, false, "none", false);
     paintChrome(rect, pinW, vh, { visible: true, maskMode: "frame" });
     return;
   }
@@ -128,8 +140,8 @@ export function renderSeamFrame({
     // Phase 3: seamless handover at center reticle
     const showArch = pinProgress >= PHASE_3_HANDOVER;
 
-    setLayerState(modulesClipEl, !showArch, "none");
-    setLayerState(archClipEl, showArch, showArch ? "auto" : "none");
+    setLayerState(modulesClipEl, !showArch, "none", !showArch);
+    setLayerState(archClipEl, showArch, showArch ? "auto" : "none", showArch);
     paintChrome(reticle, pinW, vh, { visible: true, maskMode: "frame" });
     return;
   }
@@ -144,15 +156,15 @@ export function renderSeamFrame({
       left: lerp(reticle.left, bpLeft, t),
     };
 
-    setLayerState(modulesClipEl, false, "none");
-    setLayerState(archClipEl, true, "auto");
+    setLayerState(modulesClipEl, false, "none", false);
+    setLayerState(archClipEl, true, "auto", true);
     paintChrome(rect, pinW, vh, { visible: true, maskMode: "frame" });
     return;
   }
 
   // Settled at 100%: unmasked #architecture
-  setLayerState(modulesClipEl, false, "none");
-  setLayerState(archClipEl, true, "auto");
+  setLayerState(modulesClipEl, false, "none", false);
+  setLayerState(archClipEl, true, "auto", false);
   paintChrome(
     { top: archFrameTop, right: bpRight, bottom: bpBottom, left: bpLeft },
     pinW,

@@ -50,10 +50,16 @@ function positionBlade(
 function resetClipLayer(el: HTMLElement | null): void {
   if (!el) return;
   el.removeAttribute("data-seam-anim");
+  el.removeAttribute("data-seam-frame-owned");
   el.style.clipPath = "";
   el.style.opacity = "";
   el.style.visibility = "";
   el.style.pointerEvents = "";
+  el.querySelectorAll<HTMLElement>("[data-seam-frozen]").forEach((item) => {
+    item.removeAttribute("data-seam-frozen");
+    item.style.position = "sticky";
+    item.style.transform = "";
+  });
 }
 
 /**
@@ -116,17 +122,17 @@ export function createChromePainter(chromeEl: HTMLElement): ChromePainter {
 
     const clipH = `inset(-1px ${Math.max(0, fullW - rect.right).toFixed(1)}px -1px ${Math.max(0, rect.left).toFixed(1)}px)`;
     // Vertical edges span [-fullH, +fullH] (200% height at -top-full) so rect.top < 0 stays unclipped.
-    const clipV = `inset(${Math.max(0, fullH + rect.top).toFixed(1)}px -1px ${Math.max(0, fullH - rect.bottom).toFixed(1)}px -1px)`;
+    const clipV = `inset(${Math.max(0, fullH + rect.top).toFixed(1)}px -1px ${Math.max(0, fullH - (rect.bottom + 1)).toFixed(1)}px -1px)`;
 
     positionEdge(edgeTop, `translate3d(0, ${rect.top.toFixed(1)}px, 0)`, clipH);
     positionEdge(edgeBottom, `translate3d(0, ${rect.bottom.toFixed(1)}px, 0)`, clipH);
     positionEdge(edgeLeft, `translate3d(${rect.left.toFixed(1)}px, 0, 0)`, clipV);
-    positionEdge(edgeRight, `translate3d(${rect.right.toFixed(1)}px, 0, 0)`, clipV);
+    positionEdge(edgeRight, `translate3d(${(rect.right - 1).toFixed(1)}px, 0, 0)`, clipV);
 
-    positionNode(nodeTL, rect.left, rect.top);
-    positionNode(nodeTR, rect.right, rect.top);
-    positionNode(nodeBL, rect.left, rect.bottom);
-    positionNode(nodeBR, rect.right, rect.bottom);
+    positionNode(nodeTL, rect.left + 0.5, rect.top + 0.5);
+    positionNode(nodeTR, rect.right - 0.5, rect.top + 0.5);
+    positionNode(nodeBL, rect.left + 0.5, rect.bottom + 0.5);
+    positionNode(nodeBR, rect.right - 0.5, rect.bottom + 0.5);
   };
 }
 
