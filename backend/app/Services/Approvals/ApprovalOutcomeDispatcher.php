@@ -56,6 +56,7 @@ final class ApprovalOutcomeDispatcher
             'SO', 'SALES_ORDER' => $this->handleSalesOrder($item, $outcome, $actor),
             'CUSTOMER_CREDIT_LIMIT' => $this->handleCustomerCreditLimit($item, $outcome),
             'CREDIT_NOTE' => $this->handleCreditNote($item, $outcome, $actor),
+            'PAYROLL_FINAL' => $this->container->make(PayrollApprovalOutcomeHandler::class)->handle($item, $outcome, $actor, $input, $ipAddress),
             default => null,
         };
     }

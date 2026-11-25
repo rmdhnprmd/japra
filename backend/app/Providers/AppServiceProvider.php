@@ -7,8 +7,11 @@ namespace App\Providers;
 use App\Auth\TenantAwareUserProvider;
 use App\Models\Sanctum\PersonalAccessToken;
 use App\Services\TenantContext;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Sanctum\Sanctum;
 
@@ -26,5 +29,10 @@ class AppServiceProvider extends ServiceProvider
         });
 
         Sanctum::usePersonalAccessTokenModel(PersonalAccessToken::class);
+
+        // Tier 0 public security endpoints (max 3 decisions/hour/IP per Tech 08 §2 & Tech 11 §2.1)
+        RateLimiter::for('tier0-public', static function (Request $request): Limit {
+            return Limit::perHour(3)->by((string) $request->ip());
+        });
     }
 }

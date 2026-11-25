@@ -36,6 +36,12 @@ final class SystemCoaCatalog
 
     public const VAT_OUTPUT = '2110';
 
+    public const PAYROLL_PAYABLE = '2120';
+
+    public const PPH21_PAYABLE = '2121';
+
+    public const BPJS_PAYABLE = '2122';
+
     public const INTERBRANCH_DUE_TO = '2190';
 
     public const PAID_IN_CAPITAL = '3101';
@@ -58,6 +64,10 @@ final class SystemCoaCatalog
 
     public const BAD_DEBT_EXPENSE = '6105';
 
+    public const SALARY_EXPENSE = '6201';
+
+    public const BPJS_EMPLOYER_EXPENSE = '6202';
+
     /**
      * @return array<string, array{name: string, type: string, interbranch: bool}>
      */
@@ -76,6 +86,9 @@ final class SystemCoaCatalog
             self::AP => ['name' => 'Utang Usaha', 'type' => 'LIABILITY', 'interbranch' => false],
             self::GRN_CLEARING => ['name' => 'Utang Penerimaan Belum Ditagih (GRN Clearing)', 'type' => 'LIABILITY', 'interbranch' => false],
             self::VAT_OUTPUT => ['name' => 'Utang Pajak / PPN Keluaran', 'type' => 'LIABILITY', 'interbranch' => false],
+            self::PAYROLL_PAYABLE => ['name' => 'Hutang Gaji Tertunda', 'type' => 'LIABILITY', 'interbranch' => false],
+            self::PPH21_PAYABLE => ['name' => 'Hutang PPh 21 Karyawan', 'type' => 'LIABILITY', 'interbranch' => false],
+            self::BPJS_PAYABLE => ['name' => 'Hutang Iuran BPJS', 'type' => 'LIABILITY', 'interbranch' => false],
             self::INTERBRANCH_DUE_TO => ['name' => 'Utang Antar Cabang (Due To)', 'type' => 'LIABILITY', 'interbranch' => true],
             self::PAID_IN_CAPITAL => ['name' => 'Modal Disetor', 'type' => 'EQUITY', 'interbranch' => false],
             self::OPENING_BALANCE_EQUITY => ['name' => 'Opening Balance Equity', 'type' => 'EQUITY', 'interbranch' => false],
@@ -87,6 +100,8 @@ final class SystemCoaCatalog
             self::BANK_ADMIN_EXPENSE => ['name' => 'Beban Administrasi Bank', 'type' => 'EXPENSE', 'interbranch' => false],
             self::OPERATING_EXPENSE => ['name' => 'Beban Operasional Umum', 'type' => 'EXPENSE', 'interbranch' => false],
             self::BAD_DEBT_EXPENSE => ['name' => 'Beban Piutang Tak Tertagih', 'type' => 'EXPENSE', 'interbranch' => false],
+            self::SALARY_EXPENSE => ['name' => 'Beban Gaji & Tunjangan', 'type' => 'EXPENSE', 'interbranch' => false],
+            self::BPJS_EMPLOYER_EXPENSE => ['name' => 'Beban BPJS Perusahaan', 'type' => 'EXPENSE', 'interbranch' => false],
         ];
     }
 

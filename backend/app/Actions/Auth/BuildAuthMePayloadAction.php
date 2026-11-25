@@ -7,6 +7,7 @@ namespace App\Actions\Auth;
 use App\Models\BusinessUnit;
 use App\Models\DeputyAssignment;
 use App\Models\User;
+use App\Services\Rbac\BranchRoleDirectoryService;
 use App\Services\TenantContext;
 use App\Services\Workspace\WorkspaceQuotaService;
 
@@ -18,6 +19,7 @@ final class BuildAuthMePayloadAction
 {
     public function __construct(
         private readonly WorkspaceQuotaService $quotaService,
+        private readonly BranchRoleDirectoryService $roleDirectory,
     ) {}
 
     /**
@@ -168,6 +170,9 @@ final class BuildAuthMePayloadAction
                     'can_inter_unit_requisition' => $canInterUnitRequisition,
                     'active_inventory_units_count' => $activeInventoryUnitsCount,
                     'union_active_modules' => $unionActiveModules,
+                    'branch_has_hr_or_accountant' => $user->branch_id !== null
+                        ? $this->roleDirectory->hasActiveHrOrAccountant($user->tenant_id, $user->branch_id)
+                        : true,
                 ],
             ],
             'connection' => $context->connectionName(),

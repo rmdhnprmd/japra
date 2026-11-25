@@ -24,6 +24,13 @@ final class PurgeSampleDataAction
     private const SAMPLE_TABLES_IN_DELETE_ORDER = [
         'journal_entry_lines',
         'journal_entries',
+        'payout_batch_items',
+        'payout_batches',
+        'payroll_batch_items',
+        'payroll_batches',
+        'leave_requests',
+        'attendances',
+        'work_shifts',
         'pos_order_lines',
         'pos_orders',
         'pos_shift_events',

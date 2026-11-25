@@ -104,14 +104,44 @@ final class DecideApprovalAction
         $hardCap = $rule !== null ? (float) $rule->hard_cap : ApprovalWorkflowService::DEFAULT_HARD_CAP;
         $amount = (float) $item->amount;
 
-        // 8. Anti-Self-Approval Guard (with explicit Light-profile Single-Owner Override path for TA)
+        // 8. Anti-Self-Approval Guard (with explicit Light-profile Single-Owner Override and Solo-Admin Payroll paths)
         $singleOwnerOverrideUsed = false;
         if ($item->maker_user_id === $actor->id) {
-            $overrideCheck = $this->overrideValidator->validate($tenant, $actor, $item, $isTa, $amount, $hardCap, $input);
-            if (! $overrideCheck['ok']) {
-                return $overrideCheck;
+            $activeAdminsCount = $isTa ? $this->roleDirectory->countActiveTenantAdmins($tenant->id) : 0;
+
+            if ($item->is_payroll_final) {
+                if ($item->payroll_sub_batch === 'OWNER' && $isTa && $activeAdminsCount < 2) {
+                    // Solo-Admin Owner Payroll proceeds into PayrollApprovalOutcomeHandler:
+                    // STRICT issues a 256-bit Auditor Challenge (AWAITING_AUDITOR_SIGN_OFF);
+                    // LIGHT enforces Verified Auditor Email + Online PIN.
+                } elseif ($item->payroll_sub_batch === 'EXECUTIVE' && $isTa && $activeAdminsCount < 2) {
+                    // Only Tenant Admin is authorized to process Executive salaries in a Solo-Admin workspace.
+                } else {
+                    return [
+                        'ok' => false,
+                        'status' => Response::HTTP_FORBIDDEN,
+                        'block' => new StructuredBlockPayload(
+                            ruleCode: \App\Enums\SecurityErrorCode::PAYROLL_SELF_ACTION_BLOCKED,
+                            responseCategory: 'BLOCK',
+                            i18nKey: 'security.error.payroll_self_action_blocked',
+                            userMessage: $item->payroll_sub_batch === 'OWNER'
+                                ? 'Multi-Admin policy: a Co-Admin must approve Owner Payroll sub-batches.'
+                                : 'Payroll self-approval is strictly blocked.',
+                            nextStepActor: $activeAdminsCount >= 2 ? 'CO_ADMIN' : 'TENANT_ADMIN',
+                            auditMetadata: [
+                                'approval_item_id' => $item->id,
+                                'payroll_sub_batch' => $item->payroll_sub_batch,
+                            ],
+                        ),
+                    ];
+                }
+            } else {
+                $overrideCheck = $this->overrideValidator->validate($tenant, $actor, $item, $isTa, $amount, $hardCap, $input);
+                if (! $overrideCheck['ok']) {
+                    return $overrideCheck;
+                }
+                $singleOwnerOverrideUsed = true;
             }
-            $singleOwnerOverrideUsed = true;
         }
 
         // 9. In-Flight Rule Re-Evaluation for Level 1 Branch Manager (PRD 03 §6.3 item 6)

@@ -14,6 +14,12 @@ use App\Http\Controllers\Finance\FinancialReportController;
 use App\Http\Controllers\Finance\JournalController;
 use App\Http\Controllers\Finance\ShortageClaimController;
 use App\Http\Controllers\Finance\TaxAmendmentController;
+use App\Http\Controllers\Hr\AttendanceController;
+use App\Http\Controllers\Hr\LeaveController;
+use App\Http\Controllers\Hr\PayrollController;
+use App\Http\Controllers\Hr\ShiftController;
+use App\Http\Controllers\Hr\StaffController;
+use App\Http\Controllers\Public\AuditorOversightController;
 use App\Http\Controllers\Inventory\BranchTransferController;
 use App\Http\Controllers\Inventory\DeliveryOrderController;
 use App\Http\Controllers\Inventory\ProductController;
@@ -46,6 +52,14 @@ Route::get('/health', static fn () => response()->json([
     'service' => 'japra-erp-api',
     'timestamp' => now()->toIso8601String(),
 ]));
+
+// Tier 0 Public Solo-Admin Strict Auditor Oversight (256-bit one-time token + Turnstile + 3/hr/IP throttle)
+Route::prefix('public/auditor-oversight')
+    ->middleware(['throttle:tier0-public'])
+    ->group(function (): void {
+        Route::get('/{token}', [AuditorOversightController::class, 'show']);
+        Route::post('/{token}/decide', [AuditorOversightController::class, 'decide']);
+    });
 
 // Path 1 & Path 2: Tenant Portal Authentication (app.japra.com)
 Route::prefix('auth')->group(function (): void {
@@ -260,6 +274,36 @@ Route::prefix('finance')
         Route::post('/shortage-claims/{claimId}/cash-settlement', [ShortageClaimController::class, 'cashSettlement'])->middleware('idempotent');
         Route::post('/shortage-claims/{claimId}/payroll-deduction', [ShortageClaimController::class, 'payrollDeduction']);
         Route::post('/shortage-claims/{claimId}/request-write-off', [ShortageClaimController::class, 'requestWriteOff']);
+    });
+
+// Sprint 4: HR & Multi-Sub-Batch Payroll (RLS + Anti-Self-Action + PPh21/BPJS + PP36/2021 + Auditor Oversight)
+Route::prefix('hr')
+    ->middleware(['auth:sanctum,web', 'tenant.scope', 'workspace.status'])
+    ->group(function (): void {
+        Route::get('/staff', [StaffController::class, 'index']);
+        Route::post('/staff', [StaffController::class, 'store']);
+        Route::patch('/staff/{employeeId}', [StaffController::class, 'update']);
+        Route::post('/staff/{employeeId}/reset-credentials', [StaffController::class, 'resetCredentials']);
+
+        Route::get('/attendance', [AttendanceController::class, 'index']);
+        Route::post('/attendance', [AttendanceController::class, 'store']);
+        Route::post('/attendance/{attendanceId}/verify', [AttendanceController::class, 'verify']);
+
+        Route::get('/shifts', [ShiftController::class, 'index']);
+        Route::post('/shifts', [ShiftController::class, 'store']);
+        Route::patch('/shifts/{shiftId}', [ShiftController::class, 'update']);
+
+        Route::get('/leave', [LeaveController::class, 'index']);
+        Route::post('/leave', [LeaveController::class, 'store']);
+        Route::post('/leave/{leaveId}/decide', [LeaveController::class, 'decide']);
+
+        Route::get('/payroll/batches', [PayrollController::class, 'index']);
+        Route::post('/payroll/batches', [PayrollController::class, 'store'])->middleware('idempotent');
+        Route::get('/payroll/batches/{batchId}', [PayrollController::class, 'show']);
+        Route::post('/payroll/batches/{batchId}/submit', [PayrollController::class, 'submit']);
+        Route::post('/payroll/batches/{batchId}/verify', [PayrollController::class, 'verify'])->middleware('idempotent');
+        Route::post('/payroll/batches/{batchId}/disburse', [PayrollController::class, 'disburse'])->middleware('idempotent');
+        Route::post('/payroll/batches/{batchId}/retry-failed-payouts', [PayrollController::class, 'retryFailedPayouts'])->middleware('idempotent');
     });
 
 // Sprint 2A: Self-Service Profile > Security (All authenticated ERP roles)

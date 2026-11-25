@@ -45,10 +45,21 @@ final class SubmitApprovalAction
     ): array {
         $maker->loadMissing('roles');
 
-        // 1. Strict TA cannot initiate branch transactions outside Trial sandbox (PRD 06 §6.9)
-        $strictBlock = $this->sodEngine->strictTaCreateBlocked($tenant, $maker);
-        if ($strictBlock !== null) {
-            return ['ok' => false, 'status' => Response::HTTP_FORBIDDEN, 'block' => $strictBlock];
+        $subjectType = strtoupper((string) $input['subject_type']);
+        $amount = (float) ($input['amount'] ?? 0);
+        $isPayrollFinal = (bool) ($input['is_payroll_final'] ?? ($subjectType === 'PAYROLL_FINAL'));
+        $payrollSubBatch = isset($input['payroll_sub_batch']) && $input['payroll_sub_batch'] !== ''
+            ? strtoupper((string) $input['payroll_sub_batch'])
+            : ($isPayrollFinal ? 'REGULAR' : null);
+        $isPeriodReopen = (bool) ($input['is_period_reopen'] ?? ($subjectType === 'PERIOD_REOPEN'));
+        $hasAnomalyFlag = (bool) ($input['has_anomaly_flag'] ?? false);
+
+        // 1. Strict TA cannot initiate branch transactions outside Trial sandbox (except TA-only Executive/Owner payroll)
+        if (! ($isPayrollFinal && in_array($payrollSubBatch, ['EXECUTIVE', 'OWNER'], true))) {
+            $strictBlock = $this->sodEngine->strictTaCreateBlocked($tenant, $maker);
+            if ($strictBlock !== null) {
+                return ['ok' => false, 'status' => Response::HTTP_FORBIDDEN, 'block' => $strictBlock];
+            }
         }
 
         // 2. Branch-scoped makers can only submit for their own branch
@@ -59,15 +70,6 @@ final class SubmitApprovalAction
                 'block' => $this->sodEngine->branchContextMismatch($maker->branch_id, $branch->id),
             ];
         }
-
-        $subjectType = strtoupper((string) $input['subject_type']);
-        $amount = (float) ($input['amount'] ?? 0);
-        $isPayrollFinal = (bool) ($input['is_payroll_final'] ?? ($subjectType === 'PAYROLL_FINAL'));
-        $payrollSubBatch = isset($input['payroll_sub_batch']) && $input['payroll_sub_batch'] !== ''
-            ? strtoupper((string) $input['payroll_sub_batch'])
-            : ($isPayrollFinal ? 'REGULAR' : null);
-        $isPeriodReopen = (bool) ($input['is_period_reopen'] ?? ($subjectType === 'PERIOD_REOPEN'));
-        $hasAnomalyFlag = (bool) ($input['has_anomaly_flag'] ?? false);
 
         $rule = $workflow->resolveRule($tenant->id, $subjectType);
         $managerLimit = $rule !== null ? (float) $rule->manager_limit : ApprovalWorkflowService::DEFAULT_MANAGER_LIMIT;

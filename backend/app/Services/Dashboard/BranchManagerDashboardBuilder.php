@@ -108,6 +108,18 @@ final class BranchManagerDashboardBuilder
             ->whereIn('status', ['OPEN', 'PARTIALLY_SETTLED'])
             ->count();
 
+        $activeStaffCount = (int) DB::table('employees')
+            ->where('tenant_id', $tenant->id)
+            ->where('branch_id', $branch->id)
+            ->where('status', 'ACTIVE')
+            ->count();
+
+        $pendingLeaveCount = (int) DB::table('leave_requests')
+            ->where('tenant_id', $tenant->id)
+            ->where('branch_id', $branch->id)
+            ->where('status', 'PENDING')
+            ->count();
+
         return [
             'view_mode' => 'BRANCH_MANAGER',
             'payroll_data_excluded' => true, // Zero payroll PII guarantee (PRD 17 §4.3)
@@ -130,6 +142,8 @@ final class BranchManagerDashboardBuilder
                 'open_ap_balance' => round($openApBalance, 4),
                 'open_ar_balance' => round($openArBalance, 4),
                 'open_shortage_claims_count' => $openShortageClaims,
+                'active_staff_count' => $activeStaffCount,
+                'pending_leave_requests_count' => $pendingLeaveCount,
             ],
             'critical_stock_items' => $criticalStock,
         ];

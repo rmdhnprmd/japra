@@ -144,6 +144,58 @@ final class OperationalStaffDashboardBuilder
                 'count' => $openClaims,
                 'href' => '/finance/periods',
             ];
+
+            $payrollActionable = (int) DB::table('payroll_batches')
+                ->where('tenant_id', $tenant->id)
+                ->when($branchId !== null, static fn ($q) => $q->where('branch_id', $branchId))
+                ->where('batch_scope', 'REGULAR_STAFF')
+                ->whereIn('status', ['SUBMITTED', 'APPROVED_FOR_DISBURSEMENT', 'PARTIALLY_FAILED_DISBURSEMENT'])
+                ->count();
+            $tasks[] = [
+                'module' => 'HR_PAYROLL',
+                'title' => 'Regular Staff Payroll Verify / Disburse',
+                'count' => $payrollActionable,
+                'href' => '/hr/payroll',
+            ];
+        }
+
+        if (in_array('HR_PAYROLL', $roles, true)) {
+            $pendingLeaves = (int) DB::table('leave_requests')
+                ->where('tenant_id', $tenant->id)
+                ->when($branchId !== null, static fn ($q) => $q->where('branch_id', $branchId))
+                ->where('status', 'PENDING')
+                ->count();
+            $tasks[] = [
+                'module' => 'HR_PAYROLL',
+                'title' => 'Pending Staff Leave Requests',
+                'count' => $pendingLeaves,
+                'href' => '/hr/leave',
+            ];
+
+            $pendingAttendances = (int) DB::table('attendances')
+                ->where('tenant_id', $tenant->id)
+                ->when($branchId !== null, static fn ($q) => $q->where('branch_id', $branchId))
+                ->where('verification_status', 'PENDING')
+                ->count();
+            $tasks[] = [
+                'module' => 'HR_PAYROLL',
+                'title' => 'Unverified Attendance Logs',
+                'count' => $pendingAttendances,
+                'href' => '/hr/attendance',
+            ];
+
+            $draftPayrolls = (int) DB::table('payroll_batches')
+                ->where('tenant_id', $tenant->id)
+                ->when($branchId !== null, static fn ($q) => $q->where('branch_id', $branchId))
+                ->where('batch_scope', 'REGULAR_STAFF')
+                ->whereIn('status', ['DRAFT', 'REJECTED'])
+                ->count();
+            $tasks[] = [
+                'module' => 'HR_PAYROLL',
+                'title' => 'Draft Regular Payroll Batches',
+                'count' => $draftPayrolls,
+                'href' => '/hr/payroll',
+            ];
         }
 
         $tasks[] = [

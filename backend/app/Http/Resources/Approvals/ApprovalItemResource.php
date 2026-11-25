@@ -43,8 +43,14 @@ class ApprovalItemResource extends JsonResource
         $isMaker = $item->maker_user_id === $this->actor->id;
         $canSingleOwnerOverride = $this->isTa
             && $isMaker
+            && ! $item->is_payroll_final
             && $this->tenant->sod_profile === 'LIGHT'
             && ($this->tenant->single_owner_override_enabled || $item->requires_single_owner_override);
+        $canSoloPayrollOwnerApprove = $this->isTa
+            && $isMaker
+            && $item->is_payroll_final
+            && in_array($item->payroll_sub_batch, ['OWNER', 'EXECUTIVE'], true);
+        $actionPayload = is_array($item->action_payload) ? $item->action_payload : [];
 
         $cumulativeAgeHours = $item->first_submitted_at !== null
             ? round($item->first_submitted_at->diffInMinutes($now) / 60, 1)
@@ -82,12 +88,17 @@ class ApprovalItemResource extends JsonResource
             'is_payroll_final' => (bool) $item->is_payroll_final,
             'payroll_sub_batch' => $item->payroll_sub_batch,
             'is_period_reopen' => (bool) $item->is_period_reopen,
+            'auditor_oversight' => $item->is_payroll_final && ! empty($actionPayload['requires_auditor_oversight']) ? [
+                'requires_auditor_oversight' => true,
+                'auditor_challenge_expires_at' => $actionPayload['auditor_challenge_expires_at'] ?? null,
+                'dev_auditor_token' => $actionPayload['dev_auditor_token'] ?? null,
+            ] : null,
             'bulk_eligible' => $isActive && $this->bulkCheck['eligible'] && ! $isMaker,
             'bulk_ineligible_reason' => $this->bulkCheck['reason'] ?? ($isMaker ? 'Maker cannot bulk-approve own transaction.' : null),
             'is_maker' => $isMaker,
             'can_approve' => $isActive
                 && $this->tenant->status !== 'SUSPENDED_READ_ONLY'
-                && (! $isMaker || $canSingleOwnerOverride)
+                && (! $isMaker || $canSingleOwnerOverride || $canSoloPayrollOwnerApprove)
                 && ($this->isTa || $this->isDeputy || ((int) $item->tier_level === 1 && $this->actor->hasRole('BRANCH_MANAGER'))),
             'can_resubmit' => $isMaker && $item->status === 'REQUEST_CHANGES',
             'timeline' => is_array($item->timeline) ? $item->timeline : [],

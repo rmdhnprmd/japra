@@ -211,6 +211,30 @@ final class ExecutiveDashboardBuilder
             ->whereIn('status', ['OPEN', 'PARTIALLY_SETTLED'])
             ->count();
 
+        $activeEmployeesCount = (int) DB::table('employees')
+            ->where('tenant_id', $tenant->id)
+            ->where('status', 'ACTIVE')
+            ->count();
+
+        $pendingPayrollBatchesCount = (int) DB::table('payroll_batches')
+            ->where('tenant_id', $tenant->id)
+            ->whereIn('status', [
+                'DRAFT',
+                'SUBMITTED',
+                'VERIFIED',
+                'VERIFIED_BY_ACCOUNTANT',
+                'PENDING_APPROVAL',
+                'AWAITING_AUDITOR_SIGN_OFF',
+                'APPROVED_FOR_DISBURSEMENT',
+                'PARTIALLY_FAILED_DISBURSEMENT',
+            ])
+            ->count();
+
+        $awaitingAuditorOversightCount = (int) DB::table('payroll_batches')
+            ->where('tenant_id', $tenant->id)
+            ->where('status', 'AWAITING_AUDITOR_SIGN_OFF')
+            ->count();
+
         return [
             'view_mode' => 'EXECUTIVE_TA',
             'analytics_connection' => $this->tenantContext->connectionName() ?? 'pgsql_read',
@@ -227,6 +251,9 @@ final class ExecutiveDashboardBuilder
                 'open_ap_balance' => round($openApBalance, 4),
                 'open_ar_balance' => round($openArBalance, 4),
                 'open_shortage_claims_count' => $openShortageClaims,
+                'active_employees_count' => $activeEmployeesCount,
+                'pending_payroll_batches_count' => $pendingPayrollBatchesCount,
+                'awaiting_auditor_oversight_count' => $awaitingAuditorOversightCount,
             ],
             'cash_by_branch' => $cashByBranch,
             'sod_warnings' => $sodWarnings,
