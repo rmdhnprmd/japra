@@ -121,7 +121,7 @@ Seluruh kode non-SoD di luar 24 `RuleCode` disinkronkan 1:1 antara enum PHP (`ba
 2. **`PeriodLockErrorCode`** *(Pre-Lock Period Guard — HTTP `422 Unprocessable Entity`, 0-Override)*:
    * `PRE_LOCK_POS_OPEN_SHIFT`: Masih terdapat shift terminal POS fisik berstatus `OPEN`.
    * `PRE_LOCK_UNSYNCED_OFFLINE_TX`: Perangkat POS aktif belum menyelesaikan sinkronisasi antrean lokal.
-   * `PRE_LOCK_PENDING_ANOMALIES`: Masih ada batch karantina `Failed`/`PENDING_REVIEW`, review opname konkuren pending, atau `pos_order_anomaly_audits` berstatus `PENDING_AUDIT` (termasuk `QRIS_LATE_SETTLEMENT_CONFLICT`).
+   * `PRE_LOCK_PENDING_ANOMALIES`: Masih ada batch karantina `Failed`/`PENDING_REVIEW`, review opname konkuren pending, atau `pos_order_anomaly_audits` berstatus `PENDING_AUDIT` (termasuk `QRIS_LATE_SETTLEMENT_CONFLICT` dan `FLAG_MANUAL_CLOCK_CALIBRATED`).
    * `REOPEN_WINDOW_EXPIRED`: Jendela darurat buka periode 48 jam telah berakhir.
 3. **`ComplianceWorkflowStatus`**:
    * `REOPEN_REJECTED_BY_COMPLIANCE`: Status terminal penolakan permohonan *Reopen Period* ke-3+ oleh tim kepatuhan platform.
@@ -132,7 +132,7 @@ Seluruh kode non-SoD di luar 24 `RuleCode` disinkronkan 1:1 antara enum PHP (`ba
    * `EXPIRED_SANDBOX_DRAFT`: Auto-void draf transaksi Trial setelah masa tenggang 7 hari kalender pasca-upgrade berbayar.
 5. **`InventorySyncEventCode` (`200 OK`) & `SecurityAuditEventType`**:
    * `InventorySyncEventCode`: `OPNAME_CONCURRENT_OFFLINE_TX` (penyesuaian baseline opname otomatis tanpa error) dan `SHIFT_CLOSED_OFFLINE` (event tutup shift offline kasir masuk ke `pos_sync_inbox`).
-   * `SecurityAuditEventType`: `TAX_RETROACTIVE_AMENDMENT_REQUIRED`, `STAFF_CREDENTIAL_RESET_BY_BM`, `OWNER_PAYROLL_AUDITOR_SIGNED`, `OWNER_PAYROLL_AUDITOR_REJECTED`, `QRIS_OFFLINE_ABORT_FALLBACK`, dan `QRIS_LATE_SETTLEMENT_CONFLICT`.
+   * `SecurityAuditEventType`: `TAX_RETROACTIVE_AMENDMENT_REQUIRED`, `STAFF_CREDENTIAL_RESET_BY_BM`, `OWNER_PAYROLL_AUDITOR_SIGNED`, `OWNER_PAYROLL_AUDITOR_REJECTED`, `QRIS_OFFLINE_ABORT_FALLBACK`, `QRIS_LATE_SETTLEMENT_CONFLICT`, dan `FLAG_MANUAL_CLOCK_CALIBRATED`.
 6. **`SubscriptionQuotaErrorCode` (`403`)**:
    * `POS_DEVICE_QUOTA_EXCEEDED`, `BRANCH_QUOTA_EXCEEDED`, `UNIT_QUOTA_EXCEEDED`: Penolakan penambahan di atas kuota paket langganan.
 

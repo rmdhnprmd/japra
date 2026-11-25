@@ -82,14 +82,23 @@ Alur standar: Draf disiapkan oleh Staf Gudang Asal (`Create`) → Disetujui dan 
 * **Pemantauan Umur Barang (*In-Transit Stock Aging*)**:
   * Sistem mengirim pengingat otomatis ke cabang tujuan pada **$+3\text{ hari kerja}$** dan **$+7\text{ hari kerja}$**.
   * Jika barang belum diterima setelah **$+7\text{ hari kerja}$**, sistem otomatis mengeskalasikan dokumen ke Tenant Admin untuk investigasi pengiriman tertunda.
-* **Penanganan Selisih Pengiriman**:
-  * **Penerimaan Kurang ($\text{Fisik Diterima} < \text{Dikirim}$)**: Sistem memasukkan fisik diterima ke stok cabang tujuan, menahan selisih di akun transit, dan meminta Tenant Admin memilih 1 dari 3 opsi alokasi:
-    1. `Charge Origin Branch` (Membebankan ke cabang asal).
-    2. `Charge Destination Branch` (Membebankan ke cabang tujuan).
-    3. `Record as Logistics / Insurance Claim Receivable` (Klaim asuransi/ekspedisi).
+* **Penanganan Selisih Pengiriman & Jurnal Detail**:
+  * **Harga Transfer & Eliminasi Konsolidasi (Gate 1)**: Seluruh transfer antar-cabang dan antar-unit dalam satu badan hukum (PT/CV) menggunakan **Moving Average Cost cabang asal (0% markup internal)** agar tidak menimbulkan laba belum terealisasi. Saat `Approve & Dispatch`: Cabang Asal mencatat `Debit: Inter-Branch Due From`, `Credit: Inventory`; Cabang Tujuan mencatat `Debit: In-Transit Inventory`, `Credit: Inter-Branch Due To`. Saat `Receive` utuh: Cabang Tujuan mencatat `Debit: Inventory`, `Credit: In-Transit Inventory`. Laporan konsolidasi Tenant Admin otomatis **mengeliminasi pasangan saldo `Due To` dan `Due From`** antar-cabang/antar-unit.
+  * **Penerimaan Kurang ($\text{Fisik Diterima} < \text{Dikirim}$)**: Sistem memasukkan fisik diterima ke stok cabang tujuan, menahan selisih di `In-Transit Inventory`, dan meminta Tenant Admin memilih 1 dari 3 opsi alokasi beserta jurnal otomatisnya:
+    1. **`Charge Origin Branch`**: Cabang Asal membukukan `Debit: Beban Selisih Pengiriman Stok`, `Credit: Inter-Branch Due From`; Cabang Tujuan membalik `Debit: Inter-Branch Due To`, `Credit: In-Transit Inventory`.
+    2. **`Charge Destination Branch`**: Cabang Tujuan membukukan `Debit: Beban Selisih Pengiriman Stok`, `Credit: In-Transit Inventory`.
+    3. **`Record as Logistics / Insurance Claim Receivable`**: Cabang penanggung membukukan `Debit: Piutang Klaim Ekspedisi / Asuransi`, `Credit: In-Transit Inventory`.
   * **Penerimaan Berlebih (*Over-Received*, $\text{Fisik Diterima} > \text{Dikirim}$)**: Sistem menolak penambahan stok otomatis, menandai dokumen sebagai `Over-received`, dan mengeskalasi keputusan ke antrean `Approvals > Needs my decision` milik Tenant Admin dengan 2 opsi eksplisit:
-    1. **`Accept Excess & Adjust Origin`**: Menyetujui kelebihan fisik untuk cabang tujuan serta menyesuaikan saldo stok dan valuasi cabang pengirim secara otomatis.
-    2. **`Reject Excess & Return/Quarantine`**: Menolak pengakuan stok utama atas selisih berlebih dan memasukkannya ke zona karantina/retur pengirim.
+    1. **`Accept Excess & Adjust Origin`**: Menambah stok cabang tujuan (`Debit: Inventory`, `Credit: Inter-Branch Due To`) dan mengurangi stok cabang asal (`Debit: Inter-Branch Due From`, `Credit: Inventory`; bila asal minus, sistem menerbitkan tugas opname penyesuaian cabang asal).
+    2. **`Reject Excess & Return/Quarantine`**: Menolak pengakuan stok utama tanpa jurnal persediaan dan mencatat selisih di log karantina retur fisik ke pengirim.
+
+#### 5. Multi-Satuan (Multi-UoM), Harga per Cabang, & Pajak (PPN / PB1 / Service Charge)
+
+1. **Konversi Multi-Satuan (*Multi-UoM*)**: Setiap SKU menetapkan satu satuan dasar kartu stok (`base_uom`, mis. `Pcs` atau `Kg`) untuk valuasi HPP *Moving Average*, dan tabel rasio konversi (`product_uoms`, mis. `1 Karton = 12 Pcs`, `1 Sak = 50 Kg`) untuk pembelian (PO/GRN) dan penjualan (SO/POS). Setiap mutasi otomatis mengonversi kuantitas ke `base_uom` saat menulis `stock_movements`.
+2. **Penetapan Harga & Override Cabang**: Harga jual standar ditetapkan di tingkat Unit Bisnis (`products.default_sell_price`), dengan opsi *override* per cabang (`branch_product_prices`) yang hanya dapat diubah oleh Tenant Admin atau Manajer Cabang sesuai izin.
+3. **Pajak PPN, PB1 Restoran, & Service Charge**:
+   * Pengaturan tenant (`Settings > Tax & Currency`) menentukan status *tax-inclusive* vs *tax-exclusive* serta skema pajak cabang: **PPN (11%/12% untuk PKP)** atau **PB1 (10% Pajak Daerah F&B)**.
+   * Cabang F&B dapat mengaktifkan **Service Charge** (mis. 5%) yang dibukukan terpisah ke `Liabilitas Service Charge` (bila dibagikan ke staf) atau `Pendapatan Jasa` dan diikutsertakan dalam Dasar Pengenaan Pajak (DPP) PB1 sesuai ketentuan pajak daerah.
 * **Relokasi Darurat (*Emergency Stock Relocation*)**:
   * Jika cabang asal tutup atau tidak memiliki staf aktif (`warehouse_staff = 0` dan `branch_manager = 0`), Tenant Admin berwenang menginisiasi transfer darurat dengan wajib mengunggah **Surat Perintah Relokasi / BAP Fisik Penutupan Toko** (PDF/JPG minimal 100 KB).
 * **Penyaluran Antar-Unit Bisnis (*Inter-Unit Stock Requisition*)**:
@@ -178,22 +187,36 @@ flowchart LR
   * **Tantangan Kriptografis Auditor**: Sistem mengirim tautan tantangan 256-bit sekali pakai (hash SHA-256 di server, TTL `24 jam`) ke Auditor Email untuk konfirmasi `POST` satu klik (`APPROVED_FOR_DISBURSEMENT` atau `REJECTED_BY_AUDITOR`). Pencairan hanya berjalan setelah `secondary_oversight_token` tercatat dan event `OWNER_PAYROLL_AUDITOR_SIGNED` masuk ke log audit.
   * **Solo-Admin (Profil Ringan)**: Finalisasi mandiri mensyaratkan alamat `Auditor Email` aktif terverifikasi (`VERIFIED`) dan otorisasi PIN 6 digit TA (ditolak dengan `AUDITOR_EMAIL_REQUIRED` jika belum terverifikasi), lalu disahkan dengan penanda audit `"Owner self-payroll approved"` dan notifikasi instan ke Auditor Email.
 
-#### 5. Komponen Penggajian & Kepatuhan Hukum
+#### 5. Komponen Penggajian, Pelunasan Klaim Kasir, & Saldo Awal (*Opening Balance*)
 
-* **Potongan Wajib & Sukarela**: Antarmuka menyediakan kolom input nominal terdedikasi untuk `Tax Deduction (PPh 21)` dan `BPJS Deduction` yang terhubung langsung ke akun kewajiban (*Payable*) cabang.
+* **Potongan Karyawan vs Beban Perusahaan (BPJS & PPh 21)**:
+  Antarmuka payroll memisahkan secara tegas potongan yang mengurangi gaji bersih karyawan dari beban iuran perusahaan:
+  1. **Potongan Karyawan (*Employee Deduction*)**: `PPh 21 Karyawan`, `BPJS Kesehatan Karyawan (1%)`, `BPJS JHT (2%)`, `BPJS JP (1%)`, dan potongan klaim selisih kasir.
+  2. **Iuran Perusahaan (*Employer Contribution*)**: `BPJS Kesehatan Perusahaan (4%)`, `JKK (0,24%–1,74%)`, `JKM (0,3%)`, `JHT Perusahaan (3,7%)`, `JP Perusahaan (2%)`, serta opsi `Tunjangan PPh 21 (Gross-Up)`. Iuran ini menambah beban operasional perusahaan tanpa memotong *take-home pay* karyawan.
+  3. **Jurnal Otomatis Penggajian**:
+     * **Debit**: `Beban Gaji & Tunjangan` + `Beban BPJS Perusahaan`
+     * **Kredit**: `Utang PPh 21` + `Utang BPJS (Karyawan + Perusahaan)` + `Piutang Karyawan (Klaim Kasir)` + `Utang Gaji / Kas-Bank`
 * **Batas Maksimal Potongan Pinjaman/Selisih Kasir (PP No. 36 Tahun 2021 Pasal 65)**:
   * Pemotongan saldo klaim selisih kas POS (`Employee Receivable / Cashier Shortage Claim`) ditegakkan secara otomatis dengan batas maksimal:
     $$\text{Total Potongan Non-Wajib} \le 50\% \times \text{Upah Bruto Bulanan}$$
   * Sisa kelebihan klaim otomatis dialihkan ke siklus penggajian bulan berikutnya (*auto carry-forward*).
+* **Pelunasan Tunai Klaim Selisih Kasir (`cash-settlement`)**:
+  * Selain potong gaji, karyawan dapat melunasi klaim `OPEN` / `PARTIALLY_SETTLED` secara tunai atau transfer ke cabang melalui `POST /api/finance/shortage-claims/{id}/cash-settlement` dengan lampiran kuitansi serah-terima.
+  * **SoD Pelunasan**: Diverifikasi dan dicatat oleh **Akuntan Cabang** (atau **Manajer Cabang** pada cabang 0-Akuntan; bila klaim berasal dari *Cover Shift* Manajer sendiri, wajib disahkan **Tenant Admin** via Approvals).
+  * **Jurnal Otomatis**: `Debit: Kas / Bank Cabang`, `Credit: Piutang Karyawan (Cashier Shortage Claim)`, lalu memperbarui `deducted_amount`, `remaining_balance`, dan status menjadi `PARTIALLY_SETTLED` atau `FULLY_SETTLED`.
 * **Pemutihan Piutang Selisih Kasir (*Write-Off*)**:
   * Penutupan status klaim kasir macet menjadi `WRITTEN_OFF` wajib disetujui Tenant Admin di antrean `Approvals > Needs my decision` (dilarang diputuskan oleh Manajer Cabang).
   * Sistem membukukan jurnal otomatis:
     * **Debit**: `Bad Debt Expense / Beban Piutang Tak Tertagih`
     * **Kredit**: `Employee Receivable / Piutang Karyawan (Cashier Shortage Claim)`
+* **Saldo Awal (*Opening Balance*) & Impor Data Migrasi**:
+  * Tenant yang berpindah dari pembukuan lama menginput saldo awal melalui `Finance > Opening Balances` (`POST /api/finance/opening-balances`) sebelum transaksi periode berjalan dimulai.
+  * Sistem menyediakan template impor CSV/XLSX untuk: (1) **Master Produk + Saldo Awal Stok & HPP *Moving Average***, (2) **Master Pelanggan + Open AR**, (3) **Master Pemasok + Open AP**, (4) **Master Karyawan**, dan (5) **Neraca Saldo Awal COA**.
+  * Setiap saldo awal membukukan jurnal penyeimbang ke akun **`3999 Opening Balance Equity`** (wajib seimbang `SUM(Debit) == SUM(Credit)`) dan mewajibkan verifikasi Akuntan + persetujuan Tenant Admin (atau langsung TA pada cabang 0-Akuntan) sebelum dikunci permanen.
 
 ---
 
-### 6.8 Spesifikasi Alur Kerja, *State Machine*, & SoD 5 Modul Add-on Standar
+### 6.7.1 Spesifikasi Alur Kerja, *State Machine*, & SoD 5 Modul Add-on Standar
 
 Lima modul add-on bisnis beroperasi di dalam batas *row-level* cabang serta mewarisi aturan `RuleCode`, `Lock Period`, dan SoD inti:
 
@@ -202,7 +225,7 @@ Lima modul add-on bisnis beroperasi di dalam batas *row-level* cabang serta mewa
 | **Manufacturing (MRP & BOM)** | `BOM_DRAFT` → `WO_PLANNED` → `MATERIAL_ISSUED` → `PRODUCTION_COMPLETED` / `SCRAPPED` | **Staf Gudang / Produksi** (buat draf BOM/WO & konsumsi bahan); **Akuntan** (verifikasi selisih biaya overhead/scrap); **Manajer Cabang** ($\le$ Limit) / **Tenant Admin** ($>$ Limit atau revisi BOM aktif). | Konsumsi bahan mengurangi nilai Moving Average bahan baku (**Kredit** Persediaan Bahan) dan membentuk WIP; penyelesaian produksi mendebit **Persediaan Barang Jadi** (**PSAK 202**). |
 | **Projects & Timesheets** | `PROJECT_ACTIVE` → `TIMESHEET_SUBMITTED` → `MILESTONE_BILLED` → `INVOICED` → `CLOSED` | **Staf Proyek** (input *timesheet*, *deliverables*, draf penagihan); **Manajer Cabang** (setujui jam kerja & progres); **Akuntan** (terbitkan & verifikasi AR `Verify AR` faktur proyek). | Jam kerja *billable* yang disetujui membentuk pengakuan **Piutang Usaha / Pendapatan Proyek** saat faktur diterbitkan Akuntan; Staf Proyek dilarang menerbitkan faktur sepihak. |
 | **CRM & Loyalty** | `LEAD_OPEN` → `QUALIFIED` → `WON` / `LOST`;<br>Poin & Voucher: `EARNED` → `REDEEMED` / `EXPIRED` | **Staf Sales** (kelola *leads* & kampanye draf); **Kasir POS** (*earn/redeem* poin sesuai aturan baku); **Manajer Cabang / Tenant Admin** (setujui aturan poin, plafon diskon, & koreksi poin manual di luar batas POS). | Penukaran (*redeem*) poin/voucher diakui sebagai pengurang pendapatan penjualan atau **Beban Program Loyalitas** (Debit **Liabilitas Poin/Beban Promo**, Kredit **Pendapatan**). Koreksi poin manual mensyaratkan alasan audit. |
-| **Asset & Maintenance** | `ASSET_REGISTERED` → `IN_SERVICE` → `MAINTENANCE_SCHEDULED` → `DEPRECIATED` → `DISPOSED` | **Staf Gudang** (registrasi fisik & jadwal servis); **Akuntan** (verifikasi nilai buku, akumulasi penyusutan bulanan, & jurnal penghapusan); **Manajer Cabang** ($\le$ Limit servis) / **Tenant Admin** (`DISPOSED` & penjualan/penghapusan aset). | Jalannya penyusutan bulanan memposting **Debit Beban Penyusutan / Kredit Akumulasi Penyusutan** (diblokir saat periode terkunci); `DISPOSED` membalik nilai buku & mencatat untung/rugi pelepasan aset. |
+| **Asset & Maintenance** | `ASSET_REGISTERED` → `IN_SERVICE` → `MAINTENANCE_SCHEDULED` → `DEPRECIATED` → `DISPOSED` | **Staf Gudang** (registrasi fisik & jadwal servis); **Akuntan** (verifikasi nilai buku, akumulasi penyusutan bulanan, & jurnal penghapusan); **Manajer Cabang** ($\le$ Limit untuk servis & `DISPOSED` nilai buku $\le$ Limit) / **Tenant Admin** ($>$ Limit atau diajukan langsung oleh Manajer Cabang, selaras SSOT [PRD 10](./10-tabel-keputusan-sod.md)). | Jalannya penyusutan bulanan memposting **Debit Beban Penyusutan / Kredit Akumulasi Penyusutan** (diblokir saat periode terkunci); `DISPOSED` membalik nilai buku & mencatat untung/rugi pelepasan aset. |
 | **Sales Channels (Marketplace)** | `CHANNEL_CONNECTED` → `ORDER_SYNCED` → `SHIPPED` → `PAYOUT_SETTLED` / `DISPUTED` | **Staf Sales** (sinkronisasi katalog, proses pesanan, & cetak resi); **Staf Gudang** (penyerahan barang & potong stok); **Akuntan** (verifikasi settlement dana & rekonsiliasi selisih biaya kanal; 0-Akuntan eskalasi ke TA). | `ORDER_SYNCED` mereservasi stok fisik (`Outbound`); `PAYOUT_SETTLED` membukukan **Debit Kas/Kliring + Beban Biaya Kanal**, **Kredit Piutang Marketplace** secara atomik & idempoten per `settlement_id`. |
 
-> **Penegakan Invariant Lintas Add-on**: Seluruh pengakuan biaya HPP produksi, penyusutan aset, koreksi poin manual, maupun penyelesaian dana *marketplace* tunduk pada kunci periode (`PRE_LOCK_PERIOD_CLOSED`) dan memicu eskalasi 4 lapis ke Tenant Admin bila cabang tidak memiliki Akuntan (`SOD_NO_INDEPENDENT_CHECKER`).
+> **Penegakan Invariant Lintas Add-on**: Seluruh pengakuan biaya HPP produksi, penyusutan aset, koreksi poin manual, maupun penyelesaian dana *marketplace* tunduk pada kunci periode (`PERIOD_LOCKED`) dan memicu eskalasi 4 lapis ke Tenant Admin bila cabang tidak memiliki Akuntan (`SOD_NO_INDEPENDENT_CHECKER`).

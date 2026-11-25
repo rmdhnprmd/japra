@@ -29,9 +29,9 @@ Kasir tetap dapat memproses transaksi penjualan saat koneksi internet terputus. 
 * **Fitur yang Memerlukan Koneksi Online**:  
   Pembayaran digital non-tunai (QRIS Dinamis, kartu debit/kredit, e-wallet), penukaran poin loyalitas pelanggan (*CRM & Loyalty*), pengembalian dana (*refund*) lintas shift, otorisasi eskalasi jarak jauh, dan laporan konsolidasi multi-cabang. Tombol menonaktifkan interaksi saat offline dengan pesan: *"Requires internet connection"*.
 * **Penanganan QRIS Putus Jaringan (`QRIS_NETWORK_UNVERIFIED`)**:
-  Jika koneksi terputus saat kasir menunggu konfirmasi webhook Xendit (`PAYMENT_PENDING`), terminal masuk ke modal **`QRIS_NETWORK_UNVERIFIED`** dan memblokir penutupan paksa tanpa konfirmasi. Modal menyediakan dua aksi: **`Cek Status Ulang`** (setelah koneksi pulih) dan **`Batalkan QRIS & Ganti Tunai`**. Setiap pembatalan QRIS ke Tunai **wajib menggunakan Step-Up PIN Manajer Cabang** (`0` pengecualian ambang) dan mencatat event audit **`QRIS_OFFLINE_ABORT_FALLBACK`**.
+  Jika koneksi terputus saat kasir menunggu konfirmasi webhook Xendit (`PAYMENT_PENDING`), terminal masuk ke modal **`QRIS_NETWORK_UNVERIFIED`** dan memblokir penutupan paksa tanpa konfirmasi. Modal menyediakan dua aksi: **`Cek Status Ulang`** (setelah koneksi pulih) dan **`Batalkan QRIS & Ganti Tunai`**. Setiap pembatalan QRIS ke Tunai **wajib menggunakan Step-Up PIN Manajer Cabang** (`0` pengecualian ambang), melampirkan `aborted_qris_intent_id` pada order tunai baru di `offline_orders`, dan mencatat event audit **`QRIS_OFFLINE_ABORT_FALLBACK`**.
 * **Kunci Layar Otomatis (*Idle Lock Screen* 15 Menit)**:
-  Setelah `15 menit` tanpa aktivitas input, terminal POS menampilkan overlay **PIN Unlock** tanpa menghapus item keranjang aktif di Dexie (`offline_carts`), disertai tombol cepat **`Ganti Kasir / Request Manager Cover Shift (12 jam)`**.
+  Setelah `15 menit` tanpa aktivitas input, terminal POS menampilkan overlay **PIN Unlock** tanpa menghapus item keranjang aktif (`usePosCartStore` yang dipersistenkan lokal hingga shift ditutup), disertai tombol cepat **`Ganti Kasir / Request Manager Cover Shift (12 jam)`**.
 * **Indikator Status Jaringan**:  
   Bilah atas kasir menampilkan tiga status koneksi aktif: **`Online`** (Hijau), **`Offline`** (Kuning), dan **`Syncing`** (Biru berputar), lengkap dengan jumlah antrean nota yang menunggu pengiriman.
 
@@ -94,10 +94,10 @@ Transaksi berstatus `Failed` terjadi apabila server menolak data akibat galat pe
 
 1. **Integritas Snapshot Nilai Transaksi**:  
    Payload sinkronisasi wajib menyertakan snapshot harga satuan dan tarif pajak saat transaksi terjadi (`unit_price_snapshot`, `tax_rate_snapshot`). Server membukukan transaksi sesuai nilai struk fisik agar kas laci tetap seimbang.
-2. **Penanda Anomali (*Anomaly Flag – Needs Audit*) & Konflik QRIS Terlambat (`QRIS_LATE_SETTLEMENT_CONFLICT`)**:  
-   Jika server mendeteksi penyimpangan harga, diskon offline tak wajar, atau webhook Xendit `SETTLED` masuk setelah transaksi terlanjur dibatalkan ke Tunai (`QRIS_LATE_SETTLEMENT_CONFLICT`), server memasukkan baris ke tabel `pos_order_anomaly_audits` (`status = 'PENDING_AUDIT'`) serta mengirim notifikasi ke Manajer Cabang dan Tenant Admin. Khusus konflik QRIS terlambat, worker webhook membiarkan `pos_orders` tetap tidak berubah (*immutable*) dan membukukan jurnal suspens:
-   * `Debit: Xendit Clearing` (net settlement) + `Debit: Biaya MDR Gateway`
-   * `Credit: Kewajiban Kelebihan Bayar Pembeli` (bruto QRIS, tanpa menggandakan *Sales Revenue*)
+2. **Penanda Anomali (*Anomaly Flag – Needs Audit*) & Konflik QRIS Dua Arah (`QRIS_LATE_SETTLEMENT_CONFLICT`)**:  
+   Jika server mendeteksi penyimpangan harga, diskon offline tak wajar, transaksi ber-kalibrasi jam manual (`FLAG_MANUAL_CLOCK_CALIBRATED`), atau konflik pembayaran ganda QRIS vs fallback Tunai (`QRIS_LATE_SETTLEMENT_CONFLICT`), server memasukkan baris ke tabel `pos_order_anomaly_audits` (`status = 'PENDING_AUDIT'`) serta mengirim notifikasi ke Manajer Cabang dan Tenant Admin. Konflik QRIS ditangani secara deterministik di kedua arah tanpa memutasi `pos_orders` dan tanpa menggandakan *Sales Revenue* maupun pemotongan stok:
+   * **Kasus A (Tunai Tersinkron Dulu, Webhook QRIS `SETTLED` Menyusul)**: Worker webhook membiarkan `pos_orders` tunai *immutable* dan membukukan jurnal suspens: `Debit: Xendit Clearing` (net settlement) + `Debit: Biaya MDR Gateway`, `Credit: Kewajiban Kelebihan Bayar Pembeli` (bruto QRIS).
+   * **Kasus B (Webhook QRIS `SETTLED` Tiba Saat Tablet Offline, Fallback Tunai Tersinkron Belakangan)**: Worker `pos_sync_inbox` mendeteksi `aborted_qris_intent_id` sudah berstatus `SETTLED` (dan `pos_orders` QRIS sudah terbentuk), sehingga **tidak membuat `pos_orders` kedua atau memotong stok ulang**, melainkan membukukan kas fisik laci ke suspens (`Debit: Kas Laci POS`, `Credit: Kewajiban Kelebihan Bayar Pembeli`) dan menyisipkan baris `QRIS_LATE_SETTLEMENT_CONFLICT` (`PENDING_AUDIT`).
 3. **Empat Aksi Resolusi Anomali (`pos_order_anomaly_audits`)**:
    * **`Accept Variance as Promotional Discount`**: Menyetujui selisih harga offline sebagai beban diskon promosi toko (`AUDITED_ACCEPTED`).
    * **`Charge Variance to Staff Receivable`**: Membebankan selisih diskon tidak sah ke akun Piutang Karyawan (`Employee Receivable / Cashier Shortage Claim`) untuk dipotong pada siklus penggajian berikutnya (`CHARGED_TO_STAFF_RECEIVABLE`).
@@ -129,7 +129,7 @@ Jika akun tenant beralih ke status *Hard Suspended*, sistem membatasi operasiona
    Verifikasi PIN offline menggunakan **`PBKDF2-HMAC-SHA256` dengan minimal 600.000 iterasi** dan salt unik per perangkat guna menurunkan kunci `CryptoKey AES-GCM 256-bit` (`extractable: false`). Verifikasi WebAuthn/TPM diaktifkan secara kondisional pada tablet yang mendukung perangkat keras keamanan.
 2. **Perlindungan Manipulasi Jam (*Anti-Clock Tampering*)**:  
    * **Deteksi Lokal**: Aplikasi menyimpan `max_local_timestamp`. Jika jam tablet melompat mundur $> 300\text{ detik}$ (misalnya saat baterai habis total dan jam RTC reset ke 1970), aplikasi mengunci diri ke status **`DEVICE_CLOCK_TAMPERED`**.
-   * **Mode Kalibrasi Jam Darurat Offline**: Manajer Cabang dapat membuka blokir jam tanpa internet dengan memasukkan: (a) PIN Manajer 6 digit, (b) kunci darurat fisik EOEK 16 karakter, dan (c) input tanggal/jam lokal manual toko. Transaksi diberi penanda audit `FLAG_MANUAL_CLOCK_CALIBRATED`.
+   * **Mode Kalibrasi Jam Darurat Offline**: Manajer Cabang dapat membuka blokir jam tanpa internet dengan memasukkan: (a) PIN Manajer 6 digit, (b) kunci darurat fisik EOEK 16 karakter, dan (c) input tanggal/jam lokal manual toko. Setiap transaksi yang dibuat selama mode kalibrasi diberi penanda audit `FLAG_MANUAL_CLOCK_CALIBRATED`, otomatis masuk ke tabel `pos_order_anomaly_audits` (`PENDING_AUDIT`) saat sinkronisasi, dan **menahan `Pre-Lock Period Guard` (`PRE_LOCK_PENDING_ANOMALIES`)** hingga diaudit oleh Manajer Cabang atau Tenant Admin.
    * **Validasi Server**: Saat sinkronisasi, server menolak batch jika jam tablet berselisih $> 15\text{ menit}$ dari jam NTP server tanpa bukti kalibrasi yang sah.
 3. **Alokasi Kuota Offline Bertanda Tangan Server (*Multi-Shift Quota Lease*)**:  
    Tindakan pembatalan dan diskon manual saat offline dibatasi ketat:
@@ -138,7 +138,7 @@ Jika akun tenant beralih ke status *Hard Suspended*, sistem membatasi operasiona
    * **Cadangan Multi-Shift (Hingga 8 Shift / 72 Jam)**: Server menerbitkan paket lease bertanda tangan untuk 8 shift berturut-turut. Jika shift ke-9 dibuka sebelum internet pulih, transaksi penjualan tunai tetap berjalan dengan kuota void dan diskon manual offline sebesar nol.
    * ***Zero Void/Discount Quota Fallback Banner*** **($\le 72\text{ Jam}$)**: Ketika kuota void atau diskon manual offline habis sementara masa lease $\le 72\text{ jam}$ masih berlaku, terminal menampilkan *banner* peringatan kuning persisten dan mengunci aksi void/diskon manual offline, tetapi transaksi penjualan tunai reguler tetap berjalan.
    * ***72-Hour Offline Sales Lock Banner*** **($> 72\text{ Jam}$ / Kapasitas Habis)**: Ketika batas durasi 72 jam terlampaui atau kapasitas transaksi penjualan offline habis (`quota_remaining === 0`), terminal menonaktifkan tombol **`Buat Transaksi Baru`**, menampilkan *banner* merah persisten berisi panduan sinkronisasi ulang, dan mempertahankan akses baca saja ke **`Antrean Lokal & Ringkasan Shift`**.
-   * ***Offline Shift Handoff* (`SHIFT_CLOSED_OFFLINE`)**: Kasir A dapat menutup shift saat offline; Dexie menghitung ekspektasi kas dari `offline_sales`, mencetak Z-Report sementara lokal, dan mengantrekan event **`SHIFT_CLOSED_OFFLINE`** ke `pos_sync_inbox` agar Kasir B dapat membuka shift baru. Penguncian periode akuntansi tetap diblokir (`PRE_LOCK_POS_OPEN_SHIFT` / `PRE_LOCK_UNSYNCED_OFFLINE_TX`) sampai seluruh sinkronisasi perangkat tuntas.
+   * ***Offline Shift Handoff* (`SHIFT_CLOSED_OFFLINE`)**: Kasir A dapat menutup shift saat offline; Dexie menghitung ekspektasi kas dari `offline_orders`, mencetak Z-Report sementara lokal, dan mengantrekan event **`SHIFT_CLOSED_OFFLINE`** ke `pos_sync_inbox` agar Kasir B dapat membuka shift baru. Penguncian periode akuntansi tetap diblokir (`PRE_LOCK_POS_OPEN_SHIFT` / `PRE_LOCK_UNSYNCED_OFFLINE_TX`) sampai seluruh sinkronisasi perangkat tuntas.
 4. **Penyelarasan Masa Aktif Token Perangkat (7 Hari) vs Batas Penjualan (72 Jam)**:  
    * Batas **72 jam** adalah batas penghentian penjualan baru (*sales lock*).
    * Token perangkat dan cache PIN offline tetap berlaku hingga **7 hari kalender**. Dalam rentang hari ke-4 hingga hari ke-7, kasir tetap dapat menjalankan penutupan kasir (*Close Register*) dan mengekspor cadangan darurat `.japra-pos-backup`.
@@ -156,3 +156,17 @@ Jika akun tenant beralih ke status *Hard Suspended*, sistem membatasi operasiona
    * **`Charge Shortage to Staff Receivable`**: Membebankan selisih kurang ke Piutang Karyawan kasir terkait (pemotongan gaji maksimal $\le 50\%$ gaji bruto sesuai PP 36/2021).
 3. **Pemisahan Laci & Eskalasi Otomatis ke Tenant Admin**:  
    Sesi Cover Shift menggunakan laci kas terpisah atas nama Manajer Cabang. Setiap selisih kas atau anomali pada sesi Cover Shift **otomatis dieskalasi ke antrean persetujuan Tenant Admin (`Approvals > Needs my decision`)** guna mencegah Manajer memverifikasi selisih kasnya sendiri.
+
+---
+
+### Alur *Refund* Lintas Shift & Retur Barang POS (Wajib Online)
+
+Pengembalian dana lintas shift (*Cross-Shift Refund*) tunduk pada aturan persetujuan dan pembalikan buku besar berikut:
+
+1. **Prasyarat & Otorisasi**: Wajib terhubung online; kasir atau Manajer Cabang mengajukan draf retur (`RFD-{BranchCode}-{Seq}`) yang terikat pada `pos_order_id` asli (maksimal nominal $\le$ nilai struk asal). Seluruh refund lintas shift dieskalasikan ke **Tenant Admin** (`Approvals > Needs my decision`) untuk mencegah manipulasi kas pasca-tutup shift.
+2. **Perlakuan Fisik Stok**: Formulir retur menetapkan kondisi barang per baris:
+   * **`Return to Available Stock`**: Mengembalikan kuantitas ke stok siap jual cabang dan membalik beban HPP sesuai biaya *Moving Average* transaksi asal (`Debit: Inventory`, `Credit: COGS`).
+   * **`Return to Damaged / Quarantine`**: Mencatat barang rusak ke zona karantina tanpa menambah stok siap jual (`Debit: Damaged Goods / Shrinkage Loss`, `Credit: COGS`).
+3. **Metode Pengembalian Dana & Jurnal Pembalik**:
+   * **Transaksi Asal Tunai**: Dikembalikan dari kas cabang/laci aktif (`Debit: Sales Returns`, `Debit: Utang PPN / PB1`, `Credit: Kas Laci POS / Kas Cabang`).
+   * **Transaksi Asal QRIS / Digital**: Diproses melalui **Xendit Refund API** (atau transfer bank cabang terverifikasi bila melampaui jendela refund gateway) dengan jurnal `Debit: Sales Returns`, `Debit: Utang PPN / PB1`, `Credit: Kliring Xendit / Bank Cabang`. Baris `pos_orders` asal tetap *immutable*; refund dicatat sebagai dokumen pembalik terpisah.

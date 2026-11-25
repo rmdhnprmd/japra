@@ -1,6 +1,6 @@
 # Bab 14 (Modul 11): Spesifikasi Halaman Publik, Landing Page & Profil Perusahaan – JapraERP
 
-> **Bagian dari**: [PRD UI/UX – ERP/POS SaaS Multi-Cabang](./00-index-dan-changelog.md) · Versi 1.0-rc28  
+> **Bagian dari**: [PRD UI/UX – ERP/POS SaaS Multi-Cabang](./00-index-dan-changelog.md) · Versi 1.0-rc30  
 > **Navigasi**: ← [10-tabel-keputusan-sod.md](./10-tabel-keputusan-sod.md) | [📋 Indeks Utama PRD](./00-index-dan-changelog.md) | [12-spesifikasi-login-tenant-dan-super-admin.md](./12-spesifikasi-login-tenant-dan-super-admin.md) →
 
 ---

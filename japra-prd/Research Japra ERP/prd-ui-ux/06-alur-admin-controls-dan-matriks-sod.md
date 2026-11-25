@@ -18,6 +18,10 @@ Penagihan sistem dihitung per cabang aktif dalam siklus bulanan (atau tahunan op
   * `Basic`: Maksimal 2 perangkat fisik per cabang.
   * `Business`: Maksimal 5 perangkat fisik per cabang.
   * `Enterprise / Custom`: Disesuaikan dengan kontrak kerja sama.
+* **Prorata Siklus Tagihan (*Proration*) & PPN Tagihan SaaS**:
+  * Penambahan cabang aktif, add-on perangkat POS, atau *upgrade* paket di tengah periode berjalan ditagih secara **prorata harian** untuk sisa hari siklus berjalan (`(sisa_hari / total_hari_siklus) × selisih_tarif`), lalu diselaraskan penuh pada tanggal perpanjangan berikutnya.
+  * Pengarsipan cabang atau *downgrade* paket tidak menerbitkan pengembalian tunai (*non-refundable*), tetapi langsung memotong tagihan siklus perpanjangan berikutnya (kredit sisa kuota dihitung pada paket tahunan sesuai kontrak).
+  * Seluruh invoice langganan SaaS PT Japra Solusi Teknologi menambahkan **PPN sesuai tarif UU HPP** dan menerbitkan **e-Faktur pajak masukan** (PDF tersedia di `Workspace > Billing > Invoices`) bila tenant melengkapi NPWP perusahaan di `Settings > Company`.
 
 ---
 
@@ -134,7 +138,7 @@ Tabel berikut merangkum wewenang antar-peran operasional. Rincian permutasi leng
 | **Rekonsiliasi Bank** | Akuntan. Fallback: Manajer Cabang. | — | Manajer Cabang ($\le$ Batas Manajer, bukan pembuat rekonsiliasi). | — | Naik ke Tenant Admin jika selisih bank $>$ Batas Manajer atau rekonsiliasi dibuat oleh Manajer Cabang sendiri. |
 | **Proyek & Jam Kerja (Jasa)** | Staf Manajemen Proyek | Manajer Cabang (Verifikasi timesheet & milestone). | Manajer Cabang (Persetujuan tagihan penagihan proyek). | Akuntan (Penerbitan invoice & penagihan piutang). | Naik ke Tenant Admin jika timesheet diubah oleh Manajer atau cabang hanya memiliki 1 Akuntan pada Profil Ketat. |
 | **Manufaktur (BOM & Work Order)**| Manajer Cabang / Staf Gudang | Staf Gudang (Penerimaan barang jadi & konsumsi bahan). | Manajer Cabang (Persetujuan revisi formula BOM & scrap $\le$ Limit).| — | Naik ke Tenant Admin jika revisi resep BOM dibuat oleh Manajer atau nilai limbah/scrap $>$ Batas Manajer. |
-| **Aset Tetap & Pemeliharaan** | Staf Gudang. Fallback: Manajer Cabang. | Akuntan (Verifikasi nilai buku penyusutan). | Manajer Cabang ($\le$ Batas Manajer). Tenant Admin (Disposal aset). | — | Naik ke Tenant Admin jika penghapusan aset melampaui Batas Manajer atau diajukan langsung oleh Manajer Cabang. |
+| **Aset Tetap & Pemeliharaan** | Staf Gudang. Fallback: Manajer Cabang. | Akuntan (Verifikasi nilai buku penyusutan). | Manajer Cabang ($\le$ Batas Manajer). Tenant Admin ($>$ Batas Manajer atau diajukan langsung oleh Manajer Cabang). | — | Naik ke Tenant Admin jika nilai buku penghapusan aset melampaui Batas Manajer atau diajukan langsung oleh Manajer Cabang. |
 | **Pesanan Marketplace (Channels)**| Staf Sales. Fallback: Manajer Cabang. | Akuntan (Verifikasi penyelesaian dana kanal). | — (Kecuali pesanan bernilai tinggi diaktifkan manual). | Akuntan (Rekonsiliasi pencairan dana ke rekening bank). | Naik ke Tenant Admin jika cabang tidak memiliki Akuntan aktif (`SOD_NO_INDEPENDENT_CHECKER`). |
 | **CRM, Loyalitas & Voucher Diskon** | Staf Sales (Leads & kampanye). Kasir POS (*Redeem* poin/voucher sesuai aturan). | Akuntan (Rekonsiliasi liabilitas poin & promo). | Manajer Cabang (Aturan poin & koreksi manual $\le$ Limit). Tenant Admin ($>$ Limit). | Kasir POS (Potongan poin/voucher saat checkout). | Naik ke Tenant Admin jika koreksi poin manual $>$ Batas Manajer atau cabang tanpa pemeriksa independen (`SOD_NO_INDEPENDENT_CHECKER`). |
 

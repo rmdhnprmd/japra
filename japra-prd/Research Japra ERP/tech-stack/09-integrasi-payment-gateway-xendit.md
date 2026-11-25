@@ -6,7 +6,7 @@
 > **Kepatuhan Regulasi & Standar Keuangan**:
 > 1. **Bank Indonesia**: Pemrosesan transaksi QRIS wajib mematuhi standar **QRIS Dinamis MPM (Merchant Presented Mode)** dengan batas masa berlaku (*time-to-live*) dan pencocokan nominal otomatis.
 > 2. **PCI-DSS SAQ-A**: Server aplikasi tidak pernah menyimpan, memproses, atau mentransmisikan data mentah kartu kredit (*PAN/CVV*). Seluruh pemrosesan kartu kredit didelegasikan penuh ke antarmuka terenkripsi Xendit melalui *Tokenization* dan *3D-Secure*.
-> 3. **Standar Akuntansi (PSAK 202 / Gate 1)**: Potongan biaya transaksi (*MDR*) dan biaya transfer (*disbursement fee*) wajib dibukukan otomatis ke akun beban perantara (*Payment Gateway & Bank Administrative Expense*) secara *real-time* saat pengakuan jurnal *settlement*.
+> 3. **Standar Akuntansi (PSAK 201 & PSAK 109 / Gate 1)**: Potongan biaya transaksi (*MDR*) dan biaya transfer (*disbursement fee*) wajib dibukukan otomatis ke akun beban perantara (*Payment Gateway & Bank Administrative Expense*) secara *real-time* saat pengakuan jurnal *settlement*.
 
 ---
 
@@ -83,12 +83,15 @@ sequenceDiagram
     Cashier->>Cashier: Tampilkan PAID, Buka Laci & Cetak Struk
 ```
 
-* **Penerbitan QRIS Dinamis (*Append-Only Safe*)**: Backend menulis *checkout intent* berstatus `PENDING` ke `payment_transactions` (`reference_type = 'POS_CHECKOUT_INTENT'`, `client_generated_uuid` UUIDv7) dan meminta string QRIS standar EMVCo bertenggat (*TTL*) **180 detik (3 menit)** tanpa menyisipkan baris ke `pos_orders`.
-* **Finalisasi Imutabel & Konfirmasi Real-Time**: Saat webhook sukses tiba dari Xendit, backend memperbarui `payment_transactions` menjadi `SETTLED`, menjalankan *single immutable `INSERT`* ke `pos_orders` (`status = 'PAID'`), `pos_order_lines`, `stock_movements`, dan `journal_entries`, lalu menyiarkan `PosPaymentReceivedEvent` ke kanal `private-tenant.{tenant_id}.branch.{branch_id}.pos` via **Laravel Reverb**. Jika `pos_orders` sudah terbentuk melalui fallback tunai offline, backend tidak memutasi `pos_orders`, melainkan mencatat `QRIS_LATE_SETTLEMENT_CONFLICT` di `pos_order_anomaly_audits` dan membukukan jurnal suspens (*Clearing Dana Tertunda QRIS*).
+* **Penerbitan QRIS Dinamis (*Append-Only Safe*)**: Backend menulis *checkout intent* berstatus `PENDING` ke `payment_transactions` (`reference_type = 'POS_CHECKOUT_INTENT'`, `reference_id = client_generated_uuid` UUIDv7 intent, serta menyimpan `checkout_snapshot JSONB` berisi *line items*, pajak, kasir, dan `shift_id`) dan meminta string QRIS standar EMVCo bertenggat (*TTL*) **180 detik (3 menit)** tanpa menyisipkan baris ke `pos_orders`.
+* **Finalisasi Imutabel & Konfirmasi Real-Time**: Saat webhook sukses tiba dari Xendit, backend memperbarui `payment_transactions` menjadi `SETTLED`, menjalankan *single immutable `INSERT`* ke `pos_orders` (`status = 'PAID'`), `pos_order_lines`, `stock_movements`, dan `journal_entries` berdasarkan `checkout_snapshot`, lalu menyiarkan `PosPaymentReceivedEvent` ke kanal kanonik `private-tenant.{tenantId}.pos-device.{deviceId}` via **Laravel Reverb**.
+* **Penanganan Konflik Dua Arah (`QRIS_LATE_SETTLEMENT_CONFLICT`)**:
+  1. **Kasus A (Order Tunai Tersinkron Lebih Dulu, Webhook `SETTLED` Menyusul)**: Jika `pos_orders` sudah terbentuk melalui fallback tunai offline, worker webhook tidak memutasi `pos_orders`, melainkan mencatat `QRIS_LATE_SETTLEMENT_CONFLICT` di `pos_order_anomaly_audits` (`PENDING_AUDIT`) dan membukukan jurnal suspens (`Debit: Kliring Xendit + Beban MDR`, `Credit: Kewajiban Kelebihan Bayar Pembeli`).
+  2. **Kasus B (Webhook `SETTLED` Tiba Saat Tablet Offline, Fallback Tunai Tersinkron Belakangan)**: Saat kasir mengeksekusi `QRIS_OFFLINE_ABORT_FALLBACK` secara offline, payload order tunai membawa `aborted_qris_intent_id` (UUID *intent* QRIS asal) beserta `client_generated_uuid` baru. Saat worker `pos_sync_inbox` memproses order tunai tersebut dan mendeteksi `payment_transactions` atas `aborted_qris_intent_id` sudah berstatus `SETTLED` (dan sudah membuat `pos_orders` QRIS), worker **tidak meng-INSERT `pos_orders` maupun memotong stok kedua kalinya** (*zero double revenue / zero double stock deduction*), melainkan membukukan kas fisik laci ke suspens (`Debit: Kas Laci POS`, `Credit: Kewajiban Kelebihan Bayar Pembeli`), menandai item sinkronisasi `RESOLVED`, dan menyisipkan `QRIS_LATE_SETTLEMENT_CONFLICT` ke `pos_order_anomaly_audits` (`PENDING_AUDIT`) untuk penyelesaian `RESOLVED_REFUNDED` atau `RESOLVED_CASH_REVERSED`.
 
 > [!CAUTION]
 > **Ketahanan Mode Offline & Konflik QRIS Putus Jaringan**:
-> Sesuai [PRD Modul 04](../prd-ui-ux/04-alur-pos-dan-offline-mode.md), **seluruh pembayaran digital (QRIS, Kartu, Dompet Digital) dinonaktifkan mutlak saat offline**. Jika koneksi terputus saat QRIS berstatus `PAYMENT_PENDING`, kasir masuk modal **`QRIS_NETWORK_UNVERIFIED`** (`Cek Status Ulang` atau `Batalkan QRIS & Ganti Tunai`). Setiap aksi pembatalan ke Tunai **wajib menggunakan Step-Up PIN Manajer Cabang (`0` pengecualian ambang)** dan mencatat `QRIS_OFFLINE_ABORT_FALLBACK`. Jika webhook Xendit `SETTLED` masuk belakangan setelah order ditutup tunai, `ProcessXenditWebhookJob` **dilarang mengubah `pos_orders`** dan mencatat **`QRIS_LATE_SETTLEMENT_CONFLICT`** ke `pos_order_anomaly_audits` (`PENDING_AUDIT`) plus jurnal suspens (`Credit: Kewajiban Kelebihan Bayar Pembeli`).
+> Sesuai [PRD Modul 04](../prd-ui-ux/04-alur-pos-dan-offline-mode.md), **seluruh pembayaran digital (QRIS, Kartu, Dompet Digital) dinonaktifkan mutlak saat offline**. Jika koneksi terputus saat QRIS berstatus `PAYMENT_PENDING`, kasir masuk modal **`QRIS_NETWORK_UNVERIFIED`** (`Cek Status Ulang` atau `Batalkan QRIS & Ganti Tunai`). Setiap aksi pembatalan ke Tunai **wajib menggunakan Step-Up PIN Manajer Cabang (`0` pengecualian ambang)**, melampirkan `aborted_qris_intent_id` pada payload tunai lokal, dan mencatat `QRIS_OFFLINE_ABORT_FALLBACK`. Baik saat webhook `SETTLED` menyusul (Kasus A) maupun tiba lebih dulu sebelum tablet online (Kasus B), `pos_orders` tetap **immutable**, tanpa penggandaan pendapatan atau stok, dan wajib diselesaikan di `pos_order_anomaly_audits` (`PENDING_AUDIT`).
 
 ### 3.2. Penjualan B2B & Faktur Tagihan (Payment Links)
 * Sistem membuat faktur Xendit otomatis (`POST /v2/invoices`) saat Sales Order disahkan.
@@ -241,20 +244,22 @@ CREATE TABLE payment_transactions (
     tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
     branch_id UUID NULL REFERENCES branches(id) ON DELETE SET NULL,
     reference_type VARCHAR(50) NOT NULL, -- 'POS_CHECKOUT_INTENT', 'POS_ORDER', 'SALES_INVOICE', 'SAAS_SUBSCRIPTION'
-    reference_id UUID NOT NULL,
+    reference_id UUID NOT NULL, -- Pada 'POS_CHECKOUT_INTENT' bernilai client_generated_uuid intent
     client_generated_uuid UUID NULL, -- Business idempotency key
     xendit_id VARCHAR(100) NOT NULL,
-    xendit_external_id VARCHAR(100) NOT NULL,
+    xendit_external_id VARCHAR(100) NOT NULL, -- Format wajib unik global ber-UUIDv7 (mis. 'jpr-qris-<uuidv7>')
     payment_method VARCHAR(50) NOT NULL, -- 'QRIS', 'VA_BCA', 'VA_MANDIRI', 'EWALLET'
     gross_amount NUMERIC(19, 4) NOT NULL,
     fee_amount NUMERIC(19, 4) NOT NULL DEFAULT 0.0000, -- Beban MDR
     net_amount NUMERIC(19, 4) NOT NULL,
     status VARCHAR(30) NOT NULL, -- 'PENDING', 'SETTLED', 'EXPIRED', 'FAILED'
     paid_at TIMESTAMPTZ NULL,
+    checkout_snapshot JSONB NULL, -- Snapshot imutabel keranjang, line items, pajak, shift_id, & cashier_id untuk POS_CHECKOUT_INTENT
     raw_response JSONB NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT uq_payment_transactions_external UNIQUE (tenant_id, xendit_external_id)
+    CONSTRAINT uq_payment_transactions_external UNIQUE (xendit_external_id),
+    CONSTRAINT uq_payment_transactions_xendit_id UNIQUE (xendit_id)
 );
 ALTER TABLE payment_transactions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE payment_transactions FORCE ROW LEVEL SECURITY;
@@ -263,10 +268,9 @@ CREATE POLICY payment_transactions_isolation ON payment_transactions
     TO app_runtime, app_compliance_worker, app_migrator
     USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::UUID)
     WITH CHECK (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::UUID);
-CREATE INDEX idx_payment_transactions_xendit_ext ON payment_transactions (xendit_external_id);
-CREATE INDEX idx_payment_transactions_xendit_id ON payment_transactions (xendit_id);
+CREATE INDEX idx_payment_transactions_tenant_ref ON payment_transactions (tenant_id, reference_type, reference_id);
 
--- 3. Kotak Masuk Webhook Terjamin (Tingkat Sistem Global)
+-- 3. Kotak Masuk Webhook Terjamin (Tingkat Sistem Global — Non-RLS)
 CREATE TABLE payment_webhook_events (
     id UUID PRIMARY KEY, -- UUIDv7
     provider VARCHAR(30) NOT NULL DEFAULT 'XENDIT',
@@ -281,6 +285,7 @@ CREATE TABLE payment_webhook_events (
     CONSTRAINT uq_payment_webhook_events_event UNIQUE (provider, event_id)
 );
 CREATE INDEX idx_payment_webhook_events_status ON payment_webhook_events (status, created_at);
+GRANT SELECT, INSERT, UPDATE ON payment_webhook_events TO app_runtime;
 
 -- 4. Batch Pencairan Dana & Penggajian Massal (XenPayouts)
 CREATE TABLE payout_batches (
@@ -288,7 +293,7 @@ CREATE TABLE payout_batches (
     tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
     branch_id UUID NULL REFERENCES branches(id) ON DELETE CASCADE,
     payroll_batch_id UUID NULL REFERENCES payroll_batches(id) ON DELETE CASCADE,
-    batch_reference VARCHAR(100) NOT NULL,
+    batch_reference VARCHAR(100) NOT NULL, -- Format wajib unik global ber-UUIDv7
     source_type VARCHAR(50) NOT NULL, -- 'PAYROLL', 'VENDOR_AP'
     total_recipients INT NOT NULL,
     total_amount NUMERIC(19, 4) NOT NULL,
@@ -298,7 +303,7 @@ CREATE TABLE payout_batches (
     secondary_oversight_token VARCHAR(255) NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT uq_payout_batches_reference UNIQUE (tenant_id, batch_reference)
+    CONSTRAINT uq_payout_batches_reference UNIQUE (batch_reference)
 );
 ALTER TABLE payout_batches ENABLE ROW LEVEL SECURITY;
 ALTER TABLE payout_batches FORCE ROW LEVEL SECURITY;
@@ -307,7 +312,7 @@ CREATE POLICY payout_batches_isolation ON payout_batches
     TO app_runtime, app_compliance_worker, app_migrator
     USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::UUID)
     WITH CHECK (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::UUID);
-CREATE INDEX idx_payout_batches_reference ON payout_batches (batch_reference);
+CREATE INDEX idx_payout_batches_tenant_ref ON payout_batches (tenant_id, batch_reference);
 
 CREATE TABLE payout_batch_items (
     id UUID PRIMARY KEY, -- UUIDv7

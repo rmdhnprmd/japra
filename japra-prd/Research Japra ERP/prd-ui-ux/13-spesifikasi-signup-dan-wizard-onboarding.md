@@ -96,7 +96,7 @@ flowchart LR
    * Pilihan: `Asia/Jakarta (WIB)`, `Asia/Makassar (WITA)`, atau `Asia/Jayapura (WIT)`.
    * Menjadi acuan lokal stempel waktu struk POS, pergantian shift, dan hitungan SLA cabang.
 3. **Muat Data Contoh (*Sample Data Toggle*)**:
-   Checkbox opsional untuk memuat produk, pelanggan, dan transaksi demo agar dashboard langsung menyajikan visualisasi grafik. Data ini dapat dihapus satu klik kapan saja.
+   Checkbox opsional untuk memuat produk, pelanggan, dan transaksi demo agar dashboard langsung menyajikan visualisasi grafik. Seluruh rekaman contoh ditandai `is_sample_data = true` dan dapat dihapus satu klik selama masa Trial (`DELETE /api/onboarding/sample-data`) melalui role `app_compliance_worker` dengan flag transaksi `SET LOCAL app.allow_sample_data_purge = 'true'` (trigger `enforce_immutable_audit_tables()` hanya meloloskan penghapusan baris `is_sample_data = true` sehingga data produksi riil tetap mutlak *append-only*).
 
 ---
 

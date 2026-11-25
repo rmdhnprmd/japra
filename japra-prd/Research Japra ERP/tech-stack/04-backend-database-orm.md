@@ -42,7 +42,7 @@ Sistem membagi tabel menjadi dua kategori guna mencegah kebuntuan antara autenti
          ON users (tenant_id, LOWER(username))
          WHERE username IS NOT NULL;
      ```
-   * Pencarian login **Tab 1 (`Work Email + Password`)** dan **Tab 2 (`tenant_slug + username / staff_id + Password / PIN`)** berjalan via peran sempit **`app_auth_lookup`** (`NOBYPASSRLS`):
+   * Pencarian login **Tab 1 (`Work Email + Password`)** dan **Tab 2 (`tenant_slug + username / staff_id + Password / PIN`)** berjalan via peran sempit **`app_auth_lookup`** (`NOBYPASSRLS`) yang dilengkapi kebijakan RLS baca khusus pada `users` (karena `FORCE ROW LEVEL SECURITY` bersifat *default-deny* dan `tenants` adalah tabel direktori global non-RLS):
      ```sql
      CREATE ROLE app_auth_lookup WITH LOGIN NOBYPASSRLS PASSWORD 'auth_pool_secret';
      GRANT CONNECT ON DATABASE japra_erp TO app_auth_lookup;
@@ -52,9 +52,15 @@ Sistem membagi tabel menjadi dua kategori guna mencegah kebuntuan antara autenti
          id, tenant_id, branch_id, email, username, staff_id,
          password_hash, pos_pin_hash, context_version, status, is_mfa_enabled
      ) ON users TO app_auth_lookup;
+
+     -- Wajib eksplisit agar app_auth_lookup dapat menemukan baris pra-login di bawah FORCE ROW LEVEL SECURITY
+     CREATE POLICY users_auth_lookup_select ON users
+         AS PERMISSIVE FOR SELECT
+         TO app_auth_lookup
+         USING (true);
      ```
      Setelah autentikasi valid dan `tenant_id` ditemukan, request pindah ke peran `app_runtime` di bawah proteksi penuh RLS.
-   * **Fungsi `SECURITY DEFINER` Pra-RLS (Dimiliki `japra_owner WITH NOLOGIN BYPASSRLS`)**: Untuk worker Xendit dan konfirmasi satu klik Auditor Email yang tiba tanpa sesi login, sistem menyediakan dua fungsi terisolasi bertipe `SECURITY DEFINER` dengan `SET search_path = pg_catalog, public` dan hak `EXECUTE` terbatas pada `app_runtime`:
+   * **Fungsi `SECURITY DEFINER` Pra-RLS (Dimiliki `japra_owner WITH NOLOGIN BYPASSRLS`)**: Untuk worker Xendit dan konfirmasi satu klik Auditor Email yang tiba tanpa sesi login, sistem menyediakan dua fungsi terisolasi bertipe `SECURITY DEFINER` dengan `SET search_path = pg_catalog, public` dan hak `EXECUTE` terbatas pada `app_runtime`. Fungsi `resolve_xendit_webhook_tenant` memprioritaskan pencocokan `p_xendit_business_id` (`for-user-id`) serta memvalidasi format UUID secara terindeks sebelum membandingkan ke tabel transaksi ber-`xendit_external_id` unik global:
      ```sql
      CREATE ROLE japra_owner WITH NOLOGIN BYPASSRLS;
 
@@ -64,35 +70,55 @@ Sistem membagi tabel menjadi dua kategori guna mencegah kebuntuan antara autenti
          p_provider_tx_id TEXT
      ) RETURNS UUID
      LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
-     DECLARE v_tenant_id UUID;
+     DECLARE
+         v_sub_account_tenant_id UUID;
+         v_tx_tenant_id UUID;
+         v_external_uuid UUID;
      BEGIN
+         -- 1. Prioritaskan resolusi via Xendit Sub-Account (for-user-id) bila tersedia
+         IF p_xendit_business_id IS NOT NULL THEN
+             SELECT tenant_id INTO v_sub_account_tenant_id
+               FROM tenant_payment_configs
+              WHERE xendit_sub_account_id = p_xendit_business_id
+              LIMIT 1;
+         END IF;
+
+         -- 2. Cari transaksi pada payment_transactions (xendit_external_id & xendit_id unik global)
          IF p_external_id IS NOT NULL OR p_provider_tx_id IS NOT NULL THEN
-             SELECT tenant_id INTO v_tenant_id
+             SELECT tenant_id INTO v_tx_tenant_id
                FROM payment_transactions
               WHERE (p_external_id IS NOT NULL AND xendit_external_id = p_external_id)
                  OR (p_provider_tx_id IS NOT NULL AND xendit_id = p_provider_tx_id)
               LIMIT 1;
          END IF;
-         IF v_tenant_id IS NULL AND (p_provider_tx_id IS NOT NULL OR p_external_id IS NOT NULL) THEN
-             SELECT tenant_id INTO v_tenant_id
+
+         -- 3. Cari pada payout_batch_items (cast UUID terindeks, tanpa full table scan id::text)
+         IF v_tx_tenant_id IS NULL AND (p_provider_tx_id IS NOT NULL OR p_external_id IS NOT NULL) THEN
+             IF p_external_id ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
+                 v_external_uuid := p_external_id::uuid;
+             END IF;
+             SELECT tenant_id INTO v_tx_tenant_id
                FROM payout_batch_items
               WHERE (p_provider_tx_id IS NOT NULL AND xendit_disbursement_id = p_provider_tx_id)
-                 OR (p_external_id IS NOT NULL AND id::text = p_external_id)
+                 OR (v_external_uuid IS NOT NULL AND id = v_external_uuid)
               LIMIT 1;
          END IF;
-         IF v_tenant_id IS NULL AND p_external_id IS NOT NULL THEN
-             SELECT tenant_id INTO v_tenant_id
+
+         -- 4. Cari pada payout_batches (batch_reference unik global)
+         IF v_tx_tenant_id IS NULL AND p_external_id IS NOT NULL THEN
+             SELECT tenant_id INTO v_tx_tenant_id
                FROM payout_batches
               WHERE batch_reference = p_external_id
               LIMIT 1;
          END IF;
-         IF v_tenant_id IS NULL AND p_xendit_business_id IS NOT NULL THEN
-             SELECT tenant_id INTO v_tenant_id
-               FROM tenant_payment_configs
-              WHERE xendit_sub_account_id = p_xendit_business_id
-              LIMIT 1;
+
+         -- 5. Fail-closed bila tenant sub-account tidak cocok dengan tenant transaksi
+         IF v_sub_account_tenant_id IS NOT NULL AND v_tx_tenant_id IS NOT NULL
+            AND v_sub_account_tenant_id <> v_tx_tenant_id THEN
+             RETURN NULL;
          END IF;
-         RETURN v_tenant_id;
+
+         RETURN COALESCE(v_sub_account_tenant_id, v_tx_tenant_id);
      END; $$;
      ALTER FUNCTION resolve_xendit_webhook_tenant(TEXT, TEXT, TEXT) OWNER TO japra_owner;
      REVOKE ALL ON FUNCTION resolve_xendit_webhook_tenant(TEXT, TEXT, TEXT) FROM PUBLIC;
@@ -135,17 +161,19 @@ Sistem membagi tabel menjadi dua kategori guna mencegah kebuntuan antara autenti
          WITH CHECK (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
      ```
 
-### Pembagian Tujuh Peran Database PostgreSQL
+### Pembagian Sembilan Peran Database PostgreSQL
 
-Untuk memenuhi prinsip hak akses terkecil (*least privilege*), koneksi basis data dibagi menjadi 7 peran terisolasi:
+Untuk memenuhi prinsip hak akses terkecil (*least privilege*), koneksi basis data dibagi menjadi **9 peran terisolasi** (8 peran login operasional/platform + 1 peran pemilik fungsi `NOLOGIN`):
 
-* **`app_migrator` (DDL & Seeding)**: Pemilik tabel (*table owner*) dengan hak penuh DDL (`CREATE`, `ALTER`, `DROP`). Digunakan khusus pada pipeline CI/CD (`php artisan migrate`). Tidak pernah digunakan oleh runtime aplikasi.
+* **`app_migrator` (DDL & Seeding)**: Pemilik tabel (*table owner*, `NOBYPASSRLS`) dengan hak penuh DDL (`CREATE`, `ALTER`, `DROP`). Digunakan khusus pada pipeline CI/CD (`php artisan migrate`). Karena tabel mengaktifkan `FORCE ROW LEVEL SECURITY`, migrasi data lintas-tenant wajib melakukan iterasi per tenant dengan `SET LOCAL app.current_tenant_id = '<tenant_uuid>'` (§7). Tidak pernah digunakan oleh runtime aplikasi.
 * **`app_runtime` (Operasional Aplikasi)**: Peran non-owner (`NOBYPASSRLS`) untuk Laravel Octane dan Horizon (`pgsql_write` & `pgsql_read`). Dilarang keras menjalankan `UPDATE`, `DELETE`, dan `TRUNCATE` pada tabel buku besar dan audit imutabel.
 * **`app_audit_writer` (Penulis Audit Independen via `pgsql_audit`)**: Peran non-owner (`NOBYPASSRLS`) dengan izin tunggal: `GRANT INSERT ON activity_logs TO app_audit_writer`. Digunakan untuk mencatat insiden keamanan (misalnya penolakan SoD atau blokir Sesi Support) secara persisten tanpa membatalkan transaksi utama.
-* **`app_compliance_worker` (Worker Redaksi PII & Purge)**: Peran khusus pemenuhan *Right to Erasure* UU PDP dan prosedur *Tiered Hard Purge*. Satu-satunya peran yang memiliki izin `UPDATE` terbatas pada tabel PII dan `DELETE` berstatus compliance.
+* **`app_compliance_worker` (Worker Redaksi PII, Sample Data Purge, & Tiered Purge)**: Peran khusus pemenuhan *Right to Erasure* UU PDP, penghapusan 1-klik `is_sample_data = true` saat Trial, dan prosedur *Tiered Hard Purge*. Satu-satunya peran yang memiliki izin `UPDATE` terbatas pada tabel PII (termasuk kolom JSONB `activity_logs`) dan `DELETE` berstatus compliance.
+* **`app_auth_lookup` (Pencarian Kredensial Pra-Login)**: Peran non-owner (`NOBYPASSRLS`) dengan izin `SELECT` kolom terbatas pada `tenants` dan `users` (didukung policy `users_auth_lookup_select`) untuk autentikasi Tab 1 & Tab 2 sebelum `app.current_tenant_id` disetel.
 * **`app_platform_auth` (Autentikasi Internal Platform)**: Peran non-owner (`NOBYPASSRLS`) khusus untuk middleware `AuthenticatePlatform` pada `admin.japra.com`. Hanya memiliki akses baca pada `platform_users` dan `platform_personal_access_tokens`.
 * **`app_platform_cms` (Editor Konten Publik Opsi B)**: Peran terisolasi (`NOBYPASSRLS`) khusus untuk rute `/api/platform/public-site/*`. Hanya memiliki hak kelola pada `public_site_contents` dan `platform_audit_logs`, tanpa akses ke tabel tenant mana pun.
 * **`app_super_admin` (Operasi Internal Platform Global)**: Peran internal berhak `BYPASSRLS` khusus konsol Super Admin di luar CMS dan Sesi Support, untuk manajemen tenant, penagihan SaaS, dan permohonan pembukaan periode buku.
+* **`japra_owner` (Pemilik Fungsi `SECURITY DEFINER`, `NOLOGIN BYPASSRLS`)**: Peran non-login khusus pemilik fungsi pra-RLS terisolasi (`resolve_xendit_webhook_tenant` dan `resolve_auditor_payroll_oversight`) dengan `SET search_path = pg_catalog, public`.
 
 ---
 
@@ -186,7 +214,8 @@ Sistem menggunakan **PgBouncer** dengan mode *transaction pooling* untuk melayan
 | **Snapshot Dokumen** | `JSONB` terindeks `GIN` | Menyimpan rincian harga saat transaksi kasir offline terjadi dan payload jejak audit. |
 | **Valuasi HPP** | Moving Average per Cabang (`avg_unit_cost NUMERIC(19, 4)`) | Sesuai standar PSAK 202. Menjaga stabilitas saldo nilai persediaan saat terjadi penjualan POS offline bertanggal lampau. |
 | **Data Pribadi Fiskal** | `tax_compliance_vault` & `pseudonym_id` | Menampung NIK/NPWP selama 10 tahun (UU KUP). Join data internal memakai HMAC-SHA256 ber-KMS tanpa mengekspos PII mentah. |
-| **Penghapusan Bertingkat** | `ON DELETE CASCADE` pada seluruh FK tenant | Menjamin prosedur penghapusan akun tenant kadaluarsa (*Tiered Hard Purge*) selesai tuntas tanpa pelanggaran constraint. |
+| **Penanda Data Contoh** | `is_sample_data BOOLEAN NOT NULL DEFAULT FALSE` | Menandai baris *Sample Data* masa Trial pada tabel operasional/imutabel agar pembersihan 1-klik tetap mematuhi trigger `enforce_immutable_audit_tables()`. |
+| **Penghapusan Bertingkat** | `ON DELETE CASCADE` pada seluruh FK tenant & branch | Menjamin prosedur penghapusan akun tenant kadaluarsa (*Tiered Hard Purge*) selesai tuntas tanpa pelanggaran constraint. |
 
 ---
 
@@ -201,7 +230,7 @@ Sistem menggunakan **PgBouncer** dengan mode *transaction pooling* untuk melayan
 CREATE TABLE pos_sync_inbox (
     id UUID PRIMARY KEY,
     tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
-    branch_id UUID NOT NULL,
+    branch_id UUID NOT NULL REFERENCES branches(id) ON DELETE CASCADE,
     device_id UUID NOT NULL,
     batch_idempotency_key UUID NOT NULL,
     payload JSONB NOT NULL,
@@ -227,7 +256,7 @@ CREATE INDEX idx_pos_sync_inbox_tenant_device ON pos_sync_inbox (tenant_id, devi
 CREATE TABLE pos_sync_failed_items (
     id UUID PRIMARY KEY,
     tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
-    branch_id UUID NOT NULL,
+    branch_id UUID NOT NULL REFERENCES branches(id) ON DELETE CASCADE,
     pos_sync_inbox_id UUID NOT NULL REFERENCES pos_sync_inbox(id) ON DELETE CASCADE,
     client_generated_uuid UUID NOT NULL,
     receipt_number VARCHAR(100) NOT NULL,
@@ -258,7 +287,7 @@ CREATE INDEX idx_pos_sync_failed_items_replaced ON pos_sync_failed_items (tenant
 CREATE TABLE pos_devices (
     id UUID PRIMARY KEY,
     tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
-    branch_id UUID NOT NULL,
+    branch_id UUID NOT NULL REFERENCES branches(id) ON DELETE CASCADE,
     device_name VARCHAR(100) NOT NULL,
     device_fingerprint VARCHAR(255) NOT NULL,
     device_public_key TEXT NOT NULL,
@@ -296,7 +325,7 @@ CREATE INDEX idx_pos_devices_tenant_status ON pos_devices (tenant_id, status);
 CREATE TABLE quarantined_offline_batches (
     id UUID PRIMARY KEY,
     tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
-    branch_id UUID NOT NULL,
+    branch_id UUID NOT NULL REFERENCES branches(id) ON DELETE CASCADE,
     device_id UUID NOT NULL,
     quarantine_batch_id UUID NOT NULL,
     reason_code VARCHAR(50) NOT NULL
@@ -327,7 +356,7 @@ CREATE TABLE quarantined_offline_batches (
 CREATE TABLE pos_quarantined_items (
     id UUID PRIMARY KEY,
     tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
-    branch_id UUID NOT NULL,
+    branch_id UUID NOT NULL REFERENCES branches(id) ON DELETE CASCADE,
     device_id UUID NOT NULL,
     quarantined_batch_ref_id UUID NOT NULL REFERENCES quarantined_offline_batches(id) ON DELETE CASCADE,
     client_generated_uuid UUID NOT NULL,
@@ -365,13 +394,14 @@ CREATE INDEX idx_pos_quarantined_items_device ON pos_quarantined_items (tenant_i
 CREATE TABLE pos_order_anomaly_audits (
     id UUID PRIMARY KEY,
     tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
-    branch_id UUID NOT NULL,
+    branch_id UUID NOT NULL REFERENCES branches(id) ON DELETE CASCADE,
     pos_order_id UUID NOT NULL,
     rule_code VARCHAR(50) NOT NULL
         CHECK (rule_code IN (
             'ANOMALY_FLAG_NEEDS_AUDIT',
             'REVOKED_MANAGER_PIN_USED_OFFLINE',
-            'QRIS_LATE_SETTLEMENT_CONFLICT'
+            'QRIS_LATE_SETTLEMENT_CONFLICT',
+            'FLAG_MANUAL_CLOCK_CALIBRATED'
         )),
     status VARCHAR(40) NOT NULL DEFAULT 'PENDING_AUDIT'
         CHECK (status IN (
@@ -396,7 +426,7 @@ CREATE TABLE pos_order_anomaly_audits (
 CREATE TABLE opname_concurrent_offline_reviews (
     id UUID PRIMARY KEY,
     tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
-    branch_id UUID NOT NULL,
+    branch_id UUID NOT NULL REFERENCES branches(id) ON DELETE CASCADE,
     stock_opname_id UUID NOT NULL,
     pos_order_id UUID NOT NULL,
     product_id UUID NOT NULL,
@@ -422,7 +452,7 @@ CREATE TABLE opname_concurrent_offline_reviews (
 CREATE TABLE employee_shortage_claims (
     id UUID PRIMARY KEY,
     tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
-    branch_id UUID NOT NULL,
+    branch_id UUID NOT NULL REFERENCES branches(id) ON DELETE CASCADE,
     employee_user_id UUID NOT NULL,
     source_type VARCHAR(40) NOT NULL
         CHECK (source_type IN ('SHIFT_VARIANCE', 'ANOMALY_AUDIT', 'DECOMMISSION_LOSS')),
@@ -517,6 +547,14 @@ BEGIN
             RETURN OLD;
         END IF;
 
+        -- Pembersihan 1-klik Sample Data khusus masa Trial (hanya baris is_sample_data = true)
+        IF current_session_user = 'app_compliance_worker'
+           AND current_setting('app.allow_sample_data_purge', true) = 'true'
+           AND OLD.tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid
+           AND (to_jsonb(OLD)->>'is_sample_data')::boolean IS TRUE THEN
+            RETURN OLD;
+        END IF;
+
         RAISE EXCEPTION 'Zero Hard-Delete violation: DELETE is strictly prohibited on immutable table %', TG_TABLE_NAME;
     END IF;
 
@@ -537,6 +575,14 @@ BEGIN
             ELSIF TG_TABLE_NAME = 'stock_movements' THEN
                 IF OLD.branch_id != NEW.branch_id OR OLD.product_id != NEW.product_id OR OLD.qty != NEW.qty THEN
                     RAISE EXCEPTION 'Inventory integrity violation on stock_movements';
+                END IF;
+            ELSIF TG_TABLE_NAME = 'activity_logs' THEN
+                IF OLD.actor_id IS DISTINCT FROM NEW.actor_id
+                   OR OLD.event_type IS DISTINCT FROM NEW.event_type
+                   OR OLD.rule_code IS DISTINCT FROM NEW.rule_code
+                   OR OLD.target_type IS DISTINCT FROM NEW.target_type
+                   OR OLD.target_id IS DISTINCT FROM NEW.target_id THEN
+                    RAISE EXCEPTION 'Audit integrity violation on activity_logs: only JSONB PII payload may be redacted';
                 END IF;
             END IF;
 
@@ -560,9 +606,9 @@ GRANT SELECT, INSERT ON platform_audit_logs TO app_platform_cms, app_super_admin
 REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM app_audit_writer;
 GRANT INSERT ON activity_logs TO app_audit_writer;
 
--- Izin terbatas worker kepatuhan UU PDP (pseudonimisasi) & Tiered Hard Purge
-GRANT SELECT, UPDATE, DELETE ON users, employees, customers, suppliers, pos_orders, journal_entries, stock_movements TO app_compliance_worker;
-GRANT SELECT, DELETE ON pos_order_lines, journal_entry_lines, activity_logs, pos_shift_events TO app_compliance_worker;
+-- Izin terbatas worker kepatuhan UU PDP (pseudonimisasi termasuk JSONB activity_logs & payout_batch_items), Sample Data Purge, & Tiered Hard Purge
+GRANT SELECT, UPDATE, DELETE ON users, employees, customers, suppliers, pos_orders, journal_entries, stock_movements, activity_logs, payout_batch_items, payment_transactions, pos_sync_inbox, quarantined_offline_batches TO app_compliance_worker;
+GRANT SELECT, DELETE ON pos_order_lines, journal_entry_lines, pos_shift_events TO app_compliance_worker;
 
 -- Pasang trigger imutabilitas pada tabel transaksi dan log
 CREATE TRIGGER trg_immutable_pos_orders BEFORE UPDATE OR DELETE ON pos_orders FOR EACH ROW EXECUTE FUNCTION enforce_immutable_audit_tables();
@@ -588,16 +634,30 @@ CREATE TRIGGER trg_no_truncate_platform_audit_logs BEFORE TRUNCATE ON platform_a
 
 ## 7. Kompatibilitas Mundur & Validasi Migrasi
 
-Perubahan kode aturan ke enum 24 kanonik `RuleCode` tunduk pada prosedur migrasi:
+Perubahan kode aturan ke enum 24 kanonik `RuleCode` tunduk pada prosedur migrasi berisolasi RLS (karena `app_migrator` berjalan di bawah `FORCE ROW LEVEL SECURITY`, migrasi data dan validasi lintas-tenant wajib beriterasi per `tenants.id` dengan `SET LOCAL app.current_tenant_id`):
 * Baris audit historis dengan `rule_code = 'SUBSCRIPTION_READ_ONLY'` dipetakan otomatis ke `SUBSCRIPTION_READ_ONLY_TA`.
 * Nilai lama tetap dicadangkan pada atribut `audit_metadata.legacy_rule_code`.
 * Nilai `SOD_NO_INDEPENDENT_CHECKER` historis pada resubmit ke-2 dialihkan ke `APPROVAL_RESUBMIT_LIMIT_ESCALATED`.
 
-Perintah validasi integritas pasca-migrasi:
+Perintah validasi integritas pasca-migrasi (dijalankan per tenant oleh `app_migrator` / `app_super_admin`):
 ```sql
-SELECT DISTINCT rule_code FROM activity_logs 
-WHERE rule_code IS NOT NULL AND event_type IN ('SOD_BLOCK', 'SOD_ESCALATE', 'SOD_EVENT', 'SOD_CONTEXT')
-UNION
-SELECT DISTINCT rule_code FROM approval_items;
--- Seluruh hasil wajib menjadi subset dari 24 nilai kanonik RuleCode
+DO $$
+DECLARE v_tenant UUID;
+BEGIN
+    FOR v_tenant IN SELECT id FROM tenants LOOP
+        PERFORM set_config('app.current_tenant_id', v_tenant::text, true);
+        -- Verifikasi seluruh hasil menjadi subset dari 24 nilai kanonik RuleCode
+        IF EXISTS (
+            SELECT 1 FROM (
+                SELECT DISTINCT rule_code FROM activity_logs
+                WHERE rule_code IS NOT NULL AND event_type IN ('SOD_BLOCK', 'SOD_ESCALATE', 'SOD_EVENT', 'SOD_CONTEXT')
+                UNION
+                SELECT DISTINCT rule_code FROM approval_items
+            ) AS codes
+            WHERE rule_code NOT IN (/* 24 nilai kanonik RuleCode */)
+        ) THEN
+            RAISE EXCEPTION 'Invalid non-canonical rule_code detected for tenant %', v_tenant;
+        END IF;
+    END LOOP;
+END $$;
 ```

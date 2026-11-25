@@ -1,5 +1,5 @@
 > **Bagian dari**: [PRD UI/UX – ERP/POS SaaS Multi-Cabang](./00-index-dan-changelog.md)  
-> **Navigasi**: ← [18-spesifikasi-halaman-akuntan.md](./18-spesifikasi-halaman-akuntan.md) | [📋 Indeks Utama PRD](./00-index-dan-changelog.md)
+> **Navigasi**: ← [18-spesifikasi-halaman-akuntan.md](./18-spesifikasi-halaman-akuntan.md) | [📋 Indeks Utama PRD](./00-index-dan-changelog.md) | [20-spesifikasi-halaman-kasir-pos.md](./20-spesifikasi-halaman-kasir-pos.md) →
 
 # Bab 20 (Modul 19): Spesifikasi Halaman & Konsol Staf Gudang (*Warehouse Staff*)
 
@@ -201,7 +201,7 @@ Penerimaan pasokan vendor diproses melalui **`Operations: Purchasing > Goods Rec
 ```
 
 ### 5.1 Prosedur Penerimaan Fisik & Aturan SoD
-1. **Verifikasi PO Sah**: Staf Gudang memilih PO berstatus `Approved` atau `Partially received`. Sistem menolak penerimaan barang tanpa PO resmi (`rule_code: SOD_SELF_APPROVAL`).
+1. **Verifikasi PO Sah**: Staf Gudang memilih PO berstatus `Approved` atau `Partially received`. Sistem menolak penerimaan barang tanpa PO resmi berstatus sah dengan HTTP `422 Unprocessable Entity` (validasi prasyarat dokumen; sedangkan upaya pembuat PO menerima GRN buatannya sendiri diblokir dengan `rule_code: SOD_SELF_APPROVAL` pada butir 6).
 2. **Penerimaan Parsial (*Partial Receipt*)**: Sistem mengizinkan penerimaan bertahap selama total akumulasi kuantitas diterima tidak melebihi kuantitas PO ($\sum \text{qty diterima} \le \text{qty PO}$). PO berganti status menjadi `Partially received` hingga terpenuhi utuh (`Fully received`).
 3. **Barang Rusak & Retur Vendor**: Kuantitas rusak dialokasikan ke status retur vendor (*Return to Vendor*), tidak dimasukkan ke stok layak jual (*Available Stock*), dan mewajibkan lampiran foto fisik.
 4. **Pencegahan Penerimaan Berlebih (*Over-Received Guard*)**: Sistem menolak kuantitas terima yang melebihi sisa PO. Kelebihan pasokan mewajibkan revisi PO oleh Staf Purchasing atas persetujuan Manajer Cabang.
@@ -374,7 +374,7 @@ Seluruh transaksi Staf Gudang divalidasi oleh kontrak API backend dan aturan pem
 | **`STRICT_TA_CREATE_BLOCKED`** | `RuleCode` | `403 Forbidden` | Tenant Admin mencoba membuat transaksi fisik langsung di cabang pada Profil Ketat. | Pengecualian hanya berlaku pada protokol *Emergency Stock Relocation* dengan melampirkan berkas BAP penutupan cabang. |
 | **`SUBSCRIPTION_READ_ONLY_BRANCH`** | `RuleCode` | `403 Forbidden` | Upaya mencatat GRN, mendispatch DO, atau menyimpan hasil opname saat langganan berstatus *Suspended*. | Tombol mutasi dinonaktifkan. Mengklik tombol memicu modal informasi: *"Workspace is in read-only mode. Contact your Tenant Admin to restore subscription."* |
 | **`SUBSCRIPTION_HARD_SUSPENDED`** | `RuleCode` | `403 Forbidden` | Akun tenant berstatus *Hard Suspended* akibat gagal bayar melewati masa tenggang. | Sesi login ditolak total. Layar login menampilkan penolakan pemblokiran akun. |
-| **`MODULE_NOT_IN_PLAN`** | `RuleCode` | `403 Forbidden` | Upaya mengakses modul add-on (misal Manufaktur pada paket Basic). | Mengembalikan error 404/403. Menu disembunyikan sepenuhnya dari navigasi sidebar. |
+| **`MODULE_NOT_IN_PLAN`** | `RuleCode` | `403 Forbidden` | Upaya mengakses modul add-on (misal Manufaktur pada paket Basic). | Mengembalikan error HTTP `403 Forbidden` (`MODULE_NOT_IN_PLAN`). Menu disembunyikan sepenuhnya dari navigasi sidebar. |
 
 ### 10.2 Event Sinkronisasi Inventori Non-Blokir (`InventorySyncEventCode`)
 

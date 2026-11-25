@@ -141,7 +141,7 @@ Sistem antarmuka dibangun di atas komponen Tailwind CSS dan repositori desain st
 ## 11. Luaran Desain (*Deliverables*) & Penyelesaian Gate 3
 
 Luaran desain antarmuka mencakup:
-1. **Master Sidebar 10 Peran**: Seluruh berkas HTML master di direktori `assets/sidebar/` (`00-Super-Admin-Sidebar.html` s.d. `09-Project-Management-Sidebar.html`) telah selesai penuh (**Gate 3 resmi terpenuhi 100%**).
+1. **Master Sidebar 10 Peran**: Seluruh desain 10 peran pada berkas master [`assets/new_japra.pen`](../../assets/new_japra.pen) dengan nomenklatur kanonik `00-Super-Admin-Sidebar.html` s.d. `09-Project-Management-Sidebar.html` telah selesai penuh (**Gate 3 resmi terpenuhi 100%**).
 2. **Wireframe Alur Kerja**: Mencakup alur registrasi onboarding, dashboard operasional per peran, Approval Inbox, POS kasir, Goods Received, Purchase Order, dan penggajian.
 3. **Mockup Presisi Tinggi (*High-Fidelity*)**: Layar prioritas MVP berdimensi responsif.
 4. **Dokumentasi Komponen**: Spesifikasi teknis komponen UI baru.

@@ -154,9 +154,12 @@ flowchart LR
 * Penelusuran buku besar (*General Ledger Inquiry*) dengan filter akun, tanggal, dan nomor dokumen.
 * **Jurnal Manual**: Mewajibkan nilai seimbang (*Debit == Credit*). Draf buatan Akuntan wajib disetujui Manajer Cabang ($\le$ Batas Manajer) atau Tenant Admin ($>$ Batas Manajer) sebelum terposting ke buku besar aktif.
 
-### 5.5 Bagan Akun & Kepatuhan Pajak Cabang
-* **Bagan Akun (COA)**: Struktur akun induk ditetapkan terpusat oleh Tenant Admin. Akuntan mengelola sub-akun spesifik cabang.
-* **Pajak Cabang**: Merekapitulasi saldo PPN Kurang/Lebih Bayar, bukti potong PPh 21 karyawan, dan PPh 23 vendor untuk pelaporan SPT Masa.
+### 5.5 Bagan Akun, Saldo Awal, Pelunasan Klaim Kasir, & Kepatuhan Pajak Cabang
+* **Bagan Akun (COA) & Saldo Awal (*Opening Balance*)**: Struktur akun induk ditetapkan terpusat oleh Tenant Admin; Akuntan mengelola sub-akun cabang dan menyusun **Saldo Awal Neraca/Stok/AR/AP** di `Finance > Opening Balances` (`POST /api/finance/opening-balances`, akun penyeimbang `3999 Opening Balance Equity`) sebelum dikunci bersama Tenant Admin.
+* **Pelunasan Tunai Klaim Selisih Kasir**: Akuntan memverifikasi dan membukukan pembayaran tunai/transfer dari kasir atas klaim `OPEN` / `PARTIALLY_SETTLED` (`POST /api/finance/shortage-claims/{id}/cash-settlement`; jurnal `Debit: Kas/Bank Cabang`, `Credit: Piutang Karyawan`) lengkap dengan lampiran kuitansi.
+* **Pajak Cabang & Tindak Lanjut `TAX_RETROACTIVE_AMENDMENT_REQUIRED`**:
+  * Merekapitulasi saldo PPN Kurang/Lebih Bayar, PB1 restoran, bukti potong PPh 21 karyawan, dan PPh 23 vendor untuk SPT Masa.
+  * Menyediakan tab **`SPT Pembetulan (Late Offline Tax)`** untuk menampung transaksi POS offline lintas periode pasca tanggal 15 bulan berikutnya yang ber-flag `TAX_RETROACTIVE_AMENDMENT_REQUIRED` ([PRD 09 §13.1](./09-prasyarat-gate-v1-dan-lampiran.md)). Akuntan mengekspor draf CSV/PDF SPT Pembetulan dan menutup status menjadi **`AMENDMENT_FILED`** dengan menginput nomor Bukti Penerimaan Elektronik (BPE) DJP.
 
 ---
 
@@ -199,7 +202,7 @@ flowchart TD
 ### 8.1 Tiga Prasyarat Mutlak Pre-Lock Period Guard (`422` — 0-Override)
 1. **Kondisi (a) — Shift POS Terbuka**: Seluruh sesi laci kasir terminal fisik wajib berstatus tertutup (`CLOSED`). Pelanggaran ditolak dengan kode **`PRE_LOCK_POS_OPEN_SHIFT`**.
 2. **Kondisi (b) — Antrean Offline Tertinggal**: Tidak boleh ada perangkat POS aktif ($\le 7\text{ hari}$) yang memiliki antrean lokal belum terserap (`pending_queue_count > 0`). Pelanggaran ditolak dengan kode **`PRE_LOCK_UNSYNCED_OFFLINE_TX`**.
-3. **Kondisi (c) — Anomali & Karantina Tertahan**: Antrean `pos_sync_inbox` bebas dari status `Failed`, batch karantina bebas dari `PENDING_REVIEW`, review opname konkuren berstatus `PENDING_REVIEW` bersih, dan tabel `pos_order_anomaly_audits` bebas dari status `PENDING_AUDIT` (termasuk `QRIS_LATE_SETTLEMENT_CONFLICT`). Pelanggaran ditolak dengan kode **`PRE_LOCK_PENDING_ANOMALIES`**.
+3. **Kondisi (c) — Anomali & Karantina Tertahan**: Antrean `pos_sync_inbox` bebas dari status `Failed`, batch karantina bebas dari `PENDING_REVIEW`, review opname konkuren berstatus `PENDING_REVIEW` bersih, dan tabel `pos_order_anomaly_audits` bebas dari status `PENDING_AUDIT` (termasuk `QRIS_LATE_SETTLEMENT_CONFLICT` dan `FLAG_MANUAL_CLOCK_CALIBRATED`). Pelanggaran ditolak dengan kode **`PRE_LOCK_PENDING_ANOMALIES`**.
 
 > **Catatan**: Penutupan ulang tidak memerlukan izin terpisah setelah 3 prasyarat di atas terpenuhi; API mengembalikan `422 Unprocessable Entity` (`PeriodLockErrorCode`) tanpa tombol *override* apabila salah satu gagal.
 
@@ -224,6 +227,6 @@ flowchart TD
 | **`PERIOD_LOCKED`** | `RuleCode` | `BLOCK` | Mencoba membuat transaksi online bertanggal mundur ke periode terkunci. | Permintaan ditolak dengan pesan: *"Accounting period is locked."* |
 | **`PRE_LOCK_POS_OPEN_SHIFT`** | `PeriodLockErrorCode` | `BLOCK` (`422`) | Penguncian periode ditolak karena masih ada shift kasir fisik yang buka. | Modal memunculkan daftar terminal yang wajib ditutup shift (0-override). |
 | **`PRE_LOCK_UNSYNCED_OFFLINE_TX`**| `PeriodLockErrorCode` | `BLOCK` (`422`) | Penguncian periode ditolak karena tablet POS aktif belum sinkron. | Menampilkan peringatan antrean transaksi offline yang tertinggal (0-override). |
-| **`PRE_LOCK_PENDING_ANOMALIES`** | `PeriodLockErrorCode` | `BLOCK` (`422`) | Penguncian periode ditolak karena masih ada batch karantina/anomali atau `QRIS_LATE_SETTLEMENT_CONFLICT` pending. | Mengarahkan Akuntan menyelesaikan review anomali terlebih dahulu (0-override). |
+| **`PRE_LOCK_PENDING_ANOMALIES`** | `PeriodLockErrorCode` | `BLOCK` (`422`) | Penguncian periode ditolak karena masih ada batch karantina/anomali, `QRIS_LATE_SETTLEMENT_CONFLICT`, atau `FLAG_MANUAL_CLOCK_CALIBRATED` pending. | Mengarahkan Akuntan menyelesaikan review anomali terlebih dahulu (0-override). |
 | **`REOPEN_WINDOW_EXPIRED`** | `PeriodLockErrorCode` | `BLOCK` (`422`) | Mencoba posting transaksi setelah batas waktu jendela 48 jam habis. | Sistem menolak posting; periode otomatis terkunci kembali. |
 | **`PAYROLL_SELF_ACTION_BLOCKED`**| `SecurityErrorCode` | `BLOCK` (`403`) | Percobaan mengakses atau memverifikasi baris gaji Akuntan sendiri. | Baris gaji disembunyikan total dari tampilan antarmuka Akuntan. |

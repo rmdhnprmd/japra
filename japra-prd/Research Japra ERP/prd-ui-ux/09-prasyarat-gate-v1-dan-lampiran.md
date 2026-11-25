@@ -3,7 +3,7 @@
 
 ## 13. Prasyarat Gerbang Rilis (*Release Gates*) & Penutupan Isu Teknis
 
-Bab ini menetapkan lima gerbang kendali mutu (*Gates*) menuju rilis v1.0, spesifikasi kriptografi dan siklus akun, arah produk atas 11 isu strategis (*Open Items*), serta log keputusan konsultan hingga rilis `v1.0-rc28`.
+Bab ini menetapkan lima gerbang kendali mutu (*Gates*) menuju rilis v1.0, spesifikasi kriptografi dan siklus akun, arah produk atas 11 isu strategis (*Open Items*), serta log keputusan konsultan hingga rilis `v1.0-rc30`.
 
 ---
 
@@ -44,7 +44,7 @@ Tim pengembang wajib memperoleh pengesahan formal atas butir-butir berikut:
 - **Target Kuantitatif**: Persentil $\text{p90 volume eskalasi harian} \le 15\text{ item/hari/tenant}$ (beban puncak $\le 25\text{ item/hari/tenant}$).
 
 #### Gate 3: Penyelesaian Desain Visual Sidebar 10 Peran (STATUS: TERPENUHI PENUH / LULUS)
-Seluruh 10 berkas master HTML desain sidebar telah lengkap 100% di folder `assets/sidebar/`:
+Seluruh 10 desain master sidebar telah lengkap 100% di berkas master [`assets/new_japra.pen`](../../assets/new_japra.pen) dengan nomenklatur kanonik:
 - Super Admin Platform: 9 varian visual (`00-Super-Admin-Sidebar.html` & [PRD 15](./15-spesifikasi-konsol-super-admin-platform.md)).
 - Tenant Admin: 13 varian visual (`01-Tenant-Admin-Sidebar.html` & [PRD 16](./16-spesifikasi-halaman-admin-tenant.md)).
 - Manajer Cabang: 11 varian visual (`02-Branch-Manager-Sidebar.html` & [PRD 17](./17-spesifikasi-halaman-branch-manager.md)).
@@ -120,7 +120,7 @@ Seluruh 11 butir isu strategis (*Open Items*) telah ditetapkan keputusannya seca
 
 ---
 
-### 13.4 Lampiran Log Keputusan Produk & Harmonisasi (v1.0-rc22 s.d. v1.0-rc28)
+### 13.4 Lampiran Log Keputusan Produk & Harmonisasi (v1.0-rc22 s.d. v1.0-rc30)
 
 Tabel berikut mencatat keputusan arsitektural utama yang disahkan dalam iterasi rilis:
 
@@ -133,6 +133,8 @@ Tabel berikut mencatat keputusan arsitektural utama yang disahkan dalam iterasi 
 | **v1.0-rc26** | Spesifikasi Portal Tenant Admin & Guardrails | Memusatkan portal Tenant Admin ke PRD 16 (13 varian sidebar, 4 whitelist route saat *Hard Suspended*), menstandardisasi endpoint `GET /api/dashboard/summary`, mewajibkan persetujuan status `WRITTEN_OFF` piutang kasir oleh Tenant Admin, dan menetapkan batasan TTL idempotensi Redis (*Lock TTL 120s*, *Response Cache TTL 24h*). | PRD 00, 03–05, 09, 10, 16, Tech 00, 02, 05 |
 | **v1.0-rc27** | Pengerasan RLS Multi-Tenant & Protokol Darurat | Memisahkan pre-auth login via role `app_auth_lookup` berizin sempit, mengaktifkan `FORCE ROW LEVEL SECURITY` pada tabel `users`, menetapkan protokol *Emergency Stock Relocation* dengan BAP fisik, kalibrasi jam darurat tablet (RTC 1970) via PIN Manajer + EOEK fisik, melengkapi 7 kode `SecurityErrorCode`, mengunci formula $\text{Hard Cap} = 5 \times \text{Batas Manajer}$, dan menerapkan Redis lock pada background sync. | PRD 00, 04–07, 09, 10, 13, 14, 17, Tech 02, 04, 05 |
 | **v1.0-rc28** | Harmonisasi Lintas 31 Dokumen, SSOT, RLS Xendit, & Edge POS | Menetapkan `1 Email = 1 Tenant` (`uq_users_email_active`) + unik per-tenant `staff_id`/`username`, menghapus override Pre-Lock Guard & mengizinkan Akuntan mengunci periode langsung, menutup celah Deputy pada *Owner Payroll* via tantangan 256-bit `AWAITING_AUDITOR_SIGN_OFF` + verifikasi `Auditor Email` Profil Ringan & masa tenang rotasinya, menyempurnakan DDNS `activeInventoryUnitsCount` (requester Gudang/Manajer), memperluas edge UI `web-pos` (QRIS intent *append-only* `pos_orders`, suspens konflik terlambat, Idle Lock 15m, *Zero-Quota Fallback* vs >72h Lock, rekonsiliasi 3 larik UUID), merangkum 8 peran cabang + 5 add-on, mendokumentasikan Light CQRS + `ShouldDispatchAfterCommit` + 3 Test Harness + Terraform IaC + indeks pra-RLS webhook + *partial failure* XenPayouts + pengalihan tautan Gate 3 ke `new_japra.pen`. | PRD 00–19, CHANGELOG, Tech 00–09 |
+| **v1.0-rc29** | Penutupan Celah P0 SQL/RLS, Konflik QRIS Dua Arah, & Harmonisasi Kontrak | Menambahkan policy `users_auth_lookup_select` bagi `app_auth_lookup` di bawah `FORCE ROW LEVEL SECURITY`, memperluas izin `UPDATE` + proteksi kolom `activity_logs` & tabel PII bagi `app_compliance_worker`, menetapkan iterasi per-tenant `app_migrator`, memperbaiki urutan `resolve_xendit_webhook_tenant()` + keunikan global `xendit_external_id`/`xendit_id`, menambahkan `checkout_snapshot` & penanganan Kasus B konflik QRIS (`aborted_qris_intent_id`), mendaftarkan `FLAG_MANUAL_CLOCK_CALIBRATED` ke `pos_order_anomaly_audits` & `SecurityAuditEventType`, menambahkan klausul hapus 1-klik `is_sample_data = true`, mewajibkan `Auditor Email VERIFIED` H+0 untuk 5 aksi berisiko tinggi Solo-Admin Ketat, memperkuat audit + *Force Change Password & PIN* reset staf oleh BM, serta menyelaraskan 14 inkonsistensi lintas dokumen (`override_policy.mode: NONE`, Deputy opt-in PRD 17, Asset Disposal SSOT, preset "Atur Nanti", tabel Dexie `offline_orders`, kanal Reverb POS, status `OPEN` klaim kasir, 9 role DB, `new_japra.pen`, `Capabilities Dial`, PSAK 201/109, `packages/api-contract`, dan penomoran sub-bab). | PRD 00–09, 11, 13–19, CHANGELOG, Tech 00–02, 04, 06, 07, 09 |
+| **v1.0-rc30** | Penutupan Celah P1 Akuntansi Gate 1 & Pelengkapan 7 Dokumen P2 | Melengkapi jurnal detail *Branch Transfer* (3 opsi selisih kurang + *Over-Received* + *Moving Average* 0% markup + eliminasi konsolidasi *Due To/Due From*), iuran BPJS porsi perusahaan & PPh 21 *Gross-Up*, pelunasan tunai klaim kasir (`cash-settlement`), *Opening Balance* (`3999`) & impor migrasi, Multi-UoM & PB1/Service Charge, *Refund* lintas shift POS, tab `SPT Pembetulan` (`TAX_RETROACTIVE_AMENDMENT_REQUIRED`), prorata & PPN SaaS, *Transfer Ownership*, rute `Profile > Security`, 5 spesifikasi halaman peran tersisa (`PRD 20`–`24`), ERD & DDL tabel inti PostgreSQL 16+ (`Tech 10`), serta integrasi *Sales Channels* + katalog API inti + Observability/DR Drill (`Tech 11`). | PRD 00–02, 04–06, 09, 11, 16, 18–24, CHANGELOG, Tech 00, 10, 11 |
 
 ---
 

@@ -13,7 +13,7 @@ Antarmuka JapraERP menerapkan tata letak tiga zona: sidebar kiri, header atas, d
 
 ### 5.2 Sidebar per Peran Pengguna
 
-Desain visual 10 varian sidebar mengacu pada berkas master [`new_japra.pen`](../../assets/new_japra.pen) menggunakan nomenklatur kanonik berikut (memenuhi prasyarat Gate 3 pada [PRD 09 §13.3](./09-prasyarat-gate-v1-dan-lampiran.md#gate-3-penyelesaian-desain-visual-sidebar-10-peran-status-terpenuhi-penuh--lulus)):
+Desain visual 10 varian sidebar mengacu pada berkas master [`new_japra.pen`](../../assets/new_japra.pen) menggunakan nomenklatur kanonik berikut (memenuhi prasyarat Gate 3 pada [PRD 09 §13.1](./09-prasyarat-gate-v1-dan-lampiran.md#gate-3-penyelesaian-desain-visual-sidebar-10-peran-status-terpenuhi-penuh--lulus)):
 1. Tenant Admin: [13 varian visual](./16-spesifikasi-halaman-admin-tenant.md) (`01-Tenant-Admin-Sidebar.html`).
 2. Manajer Cabang: [11 varian visual](./17-spesifikasi-halaman-branch-manager.md) (`02-Branch-Manager-Sidebar.html`).
 3. Super Admin Platform: [9 varian visual](./15-spesifikasi-konsol-super-admin-platform.md) (`00-Super-Admin-Sidebar.html`).
@@ -55,6 +55,7 @@ Keterangan:
    - Deputy tidak dapat mengakses menu `Workspace` dan `System`.
 4. **Penggabungan Multi-Peran**: Sistem menggabungkan (*union*) menu yang berhak diakses dan mengelompokkannya per modul sesuai urutan baku sidebar tanpa duplikasi item.
 5. **Antrean Usulan Staf (`My submissions`)**: Peran pelaksana (*maker*) memantau status usulan dokumen melalui tab `My submissions` di dalam modul masing-masing dan widget ringkasan pada dashboard.
+6. **Menu Profil Pribadi (`Profile > Security` — `/profile/security`)**: Seluruh pengguna web ERP (Tenant Admin dan 7 peran back-office) mengakses pengaturan profil pribadi, ubah kata sandi, 2FA pribadi, dan reset PIN POS Manajer Cabang melalui menu avatar di pojok bawah sidebar (terpisah dari menu `System` eksklusif Tenant Admin).
 
 ---
 

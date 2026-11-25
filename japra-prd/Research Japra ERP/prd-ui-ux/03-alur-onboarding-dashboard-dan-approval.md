@@ -34,7 +34,7 @@ flowchart LR
      5. Perubahan atau penggantian alamat pengawas independen (`Auditor Email`) yang telah terverifikasi.
 
 2. **Batas Manajer & *Hard Cap* Bawaan**:
-   * Sistem menyediakan tiga preset (*Konservatif*, *Sedang*, *Longgar*) atau opsi *"Atur Nanti"* (menerapkan nilai konservatif sementara dengan banner pengingat di Dashboard).
+   * Sistem menyediakan tiga preset (*Konservatif*, *Sedang*, *Longgar*) atau opsi *"Atur Nanti"* (menerapkan preset **Sedang**: Batas Manajer `Rp 10.000.000` & Hard Cap `Rp 50.000.000` sementara dengan banner pengingat di Dashboard, selaras [PRD 13 Step 5](./13-spesifikasi-signup-dan-wizard-onboarding.md#step-5-batas-manajer--sla-persetujuan-onboardingstep-5)).
    * Pada profil Ringan 1-approver, sistem menetapkan nilai default: **Batas Manajer** `Rp 10.000.000` dan **`Hard Cap`** `5 × Batas Manajer` (`Rp 50.000.000`).
    * Fitur `Single-owner override` aktif pada cabang yang dikelola langsung oleh Tenant Admin dan terbuka penuh setelah mendaftarkan `Secondary Oversight / Auditor Email`.
 
@@ -200,7 +200,7 @@ sequenceDiagram
 
 ---
 
-### 6.5 Alur Penjualan B2B (Quotation → Sales Order → Invoice → Payment)
+### 6.4.1 Alur Penjualan B2B (Quotation → Sales Order → Invoice → Payment)
 
 Alur transaksi penjualan B2B dan pesanan non-POS mengintegrasikan peran Staf Sales, Manajer Cabang, Akuntan, dan Staf Gudang:
 

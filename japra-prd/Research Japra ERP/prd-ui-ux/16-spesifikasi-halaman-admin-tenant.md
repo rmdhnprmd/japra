@@ -78,7 +78,7 @@ Pada **Profil SoD Ketat** (wajib untuk PT, default CV), Admin Tenant dilarang me
 
 Alamat `Auditor Email` wajib berbeda dari email utama Tenant Admin dan berstatus terverifikasi (`VERIFIED`):
 * **Profil Ringan (UMKM)**: Wajib terverifikasi sebelum mengaktifkan toggle *Single-owner override* maupun mengeksekusi *Owner Self-Payroll* Solo-Admin. Tanpa email auditor aktif, aksi masing-masing diblokir (`SINGLE_OWNER_OVERRIDE_AUDITOR_MISSING` atau `AUDITOR_EMAIL_REQUIRED`).
-* **Profil Ketat (PT/CV) Solo-Admin**: Wajib aktif selambatnya **H+7 kalender pasca-aktivasi paket berbayar** dan wajib sebelum mengeksekusi *TA Self-Payroll*. Lewat dari H+7, sistem menampilkan spanduk pemblokiran di Dashboard dan mengunci persetujuan di atas Batas Manajer (`AUDITOR_EMAIL_REQUIRED`).
+* **Profil Ketat (PT/CV) Solo-Admin**: Wajib aktif dan berstatus `VERIFIED` sejak **H+0** untuk mengeksekusi **5 aksi berisiko tinggi** (pelonggaran *Approval Rules/Hard Cap*, *Period Reopen*, *Force Decommission & Purge*, penurunan profil CV→Ringan, serta *TA Self-Payroll* — diblokir dengan `AUDITOR_EMAIL_REQUIRED` / `AUDITOR_EMAIL_UNVERIFIED`), serta selambatnya **H+7 kalender pasca-aktivasi paket berbayar** untuk persetujuan operasional reguler di atas Batas Manajer. Lewat dari H+7, sistem menampilkan spanduk pemblokiran di Dashboard dan mengunci persetujuan di atas Batas Manajer (`AUDITOR_EMAIL_REQUIRED`).
 * **Profil Ketat dengan $\ge 2$ Co-Admin**: Kehadiran Co-Admin pendamping mengecualikan batas H+7. Seluruh Co-Admin menerima salinan email peringatan keamanan prioritas tinggi.
 * **Proteksi Rotasi `Auditor Email`**: Mengganti alamat terverifikasi mewajibkan 2FA aktif, PIN 6 digit TA, berada di luar masa tenang 24 jam, dan konfirmasi tautan pencabutan dari email lama (atau menunggu tunda keamanan 72 jam disertai peringatan prioritas ke alamat lama).
 
@@ -228,7 +228,7 @@ Seluruh widget memenuhi target kinerja $p95 \le 2,0\text{ detik warm load}$ dan 
 2. **`Modules`**: Pengaturan batas waktu maksimal penjualan POS offline per cabang (standar dan batas keras maksimal: **72 jam**).
 3. **`Tax & Currency`**: Format mata uang IDR, pembulatan desimal, status PKP, dan master tarif pajak PPN/PB1.
 4. **`Data & Export`**: Selalu aktif di seluruh status langganan. Mendukung ekspor data dan pemenuhan hak privasi UU PDP (*Right to Erasure*) melalui pseudonimisasi HMAC-SHA256 tanpa merusak pembukuan fiskal 10 tahun.
-5. **`Account Security`**: Registrasi 2FA/Passkey, pengelolaan PIN online 6 digit TA, dan persetujuan sesi bantuan teknis (*Support Session*).
+5. **`Account Security`**: Registrasi 2FA/Passkey, pengelolaan PIN online 6 digit TA, persetujuan sesi bantuan teknis (*Support Session*), dan alur **Transfer Ownership** (pengalihan kepemilikan Tenant Admin utama ke Co-Admin terverifikasi menggunakan 2FA + PIN 6 digit TA + notifikasi Auditor Email; bagi Solo-Admin yang berhalangan permanen, pengalihan diproses melalui verifikasi 4 dokumen legalitas pada `Recovery Queue` platform).
 6. **`Security & SSO`**: Konfigurasi SAML 2.0 / OIDC (khusus Enterprise dan Custom) dengan penegakan keras *Zero JIT Auto-Provisioning*.
 7. **`Priority Support 24/7`**: Akses bantuan langsung dengan SLA respons $\le 1\text{ jam}$ (Enterprise) atau dedicated TAM $\le 15\text{ menit}$ (Custom).
 

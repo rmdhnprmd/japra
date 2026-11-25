@@ -87,7 +87,7 @@ Setiap penolakan SoD, eskalasi wewenang, dan peristiwa audit mengembalikan paylo
 
 ### Tabel 24 Kode Aturan Kanonik SoD (`RuleCode`)
 
-> **Catatan Kontrak SSOT**: Ke-24 nilai `rule_code` di bawah merupakan enum tunggal resmi yang dihasilkan Laravel (`App\Enums\RuleCode`) dan dikirim ke Next.js melalui OpenAPI DTO (`packages/api-contracts`). Variasi teks pada kolom penjelasan UI tidak mengubah nama enum kanonik di kolom pertama.
+> **Catatan Kontrak SSOT**: Ke-24 nilai `rule_code` di bawah merupakan enum tunggal resmi yang dihasilkan Laravel (`App\Enums\RuleCode`) dan dikirim ke Next.js melalui OpenAPI DTO (`packages/api-contract`). Variasi teks pada kolom penjelasan UI tidak mengubah nama enum kanonik di kolom pertama.
 
 | `rule_code` | Kategori | Kunci Pesan & Teks Penjelasan | Aktor Berikutnya | Kebijakan Override |
 |---|:---:|---|:---:|:---:|
@@ -137,7 +137,7 @@ Untuk mencegah pencemaran kolom audit SoD, kode penolakan teknis dikelompokkan k
 2. **`PeriodLockErrorCode`** *(Kode Validasi Tutup Buku — 0-Override)*:
    * `PRE_LOCK_POS_OPEN_SHIFT`: Masih terdapat shift kasir POS cabang berstatus `OPEN` pada periode target.
    * `PRE_LOCK_UNSYNCED_OFFLINE_TX`: Perangkat POS aktif belum menyelesaikan sinkronisasi antrean transaksi offline.
-   * `PRE_LOCK_PENDING_ANOMALIES`: Masih ada batch `Failed`/`Quarantined`, review opname konkuren, atau baris `pos_order_anomaly_audits` berstatus `PENDING_AUDIT`.
+   * `PRE_LOCK_PENDING_ANOMALIES`: Masih ada batch `Failed`/`Quarantined`, review opname konkuren, atau baris `pos_order_anomaly_audits` berstatus `PENDING_AUDIT` (termasuk `QRIS_LATE_SETTLEMENT_CONFLICT` dan `FLAG_MANUAL_CLOCK_CALIBRATED`).
    * `REOPEN_WINDOW_EXPIRED`: Jendela pembukaan ulang periode 48 jam telah berakhir.
 3. **`ComplianceWorkflowStatus`**:
    * `REOPEN_REJECTED_BY_COMPLIANCE`: Status terminal penolakan permohonan buka periode buku ke-3+ oleh tim kepatuhan platform.
@@ -148,7 +148,7 @@ Untuk mencegah pencemaran kolom audit SoD, kode penolakan teknis dikelompokkan k
    * `EXPIRED_SANDBOX_DRAFT`: Alasan pembatalan otomatis (*auto-void*) draf transaksi uji coba setelah melewati masa tenggang 7 hari kalender pasca-upgrade berbayar.
 5. **`InventorySyncEventCode` & `SecurityAuditEventType`**:
    * `InventorySyncEventCode` (`HTTP 200 OK`, non-blocking): `OPNAME_CONCURRENT_OFFLINE_TX` (penyesuaian baseline opname otomatis atas transaksi POS offline yang terjadi di antara `opname.started_at` dan `line.counted_at`), serta `SHIFT_CLOSED_OFFLINE` (penutupan shift lokal kasir masuk ke `pos_sync_inbox`).
-   * `SecurityAuditEventType`: `TAX_RETROACTIVE_AMENDMENT_REQUIRED`, `STAFF_CREDENTIAL_RESET_BY_BM`, `OWNER_PAYROLL_AUDITOR_SIGNED`, `OWNER_PAYROLL_AUDITOR_REJECTED`, `QRIS_OFFLINE_ABORT_FALLBACK`, dan `QRIS_LATE_SETTLEMENT_CONFLICT`.
+   * `SecurityAuditEventType`: `TAX_RETROACTIVE_AMENDMENT_REQUIRED`, `STAFF_CREDENTIAL_RESET_BY_BM`, `OWNER_PAYROLL_AUDITOR_SIGNED`, `OWNER_PAYROLL_AUDITOR_REJECTED`, `QRIS_OFFLINE_ABORT_FALLBACK`, `QRIS_LATE_SETTLEMENT_CONFLICT`, dan `FLAG_MANUAL_CLOCK_CALIBRATED`.
 6. **`SubscriptionQuotaErrorCode`**:
    * `POS_DEVICE_QUOTA_EXCEEDED`, `BRANCH_QUOTA_EXCEEDED`, `UNIT_QUOTA_EXCEEDED`: Penolakan penambahan kuota fisik di atas batas paket aktif.
 
@@ -224,7 +224,7 @@ Untuk mencegah pencemaran kolom audit SoD, kode penolakan teknis dikelompokkan k
     "user_message": "Batch transaksi telah diterima sebelumnya. Mempertahankan status commit saat ini.",
     "next_step_actor": "NONE",
     "override_policy": {
-      "mode": "FORBIDDEN",
+      "mode": "NONE",
       "can_override": false,
       "requires_pin_and_reason": false,
       "notifies_auditor_email": false

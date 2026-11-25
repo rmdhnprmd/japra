@@ -81,7 +81,7 @@ flowchart TD
 
 ### 2.3 Reset Kredensial Staf Non-Email Cabang
 * Manajer Cabang berwenang mereset kata sandi dan PIN kasir/staf gudang non-email melalui menu `HR & Payroll > Staff` via endpoint `POST /api/hr/staff/{id}/reset-credentials`.
-* Mewajibkan **Step-Up Authentication** dengan menginput PIN POS Manajer 6 digit milik sendiri. Aksi dicatat dengan kode audit `STAFF_CREDENTIAL_RESET_BY_BM`.
+* Mewajibkan **Step-Up Authentication** dengan menginput PIN POS Manajer 6 digit milik sendiri. Aksi dicatat dengan kode audit `STAFF_CREDENTIAL_RESET_BY_BM`, mengirim **notifikasi alert instan ke Tenant Admin**, dan mewajibkan staf mengganti kata sandi serta PIN POS 6 digit pada login/shift pertamanya (*Force Change Password & PIN*).
 
 ---
 
@@ -229,4 +229,4 @@ Digunakan saat kasir berhalangan hadir dan Manajer menggantikan operasional kasi
 Ketika ditunjuk sebagai Deputy Approver sementara oleh Tenant Admin:
 1. **Perubahan Antarmuka**: Muncul kartu indikator biru: *"Acting as Deputy until [Tanggal Berakhir]"* dan membuka submenu `Approvals > Needs my decision` lintas cabang. Menu `Workspace` dan `Settings` tetap tersembunyi total.
 2. **Manager Limit Bypass Guard**: Manajer Cabang **DILARANG KERAS** menyetujui transaksi dari **cabangnya sendiri** yang dieskalasikan akibat melampaui Batas Manajer (`MANAGER_LIMIT_EXCEEDED`). Transaksi tersebut tetap wajib menunggu keputusan Tenant Admin asli.
-3. **Isolasi Privasi Gaji & Blokir Mutasi Kas**: Submenu `Payroll final` terkunci secara default. Hak transfer pencairan uang riil pada pembayaran payroll dan *Executive Emergency Settlement* **tetap dinonaktifkan (`DISABLED`)** bagi Deputy.
+3. **Isolasi Privasi Gaji & Kontrol Mutasi Kas**: Submenu `Payroll final` terkunci secara default (dan selalu diblokir mutlak untuk gaji Deputy sendiri, sub-batch *Executive Payroll*, maupun *Owner Payroll*). Hak transfer pencairan uang riil pada pembayaran payroll reguler dan *Executive Emergency Settlement* terkunci secara bawaan (`DISABLED`), kecuali Tenant Admin mengaktifkan izin opt-in eksplisit *"Grant Bank Settlement & Payroll Disbursement Authority"* (tetap **dilarang mutlak** untuk sub-batch *Executive & Owner Payroll*).

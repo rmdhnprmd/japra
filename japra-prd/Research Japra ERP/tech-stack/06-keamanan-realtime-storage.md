@@ -42,7 +42,7 @@ JapraERP menerapkan arsitektur **Zero-Trust (NIST SP 800-207)** tanpa memberikan
        "user_message": "High-risk action is locked for 24 hours after a Tenant Admin PIN reset.",
        "next_step_actor": "TENANT_ADMIN",
        "override_policy": {
-         "mode": "FORBIDDEN",
+         "mode": "NONE",
          "can_override": false,
          "requires_pin_and_reason": false,
          "notifies_auditor_email": false

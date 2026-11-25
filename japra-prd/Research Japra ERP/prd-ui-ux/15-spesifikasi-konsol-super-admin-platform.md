@@ -130,7 +130,7 @@ Alur kerja investigasi teknis berbatas waktu:
 
 Formulir berbasis skema JSON (mencegah celah XSS dan menjaga skor LCP $\le 1.8\text{ detik}$ serta CLS $\le 0.05$):
 * **5 Sub-Seksi Konten**:
-  1. `Hero & Metrics`: Judul H1, sub-judul, tombol aksi, dan teks berjalan (*Marquee Ticker*).
+  1. `Hero & Metrics`: Judul H1, sub-judul, tombol aksi, dan 8 kartu jaminan (*Capabilities Dial*).
   2. `About & Milestones`: Profil perusahaan, visi, 3 poin misi, dan tonggak sejarah.
   3. `Social Proof & Testimonials`: Logo klien dan kartu kutipan testimoni (aset gambar disimpan pada bucket publik `/public-assets/` yang terpisah dari berkas tenant).
   4. `Footer, Legal & Docs`: Alamat operasional, kontak korporat, dan tautan dokumen legalitas.
