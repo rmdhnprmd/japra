@@ -7,7 +7,6 @@ import { SweepPillCta } from "../primitives/SweepPillCta";
 import { MobileMenuButton } from "./MobileMenuButton";
 
 type HeaderActionsProps = {
-  rightRef: RefObject<HTMLDivElement | null>;
   open: boolean;
   menuBtnRef: RefObject<HTMLButtonElement | null>;
   barTopRef: RefObject<HTMLSpanElement | null>;
@@ -18,7 +17,6 @@ type HeaderActionsProps = {
 
 /** Right-hand header cluster: auth link, primary CTA, and mobile trigger. */
 export function HeaderActions({
-  rightRef,
   open,
   menuBtnRef,
   barTopRef,
@@ -27,10 +25,7 @@ export function HeaderActions({
   onToggleMenu,
 }: HeaderActionsProps) {
   return (
-    <div
-      ref={rightRef}
-      className="nav-morph-slot flex shrink-0 items-center lg:pointer-events-auto"
-    >
+    <div className="nav-morph-slot flex shrink-0 items-center lg:pointer-events-auto lg:justify-self-end">
       <div data-intro="nav-right" className="flex items-center gap-1.5">
         <span className="hidden xl:inline-flex">
           <ScrambleLink
@@ -71,4 +66,3 @@ export function HeaderActions({
     </div>
   );
 }
-

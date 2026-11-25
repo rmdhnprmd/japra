@@ -27,7 +27,7 @@ export function MobileMenuButton({
     <button
       ref={menuBtnRef}
       type="button"
-      className="icon-btn size-10 rounded-md border border-dotted border-line"
+      className="icon-btn size-10 rounded-md border border-solid border-line"
       aria-label={open ? "Close menu" : "Open menu"}
       aria-expanded={open}
       aria-controls="mobile-menu"

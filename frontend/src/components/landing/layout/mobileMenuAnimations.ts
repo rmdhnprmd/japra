@@ -1,8 +1,8 @@
 import type { loadGsap } from "../motion/load-gsap";
 
 const CLOSED_HEIGHT = 64;
-const RADIUS_CLOSED = 12;
-const RADIUS_OPEN = 12;
+const RADIUS_CLOSED = 0;
+const RADIUS_OPEN = 0;
 
 type GsapInstance = Awaited<ReturnType<typeof loadGsap>>["gsap"];
 

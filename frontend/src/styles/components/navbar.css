@@ -1,37 +1,63 @@
-/* ---------- Navbar glass capsule & Loopsii-inspired GSAP width morph ---------- */
+/* ---------- Full-width editorial top bar & GPU-composited headroom ---------- */
 
 .nav-header {
-  padding: 0.75rem 0.75rem 0;
-  transition: color 240ms ease;
+  padding: 0;
+  transition:
+    transform 320ms var(--ease-out),
+    color 220ms ease;
 }
 
-@media (min-width: 640px) {
-  .nav-header {
-    padding: 0.875rem 0.5rem 0;
-  }
+.nav-header[data-nav-hidden="true"] {
+  transform: translate3d(0, -105%, 0);
+  pointer-events: none;
 }
 
 .nav-capsule {
   position: relative;
   width: 100%;
-  max-width: 135rem;
-  border-radius: 12px;
+  border-radius: 0;
 }
 
-.nav-pill-intro {
+.nav-bar-backdrop {
   position: absolute;
   inset: 0;
   z-index: 0;
-  border-radius: inherit;
   pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(18, 19, 20, 0.95) 0%,
+    rgba(18, 19, 20, 0.84) 100%
+  );
+  transition:
+    opacity 240ms ease,
+    background 220ms ease;
 }
 
-.nav-pill-bg {
+.nav-header[data-nav-scrolled="true"] .nav-bar-backdrop {
+  opacity: 1;
+}
+
+.nav-capsule[data-menu-open="true"] .nav-bar-backdrop {
+  opacity: 1;
+  pointer-events: auto;
+  background: rgba(18, 19, 20, 0.96);
+}
+
+.nav-seam-line {
   position: absolute;
-  inset: 0;
-  z-index: 0;
-  border-radius: inherit;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 12;
+  height: 1px;
   pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    rgba(175, 184, 194, 0.14),
+    rgba(175, 184, 194, 0.34) 50%,
+    rgba(175, 184, 194, 0.14)
+  );
+  transition: background 220ms ease;
 }
 
 .nav-aperture-fx {
@@ -39,22 +65,21 @@
   position: absolute;
   inset: 0;
   z-index: 15;
-  border-radius: inherit;
   pointer-events: none;
 }
 
 .nav-aperture-glint {
   position: absolute;
-  top: 0;
+  bottom: 0;
   left: 50%;
   width: 100%;
   height: 1px;
   background: linear-gradient(
     90deg,
     transparent 5%,
-    rgba(213, 145, 254, 0.9) 35%,
+    rgba(213, 145, 254, 0.92) 35%,
     rgba(248, 252, 253, 0.95) 50%,
-    rgba(213, 145, 254, 0.9) 65%,
+    rgba(213, 145, 254, 0.92) 65%,
     transparent 95%
   );
   opacity: 0;
@@ -63,14 +88,6 @@
 .nav-inner {
   position: relative;
   z-index: 10;
-  width: 100%;
-  padding-inline: 0.75rem;
-}
-
-@media (min-width: 640px) {
-  .nav-inner {
-    padding-inline: 1rem;
-  }
 }
 
 @media (min-width: 1024px) {
@@ -78,48 +95,38 @@
     pointer-events: none;
   }
 
-  .nav-pill-bg {
-    pointer-events: auto;
-    transform-origin: center center;
-  }
-
-  .nav-capsule[data-pill-anim="true"] .nav-pill-bg,
-  .nav-capsule[data-pill-anim="true"] .nav-morph-slot {
-    will-change: transform;
-  }
-
   .nav-inner {
-    padding-block: 0.5625rem;
-    padding-inline: 1rem;
     pointer-events: none;
   }
-}
-
-.nav-glass {
-  background: rgba(18, 19, 20, 0.92);
-  border: 1px dotted rgba(175, 184, 194, 0.36);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.04),
-    0 14px 36px -12px rgba(0, 0, 0, 0.72);
-  transition:
-    background-color 240ms ease,
-    border-color 240ms ease,
-    box-shadow 240ms ease;
 }
 
 html[data-nav-tone="light"] .nav-header {
   --text: #121314;
   --muted: #26292e;
-  --border: rgba(18, 19, 20, 0.32);
-  --glass-strong: rgba(248, 252, 253, 0.45);
+  --border: rgba(18, 19, 20, 0.34);
+  --border-strong: rgba(18, 19, 20, 0.48);
+  --glass-strong: rgba(18, 19, 20, 0.06);
+  --shadow-cta: 0 4px 16px -6px rgba(18, 19, 20, 0.24);
   color: #121314;
 }
 
-html[data-nav-tone="light"] .nav-glass {
-  background: rgba(175, 184, 194, 0.94);
-  border: 1px dotted rgba(18, 19, 20, 0.42);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.28),
-    0 10px 28px -10px rgba(18, 19, 20, 0.22);
+html[data-nav-tone="light"] .nav-bar-backdrop {
+  background: linear-gradient(
+    180deg,
+    rgba(175, 184, 194, 0.96) 0%,
+    rgba(175, 184, 194, 0.88) 100%
+  );
 }
 
+html[data-nav-tone="light"] .nav-capsule[data-menu-open="true"] .nav-bar-backdrop {
+  background: rgba(175, 184, 194, 0.97);
+}
+
+html[data-nav-tone="light"] .nav-seam-line {
+  background: linear-gradient(
+    90deg,
+    rgba(18, 19, 20, 0.16),
+    rgba(18, 19, 20, 0.34) 50%,
+    rgba(18, 19, 20, 0.16)
+  );
+}

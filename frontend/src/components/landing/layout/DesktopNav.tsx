@@ -1,9 +1,8 @@
-import type { RefObject } from "react";
 import { NAV_ITEMS } from "../content/navigation";
 import { ScrambleLink } from "../primitives/ScrambleLink";
 
 const DESKTOP_NAV_LINKS = (
-  <ul className="flex items-center gap-0.5">
+  <ul className="flex items-center gap-1">
     {NAV_ITEMS.map((item) => (
       <li key={item.href}>
         <span data-intro="nav-link" className="inline-flex">
@@ -22,15 +21,13 @@ const DESKTOP_NAV_LINKS = (
 );
 
 /** Desktop primary navigation bar inside the landing header. */
-export function DesktopNav({ navRef }: { navRef: RefObject<HTMLElement | null> }) {
+export function DesktopNav() {
   return (
     <nav
-      ref={navRef}
       aria-label="Main"
-      className="nav-morph-slot hidden lg:pointer-events-auto lg:block"
+      className="nav-morph-slot hidden lg:pointer-events-auto lg:block lg:justify-self-center"
     >
       {DESKTOP_NAV_LINKS}
     </nav>
   );
 }
-

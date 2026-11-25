@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { Logo } from "../primitives/primitives";
 import { DesktopNav } from "./DesktopNav";
@@ -9,9 +9,10 @@ import { MobileMenuSheet } from "./MobileMenuSheet";
 import { useHeaderScrollPill } from "./useHeaderScrollPill";
 import { useMobileMenuMorph } from "./useMobileMenuMorph";
 
-/** Global sticky header (PRD 11 §3.1): Loopsii-style floating glass pill driven by GPU GSAP ScrollTrigger. */
+/** Global sticky full-width header: editorial top bar with Blueprint Seam Draw intro and 50%-hero headroom. */
 export function LandingHeader() {
   const [open, setOpen] = useState(false);
+  const headerRef = useRef<HTMLElement>(null);
   const {
     menuBtnRef,
     capsuleRef,
@@ -24,57 +25,60 @@ export function LandingHeader() {
     closeFromBackdrop,
     closeMenu,
   } = useMobileMenuMorph(open, setOpen);
-  const { pillRef, leftRef, navRef, rightRef } = useHeaderScrollPill(capsuleRef);
+
+  useHeaderScrollPill(headerRef, open);
 
   return (
-    <header data-intro="header" className="nav-header fixed inset-x-0 top-0 z-50">
+    <>
       <div
         ref={backdropRef}
         aria-hidden
         onClick={closeFromBackdrop}
         className={cn(
-          "fixed inset-0 -z-10 bg-bg/45 opacity-0 lg:hidden",
+          "fixed inset-0 z-40 bg-bg/45 opacity-0 lg:hidden",
           open ? "pointer-events-auto" : "pointer-events-none",
         )}
       />
 
-      <div
-        ref={capsuleRef}
-        className="nav-capsule mx-auto max-lg:overflow-hidden"
+      <header
+        ref={headerRef}
+        data-intro="header"
+        className="nav-header fixed inset-x-0 top-0 z-50"
       >
-        <div data-intro="nav-pill" aria-hidden className="nav-pill-intro">
-          <div ref={pillRef} className="nav-pill-bg nav-glass" />
-        </div>
+        <div
+          ref={capsuleRef}
+          data-menu-open={open ? "true" : undefined}
+          className="nav-capsule max-lg:overflow-hidden"
+        >
+          <div aria-hidden className="nav-bar-backdrop" />
+          <div data-intro="nav-seam" aria-hidden className="nav-seam-line" />
 
-        <div aria-hidden className="nav-aperture-fx">
-          <span data-intro="nav-aperture-glint" className="nav-aperture-glint" />
-        </div>
-
-        <div className="nav-inner flex h-16 items-center justify-between gap-3 lg:h-auto">
-          <div
-            ref={leftRef}
-            className="nav-morph-slot shrink-0 lg:pointer-events-auto"
-          >
-            <div data-intro="nav-left">
-              <Logo />
-            </div>
+          <div aria-hidden className="nav-aperture-fx">
+            <span data-intro="nav-aperture-glint" className="nav-aperture-glint" />
           </div>
 
-          <DesktopNav navRef={navRef} />
+          <div className="nav-inner bp-container flex h-16 items-center justify-between gap-3 lg:grid lg:h-[3.75rem] lg:grid-cols-[1fr_auto_1fr] lg:items-center">
+            <div className="nav-morph-slot shrink-0 lg:pointer-events-auto lg:justify-self-start">
+              <div data-intro="nav-left">
+                <Logo />
+              </div>
+            </div>
 
-          <HeaderActions
-            rightRef={rightRef}
-            open={open}
-            menuBtnRef={menuBtnRef}
-            barTopRef={barTopRef}
-            barMidRef={barMidRef}
-            barBotRef={barBotRef}
-            onToggleMenu={toggleMenu}
-          />
+            <DesktopNav />
+
+            <HeaderActions
+              open={open}
+              menuBtnRef={menuBtnRef}
+              barTopRef={barTopRef}
+              barMidRef={barMidRef}
+              barBotRef={barBotRef}
+              onToggleMenu={toggleMenu}
+            />
+          </div>
+
+          <MobileMenuSheet open={open} sheetRef={sheetRef} onClose={closeMenu} />
         </div>
-
-        <MobileMenuSheet open={open} sheetRef={sheetRef} onClose={closeMenu} />
-      </div>
-    </header>
+      </header>
+    </>
   );
 }
