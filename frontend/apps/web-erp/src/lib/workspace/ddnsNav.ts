@@ -129,9 +129,9 @@ export function buildDdnsNavigation(
     operationsItems.push({
       key: "approvals",
       label: deputy && !deputy.grant_payroll_final ? "Approvals (Payroll Locked)" : "Approvals",
-      href: "/dashboard#approvals",
+      href: "/approvals",
       icon: "approvals",
-      badge: "Sprint 2B",
+      implemented: true,
       locked: Boolean(deputy && !deputy.grant_payroll_final),
       lockedReason: deputy && !deputy.grant_payroll_final
         ? "Submenu Payroll final terkunci secara bawaan untuk Deputy Approver (PRD 02 §5.2)."
@@ -255,9 +255,9 @@ export function buildDdnsNavigation(
         { key: "units", label: "Units & Branches", href: "/workspace/units", icon: "units", implemented: true },
         { key: "members", label: "Members", href: "/workspace/members", icon: "members", implemented: true },
         { key: "roles", label: "Roles & Permissions", href: "/workspace/roles", icon: "roles", implemented: true },
-        { key: "controls", label: "Controls & SoD", href: "/dashboard#controls", icon: "controls", badge: "Sprint 2B" },
+        { key: "controls", label: "Controls & SoD", href: "/workspace/controls", icon: "controls", implemented: true },
         { key: "billing", label: "Billing", href: "/workspace/billing", icon: "billing", implemented: true },
-        { key: "audit", label: "Activity Log", href: "/dashboard#audit", icon: "audit", badge: "Sprint 2B" },
+        { key: "audit", label: "Activity Log", href: "/workspace/activity-log", icon: "audit", implemented: true },
       ],
     });
   }

@@ -470,4 +470,277 @@ export interface MfaSetupPayloadDto {
   recovery_codes: string[];
 }
 
+// ============================================================================
+// Sprint 2B: Controls & SoD, Activity Log Streaming, Dashboard KPIs, & Approval Inbox
+// ============================================================================
+
+export interface ControlsApprovalRuleDto {
+  id: string;
+  transaction_type: string;
+  manager_limit: number;
+  hard_cap: number;
+  recommended_hard_cap: number;
+  branch_sla_business_days: number;
+  ta_sla_business_days: number;
+  updated_at: string | null;
+}
+
+export interface ControlsRoleConflictDto {
+  user_id: string;
+  full_name: string;
+  branch_name: string | null;
+  roles: string[];
+  warnings: RoleConflictDto[];
+  hard_blocks: RoleConflictDto[];
+}
+
+export interface ControlsOverviewDto {
+  tenant: {
+    id: string;
+    entity_type: EntityType;
+    sod_profile: SodProfile;
+    subscription_tier: string;
+    single_owner_override_enabled: boolean;
+    is_pin_cooling_active: boolean;
+    pin_cooling_ends_at: string | null;
+    auditor_email: string | null;
+    auditor_email_status: "UNREGISTERED" | "PENDING_VERIFICATION" | "VERIFIED" | "ROTATION_PENDING" | string;
+    auditor_email_verified_at: string | null;
+    auditor_pending_email: string | null;
+    auditor_rotation_effective_at: string | null;
+    auditor_rotation_matured: boolean;
+  };
+  capabilities: {
+    can_view_sod_matrix: boolean;
+    can_export_audit: boolean;
+    can_downgrade_sod_profile: boolean;
+    can_upgrade_sod_profile: boolean;
+  };
+  summary: {
+    active_role_conflicts: number;
+    pending_escalations: number;
+    overdue_approvals: number;
+    single_owner_overrides_7d: number;
+    anomaly_events_7d: number;
+  };
+  role_conflicts: ControlsRoleConflictDto[];
+  approval_rules: ControlsApprovalRuleDto[];
+}
+
+export interface ActivityLogEntryDto {
+  id: string;
+  branch_id: string | null;
+  branch_name: string | null;
+  branch_code: string | null;
+  actor_id: string | null;
+  actor_name: string;
+  actor_email: string | null;
+  event_type: string;
+  rule_code: string | null;
+  target_type: string | null;
+  target_id: string | null;
+  audit_metadata: Record<string, unknown>;
+  ip_address: string | null;
+  created_at: string;
+}
+
+export interface ActivityLogPageDto {
+  items: ActivityLogEntryDto[];
+  next_cursor: string | null;
+  has_more: boolean;
+  can_export_audit: boolean;
+  facets: {
+    event_types: string[];
+    rule_codes: string[];
+  };
+}
+
+export interface ApprovalTimelineEntryDto {
+  action: string;
+  actor_id?: string | null;
+  actor_name: string;
+  role: string;
+  tier_level?: number;
+  rule_code?: string | null;
+  notes?: string | null;
+  settlement?: Record<string, unknown> | null;
+  at: string;
+}
+
+export type ApprovalTabKey =
+  | "needs_my_decision"
+  | "payroll_final"
+  | "pending"
+  | "escalated"
+  | "history"
+  | "my_submissions";
+
+export interface ApprovalItemDto {
+  id: string;
+  branch_id: string;
+  branch_name: string | null;
+  branch_code: string | null;
+  branch_timezone: string;
+  subject_type: string;
+  subject_id: string;
+  subject_reference: string | null;
+  subject_summary: string | null;
+  maker_user_id: string;
+  maker_name: string;
+  amount: number;
+  tier_level: 1 | 2;
+  status: "PENDING" | "APPROVED" | "REJECTED" | "REQUEST_CHANGES" | "ESCALATED" | "CANCELLED";
+  rule_code: string | null;
+  resubmit_count: number;
+  version: number;
+  first_submitted_at: string | null;
+  cumulative_age_hours: number;
+  sla_due_at: string | null;
+  sla_paused_at: string | null;
+  is_overdue: boolean;
+  decided_by: string | null;
+  decided_by_name: string | null;
+  decided_at: string | null;
+  decision_notes: string | null;
+  has_anomaly_flag: boolean;
+  requires_single_owner_override: boolean;
+  is_payroll_final: boolean;
+  payroll_sub_batch: "REGULAR" | "EXECUTIVE" | "OWNER" | null;
+  is_period_reopen: boolean;
+  bulk_eligible: boolean;
+  bulk_ineligible_reason: string | null;
+  is_maker: boolean;
+  can_approve: boolean;
+  can_resubmit: boolean;
+  timeline: ApprovalTimelineEntryDto[];
+}
+
+export interface ApprovalsIndexResponseDto {
+  tab: ApprovalTabKey;
+  counts: {
+    needs_my_decision: number;
+    payroll_final: number;
+    pending: number;
+    escalated: number;
+    my_submissions: number;
+  };
+  subscription_read_only: boolean;
+  can_access_payroll_final: boolean;
+  is_deputy: boolean;
+  items: ApprovalItemDto[];
+}
+
+export interface BulkApproveResultDto {
+  approved_count: number;
+  skipped_count: number;
+  summary: string;
+  approved_ids: string[];
+  skipped: Array<{
+    id: string;
+    subject_reference?: string | null;
+    reason: string;
+    rule_code: string | null;
+  }>;
+}
+
+export interface ExecutiveTaDashboardDto {
+  view_mode: "EXECUTIVE_TA";
+  analytics_connection: string;
+  generated_at: string;
+  kpis: {
+    consolidated_sales_30d_gross: number;
+    consolidated_sales_30d_net: number;
+    escalation_queue_count: number;
+    escalation_overdue_count: number;
+    total_cash_bank_balance: number;
+    active_sod_warnings_count: number;
+    single_owner_overrides_7d: number;
+    overdue_branches_count: number;
+  };
+  cash_by_branch: Array<{
+    branch_id: string;
+    branch_code: string;
+    branch_name: string;
+    total_balance: number;
+  }>;
+  sod_warnings: Array<{
+    type: string;
+    user_name: string;
+    branch_name: string | null;
+    summary: string;
+  }>;
+  top_branches: Array<{
+    branch_id: string;
+    branch_code: string;
+    branch_name: string;
+    revenue_30d: number;
+  }>;
+  sla_compliance_matrix: Array<{
+    branch_id: string;
+    branch_code: string;
+    branch_name: string;
+    total_items: number;
+    overdue_items: number;
+    on_time_approved: number;
+    sla_compliance_pct: number;
+  }>;
+  escalation_telemetry: {
+    threshold_per_day: number;
+    daily_counts_last_3_business_days: Array<{ date: string; count: number }>;
+    show_high_escalation_banner: boolean;
+    recommendation: string | null;
+  };
+}
+
+export interface BranchManagerDashboardDto {
+  view_mode: "BRANCH_MANAGER";
+  payroll_data_excluded: true;
+  analytics_connection: string;
+  generated_at: string;
+  branch: {
+    id: string;
+    code: string;
+    name: string;
+    timezone: string;
+  };
+  kpis: {
+    today_sales_gross: number;
+    branch_pending_approvals: number;
+    critical_stock_count: number;
+    last_shift_cash_variance: number | null;
+    last_shift_closed_at: string | null;
+    pending_sales_orders: number;
+    pos_failed_sync_count: number;
+  };
+  critical_stock_items: Array<{
+    product_id: string;
+    sku: string;
+    name: string;
+    on_hand_qty: number;
+    min_reorder_level: number;
+  }>;
+}
+
+export interface OperationalStaffDashboardDto {
+  view_mode: "OPERATIONAL_STAFF";
+  analytics_connection: string;
+  generated_at: string;
+  roles: string[];
+  kpis: {
+    my_active_submissions: number;
+  };
+  tasks: Array<{
+    module: string;
+    title: string;
+    count: number;
+    href: string;
+  }>;
+}
+
+export type DashboardSummaryDto =
+  | ExecutiveTaDashboardDto
+  | BranchManagerDashboardDto
+  | OperationalStaffDashboardDto;
+
+
 

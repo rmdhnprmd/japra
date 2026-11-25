@@ -1,5 +1,12 @@
 import type {
+  ActivityLogPageDto,
+  ApprovalItemDto,
+  ApprovalsIndexResponseDto,
+  ApprovalTabKey,
+  BulkApproveResultDto,
   BusinessUnitType,
+  ControlsOverviewDto,
+  DashboardSummaryDto,
   DeputyAssignmentListItemDto,
   MemberCredentialSlipDto,
   MembersIndexResponseDto,
@@ -8,6 +15,7 @@ import type {
   RoleEvaluationResultDto,
   RolesIndexResponseDto,
   RoleSummaryDto,
+  SodProfile,
   StructuredBlockPayload,
   UnitsIndexResponseDto,
   WorkspaceContextDto,
@@ -284,4 +292,196 @@ export async function enableProfileMfa(code: string): Promise<ApiResponse<Record
     body: JSON.stringify({ code }),
   });
 }
+
+// ============================================================================
+// Sprint 2B: Controls & SoD, Activity Log, Dashboard Summary, & Approval Inbox
+// ============================================================================
+
+export async function fetchControlsOverview(): Promise<ApiResponse<ControlsOverviewDto>> {
+  return apiRequest<ControlsOverviewDto>("/api/workspace/controls", { method: "GET" });
+}
+
+export async function updateApprovalRule(
+  ruleId: string,
+  payload: {
+    manager_limit: number;
+    hard_cap: number;
+    branch_sla_business_days?: number;
+    ta_sla_business_days?: number;
+    online_pin?: string;
+  },
+): Promise<ApiResponse<Record<string, unknown>>> {
+  return apiRequest(`/api/workspace/controls/approval-rules/${ruleId}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateSodProfile(payload: {
+  target_profile: SodProfile;
+  online_pin?: string;
+  reason?: string;
+}): Promise<ApiResponse<Record<string, unknown>>> {
+  return apiRequest("/api/workspace/controls/sod-profile", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function toggleSingleOwnerOverride(enabled: boolean): Promise<ApiResponse<Record<string, unknown>>> {
+  return apiRequest("/api/workspace/controls/single-owner-override", {
+    method: "PATCH",
+    body: JSON.stringify({ enabled }),
+  });
+}
+
+export async function registerOrRotateAuditorEmail(payload: {
+  auditor_email: string;
+  online_pin?: string;
+}): Promise<ApiResponse<Record<string, unknown>>> {
+  return apiRequest("/api/workspace/controls/auditor-email", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function verifyAuditorEmailCode(code: string): Promise<ApiResponse<Record<string, unknown>>> {
+  return apiRequest("/api/workspace/controls/auditor-email/verify", {
+    method: "POST",
+    body: JSON.stringify({ code }),
+  });
+}
+
+export async function cancelAuditorEmailRotation(): Promise<ApiResponse<Record<string, unknown>>> {
+  return apiRequest("/api/workspace/controls/auditor-email/cancel-rotation", {
+    method: "POST",
+  });
+}
+
+export async function fetchActivityLogs(params?: {
+  cursor?: string | null;
+  limit?: number;
+  event_type?: string;
+  rule_code?: string;
+  branch_id?: string;
+  search?: string;
+}): Promise<ApiResponse<ActivityLogPageDto>> {
+  const qs = new URLSearchParams();
+  if (params?.cursor) qs.set("cursor", params.cursor);
+  if (params?.limit) qs.set("limit", String(params.limit));
+  if (params?.event_type) qs.set("event_type", params.event_type);
+  if (params?.rule_code) qs.set("rule_code", params.rule_code);
+  if (params?.branch_id) qs.set("branch_id", params.branch_id);
+  if (params?.search) qs.set("search", params.search);
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  return apiRequest<ActivityLogPageDto>(`/api/workspace/activity-logs${suffix}`, { method: "GET" });
+}
+
+export function buildActivityLogExportUrl(params?: {
+  event_type?: string;
+  rule_code?: string;
+  branch_id?: string;
+}): string {
+  const qs = new URLSearchParams();
+  if (params?.event_type) qs.set("event_type", params.event_type);
+  if (params?.rule_code) qs.set("rule_code", params.rule_code);
+  if (params?.branch_id) qs.set("branch_id", params.branch_id);
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  return `/api/workspace/activity-logs/export${suffix}`;
+}
+
+export async function fetchDashboardSummary(branchId?: string | null): Promise<ApiResponse<DashboardSummaryDto>> {
+  const suffix = branchId && branchId !== "ALL" ? `?branch_id=${encodeURIComponent(branchId)}` : "";
+  return apiRequest<DashboardSummaryDto>(`/api/dashboard/summary${suffix}`, { method: "GET" });
+}
+
+export async function fetchApprovalsInbox(params?: {
+  tab?: ApprovalTabKey;
+  branch_id?: string | null;
+}): Promise<ApiResponse<ApprovalsIndexResponseDto>> {
+  const qs = new URLSearchParams();
+  if (params?.tab) qs.set("tab", params.tab);
+  if (params?.branch_id && params.branch_id !== "ALL") qs.set("branch_id", params.branch_id);
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  return apiRequest<ApprovalsIndexResponseDto>(`/api/approvals${suffix}`, { method: "GET" });
+}
+
+export async function submitApprovalRequest(payload: {
+  branch_id?: string;
+  subject_type: string;
+  subject_reference?: string;
+  subject_summary: string;
+  amount: number;
+  has_anomaly_flag?: boolean;
+  is_payroll_final?: boolean;
+  payroll_sub_batch?: "REGULAR" | "EXECUTIVE" | "OWNER";
+  is_period_reopen?: boolean;
+}): Promise<ApiResponse<{ item?: ApprovalItemDto } & Record<string, unknown>>> {
+  return apiRequest("/api/approvals/submit", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function approveApprovalItem(
+  approvalId: string,
+  payload: {
+    version: number;
+    decision_notes?: string;
+    online_pin?: string;
+    override_reason?: string;
+    settlement?: {
+      cash_bank_account_name: string;
+      payment_date: string;
+      transfer_reference: string;
+      proof_note?: string;
+    };
+  },
+): Promise<ApiResponse<{ item?: ApprovalItemDto; escalated?: boolean } & Record<string, unknown>>> {
+  return apiRequest(`/api/approvals/${approvalId}/approve`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function rejectApprovalItem(
+  approvalId: string,
+  payload: { version: number; decision_notes: string },
+): Promise<ApiResponse<{ item?: ApprovalItemDto } & Record<string, unknown>>> {
+  return apiRequest(`/api/approvals/${approvalId}/reject`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function requestChangesApprovalItem(
+  approvalId: string,
+  payload: { version: number; decision_notes: string },
+): Promise<ApiResponse<{ item?: ApprovalItemDto } & Record<string, unknown>>> {
+  return apiRequest(`/api/approvals/${approvalId}/request-changes`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function resubmitApprovalItem(
+  approvalId: string,
+  payload: { amount?: number; subject_summary?: string; resubmit_notes?: string },
+): Promise<ApiResponse<{ item?: ApprovalItemDto } & Record<string, unknown>>> {
+  return apiRequest(`/api/approvals/${approvalId}/resubmit`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function bulkApproveItems(payload: {
+  items: Array<{ id: string; version: number }>;
+  decision_notes?: string;
+}): Promise<ApiResponse<BulkApproveResultDto>> {
+  return apiRequest<BulkApproveResultDto>("/api/approvals/bulk-approve", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
 

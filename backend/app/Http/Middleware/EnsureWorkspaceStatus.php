@@ -77,7 +77,10 @@ class EnsureWorkspaceStatus
         }
 
         if ($tenant->status === 'SUSPENDED_READ_ONLY' && ! $isReadMethod) {
-            if (! $this->matchesAnyPrefix($path, self::READ_ONLY_MUTATION_WHITELIST)) {
+            // PRD 03 §6.3 item 3: Reject and Request Changes remain open for queue cleanup during Read-Only suspension
+            $isApprovalCleanupAction = preg_match('#^api/approvals/[^/]+/(reject|request-changes)$#', $path) === 1;
+
+            if (! $isApprovalCleanupAction && ! $this->matchesAnyPrefix($path, self::READ_ONLY_MUTATION_WHITELIST)) {
                 $user->loadMissing('roles');
 
                 return $this->sodEngine->blockResponse(

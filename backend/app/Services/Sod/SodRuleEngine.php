@@ -253,5 +253,68 @@ final class SodRuleEngine
             nextStepActor: 'NONE',
         );
     }
+
+    public function singleOwnerOverrideAuditorMissing(): StructuredBlockPayload
+    {
+        return new StructuredBlockPayload(
+            ruleCode: RuleCode::SINGLE_OWNER_OVERRIDE_AUDITOR_MISSING,
+            responseCategory: RuleCode::SINGLE_OWNER_OVERRIDE_AUDITOR_MISSING->category(),
+            i18nKey: 'sod.error.single_owner_override_auditor_missing',
+            userMessage: 'Single-owner override requires a verified Secondary Oversight / Auditor Email first.',
+            nextStepActor: 'TENANT_ADMIN',
+        );
+    }
+
+    public function approvalStateConflict(string $currentStatus, string $decidedByName, ?string $decidedAt): StructuredBlockPayload
+    {
+        $timestamp = $decidedAt ?? now()->toIso8601String();
+
+        return new StructuredBlockPayload(
+            ruleCode: RuleCode::APPROVAL_STATE_CONFLICT,
+            responseCategory: RuleCode::APPROVAL_STATE_CONFLICT->category(),
+            i18nKey: 'approvals.error.state_conflict',
+            userMessage: "Already {$currentStatus} by {$decidedByName} at {$timestamp}.",
+            nextStepActor: 'NONE',
+            auditMetadata: [
+                'current_status' => $currentStatus,
+                'decided_by' => $decidedByName,
+                'decided_at' => $timestamp,
+            ],
+        );
+    }
+
+    public function branchContextMismatch(string $expectedBranchId, string $requestedBranchId): StructuredBlockPayload
+    {
+        return new StructuredBlockPayload(
+            ruleCode: SecurityErrorCode::BRANCH_CONTEXT_MISMATCH,
+            responseCategory: 'BLOCK',
+            i18nKey: 'security.error.branch_context_mismatch',
+            userMessage: 'You do not have access to data outside your assigned branch.',
+            nextStepActor: 'NONE',
+            auditMetadata: [
+                'expected_branch_id' => $expectedBranchId,
+                'requested_branch_id' => $requestedBranchId,
+            ],
+        );
+    }
+
+    public function hardCapExceeded(float $amount, float $hardCap): StructuredBlockPayload
+    {
+        return new StructuredBlockPayload(
+            ruleCode: RuleCode::HARD_CAP_EXCEEDED,
+            responseCategory: RuleCode::HARD_CAP_EXCEEDED->category(),
+            i18nKey: 'sod.error.hard_cap_exceeded',
+            userMessage: sprintf(
+                'Transaction amount (Rp %s) exceeds the workspace Hard Cap (Rp %s). Increase Hard Cap in Controls & SoD or assign a Co-Admin.',
+                number_format($amount, 0, ',', '.'),
+                number_format($hardCap, 0, ',', '.'),
+            ),
+            nextStepActor: 'TENANT_ADMIN',
+            auditMetadata: [
+                'amount' => $amount,
+                'hard_cap' => $hardCap,
+            ],
+        );
+    }
 }
 

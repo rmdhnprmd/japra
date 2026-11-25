@@ -2,10 +2,14 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Approvals\ApprovalController;
 use App\Http\Controllers\Auth\PlatformAuthController;
 use App\Http\Controllers\Auth\TenantAuthController;
+use App\Http\Controllers\Dashboard\DashboardController;
 use App\Http\Controllers\Onboarding\OnboardingController;
 use App\Http\Controllers\Profile\ProfileSecurityController;
+use App\Http\Controllers\Workspace\ActivityLogController;
+use App\Http\Controllers\Workspace\ControlsController;
 use App\Http\Controllers\Workspace\DeputyController;
 use App\Http\Controllers\Workspace\MemberController;
 use App\Http\Controllers\Workspace\RoleController;
@@ -78,6 +82,39 @@ Route::prefix('workspace')
         Route::get('/deputies', [DeputyController::class, 'index']);
         Route::post('/deputies', [DeputyController::class, 'store']);
         Route::delete('/deputies/{deputyId}', [DeputyController::class, 'destroy']);
+
+        // Sprint 2B: Controls & SoD (Approval Rules, CV SoD Profile, Single-Owner Override, Auditor Email)
+        Route::get('/controls', [ControlsController::class, 'overview']);
+        Route::patch('/controls/approval-rules/{ruleId}', [ControlsController::class, 'updateApprovalRule']);
+        Route::post('/controls/sod-profile', [ControlsController::class, 'updateSodProfile']);
+        Route::patch('/controls/single-owner-override', [ControlsController::class, 'toggleSingleOwnerOverride']);
+        Route::post('/controls/auditor-email', [ControlsController::class, 'registerOrRotateAuditorEmail']);
+        Route::post('/controls/auditor-email/verify', [ControlsController::class, 'verifyAuditorEmail']);
+        Route::post('/controls/auditor-email/cancel-rotation', [ControlsController::class, 'cancelAuditorRotation']);
+
+        // Sprint 2B: Immutable Activity Log Viewer & Streaming CSV Export (#[StreamedRoute])
+        Route::get('/activity-logs', [ActivityLogController::class, 'index']);
+        Route::get('/activity-logs/export', [ActivityLogController::class, 'export']);
+    });
+
+// Sprint 2B: Role-Aware Dashboard Summary (Replica analytics + Primary realtime approval badges)
+Route::prefix('dashboard')
+    ->middleware(['auth:sanctum,web', 'tenant.scope', 'workspace.status'])
+    ->group(function (): void {
+        Route::get('/summary', [DashboardController::class, 'summary']);
+    });
+
+// Sprint 2B: Multi-Tier Approval Inbox (Primary Read #[RequiresPrimaryRead] + SoD & Deputy COI Enforcement)
+Route::prefix('approvals')
+    ->middleware(['auth:sanctum,web', 'tenant.scope', 'workspace.status'])
+    ->group(function (): void {
+        Route::get('/', [ApprovalController::class, 'index']);
+        Route::post('/submit', [ApprovalController::class, 'submit']);
+        Route::post('/bulk-approve', [ApprovalController::class, 'bulkApprove']);
+        Route::post('/{approvalId}/approve', [ApprovalController::class, 'approve']);
+        Route::post('/{approvalId}/reject', [ApprovalController::class, 'reject']);
+        Route::post('/{approvalId}/request-changes', [ApprovalController::class, 'requestChanges']);
+        Route::post('/{approvalId}/resubmit', [ApprovalController::class, 'resubmit']);
     });
 
 // Sprint 2A: Self-Service Profile > Security (All authenticated ERP roles)

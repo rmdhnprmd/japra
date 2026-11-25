@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Middleware;
 
 use App\Attributes\RequiresPrimaryRead;
+use App\Attributes\StreamedRoute;
 use App\Data\StructuredBlockPayload;
 use App\Enums\RuleCode;
 use App\Models\User;
@@ -118,8 +119,9 @@ class TenantScope
         $stickinessKey = $this->stickinessKey($user->tenant_id, $user->id);
         $isSticky = Cache::has($stickinessKey);
         $requiresPrimaryRead = $this->routeRequiresPrimaryRead($request);
+        $isStreamedRoute = $this->routeIsStreamed($request);
 
-        $useReadReplica = $isSupportSession || ($isReadMethod && ! $requiresPrimaryRead && ! $isSticky);
+        $useReadReplica = $isStreamedRoute || $isSupportSession || ($isReadMethod && ! $requiresPrimaryRead && ! $isSticky);
         $connectionName = $useReadReplica ? 'pgsql_read' : 'pgsql_write';
 
         $this->tenantContext->set(
@@ -163,6 +165,9 @@ class TenantScope
             }
 
             $response->headers->set('X-Japra-Connection', $connectionName);
+            if ($isStreamedRoute) {
+                $response->headers->set('X-Japra-Streamed', 'true');
+            }
 
             return $response;
         } catch (Throwable $exception) {
@@ -228,5 +233,34 @@ class TenantScope
         }
 
         return (bool) ($route->defaults['requires_primary_read'] ?? false);
+    }
+
+    private function routeIsStreamed(Request $request): bool
+    {
+        $route = $request->route();
+        if (! $route instanceof Route) {
+            return false;
+        }
+
+        $action = $route->getAction('uses');
+        if (is_string($action) && str_contains($action, '@')) {
+            [$controllerClass, $method] = explode('@', $action, 2);
+
+            if (class_exists($controllerClass)) {
+                $reflectionClass = new ReflectionClass($controllerClass);
+                if ($reflectionClass->getAttributes(StreamedRoute::class) !== []) {
+                    return true;
+                }
+
+                if ($reflectionClass->hasMethod($method)) {
+                    $reflectionMethod = new ReflectionMethod($controllerClass, $method);
+                    if ($reflectionMethod->getAttributes(StreamedRoute::class) !== []) {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return (bool) ($route->defaults['is_streamed_route'] ?? false);
     }
 }
