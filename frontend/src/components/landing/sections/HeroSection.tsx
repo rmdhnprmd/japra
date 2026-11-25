@@ -17,11 +17,14 @@ export function HeroSection() {
     >
       <HeroScrollAnimator />
       <HeroCoreBackground3D />
-      <div data-hero-grid className="bp-container relative z-10 flex flex-1 flex-col">
+      <div
+        data-hero-grid
+        className="bp-container relative z-10 flex flex-1 flex-col"
+      >
         <BlueprintCell
           dataHeroCell="headline"
-          borders={{ top: true, right: true, bottom: true, left: true }}
-          nodes={["tl", "tr", "bl", "br"]}
+          borders={{ top: true, right: true, left: true }}
+          nodes={["tl", "tr"]}
           className="flex flex-1 flex-col justify-center px-5 py-8 sm:px-8 sm:py-10 lg:py-10 2xl:py-14"
         >
           <h1
@@ -39,7 +42,7 @@ export function HeroSection() {
             </span>
             <span
               data-hero-float="soft"
-              className="mt-2.5 block font-medium text-muted max-sm:text-[0.72em] max-sm:leading-[1.18] sm:mt-1.5"
+              className="mt-2.5 block font-semibold text-muted max-sm:text-[0.72em] max-sm:leading-[1.18] sm:mt-1.5"
             >
               <MaskedWords
                 text={HERO.headline.soft}
@@ -54,10 +57,9 @@ export function HeroSection() {
           <BlueprintCell
             dataHeroCell="subhead"
             borders={{ right: true, bottom: true, left: true }}
-            nodes={["bl", "br"]}
-            className="flex items-center px-5 py-6 sm:px-8 sm:py-7 lg:col-span-6 lg:py-7 2xl:col-span-7 2xl:py-9"
+            nodes={[{ corner: "bl", mode: "corner-bl", className: "hidden lg:grid" }]}
+            className="flex items-center px-5 py-6 sm:px-8 sm:py-7 max-lg:border-b-0 lg:col-span-6 lg:border-r-0 lg:py-7 2xl:col-span-7 2xl:py-9"
           >
-            <PixelXMarker corner="tr" className="hidden lg:grid" />
             <div data-hero-float="subhead" className="hero-exit-mask">
               <div data-hero-exit="subhead">
                 <p
@@ -74,7 +76,7 @@ export function HeroSection() {
             dataHeroCell="cta"
             borders={{ right: true, bottom: true }}
             nodes={["br"]}
-            className="flex items-center justify-center border-l bp-border-l px-5 py-6 sm:px-8 sm:py-7 lg:col-span-6 lg:border-l-0 lg:py-7 xl:justify-end 2xl:col-span-5 2xl:py-9"
+            className="flex items-center justify-center bp-border-l px-5 py-6 sm:px-8 sm:py-7 lg:col-span-6 lg:border-l-0 lg:py-7 xl:justify-end 2xl:col-span-5 2xl:py-9"
           >
             <PixelXMarker corner="bl" className="lg:hidden" />
             <div
@@ -94,7 +96,7 @@ export function HeroSection() {
                   href={HERO.secondaryCta.href}
                   label={HERO.secondaryCta.label}
                   cursorMode="morph"
-                  className="btn btn-glass btn-lg rounded-md border border-dotted border-line font-mono text-[0.8125rem] uppercase tracking-[0.04em] max-sm:w-full"
+                  className="btn btn-glass btn-lg rounded-md border border-solid border-line font-mono text-[0.8125rem] uppercase tracking-[0.04em] max-sm:w-full"
                 />
               </HeroCtaSlot>
             </div>

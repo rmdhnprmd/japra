@@ -2,25 +2,69 @@ import { ArrowRight, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { PRICING_SECTION } from "../content/pricingContent";
 import type { PricingTier } from "../content/types";
-import { BlueprintCell } from "../primitives/BlueprintGrid";
+import { BlueprintCell, type BlueprintNodeSpec } from "../primitives/BlueprintGrid";
 import { PlanInterestButton } from "./PlanInterestButton";
+
+const TIER_NODES: readonly (readonly BlueprintNodeSpec[])[] = [
+  [
+    "tl",
+    { corner: "tr", mode: "corner-tr", className: "md:hidden" },
+    { corner: "tr", mode: "tee-down", className: "hidden md:grid" },
+    { corner: "bl", mode: "tee-right", className: "xl:hidden" },
+    { corner: "bl", mode: "corner-bl", className: "hidden xl:grid" },
+    { corner: "br", mode: "tee-left", className: "md:hidden" },
+    { corner: "br", mode: "cross", className: "hidden md:grid xl:hidden" },
+    { corner: "br", mode: "tee-up", className: "hidden xl:grid" },
+  ],
+  [
+    { corner: "tr", mode: "corner-tr", className: "hidden md:grid lg:hidden" },
+    { corner: "tr", mode: "tee-down", className: "hidden lg:grid" },
+    { corner: "bl", mode: "tee-right", className: "md:hidden" },
+    { corner: "br", mode: "tee-left", className: "lg:hidden" },
+    { corner: "br", mode: "cross", className: "hidden lg:grid xl:hidden" },
+    { corner: "br", mode: "tee-up", className: "hidden xl:grid" },
+  ],
+  [
+    { corner: "tr", mode: "corner-tr", className: "hidden lg:grid xl:hidden" },
+    { corner: "tr", mode: "tee-down", className: "hidden xl:grid" },
+    { corner: "bl", mode: "tee-right", className: "lg:hidden" },
+    { corner: "br", mode: "tee-left", className: "md:hidden" },
+    { corner: "br", mode: "cross", className: "hidden md:grid lg:hidden" },
+    { corner: "br", mode: "corner-br", className: "hidden lg:grid xl:hidden" },
+    { corner: "br", mode: "tee-up", className: "hidden xl:grid" },
+  ],
+  [
+    { corner: "tr", mode: "tee-down", className: "hidden xl:grid" },
+    { corner: "bl", mode: "tee-right", className: "md:hidden" },
+    { corner: "bl", mode: "corner-bl", className: "hidden lg:grid xl:hidden" },
+    { corner: "br", mode: "tee-left", className: "md:hidden" },
+    { corner: "br", mode: "corner-br", className: "hidden md:grid lg:hidden" },
+    { corner: "br", mode: "tee-up", className: "hidden lg:grid" },
+  ],
+  [
+    { corner: "tr", mode: "corner-tr", className: "hidden xl:grid" },
+    { corner: "bl", mode: "corner-bl", className: "lg:hidden" },
+    "br",
+  ],
+];
 
 export function PricingTierCard({
   tier,
-  isFirstCol,
+  index = 0,
 }: {
   tier: PricingTier;
-  isFirstCol?: boolean;
+  index?: number;
 }) {
   const isFeatured = Boolean(tier.featured);
   const { label, planInterest } = tier.cta;
   const pricingCta = isFeatured ? "featured" : "standard";
+  const nodes = TIER_NODES[index] ?? TIER_NODES[4];
 
   const ctaClass = cn(
     "font-mono flex min-h-12 w-full items-center justify-between gap-2 px-4 py-3 text-left text-[11px] font-medium tracking-[0.08em] uppercase transition-colors",
     isFeatured
       ? "bp-lavender-tile"
-      : "border-t border-dotted border-[var(--nc-border)] text-[var(--nc-strong)] hover:bg-[#d591fe] hover:text-[#121314]",
+      : "border-t border-solid border-[var(--nc-border)] text-[var(--nc-strong)] hover:bg-[#d591fe] hover:text-[#121314]",
   );
 
   return (
@@ -32,7 +76,7 @@ export function PricingTierCard({
         bottom: true,
         left: true,
       }}
-      nodes={isFirstCol ? ["tl", "tr", "bl", "br"] : ["tr", "br"]}
+      nodes={nodes}
       className={cn(
         "-mt-px -ml-px flex flex-col justify-between transition-colors",
         isFeatured && "bg-[#1a1822]",
@@ -59,7 +103,7 @@ export function PricingTierCard({
           {tier.description}
         </p>
 
-        <p className="font-mono mt-4 border-y border-dotted border-[var(--nc-border)] py-2.5 text-xs font-medium tracking-[0.06em] text-[#d591fe] uppercase">
+        <p className="font-mono mt-4 border-y border-solid border-[var(--nc-border)] py-2.5 text-xs font-medium tracking-[0.06em] text-[#d591fe] uppercase">
           {tier.billingNote}
         </p>
 

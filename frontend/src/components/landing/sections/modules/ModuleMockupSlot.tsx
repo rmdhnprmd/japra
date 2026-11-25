@@ -30,7 +30,7 @@ export function ModuleMockupSlot({ item }: { item: ModuleItem }) {
         }}
       />
 
-      <div className="relative flex items-center justify-between border-b border-dotted border-white/20 pb-2">
+      <div className="relative flex items-center justify-between border-b border-solid border-white/20 pb-2">
         <div className="flex items-center gap-2">
           <span className="inline-block size-1.5 bg-[#d591fe]" />
           <span className="font-mono text-[0.625rem] tracking-[0.12em] text-[#afb8c2] uppercase">
@@ -56,7 +56,7 @@ export function ModuleMockupSlot({ item }: { item: ModuleItem }) {
         </p>
       </div>
 
-      <div className="relative flex items-center justify-between border-t border-dotted border-white/20 pt-2 font-mono text-[0.5625rem] tracking-[0.12em] text-[#afb8c2] uppercase">
+      <div className="relative flex items-center justify-between border-t border-solid border-white/20 pt-2 font-mono text-[0.5625rem] tracking-[0.12em] text-[#afb8c2] uppercase">
         <span>RATIO 16:10</span>
         <span className="text-[#d591fe]">{item.tint} LAYER</span>
       </div>

@@ -1,7 +1,7 @@
 import { PRICING_SECTION, PRICING_TIERS } from "../content/pricingContent";
 import { PricingComparisonTable } from "../pricing/PricingComparisonTable";
 import { PricingTierCard } from "../pricing/PricingTierCard";
-import { BlueprintCell } from "../primitives/BlueprintGrid";
+import { BlueprintCell, PixelXMarker } from "../primitives/BlueprintGrid";
 import { TelemetryCadenceStrip } from "../primitives/BlueprintSchematics";
 
 /**
@@ -20,15 +20,17 @@ export function PricingSection() {
         <div className="bp-container">
           <BlueprintCell
             borders={{ top: true, right: true, bottom: true, left: true }}
-            nodes={["tl", "tr", "bl", "br"]}
+            nodes={[
+              "tl",
+              "tr",
+              { corner: "bl", mode: "tee-right" },
+              { corner: "br", mode: "tee-left" },
+            ]}
             className="px-5 py-8 sm:px-8 sm:py-10 lg:px-10 lg:py-12"
           >
-            <p className="font-mono text-xs tracking-[0.14em] text-[#d591fe] uppercase">
-              00 // PRICING &amp; BRANCH LICENSING
-            </p>
             <h1
               id="pricing-title"
-              className="font-display mt-4 max-w-[16ch] text-[clamp(2.5rem,6vw,5.25rem)] leading-[0.94] font-semibold tracking-[-0.035em] text-[var(--nc-strong)] uppercase"
+              className="font-display max-w-[16ch] text-[clamp(2.5rem,6vw,5.25rem)] leading-[0.94] font-bold tracking-[-0.035em] text-[var(--nc-strong)] uppercase"
             >
               {PRICING_SECTION.title}
             </h1>
@@ -37,9 +39,26 @@ export function PricingSection() {
           <div className="grid md:grid-cols-2">
             <BlueprintCell
               borders={{ right: true, bottom: true, left: true }}
-              nodes={["bl"]}
+              nodes={[
+                { corner: "bl", mode: "tee-right", className: "md:hidden" },
+                {
+                  corner: "bl",
+                  mode: "corner-bl",
+                  className: "hidden md:grid",
+                },
+              ]}
               className="flex flex-col justify-between p-5 sm:p-8"
             >
+              <PixelXMarker
+                corner="tr"
+                mode="tee-down"
+                className="hidden md:grid"
+              />
+              <PixelXMarker
+                corner="br"
+                mode="tee-up"
+                className="hidden md:grid"
+              />
               <p className="font-mono max-w-[46ch] text-[0.9375rem] leading-[1.7] text-[var(--nc-fg)]">
                 {PRICING_SECTION.intro}
               </p>
@@ -48,9 +67,10 @@ export function PricingSection() {
 
             <BlueprintCell
               borders={{ right: true, bottom: true }}
-              nodes={["tr", "br"]}
-              className="flex items-center border-l bp-border-l p-5 sm:p-8 md:border-l-0"
+              nodes={[{ corner: "tr", mode: "tee-left" }, "br"]}
+              className="flex items-center bp-border-l p-5 sm:p-8 md:border-l-0"
             >
+              <PixelXMarker corner="bl" className="md:hidden" />
               <p className="font-mono max-w-[52ch] text-xs leading-[1.75] text-[var(--nc-muted)]">
                 {PRICING_SECTION.footnote}
               </p>
@@ -59,11 +79,7 @@ export function PricingSection() {
 
           <div className="mt-10 grid pt-px pl-px md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
             {PRICING_TIERS.map((tier, i) => (
-              <PricingTierCard
-                key={tier.id}
-                tier={tier}
-                isFirstCol={i === 0}
-              />
+              <PricingTierCard key={tier.id} tier={tier} index={i} />
             ))}
           </div>
         </div>
@@ -79,25 +95,20 @@ export function PricingSection() {
         <div className="bp-container">
           <BlueprintCell
             borders={{ top: true, right: true, bottom: true, left: true }}
-            nodes={["tl", "tr", "bl", "br"]}
+            nodes={[
+              "tl",
+              "tr",
+              { corner: "bl", mode: "tee-right" },
+              { corner: "br", mode: "tee-left" },
+            ]}
             className="px-5 py-7 sm:px-8 sm:py-9"
           >
-            <div className="flex flex-wrap items-baseline justify-between gap-4">
-              <div>
-                <p className="font-mono text-xs tracking-[0.14em] text-[var(--nc-muted)] uppercase">
-                  SPECIFICATION MATRIX // 9 PARAMETERS
-                </p>
-                <h2
-                  id="pricing-matrix-title"
-                  className="font-display mt-2 text-[clamp(1.75rem,3.6vw,3rem)] leading-none font-semibold tracking-[-0.03em] text-[var(--nc-strong)] uppercase"
-                >
-                  {PRICING_SECTION.disclosureLabel}
-                </h2>
-              </div>
-              <span className="font-mono text-xs text-[var(--nc-muted)]">
-                All plans · PostgreSQL RLS + 72h Offline POS
-              </span>
-            </div>
+            <h2
+              id="pricing-matrix-title"
+              className="font-display text-[clamp(1.75rem,3.6vw,3rem)] leading-none font-semibold tracking-[-0.03em] text-[var(--nc-strong)] uppercase"
+            >
+              {PRICING_SECTION.disclosureLabel}
+            </h2>
           </BlueprintCell>
 
           <BlueprintCell

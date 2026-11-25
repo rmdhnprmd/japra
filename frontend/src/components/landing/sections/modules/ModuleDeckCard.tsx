@@ -39,7 +39,7 @@ export function ModuleDeckCard({
           </div>
 
           {/* Center column: display heading cleanly separated above description & metric */}
-          <div className="mt-2 flex flex-col justify-between md:col-span-5 md:mt-0 md:border-l md:border-dotted md:border-[var(--nc-border)] md:px-6 lg:px-7">
+          <div className="mt-2 flex flex-col justify-between md:col-span-5 md:mt-0 md:border-l md:border-solid md:border-[var(--nc-border)] md:px-6 lg:px-7">
             <h3 className="font-display text-[1.125rem] font-semibold tracking-[-0.025em] leading-[1.12] text-[var(--nc-strong)] sm:text-[1.4375rem] lg:text-[1.75rem]">
               <span className="sr-only">{item.code}: </span>
               {item.title}
@@ -49,7 +49,7 @@ export function ModuleDeckCard({
               <p className="font-mono max-w-[46ch] text-[0.8125rem] leading-[1.68] text-[var(--nc-muted)] sm:text-[0.875rem]">
                 {item.body}
               </p>
-              <div className="mt-4 flex items-center justify-between gap-4 border-t border-dotted border-[var(--nc-border)] pt-3 sm:mt-5">
+              <div className="mt-4 flex items-center justify-between gap-4 border-t border-solid border-[var(--nc-border)] pt-3 sm:mt-5">
                 <span className="font-mono text-[0.6875rem] font-medium tracking-[0.06em] text-[var(--nc-strong)] uppercase">
                   {item.metric}
                 </span>
@@ -58,7 +58,7 @@ export function ModuleDeckCard({
           </div>
 
           {/* Right column: 16:10 UI mockup space */}
-          <div className="mt-5 md:col-span-4 md:mt-0 md:border-l md:border-dotted md:border-[var(--nc-border)] md:pl-6 lg:pl-7">
+          <div className="mt-5 md:col-span-4 md:mt-0 md:border-l md:border-solid md:border-[var(--nc-border)] md:pl-6 lg:pl-7">
             <div className="bp-grid-box relative w-full overflow-hidden bg-[#121314]">
               <div className="relative aspect-[16/10] w-full">
                 <ModuleMockupSlot item={item} />

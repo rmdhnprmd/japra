@@ -9,22 +9,15 @@ import { getStableViewportHeight } from "../../motion/viewport";
 type StackMetrics = {
   anchorTop: number;
   step: number;
+  cardHeights: number[];
   padBottoms: number[];
-  saturnFadeStartY: number;
-  saturnFadeEndY: number;
-  fadeWholeUpper: boolean;
+  isShortUpper: boolean;
 };
 
-function measureStackMetrics(
-  items: HTMLLIElement[],
-  upperEl: HTMLElement | null,
-  saturnEl: HTMLElement | null,
+export function getModulesDeckLayout(
   viewportH: number,
-): StackMetrics | null {
-  const count = items.length;
-  if (count < 2) return null;
-
-  const isCompactViewport = window.innerWidth < 768;
+  isCompactViewport: boolean,
+): { anchorTop: number; step: number } {
   // Clear floating pill header (~72px) while exposing MOD_0x badge, title, and mockup header edge.
   const anchorTop = isCompactViewport
     ? Math.round(Math.min(82, Math.max(74, viewportH * 0.09)))
@@ -32,6 +25,19 @@ function measureStackMetrics(
   const step = isCompactViewport
     ? Math.round(Math.min(82, Math.max(72, viewportH * 0.088)))
     : Math.round(Math.min(90, Math.max(76, viewportH * 0.095)));
+  return { anchorTop, step };
+}
+
+function measureStackMetrics(
+  items: HTMLLIElement[],
+  upperEl: HTMLElement | null,
+  viewportH: number,
+): StackMetrics | null {
+  const count = items.length;
+  if (count < 2) return null;
+
+  const isCompactViewport = window.innerWidth < 768;
+  const { anchorTop, step } = getModulesDeckLayout(viewportH, isCompactViewport);
 
   const cardHeights = items.map((el) => {
     const cardEl = el.firstElementChild as HTMLElement | null;
@@ -39,30 +45,27 @@ function measureStackMetrics(
   });
   const lastCardH = cardHeights[count - 1];
 
-  // Extend each sticky item's containing box via invisible bottom padding + matching negative
-  // margin so MOD_01..MOD_05 all unstick in lockstep when MOD_06 reaches its final stacked slot.
+  // Extend each sticky item's box via invisible bottom padding inside its spanning CSS Grid
+  // area (without negative margin-bottom on the sticky box itself, which would collapse its
+  // sticky margin box back to cardH - 1) so MOD_01..MOD_05 unstick in lockstep with MOD_06.
   const padBottoms = cardHeights.map((h, i) => {
     if (i === count - 1) return 0;
-    return Math.max(0, Math.round((count - 1 - i) * step + lastCardH - h));
+    let remainingGridH = lastCardH;
+    for (let k = i; k < count - 1; k++) {
+      remainingGridH += Math.max(0, cardHeights[k] - 1);
+    }
+    const desiredPad = Math.max(0, Math.round((count - 1 - i) * step + lastCardH - h));
+    return Math.min(desiredPad, Math.max(0, remainingGridH - h));
   });
 
-  // Fade out the sticky Saturn banner (or the entire upper block on short viewports) as MOD_01 slides up to anchorTop.
-  const saturnFadeEndY = anchorTop + 14;
-  let saturnFadeStartY = anchorTop + Math.round(viewportH * 0.24);
-  let fadeWholeUpper = false;
-  if (upperEl && saturnEl) {
-    const upperTopOffset = Math.min(0, Math.round(viewportH - upperEl.offsetHeight));
-    fadeWholeUpper = upperTopOffset < 0;
-    const saturnStickyBottom = upperTopOffset + saturnEl.offsetTop + saturnEl.offsetHeight;
-    saturnFadeStartY = Math.max(saturnFadeStartY, Math.round(saturnStickyBottom));
-  }
+  const isShortUpper = upperEl ? viewportH - upperEl.offsetHeight < 0 : false;
 
-  return { anchorTop, step, padBottoms, saturnFadeStartY, saturnFadeEndY, fadeWholeUpper };
+  return { anchorTop, step, cardHeights, padBottoms, isShortUpper };
 }
 
 /**
- * Coordinates native CSS `position: sticky` card stacking metrics and the GSAP ScrollTrigger
- * fade-out of the upper Saturn banner / header block as MOD_01 slides into place.
+ * Coordinates native CSS `position: sticky` card stacking metrics and pauses the upper
+ * Saturn dither canvas once MOD_01 slides completely over it.
  */
 export function useModulesStickyDeck(moduleCount: number) {
   const listRef = useRef<HTMLUListElement>(null);
@@ -88,7 +91,13 @@ export function useModulesStickyDeck(moduleCount: number) {
       saturnEl?.querySelector<HTMLElement>('[data-dither-banner="saturn"]') ?? null;
 
     const clearStickyStyles = () => {
+      listEl.style.display = "";
+      listEl.style.gridTemplateColumns = "";
+      listEl.style.gridTemplateRows = "";
       for (const item of items) {
+        item.style.gridColumn = "";
+        item.style.gridRow = "";
+        item.style.alignSelf = "";
         item.style.position = "";
         item.style.top = "";
         item.style.paddingBottom = "";
@@ -98,13 +107,6 @@ export function useModulesStickyDeck(moduleCount: number) {
       }
       if (upperEl) {
         upperEl.style.removeProperty("--modules-upper-top");
-        upperEl.style.opacity = "";
-        upperEl.style.visibility = "";
-      }
-      if (saturnEl) {
-        saturnEl.removeAttribute("data-saturn-anim");
-        saturnEl.style.opacity = "";
-        saturnEl.style.visibility = "";
       }
       saturnBannerEl?.removeAttribute("data-dither-paused");
     };
@@ -117,10 +119,11 @@ export function useModulesStickyDeck(moduleCount: number) {
       mm.add(MQ.motion, () => {
         const getStableVh = () => getStableViewportHeight();
 
-        let metrics = measureStackMetrics(items, upperEl, saturnEl, getStableVh());
+        let metrics = measureStackMetrics(items, upperEl, getStableVh());
         let lastAnchorTop = -1;
         let lastStep = -1;
         let lastUpperTop = Number.NaN;
+        let lastTemplateRows = "";
         const lastPads = new Array<number>(items.length).fill(-1);
 
         const syncUpperStickyTop = (vh: number) => {
@@ -134,13 +137,26 @@ export function useModulesStickyDeck(moduleCount: number) {
 
         const applyStickyMetrics = () => {
           if (!metrics) return;
-          const { anchorTop, step, padBottoms } = metrics;
+          const { anchorTop, step, cardHeights, padBottoms } = metrics;
           const baseChanged = anchorTop !== lastAnchorTop || step !== lastStep;
+
+          const templateRows = cardHeights
+            .map((h) => `${Math.max(1, h - 1)}px`)
+            .join(" ");
+          if (templateRows !== lastTemplateRows) {
+            lastTemplateRows = templateRows;
+            listEl.style.display = "grid";
+            listEl.style.gridTemplateColumns = "minmax(0, 1fr)";
+            listEl.style.gridTemplateRows = templateRows;
+          }
 
           for (let i = 0; i < items.length - 1; i++) {
             const item = items[i];
             const pad = padBottoms[i];
-            if (baseChanged || lastPads[i] === -1) {
+            if ((baseChanged || lastPads[i] === -1) && !item.hasAttribute("data-seam-frozen")) {
+              item.style.gridColumn = "1";
+              item.style.gridRow = `${i + 1} / -1`;
+              item.style.alignSelf = "start";
               item.style.position = "sticky";
               item.style.top = `${anchorTop + i * step}px`;
               item.style.pointerEvents = "none";
@@ -148,11 +164,14 @@ export function useModulesStickyDeck(moduleCount: number) {
             if (pad !== lastPads[i]) {
               lastPads[i] = pad;
               item.style.paddingBottom = pad > 0 ? `${pad}px` : "";
-              item.style.marginBottom = pad > 0 ? `${-(pad + 1)}px` : "";
+              item.style.marginBottom = "";
             }
           }
 
           const lastItem = items[items.length - 1];
+          lastItem.style.gridColumn = "1";
+          lastItem.style.gridRow = `${items.length} / ${items.length + 1}`;
+          lastItem.style.alignSelf = "start";
           lastItem.style.position = "";
           lastItem.style.top = "";
           lastItem.style.paddingBottom = "";
@@ -163,57 +182,33 @@ export function useModulesStickyDeck(moduleCount: number) {
           lastStep = step;
         };
 
-        const syncSaturnAnim = createLatch<boolean>((active) => {
-          if (saturnEl) toggleBoolAttr(saturnEl, "data-saturn-anim", active);
+        const syncSaturnPaused = createLatch<boolean>((paused) => {
+          if (saturnBannerEl) toggleBoolAttr(saturnBannerEl, "data-dither-paused", paused);
         }, false);
-        const syncSaturnHidden = createLatch<boolean>((hidden) => {
-          if (saturnEl) saturnEl.style.visibility = hidden ? "hidden" : "";
-          if (upperEl) upperEl.style.visibility = hidden ? "hidden" : "";
-          if (saturnBannerEl) toggleBoolAttr(saturnBannerEl, "data-dither-paused", hidden);
-        }, false);
-        let lastFadeOpacity = "";
-        let lastFadeWholeUpper: boolean | null = null;
 
-        const applySaturnFade = (rawProgress: number) => {
-          if (!saturnEl || !metrics) return;
-          const fadeTarget = metrics.fadeWholeUpper && upperEl ? upperEl : saturnEl;
-          if (lastFadeWholeUpper !== null && lastFadeWholeUpper !== metrics.fadeWholeUpper) {
-            if (upperEl) upperEl.style.opacity = "";
-            saturnEl.style.opacity = "";
-            lastFadeOpacity = "";
+        const syncSaturnOcclusion = () => {
+          if (!saturnEl || !metrics || metrics.isShortUpper) {
+            syncSaturnPaused(false);
+            return;
           }
-          lastFadeWholeUpper = metrics.fadeWholeUpper;
-
-          const progress = Math.max(0, Math.min(1, rawProgress));
-          const eased = progress * progress * (3 - 2 * progress);
-          const nextOpacity =
-            progress <= 0 ? "" : progress >= 1 ? "0" : (1 - eased).toFixed(3);
-
-          if (nextOpacity !== lastFadeOpacity) {
-            fadeTarget.style.opacity = nextOpacity;
-            lastFadeOpacity = nextOpacity;
-          }
-          syncSaturnAnim(progress > 0 && progress < 1);
-          syncSaturnHidden(progress >= 1);
-        };
-
-        const syncSaturnFadeFromRect = () => {
-          if (!metrics) return;
-          const naturalTop0 = items[0].getBoundingClientRect().top;
-          const fadeSpan = Math.max(1, metrics.saturnFadeStartY - metrics.saturnFadeEndY);
-          applySaturnFade((metrics.saturnFadeStartY - naturalTop0) / fadeSpan);
+          const card0 = (items[0].firstElementChild as HTMLElement | null) ?? items[0];
+          const card0Rect = card0.getBoundingClientRect();
+          const saturnRect = saturnEl.getBoundingClientRect();
+          syncSaturnPaused(
+            card0Rect.top <= saturnRect.top && card0Rect.bottom >= saturnRect.bottom,
+          );
         };
 
         const syncLayoutMetrics = () => {
           const vh = getStableVh();
           syncUpperStickyTop(vh);
-          metrics = measureStackMetrics(items, upperEl, saturnEl, vh);
+          metrics = measureStackMetrics(items, upperEl, vh);
           applyStickyMetrics();
         };
 
         const syncAll = () => {
           syncLayoutMetrics();
-          syncSaturnFadeFromRect();
+          syncSaturnOcclusion();
         };
 
         const ro = new ResizeObserver(syncAll);
@@ -225,21 +220,16 @@ export function useModulesStickyDeck(moduleCount: number) {
 
         const st = ScrollTrigger.create({
           trigger: items[0],
-          start: () => {
-            const endY = Math.max(0, metrics?.saturnFadeEndY ?? 80);
-            const startY = Math.max(endY + 1, metrics?.saturnFadeStartY ?? getStableVh());
-            return `top ${startY}px`;
-          },
-          end: () => `top ${Math.max(0, metrics?.saturnFadeEndY ?? 80)}px`,
+          start: () => `top ${Math.max(0, metrics?.anchorTop ?? 80) + 2}px`,
+          end: "max",
           invalidateOnRefresh: true,
           refreshPriority: -1,
           onRefreshInit: syncLayoutMetrics,
-          onUpdate: (self) => applySaturnFade(self.progress),
-          onEnter: (self) => applySaturnFade(self.progress),
-          onLeave: (self) => applySaturnFade(self.progress),
-          onEnterBack: (self) => applySaturnFade(self.progress),
-          onLeaveBack: (self) => applySaturnFade(self.progress),
-          onRefresh: (self) => applySaturnFade(self.progress),
+          onEnter: syncSaturnOcclusion,
+          onLeave: syncSaturnOcclusion,
+          onEnterBack: syncSaturnOcclusion,
+          onLeaveBack: syncSaturnOcclusion,
+          onRefresh: syncSaturnOcclusion,
         });
 
         syncAll();
@@ -247,8 +237,7 @@ export function useModulesStickyDeck(moduleCount: number) {
         return () => {
           st.kill();
           ro.disconnect();
-          syncSaturnAnim(false);
-          syncSaturnHidden(false);
+          syncSaturnPaused(false);
           clearStickyStyles();
         };
       });

@@ -6,7 +6,7 @@ export function PricingComparisonTable() {
     <div className="overflow-x-auto">
       <table className="w-full min-w-[780px] border-collapse text-left">
         <thead>
-          <tr className="border-b border-dotted border-[var(--nc-border)]">
+          <tr className="border-b border-solid border-[var(--nc-border)]">
             <th
               scope="col"
               className="font-mono p-4 text-[11px] font-medium tracking-[0.12em] text-[var(--nc-muted)] uppercase sm:p-5"
@@ -18,7 +18,7 @@ export function PricingComparisonTable() {
                 key={tier.id}
                 scope="col"
                 className={cn(
-                  "font-display border-l border-dotted border-[var(--nc-border)] p-4 text-base font-semibold tracking-[-0.015em] text-[var(--nc-strong)] sm:p-5",
+                  "font-display border-l border-solid border-[var(--nc-border)] p-4 text-base font-semibold tracking-[-0.015em] text-[var(--nc-strong)] sm:p-5",
                   tier.featured && "bg-[#d591fe]/30",
                 )}
               >
@@ -36,7 +36,7 @@ export function PricingComparisonTable() {
           {PRICING_ROW_LABELS.map((label) => (
             <tr
               key={label}
-              className="border-b border-dotted border-[var(--nc-border)] last:border-b-0"
+              className="border-b border-solid border-[var(--nc-border)] last:border-b-0"
             >
               <th
                 scope="row"
@@ -48,7 +48,7 @@ export function PricingComparisonTable() {
                 <td
                   key={tier.id}
                   className={cn(
-                    "font-mono border-l border-dotted border-[var(--nc-border)] p-4 align-top text-xs leading-relaxed text-[var(--nc-muted)] sm:p-5",
+                    "font-mono border-l border-solid border-[var(--nc-border)] p-4 align-top text-xs leading-relaxed text-[var(--nc-muted)] sm:p-5",
                     tier.featured && "bg-[#d591fe]/16 text-[var(--nc-strong)]",
                   )}
                 >
