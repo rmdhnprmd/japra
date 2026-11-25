@@ -59,7 +59,7 @@ export function ShortageClaimsPanel({
                       setCashAmount(String(claim.remaining_balance));
                       setAccountId(branchAccounts[0]?.id ?? "");
                     }}
-                    className="rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-white"
+                    className="rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink"
                   >
                     Resolve Claim
                   </button>
@@ -74,7 +74,7 @@ export function ShortageClaimsPanel({
                     {branchAccounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
                   </select>
                   <input type="number" value={cashAmount} onChange={(e) => setCashAmount(e.target.value)} className="w-full rounded border border-line-strong bg-surface px-2 py-1.5 text-xs" />
-                  <button type="button" disabled={submitting || !accountId} onClick={() => onCashSettlement(claim.id, accountId, Number(cashAmount) || 0)} className="w-full rounded bg-accent px-2.5 py-1.5 text-xs font-semibold text-white">
+                  <button type="button" disabled={submitting || !accountId} onClick={() => onCashSettlement(claim.id, accountId, Number(cashAmount) || 0)} className="w-full rounded bg-accent px-2.5 py-1.5 text-xs font-semibold text-accent-ink">
                     Record Cash Settlement
                   </button>
                 </div>

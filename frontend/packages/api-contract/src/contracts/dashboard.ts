@@ -14,6 +14,9 @@ export interface ExecutiveTaDashboardDto {
     open_ap_balance?: number;
     open_ar_balance?: number;
     open_shortage_claims_count?: number;
+    active_employees_count?: number;
+    pending_payroll_batches_count?: number;
+    awaiting_auditor_oversight_count?: number;
   };
   cash_by_branch: Array<{
     branch_id: string;
@@ -72,6 +75,8 @@ export interface BranchManagerDashboardDto {
     open_ap_balance?: number;
     open_ar_balance?: number;
     open_shortage_claims_count?: number;
+    active_staff_count?: number;
+    pending_leave_requests_count?: number;
   };
   critical_stock_items: Array<{
     product_id: string;

@@ -84,6 +84,40 @@ export function ExecutiveDashboardView({ summary }: ExecutiveDashboardViewProps)
         </div>
       </div>
 
+      {summary.kpis.active_employees_count !== undefined ? (
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Link
+            href="/hr/staff"
+            className="rounded-2xl border border-line bg-surface p-4 transition hover:border-accent/60"
+          >
+            <p className="font-mono text-[10.5px] uppercase tracking-wider text-muted">Karyawan Aktif</p>
+            <p className="mt-1.5 font-display text-2xl font-semibold text-ink">
+              {summary.kpis.active_employees_count}
+            </p>
+          </Link>
+          <Link
+            href="/hr/payroll"
+            className="rounded-2xl border border-line bg-surface p-4 transition hover:border-accent/60"
+          >
+            <p className="font-mono text-[10.5px] uppercase tracking-wider text-muted">Batch Payroll Aktif</p>
+            <p className="mt-1.5 font-display text-2xl font-semibold text-ink">
+              {summary.kpis.pending_payroll_batches_count ?? 0}
+            </p>
+          </Link>
+          <Link
+            href="/hr/payroll"
+            className="rounded-2xl border border-line bg-surface p-4 transition hover:border-accent/60"
+          >
+            <p className="font-mono text-[10.5px] uppercase tracking-wider text-muted">
+              Menunggu Auditor Eksternal
+            </p>
+            <p className="mt-1.5 font-display text-2xl font-semibold text-ink">
+              {summary.kpis.awaiting_auditor_oversight_count ?? 0}
+            </p>
+          </Link>
+        </div>
+      ) : null}
+
       <div className="grid gap-5 lg:grid-cols-2">
         <section className="rounded-2xl border border-line bg-surface p-5">
           <h2 className="font-display text-sm font-semibold text-ink">Kas &amp; Bank per Cabang</h2>

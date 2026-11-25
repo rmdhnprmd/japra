@@ -62,6 +62,7 @@ export interface WorkspaceContextDto {
       can_inter_unit_requisition: boolean;
       active_inventory_units_count: number;
       union_active_modules: string[];
+      branch_has_hr_or_accountant?: boolean;
     };
   };
   connection: string;

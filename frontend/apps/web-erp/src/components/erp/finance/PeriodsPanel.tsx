@@ -60,7 +60,7 @@ export function PeriodsPanel({
                 <span className="rounded-full border border-line bg-bg px-2.5 py-0.5 font-mono text-[10px] font-semibold text-ink">{p.status}</span>
                 {canLock && ["OPEN", "REOPENED_48H"].includes(p.status) ? (
                   <>
-                    <button type="button" disabled={submitting} onClick={() => onLockPeriod(p.id)} className="rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-white">
+                    <button type="button" disabled={submitting} onClick={() => onLockPeriod(p.id)} className="rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink">
                       Lock Period (0-Override)
                     </button>
                     <button type="button" disabled={submitting} onClick={() => onRequestLock(p.id)} className="rounded-lg border border-line-strong px-2.5 py-1.5 text-[11px] font-medium text-ink">

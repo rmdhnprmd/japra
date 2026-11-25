@@ -63,7 +63,7 @@ export function SupplierBillsTable({
                     type="button"
                     disabled={submitting}
                     onClick={() => onSubmitBill(bill.id)}
-                    className="rounded-lg bg-accent px-3 py-1 text-xs font-semibold text-white disabled:opacity-50"
+                    className="rounded-lg bg-accent px-3 py-1 text-xs font-semibold text-accent-ink disabled:opacity-50"
                   >
                     Submit for 3-Way Match
                   </button>

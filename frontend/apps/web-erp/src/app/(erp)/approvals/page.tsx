@@ -168,7 +168,7 @@ export default function ApprovalsInboxPage() {
             <button
               type="button"
               onClick={() => setShowSubmitModal(true)}
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-accent px-3.5 text-xs font-semibold text-white hover:opacity-90"
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-accent px-3.5 text-xs font-semibold text-accent-ink hover:opacity-90"
             >
               <Plus className="size-3.5" aria-hidden />
               <span>Ajukan Dokumen</span>
@@ -206,7 +206,7 @@ export default function ApprovalsInboxPage() {
                   onClick={() => setActiveTab(t.key)}
                   className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition ${
                     active
-                      ? "bg-accent text-white"
+                      ? "bg-accent text-accent-ink"
                       : "border border-line bg-surface text-ink hover:bg-surface-2"
                   }`}
                 >
@@ -214,7 +214,7 @@ export default function ApprovalsInboxPage() {
                   {typeof t.count === "number" && t.count > 0 ? (
                     <span
                       className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] ${
-                        active ? "bg-white/20 text-white" : "bg-surface-2 text-ink"
+                        active ? "bg-accent-ink/20 text-accent-ink" : "bg-surface-2 text-ink"
                       }`}
                     >
                       {t.count}

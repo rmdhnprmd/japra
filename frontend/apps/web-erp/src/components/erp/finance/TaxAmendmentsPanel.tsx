@@ -104,7 +104,7 @@ export function TaxAmendmentsPanel({
         <button
           type="submit"
           disabled={submitting}
-          className="mt-3 rounded-lg bg-accent px-4 py-2 text-xs font-semibold text-white disabled:opacity-50"
+          className="mt-3 rounded-lg bg-accent px-4 py-2 text-xs font-semibold text-accent-ink disabled:opacity-50"
         >
           Create SPT Pembetulan Draft
         </button>

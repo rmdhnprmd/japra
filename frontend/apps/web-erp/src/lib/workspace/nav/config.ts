@@ -6,6 +6,14 @@ export interface RoleAccentRule {
   colorVar: string;
 }
 
+export interface OperationSubNavDef {
+  key: string;
+  label: string;
+  href: string;
+  permCodes: readonly string[];
+  requiresBranchTransfer?: boolean;
+}
+
 export interface OperationNavDef {
   key: string;
   label: string;
@@ -14,6 +22,7 @@ export interface OperationNavDef {
   permCodes: readonly string[];
   badge?: DdnsNavItem["badge"];
   implemented?: boolean;
+  children?: readonly OperationSubNavDef[];
 }
 
 export interface AddonNavDef {
@@ -55,11 +64,80 @@ export const RECOVERY_NAV_ITEMS: readonly DdnsNavItem[] = [
 
 export const OPERATION_NAV_DEFS: readonly OperationNavDef[] = [
   { key: "dashboard", label: "Dashboard", href: "/dashboard", icon: "dashboard", permCodes: ["dashboard.view"], implemented: true },
-  { key: "sales", label: "Sales", href: "/sales/orders", icon: "sales", permCodes: ["sales.view", "sales.create_order", "sales.create_invoice", "sales.verify_ar"], implemented: true },
-  { key: "purchasing", label: "Purchasing", href: "/purchasing/orders", icon: "purchasing", permCodes: ["purchasing.view", "purchasing.create_po", "purchasing.receive_grn", "purchasing.verify_3way"], implemented: true },
-  { key: "inventory", label: "Inventory", href: "/inventory/products", icon: "inventory", permCodes: ["inventory.view", "inventory.manage_products", "inventory.receive_stock", "inventory.stock_opname", "inventory.branch_transfer"], implemented: true },
-  { key: "finance", label: "Finance", href: "/finance/ap", icon: "finance", permCodes: ["finance.view", "finance.journal_create", "finance.reconcile_bank"], implemented: true },
-  { key: "hr", label: "HR & Payroll", href: "/dashboard#hr", icon: "hr", permCodes: ["hr.view", "hr.manage_staff", "hr.payroll_draft", "hr.payroll_verify"], badge: "Sprint 3+" },
+  {
+    key: "sales",
+    label: "Sales",
+    href: "/sales/orders",
+    icon: "sales",
+    permCodes: ["sales.view", "sales.create_order", "sales.create_invoice", "sales.verify_ar"],
+    implemented: true,
+    children: [
+      { key: "sales-quotations", label: "Quotations", href: "/sales/quotations", permCodes: ["sales.view", "sales.create_order"] },
+      { key: "sales-orders", label: "Sales Orders", href: "/sales/orders", permCodes: ["sales.view", "sales.create_order"] },
+      { key: "sales-invoices", label: "Invoices", href: "/sales/invoices", permCodes: ["sales.view", "sales.create_invoice", "sales.verify_ar"] },
+      { key: "sales-credit-notes", label: "Credit Notes", href: "/sales/credit-notes", permCodes: ["sales.view", "sales.create_order", "sales.create_invoice", "sales.verify_ar"] },
+      { key: "sales-customers", label: "Customers", href: "/sales/customers", permCodes: ["sales.view", "sales.create_order", "sales.create_invoice", "sales.verify_ar"] },
+    ],
+  },
+  {
+    key: "purchasing",
+    label: "Purchasing",
+    href: "/purchasing/orders",
+    icon: "purchasing",
+    permCodes: ["purchasing.view", "purchasing.create_po", "purchasing.receive_grn", "purchasing.verify_3way"],
+    implemented: true,
+    children: [
+      { key: "purchasing-orders", label: "Purchase Orders", href: "/purchasing/orders", permCodes: ["purchasing.view", "purchasing.create_po", "purchasing.verify_3way"] },
+      { key: "purchasing-grn", label: "Goods Received", href: "/purchasing/grn", permCodes: ["purchasing.view", "purchasing.receive_grn"] },
+      { key: "purchasing-bills", label: "Supplier Bills", href: "/purchasing/bills", permCodes: ["purchasing.view", "purchasing.create_po", "purchasing.verify_3way"] },
+      { key: "purchasing-suppliers", label: "Suppliers", href: "/purchasing/suppliers", permCodes: ["purchasing.view", "purchasing.create_po", "purchasing.verify_3way"] },
+    ],
+  },
+  {
+    key: "inventory",
+    label: "Inventory",
+    href: "/inventory/products",
+    icon: "inventory",
+    permCodes: ["inventory.view", "inventory.manage_products", "inventory.receive_stock", "inventory.stock_opname", "inventory.branch_transfer"],
+    implemented: true,
+    children: [
+      { key: "inventory-products", label: "Products", href: "/inventory/products", permCodes: ["inventory.view", "inventory.manage_products", "inventory.receive_stock", "inventory.stock_opname"] },
+      { key: "inventory-movements", label: "Stock Movements", href: "/inventory/movements", permCodes: ["inventory.view", "inventory.manage_products", "inventory.receive_stock"] },
+      { key: "inventory-opnames", label: "Stock Opname", href: "/inventory/opnames", permCodes: ["inventory.view", "inventory.stock_opname"] },
+      { key: "inventory-transfers", label: "Branch Transfer", href: "/inventory/transfers", permCodes: ["inventory.view", "inventory.branch_transfer"], requiresBranchTransfer: true },
+    ],
+  },
+  {
+    key: "finance",
+    label: "Finance",
+    href: "/finance/ap",
+    icon: "finance",
+    permCodes: ["finance.view", "finance.journal_create", "finance.reconcile_bank"],
+    implemented: true,
+    children: [
+      { key: "finance-ap", label: "Accounts Payable", href: "/finance/ap", permCodes: ["finance.view", "finance.journal_create", "finance.reconcile_bank"] },
+      { key: "finance-cash-bank", label: "Cash & Bank", href: "/finance/cash-bank", permCodes: ["finance.view", "finance.journal_create", "finance.reconcile_bank"] },
+      { key: "finance-journals", label: "Journal Entries", href: "/finance/journals", permCodes: ["finance.view", "finance.journal_create", "finance.reconcile_bank"] },
+      { key: "finance-coa", label: "Chart of Accounts", href: "/finance/coa", permCodes: ["finance.view", "finance.journal_create", "finance.reconcile_bank"] },
+      { key: "finance-periods", label: "Accounting Periods", href: "/finance/periods", permCodes: ["finance.view", "finance.journal_create", "finance.reconcile_bank"] },
+      { key: "finance-reports", label: "Financial Reports", href: "/finance/reports", permCodes: ["finance.view", "finance.journal_create", "finance.reconcile_bank"] },
+    ],
+  },
+  {
+    key: "hr",
+    label: "HR & Payroll",
+    href: "/hr/staff",
+    icon: "hr",
+    permCodes: ["hr.view", "hr.manage_staff", "hr.payroll_draft", "hr.payroll_verify", "hr.payroll_disburse"],
+    implemented: true,
+    children: [
+      { key: "hr-staff", label: "Staff & Compensation", href: "/hr/staff", permCodes: ["hr.view", "hr.manage_staff"] },
+      { key: "hr-attendance", label: "Attendance", href: "/hr/attendance", permCodes: ["hr.view", "hr.manage_staff"] },
+      { key: "hr-shifts", label: "Work Shifts", href: "/hr/shifts", permCodes: ["hr.view", "hr.manage_staff"] },
+      { key: "hr-leave", label: "Leave Requests", href: "/hr/leave", permCodes: ["hr.view", "hr.manage_staff"] },
+      { key: "hr-payroll", label: "Payroll Runs", href: "/hr/payroll", permCodes: ["hr.payroll_draft", "hr.payroll_verify", "hr.payroll_disburse"] },
+    ],
+  },
 ];
 
 // Canonical order per PRD 02 §5.4

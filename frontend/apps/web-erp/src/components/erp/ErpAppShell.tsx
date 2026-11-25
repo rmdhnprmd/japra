@@ -2,11 +2,19 @@
 
 import { AlertTriangle, Loader2, LogIn, RefreshCw } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ErpHeader } from "./ErpHeader";
 import { ErpSidebar } from "./ErpSidebar";
 import { StructuredBlockBanner } from "./StructuredBlockBanner";
 import { useWorkspaceContext } from "./WorkspaceContextProvider";
+import { ErpCommandPalette } from "./header/ErpCommandPalette";
+import { useStoredPreference } from "./shared/useStoredPreference";
+
+const SIDEBAR_COLLAPSED_STORAGE_KEY = "japra:erp:sidebar-collapsed";
+
+function parseCollapsed(raw: string | null): "0" | "1" {
+  return raw === "1" ? "1" : "0";
+}
 
 export function ErpAppShell({ children }: { children: React.ReactNode }) {
   const {
@@ -20,6 +28,24 @@ export function ErpAppShell({ children }: { children: React.ReactNode }) {
     signOut,
   } = useWorkspaceContext();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [commandOpen, setCommandOpen] = useState(false);
+  const [collapsedFlag, setCollapsedFlag] = useStoredPreference<"0" | "1">(
+    SIDEBAR_COLLAPSED_STORAGE_KEY,
+    "0",
+    parseCollapsed,
+  );
+  const sidebarCollapsed = collapsedFlag === "1";
+
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setCommandOpen((prev) => !prev);
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
 
   if (loading && !context) {
     return (
@@ -98,6 +124,7 @@ export function ErpAppShell({ children }: { children: React.ReactNode }) {
         selectedScope={selectedScope}
         onSelectScope={setSelectedScope}
         onSignOut={() => void signOut()}
+        collapsed={sidebarCollapsed}
         mobileOpen={mobileOpen}
         onCloseMobile={() => setMobileOpen(false)}
       />
@@ -105,14 +132,24 @@ export function ErpAppShell({ children }: { children: React.ReactNode }) {
         <ErpHeader
           context={context}
           selectedScope={selectedScope}
+          sidebarCollapsed={sidebarCollapsed}
+          onToggleSidebar={() => setCollapsedFlag(sidebarCollapsed ? "0" : "1")}
           onOpenMobileMenu={() => setMobileOpen(true)}
+          onOpenCommandPalette={() => setCommandOpen(true)}
           onRefresh={() => void refreshContext()}
         />
         <main className="flex-1 p-4 lg:p-6">
           <div className="mx-auto w-full max-w-7xl">{children}</div>
         </main>
       </div>
+      {commandOpen ? (
+        <ErpCommandPalette
+          context={context}
+          selectedScope={selectedScope}
+          onSelectScope={setSelectedScope}
+          onClose={() => setCommandOpen(false)}
+        />
+      ) : null}
     </div>
   );
 }
-

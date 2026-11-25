@@ -64,13 +64,19 @@ export const viewport: Viewport = {
 };
 
 /**
- * Runs before first paint: locks the dark theme (.dark) and arms the hero intro state.
+ * Runs before first paint: applies saved ERP theme on workspace routes while keeping
+ * public landing/auth routes locked to dark, and arms the hero intro state.
  */
 const themeScript = `
 (function(){try{
   var el=document.documentElement;
-  el.classList.remove('light');
-  el.classList.add('dark');
+  var p=window.location.pathname;
+  var isPublicOrAuth=p==='/'||p==='/about'||p==='/pricing'||p.indexOf('/login')===0||p.indexOf('/signup')===0||p.indexOf('/onboarding')===0||p.indexOf('/admin')===0;
+  var stored=null;
+  try{stored=window.localStorage.getItem('japra:erp:theme');}catch(_){}
+  var nextTheme=(!isPublicOrAuth&&stored==='light')?'light':'dark';
+  el.classList.remove('light','dark');
+  el.classList.add(nextTheme);
   var h=window.location.hash;
   var prefersReduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var navEntry=performance.getEntriesByType&&performance.getEntriesByType('navigation')[0];

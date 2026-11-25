@@ -137,7 +137,7 @@ export function GrnFormCard({ receivableOrders, submitting, onRecord }: GrnFormC
         <button
           type="submit"
           disabled={submitting || !selectedPo}
-          className="rounded-lg bg-accent px-4 py-2 text-xs font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
+          className="rounded-lg bg-accent px-4 py-2 text-xs font-semibold text-accent-ink transition hover:opacity-90 disabled:opacity-50"
         >
           {submitting ? "Posting GRN..." : "Post GRN & Update Stock"}
         </button>

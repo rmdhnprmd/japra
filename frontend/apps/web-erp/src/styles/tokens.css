@@ -52,6 +52,17 @@
   --tint-ink-peach: #fdba74;
   --tint-ink-sky: #afb8c2;
 
+  --sidebar-bg: #16181b;
+  --sidebar-active-bg: rgba(213, 145, 254, 0.16);
+  --banner-chip-bg: rgba(255, 255, 255, 0.12);
+  --banner-chip-hover: rgba(255, 255, 255, 0.22);
+  --banner-pill-bg: rgba(0, 0, 0, 0.28);
+  --banner-pill-border: rgba(255, 255, 255, 0.2);
+  --overlay-backdrop: rgba(0, 0, 0, 0.68);
+  --timezone-bg: rgba(56, 189, 248, 0.14);
+  --timezone-border: rgba(56, 189, 248, 0.28);
+  --timezone-ink: #7dd3fc;
+
   --shadow-glass: 0 1px 2px rgba(0, 0, 0, 0.5), 0 24px 48px -24px rgba(0, 0, 0, 0.85);
   --shadow-accent: 0 10px 30px -12px rgba(213, 145, 254, 0.42);
   --shadow-cta: var(--shadow-accent);
@@ -100,6 +111,73 @@
 
 .dark {
   color-scheme: dark;
+}
+
+.light {
+  color-scheme: light;
+
+  --bg: #f7f7f8;
+  --band: #f7f7f8;
+  --surface: #ffffff;
+  --surface-2: #f1f1f3;
+  --glass: rgba(255, 255, 255, 0.9);
+  --glass-strong: rgba(255, 255, 255, 0.94);
+  --glass-highlight: rgba(9, 9, 11, 0.04);
+  --border: rgba(9, 9, 11, 0.11);
+  --border-strong: rgba(9, 9, 11, 0.22);
+  --grid-line: rgba(9, 9, 11, 0.06);
+  --wash-lavender: rgba(109, 40, 217, 0.12);
+  --wash-sky: rgba(9, 9, 11, 0.06);
+  --wash-mint: rgba(5, 150, 105, 0.1);
+  --text: #09090b;
+  --muted: #64646d;
+  --accent: #6d28d9;
+  --accent-hover: #5b21b6;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(109, 40, 217, 0.1);
+  --cta-bg: #18181b;
+  --cta-hover: #27272a;
+  --cta-ink: #fafafa;
+  --positive: #059669;
+  --warning: #b45309;
+  --danger: #dc2626;
+  --danger-soft: #fef2f2;
+  --danger-border: #fecaca;
+  --danger-ink: #991b1b;
+
+  --tint-lavender: #f5f3ff;
+  --tint-mint: #ecfdf5;
+  --tint-peach: #fffbeb;
+  --tint-sky: #eff6ff;
+  --tint-ink-lavender: #5b21b6;
+  --tint-ink-mint: #065f46;
+  --tint-ink-peach: #92400e;
+  --tint-ink-sky: #1e40af;
+
+  --sidebar-bg: #fafafa;
+  --sidebar-active-bg: #f1f1f3;
+  --banner-chip-bg: rgba(9, 9, 11, 0.08);
+  --banner-chip-hover: rgba(9, 9, 11, 0.14);
+  --banner-pill-bg: rgba(9, 9, 11, 0.06);
+  --banner-pill-border: rgba(9, 9, 11, 0.18);
+  --overlay-backdrop: rgba(9, 9, 11, 0.45);
+  --timezone-bg: #eff6ff;
+  --timezone-border: #bfdbfe;
+  --timezone-ink: #1e40af;
+
+  --shadow-glass: 0 1px 2px rgba(9, 9, 11, 0.06), 0 12px 28px -16px rgba(9, 9, 11, 0.18);
+  --shadow-accent: 0 10px 24px -12px rgba(109, 40, 217, 0.28);
+
+  --role-tenant-admin: #6d28d9;
+  --role-branch-manager: #2563eb;
+  --role-accountant: #059669;
+  --role-hr: #e11d48;
+  --role-super-admin: #a21caf;
+  --role-project: #0284c7;
+  --role-warehouse: #0d9488;
+  --role-purchasing: #ea580c;
+  --role-sales: #4f46e5;
+  --role-pos-cashier: #65a30d;
 }
 
 @theme inline {

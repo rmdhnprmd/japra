@@ -64,7 +64,7 @@ export function TransfersTable({
                   type="button"
                   disabled={submitting}
                   onClick={() => onDispatch(t.id)}
-                  className="rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+                  className="rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink disabled:opacity-50"
                 >
                   Dispatch
                 </button>
@@ -156,7 +156,7 @@ export function TransfersTable({
                     });
                     setReceivingId(null);
                   }}
-                  className="rounded-lg bg-accent px-4 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+                  className="rounded-lg bg-accent px-4 py-1.5 text-xs font-semibold text-accent-ink disabled:opacity-50"
                 >
                   Confirm Receipt
                 </button>

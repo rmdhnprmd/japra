@@ -6,7 +6,7 @@ import type {
   EmployeeShortageClaimDto,
   TaxAmendmentRecordDto,
 } from "@japra/api-contract";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { useWorkspaceContext } from "@/components/erp/WorkspaceContextProvider";
 import { FinanceSubNav } from "@/components/erp/finance/FinanceSubNav";
 import { PeriodsPanel } from "@/components/erp/finance/PeriodsPanel";
@@ -14,7 +14,12 @@ import { ShortageClaimsPanel } from "@/components/erp/finance/ShortageClaimsPane
 import { TaxAmendmentsPanel } from "@/components/erp/finance/TaxAmendmentsPanel";
 import { ErpFeedbackAlerts } from "@/components/erp/shared/ErpFeedbackAlerts";
 import { ErpPageHeader } from "@/components/erp/shared/ErpPageHeader";
+import { ErpStatusBox } from "@/components/erp/shared/ErpStatusBox";
+import { hasWorkspacePermission, resolveBranchParam } from "@/components/erp/shared/erpPermissions";
+import { useErpAsyncLoad } from "@/components/erp/shared/useErpAsyncLoad";
 import { useErpFeedback } from "@/components/erp/shared/useErpFeedback";
+import { useErpMutation } from "@/components/erp/shared/useErpMutation";
+import type { ApiResponse } from "@/lib/apiClient";
 import {
   createTaxAmendment,
   deductShortageClaimPayroll,
@@ -35,74 +40,50 @@ export function PeriodsAndClaimsWorkspace() {
   const { context, selectedScope } = useWorkspaceContext();
   const feedback = useErpFeedback();
   const { handleApiError } = feedback;
+  const { submitting, runMutation } = useErpMutation(feedback);
 
   const [tab, setTab] = useState<"PERIODS" | "SPT" | "CLAIMS">("PERIODS");
   const [periods, setPeriods] = useState<AccountingPeriodDto[]>([]);
   const [taxRecords, setTaxRecords] = useState<TaxAmendmentRecordDto[]>([]);
   const [claims, setClaims] = useState<EmployeeShortageClaimDto[]>([]);
   const [accounts, setAccounts] = useState<CashBankAccountDto[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
 
-  const branchParam = selectedScope === "ALL" ? undefined : selectedScope;
-  const perms = context?.user.permissions ?? [];
-  const canLock = Boolean(
-    context &&
-    (context.user.is_tenant_admin || perms.includes("finance.period_lock")),
-  );
+  const branchParam = resolveBranchParam(selectedScope);
+  const canLock = hasWorkspacePermission(context, "finance.period_lock");
 
-  const loadData = useCallback(async () => {
-    const [pRes, tRes, cRes, cbRes] = await Promise.all([
-      fetchAccountingPeriods(branchParam),
-      fetchTaxAmendments(branchParam),
-      fetchShortageClaims(branchParam),
-      fetchCashBankOverview(branchParam),
-    ]);
-    if (pRes.ok && pRes.data) setPeriods(pRes.data.data);
-    else handleApiError(pRes.data, "Failed to load accounting periods.");
-    if (tRes.ok && tRes.data) setTaxRecords(tRes.data.data);
-    if (cRes.ok && cRes.data) setClaims(cRes.data.data);
-    if (cbRes.ok && cbRes.data)
-      setAccounts(cbRes.data.accounts.filter((a) => a.is_active !== false));
-    setLoading(false);
-  }, [branchParam, handleApiError]);
-
-  useEffect(() => {
-    let active = true;
-    Promise.all([
-      fetchAccountingPeriods(branchParam),
-      fetchTaxAmendments(branchParam),
-      fetchShortageClaims(branchParam),
-      fetchCashBankOverview(branchParam),
-    ]).then(([pRes, tRes, cRes, cbRes]) => {
-      if (!active) return;
+  const loadData = useCallback(
+    async (isCurrent: () => boolean) => {
+      const [pRes, tRes, cRes, cbRes] = await Promise.all([
+        fetchAccountingPeriods(branchParam),
+        fetchTaxAmendments(branchParam),
+        fetchShortageClaims(branchParam),
+        fetchCashBankOverview(branchParam),
+      ]);
+      if (!isCurrent()) return;
       if (pRes.ok && pRes.data) setPeriods(pRes.data.data);
       else handleApiError(pRes.data, "Failed to load accounting periods.");
       if (tRes.ok && tRes.data) setTaxRecords(tRes.data.data);
       if (cRes.ok && cRes.data) setClaims(cRes.data.data);
-      if (cbRes.ok && cbRes.data)
+      if (cbRes.ok && cbRes.data) {
         setAccounts(cbRes.data.accounts.filter((a) => a.is_active !== false));
-      setLoading(false);
-    });
-    return () => {
-      active = false;
-    };
-  }, [branchParam, handleApiError]);
+      }
+    },
+    [branchParam, handleApiError],
+  );
+
+  const { loading, reload } = useErpAsyncLoad(loadData);
 
   async function runAction<T>(
-    fn: () => Promise<{ ok: boolean; data: T | null }>,
+    fn: () => Promise<ApiResponse<T>>,
     okMsg: string | ((d: T | null) => string),
   ) {
-    feedback.clearFeedback();
-    setSubmitting(true);
-    const res = await fn();
-    setSubmitting(false);
-    if (!res.ok) {
-      feedback.handleApiError(res.data, "Operation failed.");
-      return;
-    }
-    feedback.setNotice(typeof okMsg === "function" ? okMsg(res.data) : okMsg);
-    await loadData();
+    await runMutation(fn, {
+      errorFallback: "Operation failed.",
+      onSuccess: async (res) => {
+        feedback.setNotice(typeof okMsg === "function" ? okMsg(res.data ?? null) : okMsg);
+        await reload();
+      },
+    });
   }
 
   return (
@@ -119,7 +100,9 @@ export function PeriodsAndClaimsWorkspace() {
             key={key}
             type="button"
             onClick={() => setTab(key)}
-            className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold ${tab === key ? "bg-ink text-bg" : "border border-line bg-surface text-muted"}`}
+            className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold ${
+              tab === key ? "bg-ink text-bg" : "border border-line bg-surface text-muted"
+            }`}
           >
             {key === "PERIODS"
               ? "Accounting Periods"
@@ -137,9 +120,7 @@ export function PeriodsAndClaimsWorkspace() {
       />
 
       {loading ? (
-        <div className="rounded-2xl border border-line bg-surface p-8 text-center text-xs text-muted">
-          Loading governance data...
-        </div>
+        <ErpStatusBox message="Loading governance data..." />
       ) : tab === "PERIODS" ? (
         <PeriodsPanel
           periods={periods}
@@ -147,11 +128,7 @@ export function PeriodsAndClaimsWorkspace() {
           submitting={submitting}
           onEnsurePeriod={(ym) =>
             runAction(
-              () =>
-                ensureAccountingPeriod({
-                  branch_id: branchParam,
-                  period_year_month: ym,
-                }),
+              () => ensureAccountingPeriod({ branch_id: branchParam, period_year_month: ym }),
               `Period ${ym} ready.`,
             )
           }
@@ -201,11 +178,7 @@ export function PeriodsAndClaimsWorkspace() {
           submitting={submitting}
           onCashSettlement={(id, accountId, amount) =>
             runAction(
-              () =>
-                settleShortageClaimCash(id, {
-                  cash_bank_account_id: accountId,
-                  amount,
-                }),
+              () => settleShortageClaimCash(id, { cash_bank_account_id: accountId, amount }),
               "Cash settlement posted (Cash/Bank vs 1145).",
             )
           }

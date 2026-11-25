@@ -5,9 +5,10 @@ import type {
   RoleEvaluationResultDto,
   RoleSummaryDto,
 } from "@japra/api-contract";
-import { AlertTriangle, CheckCircle2, ShieldAlert } from "lucide-react";
 import { useEffect, useState, useTransition } from "react";
 import { createMember, evaluateMemberRoles } from "@/lib/workspace/workspaceClient";
+import { MemberCredentialFields } from "./MemberCredentialFields";
+import { MemberSodEvaluationBanner } from "./MemberSodEvaluationBanner";
 import type { ActiveBranchOption } from "./types";
 
 interface AddMemberFormProps {
@@ -96,7 +97,10 @@ export function AddMemberForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4 rounded-2xl border border-accent/50 bg-surface p-5">
+    <form
+      onSubmit={handleSubmit}
+      className="space-y-4 rounded-2xl border border-accent/50 bg-surface p-5"
+    >
       <h2 className="font-display text-base font-semibold text-ink">
         Pendaftaran Anggota 5 Langkah (PRD 14 §3)
       </h2>
@@ -134,7 +138,9 @@ export function AddMemberForm({
 
       {/* Step 2: Role selection */}
       <div>
-        <p className="mb-1.5 text-[11px] font-medium text-muted">2. Pilih Peran (Bawaan / Kustom)</p>
+        <p className="mb-1.5 text-[11px] font-medium text-muted">
+          2. Pilih Peran (Bawaan / Kustom)
+        </p>
         <div className="flex flex-wrap gap-2">
           {roles
             .filter((r) => r.code !== "TENANT_ADMIN")
@@ -167,126 +173,31 @@ export function AddMemberForm({
       </div>
 
       {/* Step 3: Live SoD evaluation */}
-      {activeEvaluation ? (
-        <div
-          className={`rounded-xl border p-3.5 text-xs ${
-            activeEvaluation.status === "BLOCKED"
-              ? "border-danger-border bg-danger-soft text-danger-ink"
-              : activeEvaluation.status === "WARNING"
-                ? "border-warning/40 bg-tint-peach text-[var(--tint-ink-peach)]"
-                : "border-positive/35 bg-tint-mint text-[var(--tint-ink-mint)]"
-          }`}
-        >
-          <p className="flex items-center gap-1.5 font-semibold">
-            {activeEvaluation.status === "BLOCKED" ? (
-              <ShieldAlert className="size-4" aria-hidden />
-            ) : activeEvaluation.status === "WARNING" ? (
-              <AlertTriangle className="size-4" aria-hidden />
-            ) : (
-              <CheckCircle2 className="size-4" aria-hidden />
-            )}
-            <span>
-              3. Evaluasi SoD ({activeEvaluation.sod_profile}): {activeEvaluation.status}
-            </span>
-          </p>
-          {activeEvaluation.conflicts.length > 0 ? (
-            <ul className="mt-1.5 list-disc space-y-1 pl-5">
-              {activeEvaluation.conflicts.map((c, i) => (
-                <li key={i}>{c.message}</li>
-              ))}
-            </ul>
-          ) : (
-            <p className="mt-1">Kombinasi peran aman tanpa bentrokan maker-checker.</p>
-          )}
-        </div>
-      ) : null}
+      {activeEvaluation ? <MemberSodEvaluationBanner evaluation={activeEvaluation} /> : null}
 
       {/* Step 4: Credential method */}
-      <div className="space-y-3 rounded-xl border border-line bg-bg/50 p-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="text-[11px] font-medium text-muted">4. Metode Kredensial:</span>
-          <label className="inline-flex items-center gap-1.5 text-xs text-ink">
-            <input
-              type="radio"
-              name="cred_method"
-              checked={credentialMethod === "EMAIL"}
-              onChange={() => setCredentialMethod("EMAIL")}
-            />
-            <span>Work Email</span>
-          </label>
-          <label
-            className={`inline-flex items-center gap-1.5 text-xs ${
-              activeEvaluation?.direct_staff_id_eligible ? "text-ink" : "opacity-45"
-            }`}
-          >
-            <input
-              type="radio"
-              name="cred_method"
-              disabled={!activeEvaluation?.direct_staff_id_eligible}
-              checked={credentialMethod === "DIRECT_STAFF_ID"}
-              onChange={() => setCredentialMethod("DIRECT_STAFF_ID")}
-            />
-            <span>Direct Staff ID (Khusus Kasir &amp; Staf Gudang)</span>
-          </label>
-        </div>
-
-        <div className="grid gap-3 sm:grid-cols-3">
-          {credentialMethod === "EMAIL" ? (
-            <div>
-              <label className="mb-1 block text-[11px] text-muted">Work Email (Unik Global)</label>
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="staf@perusahaan.co.id"
-                className="w-full rounded-lg border border-line-strong bg-bg px-3 py-2 text-xs text-ink"
-              />
-            </div>
-          ) : (
-            <div>
-              <label className="mb-1 block text-[11px] text-muted">Staff ID (Unik per Tenant)</label>
-              <input
-                type="text"
-                required
-                value={staffId}
-                onChange={(e) => setStaffId(e.target.value)}
-                placeholder="KSR-01"
-                className="w-full rounded-lg border border-line-strong bg-bg px-3 py-2 font-mono text-xs text-ink"
-              />
-            </div>
-          )}
-          <div>
-            <label className="mb-1 block text-[11px] text-muted">Password Awal (min 8 alfanumerik)</label>
-            <input
-              type="password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Staff1234"
-              className="w-full rounded-lg border border-line-strong bg-bg px-3 py-2 text-xs text-ink"
-            />
-          </div>
-          {activeEvaluation?.requires_pos_pin ? (
-            <div>
-              <label className="mb-1 block text-[11px] text-muted">POS PIN 6-Digit</label>
-              <input
-                type="password"
-                inputMode="numeric"
-                maxLength={6}
-                value={posPin}
-                onChange={(e) => setPosPin(e.target.value.replace(/\D/g, ""))}
-                placeholder="482910"
-                className="w-full rounded-lg border border-line-strong bg-bg px-3 py-2 font-mono text-xs text-ink"
-              />
-            </div>
-          ) : null}
-        </div>
-      </div>
+      <MemberCredentialFields
+        credentialMethod={credentialMethod}
+        directStaffIdEligible={Boolean(activeEvaluation?.direct_staff_id_eligible)}
+        requiresPosPin={Boolean(activeEvaluation?.requires_pos_pin)}
+        email={email}
+        staffId={staffId}
+        password={password}
+        posPin={posPin}
+        onCredentialMethodChange={setCredentialMethod}
+        onEmailChange={setEmail}
+        onStaffIdChange={setStaffId}
+        onPasswordChange={setPassword}
+        onPosPinChange={setPosPin}
+      />
 
       <button
         type="submit"
-        disabled={isPending || selectedRoleIds.length === 0 || Boolean(activeEvaluation?.has_blocking_conflict)}
+        disabled={
+          isPending ||
+          selectedRoleIds.length === 0 ||
+          Boolean(activeEvaluation?.has_blocking_conflict)
+        }
         className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[var(--cta-bg)] px-5 text-xs font-semibold text-[var(--cta-ink)] disabled:opacity-50"
       >
         <span>{isPending ? "Menyimpan..." : "5. Save & Invite Member"}</span>

@@ -1,14 +1,15 @@
 "use client";
 
 import type { ControlsOverviewDto } from "@japra/api-contract";
-import { Clock, MailCheck } from "lucide-react";
+import { MailCheck } from "lucide-react";
 import { useState, useTransition } from "react";
-import { formatDateTimeId } from "@/lib/workspace/formatters";
 import {
   cancelAuditorEmailRotation,
   registerOrRotateAuditorEmail,
   verifyAuditorEmailCode,
 } from "@/lib/workspace/workspaceClient";
+import { AuditorStatusBox } from "./AuditorStatusBox";
+import { AuditorVerifyCodeForm } from "./AuditorVerifyCodeForm";
 
 interface AuditorEmailCardProps {
   tenant: ControlsOverviewDto["tenant"];
@@ -26,7 +27,6 @@ export function AuditorEmailCard({
   const [isPending, startTransition] = useTransition();
   const [auditorInput, setAuditorInput] = useState("");
   const [auditorPin, setAuditorPin] = useState("");
-  const [verifyCode, setVerifyCode] = useState("");
   const [devCodeHint, setDevCodeHint] = useState<string | null>(null);
 
   function handleSubmit(e: React.FormEvent) {
@@ -50,18 +50,22 @@ export function AuditorEmailCard({
     });
   }
 
-  function handleVerify(e: React.FormEvent) {
-    e.preventDefault();
+  function handleVerify(code: string): Promise<boolean> {
     onBeforeAction();
-    startTransition(async () => {
-      const res = await verifyAuditorEmailCode(verifyCode.trim());
-      if (!res.ok) {
-        onError(res.data, "Kode verifikasi tidak valid.");
-        return;
-      }
-      setVerifyCode("");
-      setDevCodeHint(null);
-      await onSuccess("Auditor Email berhasil diverifikasi dan kini aktif sebagai pengawas independen.");
+    return new Promise((resolve) => {
+      startTransition(async () => {
+        const res = await verifyAuditorEmailCode(code);
+        if (!res.ok) {
+          onError(res.data, "Kode verifikasi tidak valid.");
+          resolve(false);
+          return;
+        }
+        setDevCodeHint(null);
+        await onSuccess(
+          "Auditor Email berhasil diverifikasi dan kini aktif sebagai pengawas independen.",
+        );
+        resolve(true);
+      });
     });
   }
 
@@ -77,6 +81,13 @@ export function AuditorEmailCard({
     });
   }
 
+  const showPinField =
+    tenant.auditor_email_status === "VERIFIED" ||
+    tenant.auditor_email_status === "ROTATION_PENDING";
+  const showVerifyForm =
+    tenant.auditor_email_status === "PENDING_VERIFICATION" ||
+    tenant.auditor_email_status === "ROTATION_PENDING";
+
   return (
     <section className="space-y-4 rounded-2xl border border-line bg-surface p-5">
       <div className="flex items-start justify-between gap-3">
@@ -86,8 +97,9 @@ export function AuditorEmailCard({
             <span>Secondary Oversight / Auditor Email</span>
           </h2>
           <p className="mt-1 text-xs text-muted">
-            Wajib berbeda dari email Tenant Admin. Menerima alert prioritas tinggi atas pelonggaran batas,
-            override, dan pembukaan periode. Rotasi alamat terverifikasi dilindungi tunda keamanan 72 jam.
+            Wajib berbeda dari email Tenant Admin. Menerima alert prioritas tinggi atas pelonggaran
+            batas, override, dan pembukaan periode. Rotasi alamat terverifikasi dilindungi tunda
+            keamanan 72 jam.
           </p>
         </div>
         <span
@@ -103,33 +115,11 @@ export function AuditorEmailCard({
         </span>
       </div>
 
-      <div className="rounded-xl border border-line bg-surface-2 p-3 text-xs">
-        <p className="text-muted">
-          Email Aktif:{" "}
-          <span className="font-mono font-semibold text-ink">
-            {tenant.auditor_email ?? "Belum terdaftar"}
-          </span>
-        </p>
-        {tenant.auditor_pending_email ? (
-          <div className="mt-2 space-y-1 border-t border-line pt-2 text-[11.5px]">
-            <p className="flex items-center gap-1.5 font-semibold text-[var(--tint-ink-peach)]">
-              <Clock className="size-3.5" aria-hidden />
-              <span>Rotasi 72 Jam Menuju: {tenant.auditor_pending_email}</span>
-            </p>
-            <p className="text-muted">
-              Efektif otomatis: {formatDateTimeId(tenant.auditor_rotation_effective_at)}
-            </p>
-            <button
-              type="button"
-              disabled={isPending}
-              onClick={handleCancelRotation}
-              className="mt-1 inline-flex min-h-8 items-center rounded-lg border border-line bg-surface px-2.5 text-[11px] font-semibold text-ink hover:bg-surface-3"
-            >
-              Batalkan Rotasi
-            </button>
-          </div>
-        ) : null}
-      </div>
+      <AuditorStatusBox
+        tenant={tenant}
+        isPending={isPending}
+        onCancelRotation={handleCancelRotation}
+      />
 
       <form onSubmit={handleSubmit} className="space-y-3">
         <div>
@@ -148,8 +138,7 @@ export function AuditorEmailCard({
           />
         </div>
 
-        {tenant.auditor_email_status === "VERIFIED" ||
-        tenant.auditor_email_status === "ROTATION_PENDING" ? (
+        {showPinField ? (
           <div>
             <label className="block text-[11.5px] font-medium text-ink">
               PIN Online Tenant Admin (6-8 digit, wajib untuk rotasi)
@@ -168,7 +157,7 @@ export function AuditorEmailCard({
         <button
           type="submit"
           disabled={isPending}
-          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-accent px-3.5 text-xs font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
+          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-accent px-3.5 text-xs font-semibold text-accent-ink transition hover:opacity-90 disabled:opacity-50"
         >
           {tenant.auditor_email_status === "VERIFIED"
             ? "Ajukan Rotasi (72 Jam)"
@@ -176,33 +165,12 @@ export function AuditorEmailCard({
         </button>
       </form>
 
-      {tenant.auditor_email_status === "PENDING_VERIFICATION" ||
-      tenant.auditor_email_status === "ROTATION_PENDING" ? (
-        <form onSubmit={handleVerify} className="space-y-2 border-t border-line pt-3">
-          <label className="block text-[11.5px] font-medium text-ink">
-            Verifikasi Kode 6 Digit{" "}
-            {devCodeHint ? <span className="font-mono text-accent">(Dev code: {devCodeHint})</span> : null}
-          </label>
-          <div className="flex gap-2">
-            <input
-              type="text"
-              inputMode="numeric"
-              maxLength={6}
-              required
-              value={verifyCode}
-              onChange={(e) => setVerifyCode(e.target.value)}
-              placeholder="123456"
-              className="w-36 rounded-lg border border-line bg-surface px-3 py-2 font-mono text-xs text-ink outline-none focus:border-accent"
-            />
-            <button
-              type="submit"
-              disabled={isPending}
-              className="inline-flex min-h-9 items-center rounded-lg border border-positive/40 bg-tint-mint px-3 text-xs font-semibold text-[var(--tint-ink-mint)] hover:opacity-90"
-            >
-              Verifikasi Sekarang
-            </button>
-          </div>
-        </form>
+      {showVerifyForm ? (
+        <AuditorVerifyCodeForm
+          isPending={isPending}
+          devCodeHint={devCodeHint}
+          onVerify={handleVerify}
+        />
       ) : null}
     </section>
   );

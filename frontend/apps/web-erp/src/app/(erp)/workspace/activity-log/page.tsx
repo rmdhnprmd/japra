@@ -126,7 +126,7 @@ export default function ActivityLogPage() {
               <button
                 type="button"
                 onClick={handleExportCsv}
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-accent px-3.5 text-xs font-semibold text-white hover:opacity-90"
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-accent px-3.5 text-xs font-semibold text-accent-ink hover:opacity-90"
               >
                 <Download className="size-3.5" aria-hidden />
                 <span>Export CSV (Streaming)</span>

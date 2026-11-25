@@ -61,7 +61,7 @@ export function SubmitApprovalModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay-backdrop)] p-4">
       <form
         onSubmit={handleSubmit}
         className="w-full max-w-md space-y-4 rounded-2xl border border-line bg-surface p-5 shadow-2xl"
@@ -140,7 +140,7 @@ export function SubmitApprovalModal({
           <button
             type="submit"
             disabled={isPending}
-            className="min-h-9 rounded-lg bg-accent px-4 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
+            className="min-h-9 rounded-lg bg-accent px-4 text-xs font-semibold text-accent-ink hover:opacity-90 disabled:opacity-50"
           >
             {isPending ? "Mengirim..." : "Kirim ke Inbox"}
           </button>

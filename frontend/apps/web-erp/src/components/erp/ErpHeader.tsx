@@ -1,132 +1,146 @@
 "use client";
 
 import type { WorkspaceContextDto } from "@japra/api-contract";
-import { AlertTriangle, Menu, RefreshCw, Shield, ShieldCheck } from "lucide-react";
+import {
+  ChevronRight,
+  Clock,
+  Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
+  RefreshCw,
+  Search,
+  Shield,
+  ShieldCheck,
+  Store,
+} from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
-import { resolveTopSystemBanners } from "@/lib/workspace/ddnsNav";
+import { usePathname } from "next/navigation";
+import {
+  buildDdnsNavigation,
+  resolveErpBreadcrumb,
+  resolveScopeMeta,
+  resolveTopSystemBanners,
+} from "@/lib/workspace/ddnsNav";
 import type { SelectedScope } from "./WorkspaceContextProvider";
+import { ErpThemeToggle } from "./header/ErpThemeToggle";
+import { TopSystemBannerBar } from "./header/TopSystemBannerBar";
 
 interface ErpHeaderProps {
   context: WorkspaceContextDto;
   selectedScope: SelectedScope;
+  sidebarCollapsed: boolean;
+  onToggleSidebar: () => void;
   onOpenMobileMenu: () => void;
+  onOpenCommandPalette: () => void;
   onRefresh: () => void;
 }
 
 export function ErpHeader({
   context,
   selectedScope,
+  sidebarCollapsed,
+  onToggleSidebar,
   onOpenMobileMenu,
+  onOpenCommandPalette,
   onRefresh,
 }: ErpHeaderProps) {
-  const [showAllAlerts, setShowAllAlerts] = useState(false);
+  const pathname = usePathname();
   const banners = resolveTopSystemBanners(context);
-  const primaryBanner = banners[0] ?? null;
-  const extraBanners = banners.slice(1);
-
-  let scopeSummary = "All business units";
-  let scopeTimezone = context.tenant?.default_timezone ?? "Asia/Jakarta";
-
-  if (selectedScope !== "ALL") {
-    for (const unit of context.organization.business_units) {
-      const found = unit.branches.find((b) => b.id === selectedScope);
-      if (found) {
-        scopeSummary = `${unit.name} › ${found.name} (${found.code})`;
-        scopeTimezone = found.timezone;
-        break;
-      }
-    }
-  }
+  const groups = buildDdnsNavigation(context, selectedScope);
+  const breadcrumb = resolveErpBreadcrumb(groups, pathname);
+  const scopeMeta = resolveScopeMeta(context, selectedScope);
 
   return (
     <div className="sticky top-0 z-30">
-      {/* Max 1 Top System Banner + "+N more alerts" popover (PRD 02 §5.3) */}
-      {primaryBanner ? (
-        <div
-          className={`relative border-b px-4 py-2 text-xs ${
-            primaryBanner.tone === "danger"
-              ? "border-danger-border bg-danger-soft text-danger-ink"
-              : primaryBanner.tone === "warning"
-                ? "border-warning/35 bg-tint-peach/90 text-[var(--tint-ink-peach)]"
-                : "border-line bg-surface-2 text-ink"
-          }`}
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <AlertTriangle className="size-3.5 shrink-0" aria-hidden />
-              <span>{primaryBanner.message}</span>
-            </div>
-            <div className="flex items-center gap-2">
-              {primaryBanner.ctaLabel && primaryBanner.ctaHref ? (
-                <Link
-                  href={primaryBanner.ctaHref}
-                  className="rounded-md bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-ink transition hover:bg-white/20"
-                >
-                  {primaryBanner.ctaLabel}
-                </Link>
-              ) : null}
-              {extraBanners.length > 0 ? (
-                <button
-                  type="button"
-                  onClick={() => setShowAllAlerts((prev) => !prev)}
-                  className="rounded-full border border-white/20 bg-black/25 px-2.5 py-0.5 font-mono text-[10.5px] font-semibold text-ink"
-                >
-                  +{extraBanners.length} more alert{extraBanners.length > 1 ? "s" : ""}
-                </button>
-              ) : null}
-            </div>
-          </div>
+      <TopSystemBannerBar banners={banners} />
 
-          {showAllAlerts && extraBanners.length > 0 ? (
-            <div className="mt-2 space-y-1.5 border-t border-white/15 pt-2">
-              {extraBanners.map((b, idx) => (
-                <div key={idx} className="flex items-center justify-between gap-2 text-[11.5px] opacity-90">
-                  <span>{b.message}</span>
-                  {b.ctaLabel && b.ctaHref ? (
-                    <Link href={b.ctaHref} className="underline">
-                      {b.ctaLabel}
-                    </Link>
-                  ) : null}
-                </div>
-              ))}
-            </div>
-          ) : null}
-        </div>
-      ) : null}
+      <header className="flex h-14 items-center justify-between gap-3 border-b border-line bg-[var(--glass)] px-4 backdrop-blur-md lg:px-6">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <button
+            type="button"
+            onClick={onToggleSidebar}
+            aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+            title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+            className="hidden size-8 items-center justify-center rounded-lg border border-line bg-surface text-muted transition hover:border-line-strong hover:text-ink lg:inline-flex"
+          >
+            {sidebarCollapsed ? (
+              <PanelLeftOpen className="size-4" aria-hidden />
+            ) : (
+              <PanelLeftClose className="size-4" aria-hidden />
+            )}
+          </button>
 
-      {/* Header bar */}
-      <header className="flex h-14 items-center justify-between gap-3 border-b border-line bg-bg/90 px-4 backdrop-blur-md lg:px-6">
-        <div className="flex min-w-0 items-center gap-3">
           <button
             type="button"
             onClick={onOpenMobileMenu}
             aria-label="Open navigation menu"
-            className="rounded-lg border border-line bg-surface p-2 text-muted hover:text-ink lg:hidden"
+            className="inline-flex size-8 items-center justify-center rounded-lg border border-line bg-surface text-muted hover:text-ink lg:hidden"
           >
-            <Menu className="size-4" />
+            <Menu className="size-4" aria-hidden />
           </button>
-          <div className="min-w-0">
-            <p className="truncate text-xs font-semibold text-ink">{scopeSummary}</p>
-            <p className="font-mono text-[10.5px] text-muted">
-              {scopeTimezone} · Tier: {context.tenant?.subscription_tier ?? "TRIAL"} · SoD:{" "}
-              {context.tenant?.sod_profile ?? "STRICT"}
-            </p>
+
+          <span className="hidden h-4 w-px bg-line sm:inline-block" aria-hidden />
+
+          {/* Desktop breadcrumb trail (CMP Topbar v1.1) */}
+          <nav
+            aria-label="Breadcrumb"
+            className="hidden min-w-0 items-center gap-1.5 text-[13px] sm:flex"
+          >
+            <span className="truncate text-muted">{breadcrumb.parentLabel}</span>
+            <ChevronRight className="size-3.5 shrink-0 text-muted/70" aria-hidden />
+            <span className="truncate font-semibold text-ink">{breadcrumb.currentLabel}</span>
+          </nav>
+
+          {/* Mobile compact context pill (CMP Topbar v1.1 - Mobile) */}
+          <div className="inline-flex min-w-0 items-center gap-1.5 rounded-full border border-line bg-surface px-2.5 py-1 text-[11px] font-medium text-ink sm:hidden">
+            <Store className="size-3 shrink-0 text-muted" aria-hidden />
+            <span className="truncate">
+              {scopeMeta.scopeShortLabel} · {scopeMeta.timezoneAbbr}
+            </span>
           </div>
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
+          {/* Command Search ⌘K */}
+          <button
+            type="button"
+            onClick={onOpenCommandPalette}
+            title="Quick navigation & branch switch (⌘K)"
+            aria-label="Quick search"
+            className="inline-flex h-8 items-center gap-2 rounded-lg border border-line bg-surface px-2.5 text-xs text-muted transition hover:border-line-strong hover:text-ink md:w-52 md:justify-between"
+          >
+            <span className="flex items-center gap-2">
+              <Search className="size-3.5 shrink-0" aria-hidden />
+              <span className="hidden md:inline">Type to search...</span>
+            </span>
+            <kbd className="hidden rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] text-muted md:inline">
+              ⌘K
+            </kbd>
+          </button>
+
+          {/* Timezone Chip */}
           <span
-            className={`hidden items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[10.5px] sm:inline-flex ${
+            title={`${scopeMeta.scopeLabel} · ${scopeMeta.timezone} · SoD: ${context.tenant?.sod_profile ?? "STRICT"}`}
+            className="hidden h-8 items-center gap-1.5 rounded-lg border border-[var(--timezone-border)] bg-[var(--timezone-bg)] px-2.5 font-mono text-[11px] font-medium text-[var(--timezone-ink)] md:inline-flex"
+          >
+            <Clock className="size-3 shrink-0" aria-hidden />
+            <span>{scopeMeta.timezoneAbbr}</span>
+          </span>
+
+          {/* 2FA Status Pill */}
+          <Link
+            href="/profile/security"
+            title={`SoD: ${context.tenant?.sod_profile ?? "STRICT"} · Tier: ${context.tenant?.subscription_tier ?? "TRIAL"}`}
+            className={`hidden h-8 items-center gap-1.5 rounded-lg border px-2.5 font-mono text-[10.5px] transition sm:inline-flex ${
               context.user.is_mfa_enabled
                 ? "border-positive/35 bg-tint-mint text-[var(--tint-ink-mint)]"
-                : "border-warning/35 bg-tint-peach text-[var(--tint-ink-peach)]"
+                : "border-warning/35 bg-tint-peach text-[var(--tint-ink-peach)] hover:opacity-90"
             }`}
           >
             {context.user.is_mfa_enabled ? (
               <>
                 <ShieldCheck className="size-3" aria-hidden />
-                <span>2FA Active</span>
+                <span>2FA</span>
               </>
             ) : (
               <>
@@ -134,19 +148,24 @@ export function ErpHeader({
                 <span>2FA Off</span>
               </>
             )}
-          </span>
+          </Link>
+
           <button
             type="button"
             onClick={onRefresh}
             title="Refresh workspace context"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs font-medium text-muted transition hover:border-line-strong hover:text-ink"
+            aria-label="Refresh workspace context"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 text-xs font-medium text-muted transition hover:border-line-strong hover:text-ink"
           >
             <RefreshCw className="size-3.5" aria-hidden />
-            <span className="hidden sm:inline">Sync</span>
+            <span className="hidden xl:inline">Sync</span>
           </button>
+
+          <span className="h-4 w-px bg-line" aria-hidden />
+
+          <ErpThemeToggle />
         </div>
       </header>
     </div>
   );
 }
-

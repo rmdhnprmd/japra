@@ -50,6 +50,11 @@ export interface ApprovalItemDto {
   is_payroll_final: boolean;
   payroll_sub_batch: "REGULAR" | "EXECUTIVE" | "OWNER" | null;
   is_period_reopen: boolean;
+  auditor_oversight?: {
+    requires_auditor_oversight: boolean;
+    auditor_challenge_expires_at: string | null;
+    dev_auditor_token?: string | null;
+  } | null;
   bulk_eligible: boolean;
   bulk_ineligible_reason: string | null;
   is_maker: boolean;

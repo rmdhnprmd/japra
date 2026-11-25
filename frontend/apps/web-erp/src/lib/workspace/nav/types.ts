@@ -20,6 +20,12 @@ export type DdnsNavIcon =
   | "audit"
   | "settings";
 
+export interface DdnsNavSubItem {
+  key: string;
+  label: string;
+  href: string;
+}
+
 export interface DdnsNavItem {
   key: string;
   label: string;
@@ -29,6 +35,7 @@ export interface DdnsNavItem {
   locked?: boolean;
   lockedReason?: string;
   implemented?: boolean;
+  children?: DdnsNavSubItem[];
 }
 
 export interface DdnsNavGroup {

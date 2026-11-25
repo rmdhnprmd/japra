@@ -92,7 +92,7 @@ export function SodProfileCard({
             type="button"
             disabled={isPending}
             onClick={() => handleSodProfileChange("STRICT")}
-            className="mt-2.5 inline-flex min-h-9 items-center rounded-lg bg-accent px-3 text-xs font-semibold text-white hover:opacity-90"
+            className="mt-2.5 inline-flex min-h-9 items-center rounded-lg bg-accent px-3 text-xs font-semibold text-accent-ink hover:opacity-90"
           >
             Aktifkan Profil STRICT
           </button>

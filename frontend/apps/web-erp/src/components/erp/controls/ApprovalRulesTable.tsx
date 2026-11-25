@@ -3,16 +3,8 @@
 import type { ControlsApprovalRuleDto } from "@japra/api-contract";
 import { SlidersHorizontal } from "lucide-react";
 import { useState, useTransition } from "react";
-import { formatIdr } from "@/lib/workspace/formatters";
 import { updateApprovalRule } from "@/lib/workspace/workspaceClient";
-
-interface RuleDraft {
-  managerLimit: string;
-  hardCap: string;
-  branchSla: string;
-  taSla: string;
-  onlinePin: string;
-}
+import { ApprovalRuleRow, type RuleDraft } from "./ApprovalRuleRow";
 
 function buildDefaultDraft(rule: ControlsApprovalRuleDto): RuleDraft {
   return {
@@ -93,8 +85,9 @@ export function ApprovalRulesTable({
             <span>Approval Rules (Batas Manajer, Hard Cap &amp; SLA Hari Kerja)</span>
           </h2>
           <p className="mt-0.5 text-xs text-muted">
-            Memperketat batas langsung aktif tanpa PIN dan otomatis mengeskalasi dokumen pending yang melampaui
-            batas baru. Melonggarkan batas wajib 2FA + Auditor Email terverifikasi + PIN Online TA.
+            Memperketat batas langsung aktif tanpa PIN dan otomatis mengeskalasi dokumen pending
+            yang melampaui batas baru. Melonggarkan batas wajib 2FA + Auditor Email terverifikasi +
+            PIN Online TA.
           </p>
         </div>
       </div>
@@ -113,79 +106,16 @@ export function ApprovalRulesTable({
             </tr>
           </thead>
           <tbody className="divide-y divide-line">
-            {rules.map((rule) => {
-              const draft = getDraft(rule);
-              return (
-                <tr key={rule.id} className="align-middle">
-                  <td className="py-3 pr-3">
-                    <p className="font-mono text-xs font-semibold text-ink">{rule.transaction_type}</p>
-                    <p className="text-[11px] text-muted">
-                      Saat ini: {formatIdr(rule.manager_limit)} / {formatIdr(rule.hard_cap)}
-                    </p>
-                  </td>
-                  <td className="px-3 py-3">
-                    <input
-                      type="number"
-                      min={0}
-                      step={500000}
-                      value={draft.managerLimit}
-                      onChange={(e) => updateDraft(rule, { managerLimit: e.target.value })}
-                      className="w-36 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 font-mono text-xs text-ink"
-                    />
-                  </td>
-                  <td className="px-3 py-3">
-                    <input
-                      type="number"
-                      min={0}
-                      step={1000000}
-                      value={draft.hardCap}
-                      onChange={(e) => updateDraft(rule, { hardCap: e.target.value })}
-                      className="w-36 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 font-mono text-xs text-ink"
-                    />
-                  </td>
-                  <td className="px-3 py-3">
-                    <input
-                      type="number"
-                      min={1}
-                      max={14}
-                      value={draft.branchSla}
-                      onChange={(e) => updateDraft(rule, { branchSla: e.target.value })}
-                      className="w-16 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 font-mono text-xs text-ink"
-                    />
-                  </td>
-                  <td className="px-3 py-3">
-                    <input
-                      type="number"
-                      min={1}
-                      max={14}
-                      value={draft.taSla}
-                      onChange={(e) => updateDraft(rule, { taSla: e.target.value })}
-                      className="w-16 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 font-mono text-xs text-ink"
-                    />
-                  </td>
-                  <td className="px-3 py-3">
-                    <input
-                      type="password"
-                      inputMode="numeric"
-                      placeholder="PIN jika naik"
-                      value={draft.onlinePin}
-                      onChange={(e) => updateDraft(rule, { onlinePin: e.target.value })}
-                      className="w-28 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 font-mono text-xs text-ink"
-                    />
-                  </td>
-                  <td className="py-3 pl-3 text-right">
-                    <button
-                      type="button"
-                      disabled={isPending}
-                      onClick={() => handleRuleSave(rule)}
-                      className="inline-flex min-h-8 items-center rounded-lg bg-accent px-3 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
-                    >
-                      Simpan
-                    </button>
-                  </td>
-                </tr>
-              );
-            })}
+            {rules.map((rule) => (
+              <ApprovalRuleRow
+                key={rule.id}
+                rule={rule}
+                draft={getDraft(rule)}
+                isPending={isPending}
+                onChange={(patch) => updateDraft(rule, patch)}
+                onSave={() => handleRuleSave(rule)}
+              />
+            ))}
           </tbody>
         </table>
       </div>

@@ -67,7 +67,24 @@ function buildOperationsItems(
         ? "Inventory & Transfers"
         : def.label;
 
-    const href =
+    const children = def.children
+      ?.filter((sub) => {
+        if (sub.requiresBranchTransfer && !organization.ddns.can_branch_transfer) {
+          return false;
+        }
+        if (
+          sub.key === "hr-payroll" &&
+          !isTa &&
+          hasAnyPerm("hr.manage_staff") &&
+          organization.ddns.branch_has_hr_or_accountant === false
+        ) {
+          return true;
+        }
+        return isTa || hasAnyPerm(...sub.permCodes);
+      })
+      .map((sub) => ({ key: sub.key, label: sub.label, href: sub.href }));
+
+    const fallbackHref =
       def.key === "purchasing" &&
       !isTa &&
       hasAnyPerm("purchasing.receive_grn") &&
@@ -80,6 +97,8 @@ function buildOperationsItems(
           ? "/sales/invoices"
           : def.href;
 
+    const href = children && children.length > 0 && !isTa ? children[0].href : fallbackHref;
+
     items.push({
       key: def.key,
       label,
@@ -87,6 +106,7 @@ function buildOperationsItems(
       icon: def.icon,
       ...(def.badge ? { badge: def.badge } : {}),
       ...(def.implemented ? { implemented: true } : {}),
+      ...(children && children.length > 0 ? { children } : {}),
     });
   }
 

@@ -48,6 +48,24 @@ export function BranchManagerDashboardView({ summary }: BranchManagerDashboardVi
             Failed sync POS: {summary.kpis.pos_failed_sync_count}
           </p>
         </div>
+
+        <Link
+          href="/hr/staff"
+          className="rounded-2xl border border-line bg-surface p-4 transition hover:border-accent/60 sm:col-span-2 xl:col-span-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="font-mono text-[10.5px] uppercase tracking-wider text-muted">
+                Operasional Staf Cabang (Nol Data Gaji)
+              </p>
+              <p className="mt-1 font-display text-lg font-semibold text-ink">
+                {summary.kpis.active_staff_count ?? 0} staf aktif ·{" "}
+                {summary.kpis.pending_leave_requests_count ?? 0} cuti menunggu
+              </p>
+            </div>
+            <span className="font-mono text-[11px] text-accent">Buka HR Operasional →</span>
+          </div>
+        </Link>
       </div>
 
       {summary.critical_stock_items.length > 0 ? (

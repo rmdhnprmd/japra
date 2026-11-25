@@ -40,7 +40,7 @@ export function StructuredBlockBanner({ payload, onDismiss }: StructuredBlockBan
               <span className="font-mono text-[11px] font-semibold tracking-tight">
                 {payload.rule_code}
               </span>
-              <span className="rounded bg-black/25 px-1.5 py-0.5 font-mono text-[10px] uppercase">
+              <span className="rounded bg-[var(--banner-pill-bg)] px-1.5 py-0.5 font-mono text-[10px] uppercase">
                 {payload.response_category}
               </span>
               {payload.next_step_actor !== "NONE" ? (
@@ -56,7 +56,7 @@ export function StructuredBlockBanner({ payload, onDismiss }: StructuredBlockBan
           <button
             type="button"
             onClick={onDismiss}
-            className="rounded px-2 py-1 text-[11px] font-medium opacity-75 transition hover:bg-white/10 hover:opacity-100"
+            className="rounded px-2 py-1 text-[11px] font-medium opacity-75 transition hover:bg-[var(--banner-chip-bg)] hover:opacity-100"
           >
             Tutup
           </button>
