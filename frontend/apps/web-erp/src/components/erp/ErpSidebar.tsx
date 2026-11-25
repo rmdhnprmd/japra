@@ -215,9 +215,20 @@ export function ErpSidebar({
             </div>
             <ul className="space-y-0.5">
               {group.items.map((item) => {
+                const sectionPrefix =
+                  item.key === "inventory"
+                    ? "/inventory"
+                    : item.key === "purchasing"
+                      ? "/purchasing"
+                      : item.key === "sales"
+                        ? "/sales"
+                        : item.key === "finance"
+                          ? "/finance"
+                          : item.href;
                 const isActive =
                   item.implemented &&
-                  (pathname === item.href || (item.href !== "/dashboard" && pathname.startsWith(item.href)));
+                  (pathname === item.href ||
+                    (sectionPrefix !== "/dashboard" && pathname.startsWith(sectionPrefix)));
 
                 return (
                   <li key={item.key}>

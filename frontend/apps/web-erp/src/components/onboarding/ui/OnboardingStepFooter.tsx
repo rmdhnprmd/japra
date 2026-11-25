@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowLeft, ArrowRight } from "lucide-react";
+import { Spinner } from "@/components/auth/primitives/Spinner";
 
 interface OnboardingStepFooterProps {
   onBack?: () => void;
@@ -17,8 +18,8 @@ interface OnboardingStepFooterProps {
 export function OnboardingStepFooter({
   onBack,
   isPending,
-  submitLabel = "Continue",
-  pendingLabel = "Saving...",
+  submitLabel = "Save & Continue",
+  pendingLabel = "Saving step...",
   submitType = "submit",
   onSubmitClick,
   submitIcon,
@@ -27,20 +28,23 @@ export function OnboardingStepFooter({
 }: OnboardingStepFooterProps) {
   return (
     <div
-      className={`flex flex-wrap gap-2 pt-2 ${onBack ? "justify-between" : "justify-end"}`}
+      className={`flex flex-wrap items-center gap-3 border-t border-line pt-4 ${
+        onBack ? "justify-between" : "justify-end"
+      }`}
     >
       {onBack ? (
         <button
           type="button"
+          disabled={isPending}
           onClick={onBack}
-          className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-line-strong px-4 text-xs font-medium text-ink"
+          className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-3.5 text-[12.5px] font-medium text-ink transition-colors hover:border-muted hover:bg-surface-2 disabled:opacity-50"
         >
           <ArrowLeft className="size-3.5" aria-hidden />
           <span>Back</span>
         </button>
       ) : null}
 
-      <div className="flex gap-2">
+      <div className="flex flex-wrap items-center gap-2.5">
         {secondaryAction}
         <button
           type={submitType}
@@ -48,15 +52,14 @@ export function OnboardingStepFooter({
           onClick={submitType === "button" ? onSubmitClick : undefined}
           className={
             submitClassName ??
-            "inline-flex min-h-10 items-center gap-2 rounded-lg bg-[var(--cta-bg)] px-5 text-sm font-semibold text-[var(--cta-ink)]"
+            "inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[var(--cta-bg)] px-5 text-[13.5px] font-semibold text-[var(--cta-ink)] shadow-[var(--shadow-cta)] transition-colors hover:bg-[var(--cta-hover)] disabled:opacity-60"
           }
         >
-          {submitIcon}
+          {isPending ? <Spinner className="size-4" /> : submitIcon}
           <span>{isPending ? pendingLabel : submitLabel}</span>
-          {!submitIcon ? <ArrowRight className="size-4" aria-hidden /> : null}
+          {!isPending && !submitIcon ? <ArrowRight className="size-4" aria-hidden /> : null}
         </button>
       </div>
     </div>
   );
 }
-

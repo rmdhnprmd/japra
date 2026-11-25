@@ -1,28 +1,38 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { useId } from "react";
 
 export const ONBOARDING_INPUT_CLASS =
-  "w-full rounded-lg border border-line-strong bg-bg px-3 py-2 text-sm text-ink";
+  "h-11 w-full rounded-lg border border-line-strong bg-surface px-3.5 text-[13.5px] text-ink placeholder:text-muted/65 transition-colors hover:border-muted focus:border-accent focus:outline-none disabled:opacity-50";
 
 export const ONBOARDING_MONO_INPUT_CLASS =
-  "w-full rounded-lg border border-line-strong bg-bg px-3 py-2 font-mono text-sm text-ink";
+  "h-11 w-full rounded-lg border border-line-strong bg-surface px-3.5 font-mono text-[13.5px] text-ink placeholder:text-muted/65 transition-colors hover:border-muted focus:border-accent focus:outline-none disabled:opacity-50";
 
 interface OnboardingFieldProps {
   label: string;
-  children: (id: string) => React.ReactNode;
+  hint?: ReactNode;
+  children: (id: string) => ReactNode;
 }
 
-export function OnboardingField({ label, children }: OnboardingFieldProps) {
+export function OnboardingField({ label, hint, children }: OnboardingFieldProps) {
   const id = useId();
 
   return (
-    <div>
-      <label htmlFor={id} className="mb-1 block text-xs font-medium text-ink">
-        {label}
-      </label>
+    <div className="space-y-1.5">
+      {hint ? (
+        <div className="flex items-center justify-between gap-2">
+          <label htmlFor={id} className="text-[12.5px] font-medium text-ink">
+            {label}
+          </label>
+          <span className="font-mono text-[10.5px] text-muted">{hint}</span>
+        </div>
+      ) : (
+        <label htmlFor={id} className="block text-[12.5px] font-medium text-ink">
+          {label}
+        </label>
+      )}
       {children(id)}
     </div>
   );
 }
-

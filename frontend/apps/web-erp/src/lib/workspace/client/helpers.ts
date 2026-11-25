@@ -1,0 +1,73 @@
+import type { StructuredBlockPayload, WorkspaceContextDto } from "@japra/api-contract";
+import { apiRequest, type ApiResponse } from "@/lib/apiClient";
+
+export function postJson<TResponse = Record<string, unknown>>(
+  path: string,
+  payload?: unknown,
+): Promise<ApiResponse<TResponse>> {
+  return apiRequest<TResponse>(
+    path,
+    payload === undefined ? { method: "POST" } : { method: "POST", body: JSON.stringify(payload) },
+  );
+}
+
+export function patchJson<TResponse = Record<string, unknown>>(
+  path: string,
+  payload: unknown,
+): Promise<ApiResponse<TResponse>> {
+  return apiRequest<TResponse>(path, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function buildQueryString(params: Record<string, string | number | null | undefined>): string {
+  const qs = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null && value !== "" && value !== 0) {
+      qs.set(key, String(value));
+    }
+  }
+  const serialized = qs.toString();
+  return serialized ? `?${serialized}` : "";
+}
+
+export function isStructuredBlockPayload(data: unknown): data is StructuredBlockPayload {
+  if (!data || typeof data !== "object") {
+    return false;
+  }
+  const obj = data as Record<string, unknown>;
+  return (
+    typeof obj.rule_code === "string" &&
+    typeof obj.response_category === "string" &&
+    typeof obj.user_message === "string" &&
+    typeof obj.override_policy === "object"
+  );
+}
+
+export function extractApiErrorMessage(data: unknown, fallback: string): string {
+  if (isStructuredBlockPayload(data)) {
+    return data.user_message;
+  }
+  if (data && typeof data === "object") {
+    const obj = data as Record<string, unknown>;
+    if (typeof obj.message === "string" && obj.message.trim().length > 0) {
+      return obj.message;
+    }
+    if (obj.errors && typeof obj.errors === "object") {
+      const firstValue = Object.values(obj.errors as Record<string, unknown>)[0];
+      if (Array.isArray(firstValue) && typeof firstValue[0] === "string") {
+        return firstValue[0];
+      }
+    }
+  }
+  return fallback;
+}
+
+export async function fetchWorkspaceContext(): Promise<ApiResponse<WorkspaceContextDto>> {
+  return apiRequest<WorkspaceContextDto>("/api/auth/me", { method: "GET" });
+}
+
+export async function logoutWorkspaceSession(): Promise<ApiResponse<{ status: string }>> {
+  return postJson<{ status: string }>("/api/auth/logout");
+}

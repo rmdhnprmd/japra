@@ -1,5 +1,6 @@
 "use client";
 
+import { Database, Sparkles } from "lucide-react";
 import { TIMEZONE_OPTIONS } from "../onboardingConstants";
 import type { Step3FormState } from "../onboardingTypes";
 import {
@@ -26,32 +27,34 @@ export function Step3FirstBranch({
 }: Step3FirstBranchProps) {
   return (
     <form onSubmit={onSubmit} className="space-y-4">
-      <div className="grid gap-4 sm:grid-cols-2">
-        <OnboardingField label="Nama Cabang Pertama">
+      <div className="grid gap-3.5 sm:grid-cols-2">
+        <OnboardingField label="Branch name" hint="HQ or main outlet">
           {(id) => (
             <input
               id={id}
               required
               value={values.branchName}
               onChange={(e) => onChange({ branchName: e.target.value })}
+              placeholder="Main Branch - Jakarta"
               className={ONBOARDING_INPUT_CLASS}
             />
           )}
         </OnboardingField>
 
-        <OnboardingField label="Kode Cabang">
+        <OnboardingField label="Branch code" hint="Receipt code">
           {(id) => (
             <input
               id={id}
               required
               value={values.branchCode}
               onChange={(e) => onChange({ branchCode: e.target.value.toUpperCase() })}
+              placeholder="BR-001"
               className={ONBOARDING_MONO_INPUT_CLASS}
             />
           )}
         </OnboardingField>
 
-        <OnboardingField label="Zona Waktu Cabang">
+        <OnboardingField label="Branch timezone" hint="POS shifts & SLAs">
           {(id) => (
             <select
               id={id}
@@ -68,48 +71,59 @@ export function Step3FirstBranch({
           )}
         </OnboardingField>
 
-        <OnboardingField label="Nomor Telepon Cabang">
+        <OnboardingField label="Phone number" hint="Optional">
           {(id) => (
             <input
               id={id}
               value={values.branchPhone}
               onChange={(e) => onChange({ branchPhone: e.target.value })}
-              placeholder="+6221..."
-              className={ONBOARDING_INPUT_CLASS}
+              placeholder="+62 21 555 0192"
+              className={ONBOARDING_MONO_INPUT_CLASS}
             />
           )}
         </OnboardingField>
       </div>
 
-      <OnboardingField label="Alamat Cabang">
+      <OnboardingField label="Street address" hint="Optional · Printed on invoices & receipts">
         {(id) => (
           <input
             id={id}
             value={values.branchAddress}
             onChange={(e) => onChange({ branchAddress: e.target.value })}
-            placeholder="Jl. Jend. Sudirman No. 1, Jakarta"
+            placeholder="Jl. Jend. Sudirman No. 1, Jakarta Selatan"
             className={ONBOARDING_INPUT_CLASS}
           />
         )}
       </OnboardingField>
 
-      <label className="flex items-start gap-2.5 rounded-xl border border-line bg-bg/60 p-3.5 text-xs">
+      {/* Sample Data Toggle */}
+      <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line bg-bg/60 p-4 text-xs transition-colors hover:border-line-strong">
         <input
           type="checkbox"
           checked={values.loadSampleData}
           onChange={(e) => onChange({ loadSampleData: e.target.checked })}
-          className="mt-0.5"
+          className="mt-0.5 size-4 shrink-0 rounded border-line-strong accent-[var(--accent)]"
         />
-        <span>
-          <strong className="block text-ink">Muat Data Contoh Trial (Sample Data)</strong>
-          <span className="text-muted">
-            Menambahkan produk, pelanggan, transaksi POS & jurnal contoh bertanda `is_sample_data = true` yang dapat dihapus 1 klik kapan saja selama Trial.
+        <span className="space-y-1">
+          <span className="flex flex-wrap items-center gap-2 font-semibold text-ink">
+            <Database className="size-3.5 text-accent" aria-hidden />
+            <span>Load trial sample data</span>
+            <span className="inline-flex items-center gap-1 rounded bg-tint-lavender px-1.5 py-0.5 font-mono text-[10px] text-[var(--tint-ink-lavender)]">
+              <Sparkles className="size-2.5" aria-hidden />
+              1-Click Purge
+            </span>
+          </span>
+          <span className="block text-[11.5px] leading-relaxed text-muted">
+            Seeds demo products, customers, POS sales, and ledger entries (<code className="font-mono text-ink">is_sample_data = true</code>) so your dashboard shows live charts right away. Clear all sample rows in one click anytime during your Trial.
           </span>
         </span>
       </label>
 
-      <OnboardingStepFooter onBack={onBack} isPending={isPending} />
+      <OnboardingStepFooter
+        onBack={onBack}
+        isPending={isPending}
+        submitLabel="Save & Continue"
+      />
     </form>
   );
 }
-

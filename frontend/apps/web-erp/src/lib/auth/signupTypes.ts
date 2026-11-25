@@ -50,3 +50,4 @@ export interface TenantSignupSuccess {
 export type TenantSignupOutcome =
   | { status: "signup_completed"; data: TenantSignupSuccess }
   | { status: "error"; error: SignupErrorPayload };
+

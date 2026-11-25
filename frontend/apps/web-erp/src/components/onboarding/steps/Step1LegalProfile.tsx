@@ -1,6 +1,7 @@
 "use client";
 
 import type { EntityType } from "@japra/api-contract";
+import { Lock, ShieldCheck, Zap } from "lucide-react";
 import { ENTITY_TYPE_OPTIONS, TIMEZONE_OPTIONS } from "../onboardingConstants";
 import type { Step1FormState } from "../onboardingTypes";
 import {
@@ -18,6 +19,14 @@ interface Step1LegalProfileProps {
   onSubmit: (e: React.FormEvent) => void;
 }
 
+function slugifyDisplayName(raw: string): string {
+  return raw
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40);
+}
+
 export function Step1LegalProfile({
   values,
   isPending,
@@ -25,47 +34,105 @@ export function Step1LegalProfile({
   onChange,
   onSubmit,
 }: Step1LegalProfileProps) {
+  function handleDisplayNameChange(nextDisplay: string) {
+    const currentAutoSlug = slugifyDisplayName(values.displayName);
+    const shouldSyncSlug = !values.slug || values.slug === currentAutoSlug;
+    onChange({
+      displayName: nextDisplay,
+      ...(shouldSyncSlug ? { slug: slugifyDisplayName(nextDisplay) } : {}),
+    });
+  }
+
   return (
     <form onSubmit={onSubmit} className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-3">
-        {ENTITY_TYPE_OPTIONS.map(({ type, subtitle }) => (
-          <button
-            key={type}
-            type="button"
-            onClick={() => onEntityChange(type)}
-            className={`rounded-xl border p-3.5 text-left transition-colors ${
-              values.entityType === type
-                ? "border-accent bg-accent/10"
-                : "border-line bg-bg/60 hover:border-line-strong"
-            }`}
-          >
-            <p className="font-display text-sm font-semibold text-ink">{type}</p>
-            <p className="mt-1 text-[11px] text-muted">{subtitle}</p>
-          </button>
-        ))}
+      {/* Legal Entity & SoD Profile Selector */}
+      <div className="space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[12.5px] font-medium text-ink">
+            Legal entity &amp; approval profile
+          </span>
+          <span className="font-mono text-[10.5px] text-muted">
+            {values.entityType === "PT"
+              ? "PT locks Strict SoD"
+              : "Sets your approval workflow"}
+          </span>
+        </div>
+
+        <div className="grid gap-2.5 sm:grid-cols-3">
+          {ENTITY_TYPE_OPTIONS.map(({ type, label, subtitle, badge, description }) => {
+            const selected = values.entityType === type;
+            return (
+              <button
+                key={type}
+                type="button"
+                onClick={() => onEntityChange(type)}
+                aria-pressed={selected}
+                className={`group flex flex-col justify-between rounded-xl border p-3.5 text-left transition-colors ${
+                  selected
+                    ? "border-accent bg-accent-soft/35"
+                    : "border-line bg-bg/60 hover:border-line-strong hover:bg-surface-2/50"
+                }`}
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="font-display text-sm font-semibold text-ink">{type}</span>
+                    <span
+                      className={`rounded px-1.5 py-0.5 font-mono text-[9.5px] font-semibold ${
+                        selected
+                          ? "bg-tint-lavender text-[var(--tint-ink-lavender)]"
+                          : "bg-surface-2 text-muted"
+                      }`}
+                    >
+                      {badge}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-[11.5px] font-medium text-ink/90">{label}</p>
+                  <p className="mt-1 text-[11px] leading-snug text-muted">{description}</p>
+                </div>
+
+                <div className="mt-2.5 flex items-center gap-1.5 border-t border-line/70 pt-2 font-mono text-[10px] text-accent">
+                  {type === "PT" ? (
+                    <Lock className="size-3 shrink-0" aria-hidden />
+                  ) : (
+                    <ShieldCheck className="size-3 shrink-0" aria-hidden />
+                  )}
+                  <span>{subtitle}</span>
+                </div>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
+      {/* UMKM 1-Approver Fast Setup toggle */}
       {values.entityType === "UMKM" ? (
-        <label className="flex items-start gap-2.5 rounded-xl border border-line bg-bg/60 p-3.5 text-xs">
+        <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line bg-bg/60 p-3.5 text-xs transition-colors hover:border-line-strong">
           <input
             type="checkbox"
             checked={values.isSingleApprover}
             onChange={(e) => onChange({ isSingleApprover: e.target.checked })}
-            className="mt-0.5"
+            className="mt-0.5 size-4 shrink-0 rounded border-line-strong accent-[var(--accent)]"
           />
-          <span>
-            <strong className="block text-ink">
-              Saya mengelola transaksi cabang sendiri (1-Approver Fast Setup)
-            </strong>
-            <span className="text-muted">
-              Melewati Step 5 otomatis dengan Batas Manajer Rp 10.000.000 & Hard Cap Rp 50.000.000.
+          <span className="space-y-0.5">
+            <span className="flex flex-wrap items-center gap-2 font-semibold text-ink">
+              <span>I approve branch transactions myself (1-Approver Fast Setup)</span>
+              <span className="inline-flex items-center gap-1 rounded bg-tint-mint px-1.5 py-0.5 font-mono text-[10px] text-[var(--tint-ink-mint)]">
+                <Zap className="size-2.5" aria-hidden />
+                Skips Step 5
+              </span>
+            </span>
+            <span className="block text-[11.5px] leading-relaxed text-muted">
+              Sets a default <span className="font-mono text-ink">IDR 10M</span> manager limit and{" "}
+              <span className="font-mono text-ink">IDR 50M</span> hard cap. Uncheck if a Branch
+              Manager approves transactions.
             </span>
           </span>
         </label>
       ) : null}
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <OnboardingField label="Legal Company Name">
+      {/* Company Identity & Workspace Slug */}
+      <div className="grid gap-3.5 sm:grid-cols-2">
+        <OnboardingField label="Legal company name" hint="Registered entity">
           {(id) => (
             <input
               id={id}
@@ -78,33 +145,42 @@ export function Step1LegalProfile({
           )}
         </OnboardingField>
 
-        <OnboardingField label="Brand / Display Name">
+        <OnboardingField label="Brand name" hint="Printed on receipts">
           {(id) => (
             <input
               id={id}
               required
               value={values.displayName}
-              onChange={(e) => onChange({ displayName: e.target.value })}
+              onChange={(e) => handleDisplayNameChange(e.target.value)}
               placeholder="Kopi Nusantara"
               className={ONBOARDING_INPUT_CLASS}
             />
           )}
         </OnboardingField>
 
-        <OnboardingField label="Workspace URL Slug">
+        <OnboardingField label="Workspace slug" hint="Used for Staff ID sign-in">
           {(id) => (
-            <input
-              id={id}
-              required
-              value={values.slug}
-              onChange={(e) => onChange({ slug: e.target.value.toLowerCase() })}
-              placeholder="kopi-nusantara"
-              className={ONBOARDING_MONO_INPUT_CLASS}
-            />
+            <div className="flex h-11 overflow-hidden rounded-lg border border-line-strong bg-surface transition-colors focus-within:border-accent">
+              <span className="inline-flex shrink-0 items-center border-r border-line bg-surface-2 px-2.5 font-mono text-[11.5px] text-muted">
+                japra.com/
+              </span>
+              <input
+                id={id}
+                required
+                value={values.slug}
+                onChange={(e) =>
+                  onChange({
+                    slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""),
+                  })
+                }
+                placeholder="kopi-nusantara"
+                className="h-full w-full bg-transparent px-3 font-mono text-[13.5px] text-ink placeholder:text-muted/65 focus:outline-none"
+              />
+            </div>
           )}
         </OnboardingField>
 
-        <OnboardingField label="Default Timezone">
+        <OnboardingField label="Default timezone">
           {(id) => (
             <select
               id={id}
@@ -121,7 +197,7 @@ export function Step1LegalProfile({
           )}
         </OnboardingField>
 
-        <OnboardingField label="Tenant Admin Online PIN (min. 6 digits)">
+        <OnboardingField label="Admin Online PIN" hint="6–8 digits">
           {(id) => (
             <input
               id={id}
@@ -129,29 +205,33 @@ export function Step1LegalProfile({
               type="password"
               inputMode="numeric"
               pattern="\d{6,8}"
+              maxLength={8}
               value={values.onlinePin}
-              onChange={(e) => onChange({ onlinePin: e.target.value })}
-              placeholder="6 digit numerik"
+              onChange={(e) => onChange({ onlinePin: e.target.value.replace(/\D/g, "") })}
+              placeholder="6-digit security PIN"
               className={ONBOARDING_MONO_INPUT_CLASS}
             />
           )}
         </OnboardingField>
 
-        <OnboardingField label="Auditor Email (Opsional saat Trial)">
+        <OnboardingField label="Auditor email" hint="Optional during Trial">
           {(id) => (
             <input
               id={id}
               type="email"
               value={values.auditorEmail}
               onChange={(e) => onChange({ auditorEmail: e.target.value })}
-              placeholder="auditor@eksternal.co.id"
+              placeholder="auditor@external-firm.com"
               className={ONBOARDING_INPUT_CLASS}
             />
           )}
         </OnboardingField>
       </div>
 
-      <OnboardingField label="NPWP (Opsional, dienkripsi di Tax Vault)">
+      <OnboardingField
+        label="Tax ID (NPWP)"
+        hint="Optional · Encrypted in Tax Vault"
+      >
         {(id) => (
           <input
             id={id}
@@ -163,8 +243,7 @@ export function Step1LegalProfile({
         )}
       </OnboardingField>
 
-      <OnboardingStepFooter isPending={isPending} />
+      <OnboardingStepFooter isPending={isPending} submitLabel="Save & Continue" />
     </form>
   );
 }
-
