@@ -1,6 +1,14 @@
-const LABELS = ["L01 EDGE", "L02 24-SOD", "L03 ACID", "L04 BI"] as const;
+const STEP_META = [
+  { code: "L01 // EDGE-POS", accent: "#d591fe", secondary: "#34d399" },
+  { code: "L02 // 24-SOD GATE", accent: "#d591fe", secondary: "#e9c4ff" },
+  { code: "L03 // ACID-VAULT", accent: "#34d399", secondary: "#d591fe" },
+  { code: "L04 // EXEC-BI", accent: "#d591fe", secondary: "#34d399" },
+] as const;
 
-/** Static isometric SVG fallback for SSR, non-WebGL, or reduced-motion browsers. */
+/**
+ * Static single-stage isometric north.cloud Obsidian & Nebula Lavender SVG fallback
+ * matching the 4 Kinetic Cyber-Mechanical Monoliths (Arah 1).
+ */
 export function StaticIsometricStackSvg({
   activeStep,
   onSelectStep,
@@ -8,109 +16,211 @@ export function StaticIsometricStackSvg({
   activeStep: number;
   onSelectStep?: (idx: number) => void;
 }) {
+  const stepIdx = Math.max(0, Math.min(STEP_META.length - 1, activeStep));
+  const meta = STEP_META[stepIdx];
+
   return (
     <svg
-      viewBox="0 0 380 370"
+      viewBox="0 0 380 340"
       role="img"
-      aria-label="4-layer isometric architecture stack"
-      className="mx-auto h-auto w-full max-w-[25rem] select-none"
+      aria-label={`Isometric architecture diorama: ${meta.code}`}
+      onClick={() => onSelectStep?.((stepIdx + 1) % STEP_META.length)}
+      className="mx-auto h-auto w-full max-w-[26rem] cursor-pointer select-none"
     >
-      {/* Blueprint alignment rails */}
-      <g stroke="rgba(18,19,20,0.22)" strokeDasharray="3 5" strokeWidth="1">
-        <line x1="62" y1="68" x2="62" y2="300" />
-        <line x1="318" y1="68" x2="318" y2="300" />
-        <line x1="190" y1="36" x2="190" y2="338" />
+      {/* Blueprint alignment rails & turntable ring */}
+      <g stroke="rgba(18,19,20,0.24)" strokeDasharray="3 5" strokeWidth="1">
+        <line x1="56" y1="44" x2="56" y2="286" />
+        <line x1="324" y1="44" x2="324" y2="286" />
+        <line x1="190" y1="24" x2="190" y2="312" />
+      </g>
+      <ellipse
+        cx="190"
+        cy="252"
+        rx="128"
+        ry="52"
+        fill="none"
+        stroke={meta.accent}
+        strokeOpacity="0.38"
+        strokeWidth="1.5"
+      />
+
+      {/* Single-stage Octagonal Hero Pedestal */}
+      <g>
+        <polygon
+          points="190,148 326,206 190,264 54,206"
+          fill="#181b22"
+          stroke={meta.accent}
+          strokeWidth="1.8"
+        />
+        <polygon
+          points="190,162 296,206 190,250 84,206"
+          fill="#121314"
+          stroke={meta.secondary}
+          strokeOpacity="0.72"
+          strokeWidth="1.1"
+        />
+        <polygon points="54,206 190,264 190,284 54,226" fill="#121314" />
+        <polygon points="326,206 190,264 190,284 326,226" fill="#251933" />
       </g>
 
-      {[3, 2, 1, 0].map((idx) => {
-        const isActive = idx === activeStep;
-        const offset = idx === activeStep ? -8 : idx < activeStep ? -14 : 10;
-        const yBase = 48 + idx * 60 + offset;
-        const topFill = isActive ? "#2a1b3d" : "#181b22";
-        const sideLeft = isActive ? "#7c3aed" : "#111318";
-        const sideRight = isActive ? "#a855f7" : "#222732";
-        const stroke = isActive ? "#e9c4ff" : "rgba(175,184,194,0.42)";
-        const accent = isActive ? "#d591fe" : "#6f7a8a";
+      {/* Step 0: Holographic Checkout Command Hub */}
+      {stepIdx === 0 && (
+        <g>
+          <polygon
+            points="132,126 248,126 258,184 122,184"
+            fill="#222732"
+            stroke="#f8fcfd"
+            strokeWidth="1.6"
+          />
+          <polygon
+            points="142,134 238,134 246,176 134,176"
+            fill={meta.accent}
+            fillOpacity="0.82"
+          />
+          <polygon
+            points="96,138 128,128 122,182 90,192"
+            fill={meta.secondary}
+            fillOpacity="0.55"
+            stroke="#e9c4ff"
+            strokeWidth="1.3"
+          />
+          <polygon
+            points="252,128 284,138 290,192 258,182"
+            fill={meta.accent}
+            fillOpacity="0.55"
+            stroke="#e9c4ff"
+            strokeWidth="1.3"
+          />
+          <ellipse
+            cx="190"
+            cy="214"
+            rx="34"
+            ry="14"
+            fill="none"
+            stroke={meta.secondary}
+            strokeWidth="2"
+          />
+        </g>
+      )}
 
-        return (
-          <g
-            key={idx}
-            onClick={() => onSelectStep?.(idx)}
-            className="cursor-pointer transition-transform duration-300"
-          >
-            {/* Top diamond face */}
-            <polygon
-              points={`190,${yBase} 318,${yBase + 54} 190,${yBase + 108} 62,${yBase + 54}`}
-              fill={topFill}
-              stroke={stroke}
-              strokeWidth={isActive ? "1.6" : "1.1"}
-            />
-            {/* Inner recessed schematic diamond */}
-            <polygon
-              points={`190,${yBase + 14} 288,${yBase + 54} 190,${yBase + 94} 92,${yBase + 54}`}
-              fill="none"
-              stroke={accent}
-              strokeOpacity={isActive ? "0.7" : "0.35"}
-              strokeWidth="1"
-            />
-            {/* Layer 3D glyph cue */}
-            {idx === 0 && (
-              <polygon
-                points={`162,${yBase + 38} 206,${yBase + 26} 214,${yBase + 56} 170,${yBase + 68}`}
-                fill={accent}
-                fillOpacity={isActive ? "0.85" : "0.45"}
-              />
-            )}
-            {idx === 1 && (
-              <ellipse
-                cx="190"
-                cy={yBase + 54}
-                rx="38"
-                ry="16"
-                fill="none"
-                stroke={accent}
-                strokeWidth="2.5"
-              />
-            )}
-            {idx === 2 && (
-              <g fill={accent} fillOpacity={isActive ? "0.9" : "0.5"}>
-                <rect x="150" y={yBase + 38} width="18" height="22" rx="4" />
-                <rect x="180" y={yBase + 32} width="18" height="26" rx="4" />
-                <rect x="210" y={yBase + 42} width="18" height="18" rx="4" />
-              </g>
-            )}
-            {idx === 3 && (
-              <g fill={accent} fillOpacity={isActive ? "0.92" : "0.52"}>
-                <rect x="148" y={yBase + 54} width="12" height="16" />
-                <rect x="168" y={yBase + 44} width="12" height="26" />
-                <rect x="188" y={yBase + 36} width="12" height="34" />
-                <rect x="208" y={yBase + 28} width="12" height="42" />
-              </g>
-            )}
-            {/* Left thickness face */}
-            <polygon
-              points={`62,${yBase + 54} 190,${yBase + 108} 190,${yBase + 123} 62,${yBase + 69}`}
-              fill={sideLeft}
-            />
-            {/* Right thickness face */}
-            <polygon
-              points={`318,${yBase + 54} 190,${yBase + 108} 190,${yBase + 123} 318,${yBase + 69}`}
-              fill={sideRight}
-            />
-            <text
-              x="324"
-              y={yBase + 58}
-              fontSize="8.5"
-              fontFamily="ui-monospace, SFMono-Regular, monospace"
-              fill={isActive ? "#121314" : "rgba(18,19,20,0.48)"}
-              fontWeight={isActive ? "700" : "500"}
-            >
-              {LABELS[idx]}
-            </text>
-          </g>
-        );
-      })}
+      {/* Step 1: The 24-SoD Astrolabe Vault */}
+      {stepIdx === 1 && (
+        <g>
+          <ellipse
+            cx="190"
+            cy="154"
+            rx="82"
+            ry="34"
+            fill="none"
+            stroke={meta.accent}
+            strokeWidth="2.6"
+          />
+          <ellipse
+            cx="190"
+            cy="154"
+            rx="38"
+            ry="68"
+            fill="none"
+            stroke="#e9c4ff"
+            strokeWidth="2.2"
+          />
+          <ellipse
+            cx="190"
+            cy="154"
+            rx="56"
+            ry="24"
+            fill="none"
+            stroke="#34d399"
+            strokeWidth="2"
+          />
+          <polygon
+            points="190,102 220,154 190,206 160,154"
+            fill={meta.accent}
+            fillOpacity="0.88"
+            stroke="#f8fcfd"
+            strokeWidth="1.6"
+          />
+        </g>
+      )}
+
+      {/* Step 2: Tri-Core Quantum Ledger Reactor & Double-Helix */}
+      {stepIdx === 2 && (
+        <g>
+          <rect
+            x="166"
+            y="84"
+            width="48"
+            height="118"
+            rx="10"
+            fill="#222732"
+            stroke="#f8fcfd"
+            strokeWidth="1.6"
+          />
+          <rect
+            x="178"
+            y="92"
+            width="24"
+            height="102"
+            rx="6"
+            fill={meta.accent}
+            fillOpacity="0.82"
+          />
+          <path
+            d="M 122 186 Q 190 156 258 126 Q 190 96 122 76"
+            fill="none"
+            stroke="#d591fe"
+            strokeWidth="3.2"
+          />
+          <path
+            d="M 258 186 Q 190 156 122 126 Q 190 96 258 76"
+            fill="none"
+            stroke="#34d399"
+            strokeWidth="3.2"
+          />
+        </g>
+      )}
+
+      {/* Step 3: Holographic Boardroom Command Globe & Skyline */}
+      {stepIdx === 3 && (
+        <g>
+          <rect x="96" y="156" width="16" height="44" fill="#7c3aed" />
+          <rect x="120" y="138" width="16" height="62" fill="#b968ff" />
+          <rect x="144" y="122" width="16" height="78" fill="#d591fe" />
+          <rect x="220" y="114" width="16" height="86" fill="#d591fe" />
+          <rect x="244" y="96" width="16" height="104" fill="#e9c4ff" />
+          <rect x="268" y="78" width="16" height="122" fill="#34d399" />
+          <circle
+            cx="190"
+            cy="144"
+            r="34"
+            fill="#251933"
+            fillOpacity="0.72"
+            stroke="#f8fcfd"
+            strokeWidth="1.8"
+          />
+          <ellipse
+            cx="190"
+            cy="144"
+            rx="48"
+            ry="16"
+            fill="none"
+            stroke="#34d399"
+            strokeWidth="1.8"
+          />
+        </g>
+      )}
+
+      <text
+        x="190"
+        y="306"
+        textAnchor="middle"
+        fontSize="10"
+        fontFamily="ui-monospace, SFMono-Regular, monospace"
+        fill="#121314"
+        fontWeight="700"
+      >
+        {meta.code}
+      </text>
     </svg>
   );
 }
-

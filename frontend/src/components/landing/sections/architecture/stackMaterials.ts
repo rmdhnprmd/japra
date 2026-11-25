@@ -9,6 +9,12 @@ import {
 
 export type LayerKind = "edge" | "kernel" | "core" | "bi";
 
+/**
+ * JapraERP / north.cloud Landing Page 3D material palette:
+ * Deep Obsidian Black & Gunmetal Slate chassis for high contrast on the #afb8c2 blueprint,
+ * paired with Nebula Lavender (#d591fe), Electric Violet (#b968ff), Mint-Emerald (#34d399),
+ * Slate-Silver (#cbd5e1), and Alabaster (#f8fcfd).
+ */
 export const STACK_PALETTE = {
   obsidianDeep: 0x111318,
   obsidianBody: 0x181b22,
@@ -22,15 +28,23 @@ export const STACK_PALETTE = {
   lavenderDeep: 0x7c3aed,
   lavenderSoft: 0xe9c4ff,
   emerald: 0x34d399,
+  mintSoft: 0x6ee7b7,
 } as const;
+
+export const STEP_ACCENT_COLORS = [
+  new Color(STACK_PALETTE.lavender),
+  new Color(STACK_PALETTE.lavenderMid),
+  new Color(STACK_PALETTE.emerald),
+  new Color(STACK_PALETTE.lavender),
+] as const;
 
 export const COLOR_CACHE = {
   inactiveBody: new Color(0x13151a),
-  activeBody: new Color(0x28183c),
-  hoverBody: new Color(0x1d2029),
+  activeBody: new Color(0x251933),
+  hoverBody: new Color(0x2f2042),
   inactiveAccent: new Color(0x2a303c),
   activeAccent: new Color(STACK_PALETTE.lavender),
-  hoverAccent: new Color(0x8876a8),
+  hoverAccent: new Color(STACK_PALETTE.lavenderSoft),
   inactiveMetal: new Color(0x525b6b),
   activeMetal: new Color(STACK_PALETTE.lavenderSoft),
   inactiveEmissive: new Color(0x000000),
@@ -38,12 +52,19 @@ export const COLOR_CACHE = {
   activeEmissiveBright: new Color(STACK_PALETTE.lavender),
   emeraldEmissive: new Color(STACK_PALETTE.emerald),
   inactiveEdge: new Color(0x707b8c),
-  activeEdge: new Color(0xffffff),
+  activeEdge: new Color(0xf8fcfd),
   hoverEdge: new Color(0xd591fe),
   alabaster: new Color(STACK_PALETTE.alabaster),
+  lavender: new Color(STACK_PALETTE.lavender),
+  lavenderMid: new Color(STACK_PALETTE.lavenderMid),
+  lavenderDeep: new Color(STACK_PALETTE.lavenderDeep),
+  lavenderSoft: new Color(STACK_PALETTE.lavenderSoft),
+  emerald: new Color(STACK_PALETTE.emerald),
+  mintSoft: new Color(STACK_PALETTE.mintSoft),
+  silver: new Color(STACK_PALETTE.silverBright),
 } as const;
 
-/** Tracks all GPU resources created for the stack so unmount disposes 100% cleanly. */
+/** Tracks all GPU resources created for the stage so unmount disposes 100% cleanly. */
 export class ResourceTracker {
   private readonly geometries = new Set<BufferGeometry>();
   private readonly materials = new Set<Material>();
@@ -113,7 +134,7 @@ export function makeInstancedEmissiveStandardMat(
 
 /**
  * Unlit transparent material extended with a per-instance `aAlpha` float attribute so
- * all 9 telemetry bus packets share 1 InstancedMesh draw call and 1 material.
+ * all telemetry bus packets share 1 InstancedMesh draw call and 1 material.
  */
 export function makeInstancedAlphaBasicMat(tracker: ResourceTracker): MeshBasicMaterial {
   const mat = new MeshBasicMaterial({

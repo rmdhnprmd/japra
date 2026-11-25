@@ -19,6 +19,7 @@ import {
   makeInstancedEmissiveStandardMat,
   makeStandardMat,
   STACK_PALETTE,
+  STEP_ACCENT_COLORS,
   type LayerKind,
   type ResourceTracker,
 } from "../stackMaterials";
@@ -27,17 +28,20 @@ import { createDeckSurfaceTexture, type createRadialGlowTexture } from "../stack
 export type LayerHandle = {
   kind: LayerKind;
   stepIndex: number;
+  /** Root group containing both the solid octagonal pedestal and the folding 3D payloadGroup. */
   group: Group;
+  /** Child group above DECK_TOP_Y holding all bespoke 3D objects; folds/unfolds during 180° turntable spins. */
+  payloadGroup: Group;
   /** Lightweight 12-triangle invisible bounding hull for fast non-recursive raycasting. */
   hitTarget: Mesh;
-  /** Updates layer colors, emissive intensity, halo opacity & bespoke kinetic motion. */
+  /** Updates active step colors, emissive intensity, halo opacity & bespoke kinetic motion. */
   update: (activeMix: number, hoverMix: number, time: number) => void;
 };
 
 export type StackAssembly = {
   layers: LayerHandle[];
   hitTargets: Mesh[];
-  updateBus: (activeStep: number, time: number, layerYs: ArrayLike<number>) => void;
+  updateBus: (activeStep: number, time: number, transitionMix: number) => void;
 };
 
 export type SharedDeckAssets = {
@@ -54,10 +58,10 @@ export type SharedDeckAssets = {
 };
 
 export const DECK_HALF = 1.88;
-export const DECK_CHAMFER = 0.28;
-export const DECK_CORE_DEPTH = 0.13;
-export const DECK_BEVEL_THICK = 0.032;
-export const DECK_BEVEL_SIZE = 0.038;
+export const DECK_CHAMFER = 0.3;
+export const DECK_CORE_DEPTH = 0.16;
+export const DECK_BEVEL_THICK = 0.038;
+export const DECK_BEVEL_SIZE = 0.042;
 export const DECK_TOP_Y = DECK_CORE_DEPTH * 0.5 + DECK_BEVEL_THICK;
 export const REST_EPSILON = 0.0005;
 
@@ -72,7 +76,7 @@ export function freezeStatic<T extends Object3D>(obj: T): T {
   return obj;
 }
 
-/** Creates an InstancedMesh with frustum culling disabled (all instances stay within stack bounds). */
+/** Creates an InstancedMesh with frustum culling disabled (all instances stay within pedestal bounds). */
 export function createInstanced(
   geo: BufferGeometry,
   mat: ConstructorParameters<typeof InstancedMesh>[1],
@@ -111,82 +115,72 @@ export function createBaseDeck(
   shared: SharedDeckAssets,
 ) {
   const group = new Group();
+  const payloadGroup = new Group();
+  group.add(payloadGroup);
 
-  // Lightweight 12-triangle raycast hull (material.visible=false => 0 draw calls, hits cleanly)
+  const stepAccent = STEP_ACCENT_COLORS[stepIndex] ?? STEP_ACCENT_COLORS[0];
+
+  // Lightweight 12-triangle raycast hull covering pedestal + 3D diorama height
   const hitTarget = new Mesh(shared.hitGeo, shared.hitMat);
-  hitTarget.position.y = 0.28;
+  hitTarget.position.y = 0.52;
   hitTarget.userData.stepIndex = stepIndex;
   freezeStatic(hitTarget);
   group.add(hitTarget);
 
-  // Main beveled obsidian-metallic slab
+  // Main beveled Midnight-Obsidian slab
   const bodyMat = makeStandardMat(tracker, {
-    color: STACK_PALETTE.obsidianBody,
-    roughness: 0.42,
-    metalness: 0.55,
+    color: STACK_PALETTE.obsidianDeep,
+    roughness: 0.34,
+    metalness: 0.68,
   });
   group.add(freezeStatic(new Mesh(shared.deckGeo, bodyMat)));
 
-  // Subtle recessed metallic waist band for layered industrial depth
+  // Recessed GTA 6 Sunset neon waist band around the pedestal perimeter
   const trimMat = makeStandardMat(tracker, {
-    color: STACK_PALETTE.gunmetal,
-    roughness: 0.34,
-    metalness: 0.68,
-    emissive: 0x000000,
-    emissiveIntensity: 0,
+    color: stepAccent,
+    roughness: 0.24,
+    metalness: 0.72,
+    emissive: stepAccent,
+    emissiveIntensity: 0.42,
   });
   const trimMesh = new Mesh(shared.trimGeo, trimMat);
-  trimMesh.position.y = -0.018;
+  trimMesh.position.y = -0.02;
   group.add(freezeStatic(trimMesh));
 
-  // Dual-state procedural blueprint deck top plate (cross-fades cleanly via opacity)
-  const inactiveTex = tracker.trackTex(
-    createDeckSurfaceTexture(kind, false, shared.maxAnisotropy),
-  );
+  // High-definition 1024px active schematic top plate
   const activeTex = tracker.trackTex(
     createDeckSurfaceTexture(kind, true, shared.maxAnisotropy),
   );
-
-  const inactivePlateMat = makeStandardMat(tracker, {
-    map: inactiveTex,
-    roughness: 0.52,
-    metalness: 0.22,
-  });
   const activePlateMat = makeStandardMat(tracker, {
     map: activeTex,
-    roughness: 0.32,
-    metalness: 0.12,
-    emissive: STACK_PALETTE.lavender,
+    roughness: 0.28,
+    metalness: 0.18,
+    emissive: stepAccent,
     emissiveMap: activeTex,
-    emissiveIntensity: 0.42,
-    transparent: true,
-    opacity: 0,
-    depthWrite: false,
+    emissiveIntensity: 0.38,
   });
 
-  const inactivePlate = new Mesh(shared.plateGeo, inactivePlateMat);
-  inactivePlate.position.y = DECK_TOP_Y + 0.003;
   const activePlate = new Mesh(shared.plateGeo, activePlateMat);
-  activePlate.position.y = DECK_TOP_Y + 0.006;
-  group.add(freezeStatic(inactivePlate), freezeStatic(activePlate));
+  activePlate.position.y = DECK_TOP_Y + 0.004;
+  group.add(freezeStatic(activePlate));
 
-  // Crisp architectural bevel wireframe rim
+  // Razor-crisp architectural bevel wireframe rim
   const edgeMat = tracker.trackMat(
     new LineBasicMaterial({
-      color: COLOR_CACHE.inactiveEdge.clone(),
+      color: COLOR_CACHE.activeEdge.clone(),
       transparent: true,
-      opacity: 0.42,
+      opacity: 0.76,
     }),
   );
   group.add(freezeStatic(new LineSegments(shared.edgeGeo, edgeMat)));
 
   // Corner precision anchor pins (4 lugs batched into 1 static InstancedMesh)
   const pinMat = makeStandardMat(tracker, {
-    color: STACK_PALETTE.titanium,
-    roughness: 0.28,
-    metalness: 0.78,
-    emissive: STACK_PALETTE.lavender,
-    emissiveIntensity: 0,
+    color: STACK_PALETTE.lavenderSoft,
+    roughness: 0.22,
+    metalness: 0.84,
+    emissive: stepAccent,
+    emissiveIntensity: 0.35,
   });
   const pins = createInstanced(shared.pinGeo, pinMat, 4);
   const pinOffset = DECK_HALF - 0.24;
@@ -199,19 +193,19 @@ export function createBaseDeck(
   SCRATCH_OBJ.rotation.set(0, 0, 0);
   SCRATCH_OBJ.scale.set(1, 1, 1);
   for (let i = 0; i < 4; i++) {
-    SCRATCH_OBJ.position.set(pinCoords[i][0], DECK_TOP_Y + 0.03, pinCoords[i][1]);
+    SCRATCH_OBJ.position.set(pinCoords[i][0], DECK_TOP_Y + 0.035, pinCoords[i][1]);
     SCRATCH_OBJ.updateMatrix();
     pins.setMatrixAt(i, SCRATCH_OBJ.matrix);
   }
   pins.instanceMatrix.needsUpdate = true;
   group.add(freezeStatic(pins));
 
-  // Luminous lavender under-glow projection halo beneath the active slab
+  // Luminous Vice Sunset under-glow projection halo beneath the pedestal
   const haloMat = tracker.trackMat(
     new MeshBasicMaterial({
       map: shared.glowTex,
       transparent: true,
-      opacity: 0,
+      opacity: 0.55,
       depthWrite: false,
       blending: AdditiveBlending,
       side: DoubleSide,
@@ -219,64 +213,21 @@ export function createBaseDeck(
   );
   const halo = new Mesh(shared.haloGeo, haloMat);
   halo.rotation.x = -Math.PI / 2;
-  halo.position.y = -DECK_TOP_Y - 0.04;
+  halo.position.y = -DECK_TOP_Y - 0.06;
   group.add(freezeStatic(halo));
 
-  let deckSettledRest = false;
-  let lastStaticA = -1;
-  let lastStaticH = -1;
-
   const updateDeck = (activeMix: number, hoverMix: number, time: number) => {
-    const isResting = activeMix < REST_EPSILON && hoverMix < REST_EPSILON;
-    if (isResting && deckSettledRest) return;
-    deckSettledRest = isResting;
+    const a = Math.max(0.25, activeMix);
+    const h = hoverMix;
+    const pulse = 0.9 + 0.1 * Math.sin(time * 2.6 + stepIndex * 0.8);
 
-    const a = isResting ? 0 : activeMix;
-    const h = isResting ? 0 : hoverMix;
-    const pulse = isResting ? 1 : 0.88 + 0.12 * Math.sin(time * 2.6 + stepIndex * 0.8);
-
-    if (
-      isResting ||
-      Math.abs(a - lastStaticA) > 0.0005 ||
-      Math.abs(h - lastStaticH) > 0.0005
-    ) {
-      lastStaticA = a;
-      lastStaticH = h;
-      const lift = Math.max(a, h * 0.45);
-
-      bodyMat.color
-        .copy(COLOR_CACHE.inactiveBody)
-        .lerp(COLOR_CACHE.hoverBody, h * (1 - a))
-        .lerp(COLOR_CACHE.activeBody, a);
-
-      trimMat.color
-        .copy(COLOR_CACHE.inactiveAccent)
-        .lerp(COLOR_CACHE.hoverAccent, h * (1 - a))
-        .lerp(COLOR_CACHE.activeAccent, a);
-      trimMat.emissive.copy(COLOR_CACHE.activeEmissive);
-
-      const plateOpacity = Math.min(1, a + h * 0.28);
-      activePlate.visible = plateOpacity > 0.004;
-      activePlateMat.opacity = plateOpacity;
-
-      edgeMat.color
-        .copy(COLOR_CACHE.inactiveEdge)
-        .lerp(COLOR_CACHE.hoverEdge, h * (1 - a))
-        .lerp(COLOR_CACHE.activeEdge, a);
-      edgeMat.opacity = 0.36 + lift * 0.62;
-
-      pinMat.color.copy(COLOR_CACHE.inactiveMetal).lerp(COLOR_CACHE.activeMetal, lift);
-      pinMat.emissiveIntensity = a * 0.7;
-    }
-
-    trimMat.emissiveIntensity = a * 0.45 * pulse + h * 0.1;
-    activePlateMat.emissiveIntensity = a * 0.62 * pulse + h * 0.16;
-
-    const haloOpacity = a * 0.62 * pulse + h * 0.12;
-    halo.visible = haloOpacity > 0.004;
-    haloMat.opacity = haloOpacity;
+    bodyMat.color.copy(COLOR_CACHE.activeBody).lerp(COLOR_CACHE.hoverBody, h * 0.6);
+    trimMat.emissiveIntensity = (0.48 * a + h * 0.25) * pulse;
+    activePlateMat.emissiveIntensity = (0.42 * a + h * 0.22) * pulse;
+    edgeMat.opacity = Math.min(1, 0.68 * a + 0.24 + h * 0.18);
+    pinMat.emissiveIntensity = 0.35 * a + h * 0.35;
+    haloMat.opacity = (0.52 * a + h * 0.18) * pulse;
   };
 
-  return { group, hitTarget, updateDeck };
+  return { group, payloadGroup, hitTarget, updateDeck };
 }
-

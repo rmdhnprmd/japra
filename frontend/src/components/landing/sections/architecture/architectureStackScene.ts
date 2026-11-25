@@ -7,32 +7,35 @@ import {
 } from "../../hero/core/state/adaptiveQuality";
 import { subscribeTabVisibility } from "../../motion/visibility";
 import { buildArchitectureAssembly } from "./stackLayers";
-import { ResourceTracker } from "./stackMaterials";
+import { ResourceTracker, STEP_ACCENT_COLORS } from "./stackMaterials";
 import {
   CONSTRAINED_STACK_DPR,
   createStackSceneRig,
   FRUSTUM_SIZE,
-  getExplodedOffsetY,
-  getSlideOutOffset,
   IDLE_FRAME_INTERVAL_MS,
   MAX_STACK_DPR,
   MIN_FRAME_INTERVAL_MS,
-  SLAB_BASE_Y,
 } from "./stackSceneSetup";
 
 const ACTIVE_BURST_MS = 1400;
-const TRANSITION_SETTLE_EPS = 0.005;
+const TRANSITION_DURATION_S = 0.54;
+const TRANSITION_SETTLE_EPS = 0.004;
 
 export type ArchitectureStackController = {
   setActiveStep: (step: number) => void;
   destroy: () => void;
 };
 
+function easeInOutCubic(t: number): number {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
+
 /**
- * Mounts the Orthographic 4-layer sculpted isometric architecture stack with
- * instanced 3D hardware modules, consolidated studio lighting, rAF-throttled
- * non-recursive raycasting, pre-compiled shaders, adaptive DPR, 60fps active /
- * 30fps idle pacing, and viewport/visibility/tab-aware sleep.
+ * Mounts the single-stage Orthographic north.cloud Obsidian & Nebula Lavender isometric architecture diorama:
+ * - Pre-compiles all 4 hero step shaders once on mount so switching never stalls.
+ * - Keeps non-displayed step groups strictly at `group.visible = false` (0 draw calls, 0 CPU update).
+ * - Animates a 180° mechanical turntable spin + payload fold/unfold transition when switching steps.
+ * - Unconditional MSAA + up to 2.0x Retina DPR + 8x anisotropic 1024px textures.
  */
 export function mountArchitectureStackScene(
   mount: HTMLDivElement,
@@ -60,7 +63,7 @@ export function mountArchitectureStackScene(
   const tracker = new ResourceTracker();
   const maxAnisotropy = renderer.capabilities.getMaxAnisotropy();
   const assembly = buildArchitectureAssembly(rootGroup, tracker, maxAnisotropy);
-  const { layers, hitTargets } = assembly;
+  const { layers } = assembly;
 
   const archClipEl = mount.closest<HTMLElement>("[data-seam-arch-clip]");
   const portalFrameEl = mount.closest<HTMLElement>("[data-north-portal-frame]");
@@ -85,11 +88,16 @@ export function mountArchitectureStackScene(
     return true;
   };
 
-  let activeStep = initialStep;
-  let hoveredStep: number | null = null;
+  const clampStep = (s: number) => Math.max(0, Math.min(layers.length - 1, s));
+  let displayedStep = clampStep(initialStep);
+  let targetStep = displayedStep;
+  let transitionT = 1; // 1 = settled at displayedStep; 0..1 = spinning turntable transition
+  let spinDirection = 1; // +1 or -1 yaw direction based on step delta
+
+  let isHovered = false;
+  let hoverMix = 0;
   let targetRotX = 0;
   let targetRotY = 0;
-  // Wait for the 140px IntersectionObserver + seam visibility before waking rAF so pre-mounts & hidden overlays stay idle.
   let isInView = false;
   let isTabVisible = !document.hidden;
   let isRevealed = isAncestorsRevealed();
@@ -107,37 +115,28 @@ export function mountArchitectureStackScene(
   let activeUntil = lastNow + ACTIVE_BURST_MS;
   let elapsed = 0;
 
-  // Cached bounding rect & rAF-throttled pointer state to avoid layout thrashing on pointermove
   let cachedRect: DOMRect | null = null;
   let pointerDirty = false;
   let pendingClientX = 0;
   let pendingClientY = 0;
 
-  // Per-layer smooth animation state
-  const activeMixes = new Float32Array(layers.length);
-  const hoverMixes = new Float32Array(layers.length);
-  const currentYs = new Float32Array(layers.length);
-  const currentSlides = new Float32Array(layers.length);
-
-  for (let i = 0; i < layers.length; i++) {
-    activeMixes[i] = i === initialStep ? 1 : 0;
-    hoverMixes[i] = 0;
-    currentYs[i] = SLAB_BASE_Y[i] + getExplodedOffsetY(i, initialStep, false);
-    currentSlides[i] = getSlideOutOffset(i, initialStep, false);
-  }
-
-  // Pre-compile all shader variants (including active plates, halos & custom instanced shaders)
-  // while every overlay is still visible so switching steps 0..3 never triggers a compile hitch.
-  renderer.compile(scene, camera);
-
-  // Apply initial positions & visual states before first paint
+  // 1. Prime initial geometry matrices while all 4 groups are temporarily visible,
+  // then pre-compile every shader program in one pass so scrolling 0..3 never stutters.
   for (let idx = 0; idx < layers.length; idx++) {
     const layer = layers[idx];
-    layer.group.position.set(currentSlides[idx], currentYs[idx], currentSlides[idx]);
-    layer.group.scale.setScalar(idx === initialStep ? 1.036 : 1);
-    layer.update(activeMixes[idx], 0, 0);
+    layer.group.visible = true;
+    layer.group.position.set(0, 0, 0);
+    layer.payloadGroup.position.set(0, 0, 0);
+    layer.payloadGroup.scale.set(1, 1, 1);
+    layer.update(1, 0, 0);
   }
-  assembly.updateBus(activeStep, 0, currentYs);
+  renderer.compile(scene, camera);
+
+  // 2. Immediately cull the 3 non-displayed step groups so only Step 0 (initialStep) renders.
+  for (let idx = 0; idx < layers.length; idx++) {
+    layers[idx].group.visible = idx === displayedStep;
+  }
+  assembly.updateBus(displayedStep, 0, 0);
 
   const canRender = () => isInView && isTabVisible && isRevealed && !isContextLost;
 
@@ -157,18 +156,14 @@ export function mountArchitectureStackScene(
   const raycaster = new Raycaster();
   const pointer = new Vector2();
 
-  const hitTestLayer = (clientX: number, clientY: number, rect: DOMRect): number | null => {
-    if (rect.width <= 0 || rect.height <= 0) return null;
+  const hitTestActiveLayer = (clientX: number, clientY: number, rect: DOMRect): boolean => {
+    if (rect.width <= 0 || rect.height <= 0) return false;
     pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
     pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
     raycaster.setFromCamera(pointer, camera);
-    // Non-recursive check against 4 lightweight 12-triangle bounding hulls
-    const hits = raycaster.intersectObjects(hitTargets, false);
-    for (let i = 0; i < hits.length; i++) {
-      const idx = hits[i].object.userData.stepIndex;
-      if (typeof idx === "number") return idx;
-    }
-    return null;
+    const activeHitTarget = layers[displayedStep]?.hitTarget;
+    if (!activeHitTarget) return false;
+    return raycaster.intersectObject(activeHitTarget, false).length > 0;
   };
 
   const syncRendererDpr = (force = false) => {
@@ -229,18 +224,9 @@ export function mountArchitectureStackScene(
   };
 
   const hasTransitioningState = () => {
-    if (pointerDirty) return true;
-    for (let i = 0; i < layers.length; i++) {
-      const targetActive = i === activeStep ? 1 : 0;
-      const targetHover = i === hoveredStep ? 1 : 0;
-      if (
-        Math.abs(targetActive - activeMixes[i]) > TRANSITION_SETTLE_EPS ||
-        Math.abs(targetHover - hoverMixes[i]) > TRANSITION_SETTLE_EPS
-      ) {
-        return true;
-      }
-    }
-    return false;
+    if (pointerDirty || transitionT < 1) return true;
+    const targetH = isHovered ? 1 : 0;
+    return Math.abs(targetH - hoverMix) > TRANSITION_SETTLE_EPS;
   };
 
   const scheduleNextFrame = (now: number) => {
@@ -291,62 +277,85 @@ export function mountArchitectureStackScene(
     lastNow = now;
     elapsed += dt;
 
-    // Evaluate hover raycast at most once per animation frame (zero pointermove spam)
     if (pointerDirty) {
       pointerDirty = false;
       const rect = getCanvasRect();
-      const hitIdx = hitTestLayer(pendingClientX, pendingClientY, rect);
-      if (hitIdx !== hoveredStep) {
-        hoveredStep = hitIdx;
-        canvas.style.cursor = hitIdx !== null ? "pointer" : "default";
+      const hit = hitTestActiveLayer(pendingClientX, pendingClientY, rect);
+      if (hit !== isHovered) {
+        isHovered = hit;
+        canvas.style.cursor = "pointer";
         activeUntil = now + ACTIVE_BURST_MS;
       }
     }
 
-    // Frame-rate-independent exponential smoothing factor
-    const smoothFast = 1 - Math.exp(-10 * dt);
-    const smoothMed = 1 - Math.exp(-7.5 * dt);
+    const smoothFast = 1 - Math.exp(-11 * dt);
+    const smoothMed = 1 - Math.exp(-8 * dt);
 
-    // Subtle idle turntable breathing + pointer parallax
-    const idleYaw = Math.sin(elapsed * 0.45) * 0.055;
-    rootGroup.rotation.x += (targetRotX - rootGroup.rotation.x) * smoothMed;
-    rootGroup.rotation.y += (targetRotY + idleYaw - rootGroup.rotation.y) * smoothMed;
+    hoverMix += ((isHovered ? 1 : 0) - hoverMix) * smoothFast;
 
-    for (let idx = 0; idx < layers.length; idx++) {
-      const layer = layers[idx];
-      const isHovered = idx === hoveredStep;
-      const targetActive = idx === activeStep ? 1 : 0;
-      const targetHover = isHovered ? 1 : 0;
+    // Advance 180° two-stage turntable spin & payload retract/unfold transition
+    let spinYaw = 0;
+    let stageOpen = 1; // 1 = fully unfolded, 0 = folded at 90° midpoint swap
+    if (transitionT < 1) {
+      transitionT = Math.min(1, transitionT + dt / TRANSITION_DURATION_S);
+      const eased = easeInOutCubic(transitionT);
 
-      activeMixes[idx] += (targetActive - activeMixes[idx]) * smoothFast;
-      hoverMixes[idx] += (targetHover - hoverMixes[idx]) * smoothFast;
+      // Midpoint swap at 50% (90° profile angle, peak angular speed):
+      // Hide outgoing object group (0 draw calls) and reveal incoming object group.
+      if (transitionT >= 0.5 && displayedStep !== targetStep) {
+        layers[displayedStep].group.visible = false;
+        displayedStep = targetStep;
+        layers[displayedStep].group.visible = true;
+      }
 
-      const floatBreath = Math.sin(elapsed * 1.65 + idx * 1.1) * 0.02;
-      const targetY =
-        SLAB_BASE_Y[idx] + getExplodedOffsetY(idx, activeStep, isHovered) + floatBreath;
-      currentYs[idx] += (targetY - currentYs[idx]) * smoothFast;
-
-      const targetSlide = getSlideOutOffset(idx, activeStep, isHovered);
-      currentSlides[idx] += (targetSlide - currentSlides[idx]) * smoothFast;
-
-      layer.group.position.set(currentSlides[idx], currentYs[idx], currentSlides[idx]);
-
-      // Subtle scale prominence for active / hovered layer
-      const targetScale = 1 + activeMixes[idx] * 0.04 + hoverMixes[idx] * 0.015;
-      const curScale = layer.group.scale.x + (targetScale - layer.group.scale.x) * smoothFast;
-      layer.group.scale.setScalar(curScale);
-
-      layer.update(activeMixes[idx], hoverMixes[idx], elapsed);
+      if (eased < 0.5) {
+        // Outgoing half: spin 0 -> +90° (or -90°) while payload folds slightly into pedestal
+        const localT = eased * 2; // 0 -> 1
+        spinYaw = spinDirection * localT * (Math.PI * 0.5);
+        stageOpen = 1 - localT;
+      } else {
+        // Incoming half: spin -90° -> 0° (seamless 2-fold octagonal symmetry) while new payload unfolds
+        const localT = (eased - 0.5) * 2; // 0 -> 1
+        spinYaw = -spinDirection * (1 - localT) * (Math.PI * 0.5);
+        stageOpen = localT;
+      }
+    } else if (displayedStep !== targetStep) {
+      // Safety catch if targetStep changed right on boundary
+      layers[displayedStep].group.visible = false;
+      displayedStep = targetStep;
+      layers[displayedStep].group.visible = true;
     }
 
-    // Track active layer with warm lavender point light positioned cleanly above & forward of the pulled-out blade
-    const lightTargetY = (currentYs[activeStep] ?? 0) + 0.85;
-    const lightTargetSlide = (currentSlides[activeStep] ?? 0) + 1.2;
-    activeGlowLight.position.y += (lightTargetY - activeGlowLight.position.y) * smoothFast;
-    activeGlowLight.position.x += (lightTargetSlide - activeGlowLight.position.x) * smoothFast;
-    activeGlowLight.position.z += (lightTargetSlide - activeGlowLight.position.z) * smoothFast;
+    // Subtle idle turntable breathing + pointer parallax + 180° transition spin
+    const idleYaw = Math.sin(elapsed * 0.55) * 0.065;
+    const floatY = Math.sin(elapsed * 1.75) * 0.032;
+    rootGroup.rotation.x += (targetRotX - rootGroup.rotation.x) * smoothMed;
+    rootGroup.rotation.y =
+      rootGroup.rotation.y +
+      (targetRotY + idleYaw - (rootGroup.rotation.y - spinYaw)) * smoothMed;
 
-    assembly.updateBus(activeStep, elapsed, currentYs);
+    const activeLayer = layers[displayedStep];
+    if (activeLayer) {
+      // Apply turntable spin + gentle vertical float to the single active pedestal
+      activeLayer.group.rotation.y = spinYaw;
+      activeLayer.group.position.y = floatY - (1 - stageOpen) * 0.06;
+
+      // Pedestal slab stays solid; payloadGroup folds/unfolds smoothly during spin
+      const scaleXZ = 0.84 + 0.16 * stageOpen + hoverMix * 0.018;
+      const scaleY = 0.24 + 0.76 * stageOpen + hoverMix * 0.018;
+      activeLayer.payloadGroup.scale.set(scaleXZ, scaleY, scaleXZ);
+      activeLayer.payloadGroup.position.y = -(1 - stageOpen) * 0.12;
+
+      // Update ONLY the 1 visible step; the other 3 hidden steps consume 0 CPU & 0 GPU!
+      activeLayer.update(0.35 + 0.65 * stageOpen, hoverMix, elapsed);
+    }
+
+    // Smoothly shift the studio PointLight color to the active step's GTA 6 Vice Sunset accent
+    const targetAccent = STEP_ACCENT_COLORS[displayedStep] ?? STEP_ACCENT_COLORS[0];
+    activeGlowLight.color.lerp(targetAccent, smoothFast);
+    activeGlowLight.intensity = 3.6 + stageOpen * 0.45 + hoverMix * 0.5;
+
+    assembly.updateBus(displayedStep, elapsed, 1 - stageOpen);
 
     renderer.render(scene, camera);
     scheduleNextFrame(now);
@@ -460,8 +469,8 @@ export function mountArchitectureStackScene(
     if (rect.width <= 0 || rect.height <= 0) return;
     const nx = (e.clientX - rect.left) / rect.width - 0.5;
     const ny = (e.clientY - rect.top) / rect.height - 0.5;
-    targetRotY = nx * 0.28;
-    targetRotX = ny * 0.16;
+    targetRotY = nx * 0.32;
+    targetRotX = ny * 0.18;
 
     pendingClientX = e.clientX;
     pendingClientY = e.clientY;
@@ -472,19 +481,14 @@ export function mountArchitectureStackScene(
   const onPointerLeave = () => {
     targetRotX = 0;
     targetRotY = 0;
-    hoveredStep = null;
+    isHovered = false;
     pointerDirty = false;
-    canvas.style.cursor = "pointer";
     bumpActive();
   };
 
-  const onCanvasClick = (e: MouseEvent) => {
-    const rect = canvas.getBoundingClientRect();
-    cachedRect = rect;
-    const hitIdx = hitTestLayer(e.clientX, e.clientY, rect);
-    if (hitIdx !== null) {
-      onSelectRef.current?.(hitIdx);
-    }
+  const onCanvasClick = () => {
+    const nextIdx = (targetStep + 1) % layers.length;
+    onSelectRef.current?.(nextIdx);
   };
 
   const onContextLost = (e: Event) => {
@@ -511,8 +515,29 @@ export function mountArchitectureStackScene(
   canvas.addEventListener("click", onCanvasClick);
 
   return {
-    setActiveStep(nextStep: number) {
-      activeStep = nextStep;
+    setActiveStep(rawNextStep: number) {
+      const nextStep = clampStep(rawNextStep);
+      if (nextStep === targetStep && transitionT >= 1) return;
+
+      spinDirection = nextStep >= displayedStep ? 1 : -1;
+
+      if (transitionT >= 1) {
+        // Start fresh 180° turntable transition
+        targetStep = nextStep;
+        transitionT = 0;
+      } else if (transitionT < 0.5) {
+        // Still folding outgoing object before midpoint swap: redirect target directly
+        targetStep = nextStep;
+        if (targetStep === displayedStep) {
+          transitionT = 1 - transitionT;
+        }
+      } else {
+        // Midpoint swap already happened to previous targetStep; reverse/continue smoothly
+        targetStep = nextStep;
+        if (targetStep !== displayedStep) {
+          transitionT = 1 - transitionT;
+        }
+      }
       bumpActive();
     },
     destroy() {

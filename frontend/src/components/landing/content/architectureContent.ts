@@ -3,26 +3,6 @@ export const ARCHITECTURE = {
   title: "How JapraERP works, from checkout counter to boardroom.",
   intro:
     "Three layers—branch terminals, security gateway, and ledger core—turn front-line transactions into executive reporting.",
-  layers: [
-    {
-      id: "edge",
-      index: "Layer 1",
-      title: "Branch devices & terminals",
-      items: ["POS Cashier Tablet", "Barcode Scanner", "Manager Desktop"],
-    },
-    {
-      id: "kernel",
-      index: "Layer 2",
-      title: "Verification & security gateway",
-      items: ["Idempotency-Key Check", "24 SoD Rules Engine", "Laravel API"],
-    },
-    {
-      id: "core",
-      index: "Layer 3",
-      title: "Database & ledger core",
-      items: ["PostgreSQL 16 Multi-Tenant RLS", "Append-Only Ledger", "Redis Cache"],
-    },
-  ],
   steps: [
     {
       id: "edge",

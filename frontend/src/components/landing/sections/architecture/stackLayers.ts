@@ -29,16 +29,15 @@ import { createRadialGlowTexture } from "./stackTextures";
 export type { LayerHandle, StackAssembly } from "./layers/deckBase";
 
 /**
- * Builds the complete 4-layer sculptural ERP architecture assembly:
- * - 4 distinct beveled hardware decks with bespoke 3D domain objects (instanced & static-frozen)
- * - Ground Swiss blueprint reticle & ambient contact shadow
- * - 4 vertical corner blueprint alignment rails
- * - 3 vertical fiber-optic telemetry conduits with 9 instanced flowing data packets
+ * Builds the single-stage north.cloud Obsidian & Nebula Lavender isometric architecture assembly:
+ * - 4 distinct hero sculptures mounted on their own octagonal pedestal groups (only 1 visible at a time)
+ * - Ground 1024px Swiss blueprint turntable reticle & ambient contact shadow
+ * - 4 corner blueprint calibration pillars & orbital telemetry conduits
  */
 export function buildArchitectureAssembly(
   root: Group,
   tracker: ResourceTracker,
-  maxAnisotropy = 4,
+  maxAnisotropy = 8,
 ): StackAssembly {
   const deckGeo = tracker.trackGeo(
     createBeveledDeckGeometry(
@@ -52,19 +51,19 @@ export function buildArchitectureAssembly(
   const shared: SharedDeckAssets = {
     deckGeo,
     trimGeo: tracker.trackGeo(
-      createBeveledDeckGeometry(DECK_HALF + 0.025, DECK_CHAMFER, 0.026, 0.008, 0.012),
+      createBeveledDeckGeometry(DECK_HALF + 0.032, DECK_CHAMFER, 0.032, 0.01, 0.014),
     ),
-    plateGeo: tracker.trackGeo(createDeckPlateGeometry(DECK_HALF - 0.08, DECK_CHAMFER * 0.85)),
-    edgeGeo: tracker.trackGeo(new EdgesGeometry(deckGeo, 24)),
-    pinGeo: tracker.trackGeo(new CylinderGeometry(0.055, 0.065, 0.06, 8)),
-    haloGeo: tracker.trackGeo(new PlaneGeometry(4.45, 4.45)),
-    hitGeo: tracker.trackGeo(new BoxGeometry(3.84, 0.88, 3.84)),
+    plateGeo: tracker.trackGeo(createDeckPlateGeometry(DECK_HALF - 0.075, DECK_CHAMFER * 0.85)),
+    edgeGeo: tracker.trackGeo(new EdgesGeometry(deckGeo, 22)),
+    pinGeo: tracker.trackGeo(new CylinderGeometry(0.062, 0.072, 0.07, 12)),
+    haloGeo: tracker.trackGeo(new PlaneGeometry(4.65, 4.65)),
+    hitGeo: tracker.trackGeo(new BoxGeometry(3.88, 1.85, 3.88)),
     hitMat: tracker.trackMat(new MeshBasicMaterial({ visible: false })),
     glowTex: tracker.trackTex(
       createRadialGlowTexture(
         "rgba(213, 145, 254, 0.62)",
-        "rgba(168, 85, 247, 0.22)",
-        "rgba(168, 85, 247, 0)",
+        "rgba(185, 104, 255, 0.22)",
+        "rgba(213, 145, 254, 0)",
       ),
     ),
     maxAnisotropy,

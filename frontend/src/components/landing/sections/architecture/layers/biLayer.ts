@@ -1,9 +1,11 @@
 import {
-  BoxGeometry,
   BufferGeometry,
   CatmullRomCurve3,
+  CylinderGeometry,
+  EdgesGeometry,
   Float32BufferAttribute,
   Group,
+  IcosahedronGeometry,
   LineBasicMaterial,
   LineSegments,
   Mesh,
@@ -19,114 +21,263 @@ import {
   createInstanced,
   DECK_TOP_Y,
   freezeStatic,
-  REST_EPSILON,
   SCRATCH_COLOR,
   SCRATCH_OBJ,
   type LayerHandle,
   type SharedDeckAssets,
 } from "./deckBase";
 
-/** LAYER 3 — Executive BI & Reporting: 3D Telemetry Histogram, Sweeping Cash-Flow Spline & Margin Dial */
+/**
+ * STEP 3 — Executive BI & Reporting (Kinetic Cyber-Mechanical Monolith):
+ * "Holographic Boardroom Command Globe & Skyline"
+ * - Central Holoprojector Command Table with Counter-Rotating Margin Chronometer Rings
+ * - Levitating Geodesic Wireframe Multi-Branch Network Globe with Luminous Profit Nucleus
+ *   and 2 Tilted Orbital Telemetry Tracks with 6 Orbiting Branch Satellites
+ * - 12-Tower Radial Executive Skyline Amphitheater Crown rising in a 240° arc
+ * - 3D Sweeping Cash-Flow Horizon Ribbon wrapping through the skyline
+ */
 export function buildBiLayer(tracker: ResourceTracker, shared: SharedDeckAssets): LayerHandle {
-  const { group, hitTarget, updateDeck } = createBaseDeck(tracker, "bi", 3, shared);
+  const { group, payloadGroup, hitTarget, updateDeck } = createBaseDeck(
+    tracker,
+    "bi",
+    3,
+    shared,
+  );
   const y0 = DECK_TOP_Y;
 
   const stemMat = makeStandardMat(tracker, {
     color: STACK_PALETTE.obsidianElevated,
-    roughness: 0.34,
-    metalness: 0.68,
+    roughness: 0.26,
+    metalness: 0.8,
+    emissive: STACK_PALETTE.lavenderDeep,
+    emissiveIntensity: 0.2,
   });
+  const tableMat = makeStandardMat(tracker, {
+    color: STACK_PALETTE.obsidianBody,
+    roughness: 0.28,
+    metalness: 0.84,
+  });
+  const emeraldMat = makeStandardMat(tracker, {
+    color: STACK_PALETTE.emerald,
+    emissive: STACK_PALETTE.emerald,
+    emissiveIntensity: 0.9,
+    roughness: 0.16,
+  });
+  const lavenderMat = makeStandardMat(tracker, {
+    color: STACK_PALETTE.lavender,
+    emissive: STACK_PALETTE.lavenderMid,
+    emissiveIntensity: 0.82,
+    roughness: 0.18,
+  });
+  const orbitRingMat = makeStandardMat(tracker, {
+    color: STACK_PALETTE.lavenderSoft,
+    emissive: STACK_PALETTE.lavender,
+    emissiveIntensity: 0.55,
+    roughness: 0.2,
+    metalness: 0.78,
+  });
+  const globeWireMat = tracker.trackMat(
+    new LineBasicMaterial({
+      color: STACK_PALETTE.alabaster,
+      transparent: true,
+      opacity: 0.86,
+    }),
+  );
 
-  // 1. 6-Bar Sculpted 3D Revenue & Gross Margin Histogram (12 draw calls -> 2 InstancedMeshes!)
-  const barHeights = [0.24, 0.38, 0.32, 0.52, 0.64, 0.82] as const;
-  const barUnitGeo = tracker.trackGeo(new BoxGeometry(0.24, 1, 0.24));
-  const capGeo = tracker.trackGeo(new BoxGeometry(0.25, 0.045, 0.25));
+  // 1. Central Holoprojector Command Table & Dual Counter-Rotating Margin Chronometer Rings
+  const tableCenterZ = 0.18;
+  const holoTableGeo = tracker.trackGeo(new CylinderGeometry(0.56, 0.72, 0.16, 12));
+  const holoTable = new Mesh(holoTableGeo, tableMat);
+  holoTable.position.set(0, y0 + 0.08, tableCenterZ);
+  const holoTableWire = new LineSegments(
+    tracker.trackGeo(new EdgesGeometry(holoTableGeo)),
+    globeWireMat,
+  );
+  holoTableWire.position.copy(holoTable.position);
 
-  const stems = createInstanced(barUnitGeo, stemMat, 6, true);
+  const outerChronoArc = new Mesh(
+    tracker.trackGeo(new TorusGeometry(0.84, 0.036, 12, 40, Math.PI * 1.55)),
+    emeraldMat,
+  );
+  outerChronoArc.rotation.x = Math.PI / 2;
+  outerChronoArc.position.set(0, y0 + 0.04, tableCenterZ);
+
+  const innerChronoArc = new Mesh(
+    tracker.trackGeo(new TorusGeometry(0.68, 0.028, 10, 36, Math.PI * 1.35)),
+    lavenderMat,
+  );
+  innerChronoArc.rotation.x = Math.PI / 2;
+  innerChronoArc.position.set(0, y0 + 0.17, tableCenterZ);
+
+  payloadGroup.add(
+    freezeStatic(holoTable),
+    freezeStatic(holoTableWire),
+    outerChronoArc,
+    innerChronoArc,
+  );
+
+  // 2. Levitating Geodesic Multi-Branch Command Globe & Tilted Orbital Telemetry Tracks
+  const globeCenterY = y0 + 0.84;
+  const globeGroup = new Group();
+  globeGroup.position.set(0, globeCenterY, tableCenterZ);
+
+  const geodesicGeo = tracker.trackGeo(new IcosahedronGeometry(0.46, 1));
+  const geodesicWire = new LineSegments(
+    tracker.trackGeo(new EdgesGeometry(geodesicGeo)),
+    globeWireMat,
+  );
+
+  const nucleusGeo = tracker.trackGeo(new IcosahedronGeometry(0.24, 0));
+  const nucleus = new Mesh(nucleusGeo, lavenderMat);
+
+  const orbitRingA = new Mesh(
+    tracker.trackGeo(new TorusGeometry(0.64, 0.018, 10, 40)),
+    orbitRingMat,
+  );
+  orbitRingA.rotation.x = Math.PI * 0.35;
+  orbitRingA.rotation.y = Math.PI * 0.2;
+
+  const orbitRingB = new Mesh(
+    tracker.trackGeo(new TorusGeometry(0.58, 0.016, 10, 36)),
+    emeraldMat,
+  );
+  orbitRingB.rotation.x = -Math.PI * 0.32;
+  orbitRingB.rotation.z = Math.PI * 0.25;
+
+  globeGroup.add(
+    freezeStatic(geodesicWire),
+    freezeStatic(nucleus),
+    freezeStatic(orbitRingA),
+    freezeStatic(orbitRingB),
+  );
+  payloadGroup.add(globeGroup);
+
+  // 6 Orbiting Branch Profit Satellite Nodes circling the Command Globe
+  const satCount = 6;
+  const satGeo = tracker.trackGeo(new SphereGeometry(0.058, 12, 12));
+  const satellites = createInstanced(satGeo, emeraldMat, satCount, true);
+  payloadGroup.add(freezeStatic(satellites));
+
+  // 3. 12-Tower Radial Executive Skyline Amphitheater Crown (240° sweeping arc around the globe)
+  const towerCount = 12;
+  const skylineRadius = 1.34;
+  const baseHeights = [
+    0.34, 0.44, 0.52, 0.64, 0.58, 0.76, 0.88, 0.82, 1.02, 1.16, 1.28, 1.44,
+  ] as const;
+
+  const towerStemGeo = tracker.trackGeo(new CylinderGeometry(0.135, 0.145, 1, 6));
+  const towerCapGeo = tracker.trackGeo(new CylinderGeometry(0.15, 0.15, 0.065, 6));
+
+  const towerStems = createInstanced(towerStemGeo, stemMat, towerCount, true);
   const {
-    mesh: caps,
+    mesh: towerCaps,
     emissiveArr: capEmissiveArr,
     emissiveAttr: capEmissiveAttr,
   } = createEmissiveInstanced(
     tracker,
-    capGeo,
+    towerCapGeo,
     {
-      roughness: 0.2,
-      metalness: 0.45,
+      roughness: 0.16,
+      metalness: 0.54,
       emissive: STACK_PALETTE.lavender,
     },
-    6,
+    towerCount,
   );
-  group.add(freezeStatic(stems), freezeStatic(caps));
+  payloadGroup.add(freezeStatic(towerStems), freezeStatic(towerCaps));
 
-  let lastBarLift = -1;
+  const towerX = new Float32Array(towerCount);
+  const towerZ = new Float32Array(towerCount);
+  const towerRotY = new Float32Array(towerCount);
 
-  const updateBars = (activeMix: number, lift: number, time: number) => {
-    SCRATCH_OBJ.rotation.set(0, 0, 0);
-    const colorChanged = Math.abs(lift - lastBarLift) > 0.0005;
-    if (colorChanged) {
-      lastBarLift = lift;
-      SCRATCH_COLOR.copy(COLOR_CACHE.inactiveMetal).lerp(COLOR_CACHE.activeAccent, lift);
+  // Arc from -210° to +30° (back-left -> back-center -> right-front) so the front-left view is completely open
+  const startAngle = -Math.PI * 1.18;
+  const endAngle = Math.PI * 0.18;
+
+  for (let i = 0; i < towerCount; i++) {
+    const t = i / (towerCount - 1);
+    const angle = startAngle + t * (endAngle - startAngle);
+    towerX[i] = Math.cos(angle) * skylineRadius;
+    towerZ[i] = Math.sin(angle) * skylineRadius;
+    towerRotY[i] = -angle;
+
+    // Color progression: Deep Violet -> Nebula Lavender -> Soft Lavender -> Mint-Emerald Peak
+    SCRATCH_COLOR.copy(COLOR_CACHE.lavenderDeep).lerp(COLOR_CACHE.lavender, t);
+    if (i >= 10) {
+      SCRATCH_COLOR.lerp(COLOR_CACHE.emerald, (i - 9) * 0.5);
+    } else if (i >= 7) {
+      SCRATCH_COLOR.lerp(COLOR_CACHE.lavenderSoft, 0.45);
     }
+    towerCaps.setColorAt(i, SCRATCH_COLOR);
+  }
+  if (towerCaps.instanceColor) towerCaps.instanceColor.needsUpdate = true;
 
-    for (let i = 0; i < 6; i++) {
-      const bx = -1.0 + i * 0.4;
-      const bz = -0.64;
-      const wave =
-        activeMix > 0 ? 1 + activeMix * (0.14 + 0.09 * Math.sin(time * 2.4 - i * 0.65)) : 1;
-      const h = barHeights[i] * wave;
+  const updateSkylineAndSatellites = (activeMix: number, time: number) => {
+    // Update 12 radial skyline monolith towers
+    for (let i = 0; i < towerCount; i++) {
+      const wave = 1 + activeMix * (0.1 + 0.12 * Math.sin(time * 2.8 - i * 0.45));
+      const h = baseHeights[i] * wave;
 
-      SCRATCH_OBJ.position.set(bx, y0 + h * 0.5, bz);
+      SCRATCH_OBJ.position.set(towerX[i], y0 + h * 0.5, towerZ[i]);
+      SCRATCH_OBJ.rotation.set(0, towerRotY[i], 0);
       SCRATCH_OBJ.scale.set(1, h, 1);
       SCRATCH_OBJ.updateMatrix();
-      stems.setMatrixAt(i, SCRATCH_OBJ.matrix);
+      towerStems.setMatrixAt(i, SCRATCH_OBJ.matrix);
 
-      SCRATCH_OBJ.position.set(bx, y0 + h + 0.022, bz);
+      SCRATCH_OBJ.position.set(towerX[i], y0 + h + 0.036, towerZ[i]);
       SCRATCH_OBJ.scale.set(1, 1, 1);
       SCRATCH_OBJ.updateMatrix();
-      caps.setMatrixAt(i, SCRATCH_OBJ.matrix);
+      towerCaps.setMatrixAt(i, SCRATCH_OBJ.matrix);
 
-      if (colorChanged) {
-        caps.setColorAt(i, SCRATCH_COLOR);
-      }
-      capEmissiveArr[i] =
-        0.08 + activeMix * (0.65 + 0.3 * Math.sin(time * 3.0 - i * 0.5));
+      capEmissiveArr[i] = 0.42 + activeMix * (0.55 + 0.38 * Math.sin(time * 3.4 - i * 0.4));
     }
-    stems.instanceMatrix.needsUpdate = true;
-    caps.instanceMatrix.needsUpdate = true;
-    if (colorChanged && caps.instanceColor) caps.instanceColor.needsUpdate = true;
+    towerStems.instanceMatrix.needsUpdate = true;
+    towerCaps.instanceMatrix.needsUpdate = true;
     capEmissiveAttr.needsUpdate = true;
-  };
-  updateBars(0, 0, 0);
 
-  // 2. Sweeping 3D Cash-Flow Trend Ribbon (hovering cleanly across center-front)
-  const curvePts = [
-    new Vector3(-1.05, y0 + 0.16, 0.18),
-    new Vector3(-0.42, y0 + 0.34, 0.06),
-    new Vector3(0.18, y0 + 0.28, 0.16),
-    new Vector3(0.74, y0 + 0.56, 0.02),
-    new Vector3(1.18, y0 + 0.74, -0.06),
-  ];
+    // Update 6 orbiting branch profit satellites around the geodesic globe
+    SCRATCH_OBJ.rotation.set(0, 0, 0);
+    SCRATCH_OBJ.scale.set(1, 1, 1);
+    for (let s = 0; s < satCount; s++) {
+      const a = (s / satCount) * Math.PI * 2 + time * 1.15;
+      const tilt = (s % 2 === 0 ? 1 : -1) * 0.42;
+      const r = 0.68;
+      const sx = Math.cos(a) * r;
+      const sy = globeCenterY + Math.sin(a) * Math.sin(tilt) * r;
+      const sz = tableCenterZ + Math.sin(a) * Math.cos(tilt) * r;
+      SCRATCH_OBJ.position.set(sx, sy, sz);
+      SCRATCH_OBJ.updateMatrix();
+      satellites.setMatrixAt(s, SCRATCH_OBJ.matrix);
+    }
+    satellites.instanceMatrix.needsUpdate = true;
+  };
+  updateSkylineAndSatellites(1, 0);
+
+  // 4. 3D Sweeping Cash-Flow Horizon Ribbon & Vertical Telemetry Drop-Lines
+  const curvePts: Vector3[] = [];
+  const sampleIndices = [0, 2, 5, 8, 11] as const;
+  for (let k = 0; k < sampleIndices.length; k++) {
+    const idx = sampleIndices[k];
+    curvePts.push(
+      new Vector3(
+        towerX[idx] * 0.84,
+        y0 + baseHeights[idx] * 0.92 + 0.14,
+        towerZ[idx] * 0.84,
+      ),
+    );
+  }
   const curve = new CatmullRomCurve3(curvePts);
-  const splineGeo = tracker.trackGeo(new TubeGeometry(curve, 36, 0.036, 10, false));
+  const splineGeo = tracker.trackGeo(new TubeGeometry(curve, 48, 0.042, 12, false));
   const splineMat = makeStandardMat(tracker, {
     color: STACK_PALETTE.lavenderSoft,
-    roughness: 0.2,
-    metalness: 0.4,
+    roughness: 0.16,
+    metalness: 0.5,
     emissive: STACK_PALETTE.lavender,
-    emissiveIntensity: 0.2,
+    emissiveIntensity: 0.78,
   });
-  group.add(freezeStatic(new Mesh(splineGeo, splineMat)));
+  payloadGroup.add(freezeStatic(new Mesh(splineGeo, splineMat)));
 
-  // Glowing peak vertex spheres (1 static InstancedMesh) + vertical drop-hairlines to the deck
-  const nodeGeo = tracker.trackGeo(new SphereGeometry(0.064, 12, 12));
-  const nodeMat = makeStandardMat(tracker, {
-    color: STACK_PALETTE.alabaster,
-    emissive: STACK_PALETTE.lavender,
-    emissiveIntensity: 0.25,
-    roughness: 0.15,
-  });
-  const nodes = createInstanced(nodeGeo, nodeMat, curvePts.length);
+  const nodeGeo = tracker.trackGeo(new SphereGeometry(0.078, 14, 14));
+  const nodes = createInstanced(nodeGeo, emeraldMat, curvePts.length);
   const dropPositions: number[] = [];
   SCRATCH_OBJ.rotation.set(0, 0, 0);
   SCRATCH_OBJ.scale.set(1, 1, 1);
@@ -138,87 +289,42 @@ export function buildBiLayer(tracker: ResourceTracker, shared: SharedDeckAssets)
     dropPositions.push(pt.x, y0 + 0.01, pt.z, pt.x, pt.y, pt.z);
   }
   nodes.instanceMatrix.needsUpdate = true;
-  group.add(freezeStatic(nodes));
+  payloadGroup.add(freezeStatic(nodes));
 
   const dropGeo = tracker.trackGeo(new BufferGeometry());
   dropGeo.setAttribute("position", new Float32BufferAttribute(dropPositions, 3));
   const dropMat = tracker.trackMat(
-    new LineBasicMaterial({ color: STACK_PALETTE.lavenderSoft, transparent: true, opacity: 0.28 }),
+    new LineBasicMaterial({ color: STACK_PALETTE.emerald, transparent: true, opacity: 0.65 }),
   );
-  group.add(freezeStatic(new LineSegments(dropGeo, dropMat)));
-
-  // 3. Executive Margin Ring Gauge (front-left) + KPI Indicator Pips (front-right)
-  const gaugeGroup = new Group();
-  gaugeGroup.position.set(-0.66, y0 + 0.06, 0.84);
-
-  const gaugeTrack = new Mesh(tracker.trackGeo(new TorusGeometry(0.34, 0.034, 10, 28)), stemMat);
-  gaugeTrack.rotation.x = Math.PI / 2;
-
-  const gaugeArcMat = makeStandardMat(tracker, {
-    color: STACK_PALETTE.emerald,
-    emissive: STACK_PALETTE.emerald,
-    emissiveIntensity: 0.35,
-    roughness: 0.2,
-  });
-  const gaugeArc = new Mesh(
-    tracker.trackGeo(new TorusGeometry(0.34, 0.044, 10, 24, Math.PI * 1.45)),
-    gaugeArcMat,
-  );
-  gaugeArc.rotation.x = Math.PI / 2;
-  gaugeArc.position.y = 0.018;
-
-  gaugeGroup.add(freezeStatic(gaugeTrack), gaugeArc);
-  group.add(freezeStatic(gaugeGroup));
-
-  // KPI status block cluster (3 cards sharing 1 geometry in 1 static InstancedMesh)
-  const kpiMat = makeStandardMat(tracker, {
-    color: STACK_PALETTE.gunmetal,
-    roughness: 0.3,
-    metalness: 0.7,
-    emissive: STACK_PALETTE.lavenderDeep,
-    emissiveIntensity: 0,
-  });
-  const cardGeo = tracker.trackGeo(new BoxGeometry(0.34, 0.07, 0.42));
-  const cards = createInstanced(cardGeo, kpiMat, 3);
-  SCRATCH_OBJ.rotation.set(0, 0, 0);
-  SCRATCH_OBJ.scale.set(1, 1, 1);
-  for (let i = 0; i < 3; i++) {
-    SCRATCH_OBJ.position.set(0.34 + i * 0.4, y0 + 0.035, 0.86);
-    SCRATCH_OBJ.updateMatrix();
-    cards.setMatrixAt(i, SCRATCH_OBJ.matrix);
-  }
-  cards.instanceMatrix.needsUpdate = true;
-  group.add(freezeStatic(cards));
-
-  let barsSettledRest = false;
+  payloadGroup.add(freezeStatic(new LineSegments(dropGeo, dropMat)));
 
   return {
     kind: "bi",
     stepIndex: 3,
     group,
+    payloadGroup,
     hitTarget,
     update(activeMix, hoverMix, time) {
       updateDeck(activeMix, hoverMix, time);
-      const isResting = activeMix < REST_EPSILON && hoverMix < REST_EPSILON;
-      const a = isResting ? 0 : activeMix;
-      const h = isResting ? 0 : hoverMix;
+      const a = Math.max(0.25, activeMix);
+      const h = hoverMix;
 
-      // Margin gauge keeps rotating gently even when resting
-      gaugeArc.rotation.z = time * (0.15 + a * 0.45);
+      // Geodesic command globe rotation & gentle levitation
+      globeGroup.rotation.y = time * 0.68;
+      globeGroup.rotation.z = Math.sin(time * 1.2) * 0.14;
+      globeGroup.position.y = globeCenterY + Math.sin(time * 2.2) * 0.05;
 
-      if (isResting && barsSettledRest) return;
-      barsSettledRest = isResting;
+      // Counter-rotating holoprojector chronometer arcs
+      outerChronoArc.rotation.z = time * 0.62;
+      innerChronoArc.rotation.z = -time * 0.96;
 
-      const lift = Math.max(a, h * 0.5);
-      splineMat.color.copy(COLOR_CACHE.inactiveMetal).lerp(COLOR_CACHE.activeMetal, lift);
-      splineMat.emissiveIntensity = 0.15 + a * 0.95;
-      nodeMat.emissiveIntensity = 0.2 + a * 1.1;
-      dropMat.opacity = 0.2 + a * 0.55;
-      gaugeArcMat.emissiveIntensity = 0.3 + a * 0.9;
-      kpiMat.emissiveIntensity = a * 0.32;
+      splineMat.emissiveIntensity = (0.72 + 0.24 * Math.sin(time * 2.8)) * a + h * 0.25;
+      emeraldMat.emissiveIntensity = (0.9 + 0.28 * Math.cos(time * 3.6)) * a + h * 0.25;
+      lavenderMat.emissiveIntensity = (0.8 + 0.24 * Math.sin(time * 3.2)) * a + h * 0.25;
+      dropMat.opacity = 0.58 + h * 0.25;
+      globeWireMat.opacity = 0.8 + h * 0.18;
 
-      updateBars(a, lift, time);
+      updateSkylineAndSatellites(a, time);
     },
   };
 }
-

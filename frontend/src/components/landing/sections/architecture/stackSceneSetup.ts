@@ -8,32 +8,15 @@ import {
   Scene,
   WebGLRenderer,
 } from "three";
-import { STACK_PALETTE } from "./stackMaterials";
+import { STEP_ACCENT_COLORS } from "./stackMaterials";
 
-export const SLAB_BASE_Y = [1.56, 0.52, -0.52, -1.56] as const;
-export const MAX_STACK_DPR = 1.5;
-export const CONSTRAINED_STACK_DPR = 1.25;
-export const FRUSTUM_SIZE = 3.85;
+// Retina-sharp pixel ratio caps & zoomed single-stage orthographic frustum
+export const MAX_STACK_DPR = 2.0;
+export const CONSTRAINED_STACK_DPR = 1.5;
+export const FRUSTUM_SIZE = 2.78;
 // Caps 120Hz+ ProMotion displays cleanly at ~60fps during active interaction, and 30fps when idle.
 export const MIN_FRAME_INTERVAL_MS = 1000 / 60 - 5.0;
 export const IDLE_FRAME_INTERVAL_MS = 1000 / 30 - 3.5;
-
-/** Exploded-view vertical offset that opens a clear inspection window around the active layer. */
-export function getExplodedOffsetY(idx: number, activeStep: number, isHovered: boolean): number {
-  const hoverLift = isHovered && idx !== activeStep ? 0.08 : 0;
-  if (idx === activeStep) return 0.06;
-  return (idx < activeStep ? 0.34 : -0.24) + hoverLift;
-}
-
-/**
- * Isometric drawer slide-out: pulls the active layer forward (+X, +Z) like a
- * precision server blade so every 3D object on Layers 1, 2, and 3 is completely unobstructed.
- */
-export function getSlideOutOffset(idx: number, activeStep: number, isHovered: boolean): number {
-  if (idx === activeStep) return idx === 0 ? 0.14 : 0.72;
-  if (isHovered) return 0.2;
-  return idx < activeStep ? -0.16 : -0.06;
-}
 
 export type StackSceneRig = {
   renderer: WebGLRenderer;
@@ -42,7 +25,10 @@ export type StackSceneRig = {
   activeGlowLight: PointLight;
 };
 
-/** Creates the WebGLRenderer, OrthographicCamera, and consolidated 5-light studio rig. */
+/**
+ * Creates the Retina-crisp WebGLRenderer (with unconditional MSAA), zoomed OrthographicCamera,
+ * and north.cloud Obsidian + Nebula Lavender + Mint-Emerald 5-light studio rig.
+ */
 export function createStackSceneRig(
   initialStep: number,
   maxDpr = MAX_STACK_DPR,
@@ -52,10 +38,11 @@ export function createStackSceneRig(
   try {
     renderer = new WebGLRenderer({
       alpha: true,
-      antialias: targetDpr < 1.5,
+      // Always enable hardware MSAA so diagonal isometric bevels & edges stay razor-sharp
+      antialias: true,
       stencil: false,
       depth: true,
-      powerPreference: "low-power",
+      powerPreference: "high-performance",
       preserveDrawingBuffer: false,
     });
   } catch {
@@ -65,43 +52,45 @@ export function createStackSceneRig(
   renderer.domElement.className = "block h-full w-full cursor-pointer touch-pan-y";
   renderer.setPixelRatio(targetDpr);
   renderer.toneMapping = ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.14;
+  renderer.toneMappingExposure = 1.16;
 
   const scene = new Scene();
-  // Tight near/far depth bounds around camera distance (~17.5 units) for optimal depth precision
+  // Tight near/far depth bounds around camera distance (~17.2 units) for optimal depth precision
   const camera = new OrthographicCamera(
     -FRUSTUM_SIZE,
     FRUSTUM_SIZE,
     FRUSTUM_SIZE,
     -FRUSTUM_SIZE,
     4,
-    36,
+    34,
   );
-  camera.position.set(10.6, 9.0, 10.6);
-  camera.lookAt(0.18, -0.12, 0.18);
+  camera.position.set(10.4, 8.8, 10.4);
+  camera.lookAt(0, 0.3, 0);
 
-  // Mathematically exact consolidation of HemisphereLight(0xf8fcfd, 0x1d2129, 1.05) + AmbientLight(0xffffff, 0.36)
-  // saves 1 light evaluation per fragment across all PBR meshes with zero visual change.
-  const ambBoost = new Color(0xffffff).multiplyScalar(0.36);
-  const hemiSky = new Color(0xf8fcfd).multiplyScalar(1.05).add(ambBoost);
-  const hemiGround = new Color(0x1d2129).multiplyScalar(1.05).add(ambBoost);
+  // Alabaster sky + deep Obsidian-Slate ground hemisphere bounce
+  const ambBoost = new Color(0xf8fcfd).multiplyScalar(0.32);
+  const hemiSky = new Color(0xf8fcfd).multiplyScalar(1.08).add(ambBoost);
+  const hemiGround = new Color(0x1e222a).multiplyScalar(1.05).add(ambBoost);
   const hemi = new HemisphereLight(hemiSky, hemiGround, 1.0);
 
-  const keyLight = new DirectionalLight(0xffffff, 2.2);
+  // Crisp Alabaster key light for razor-sharp specular bevel highlights
+  const keyLight = new DirectionalLight(0xffffff, 2.4);
   keyLight.position.set(8.5, 16, 6.5);
 
-  const fillLight = new DirectionalLight(0xd0dceb, 1.0);
-  fillLight.position.set(-9, 7, 10);
+  // Cool Slate-Silver fill light from front-left to define dark obsidian facets
+  const fillLight = new DirectionalLight(0xc4d0e0, 1.05);
+  fillLight.position.set(-9.5, 7.5, 10);
 
-  const rimLight = new DirectionalLight(0xe2e8f0, 0.85);
-  rimLight.position.set(-8, 4, -9);
+  // Nebula Lavender back-rim kicker light for signature brand silhouette separation
+  const rimLight = new DirectionalLight(0xd591fe, 1.32);
+  rimLight.position.set(-8.5, 5.5, -9.5);
 
-  // Dynamic lavender accent point light tracking directly above & in front of the active layer
-  const activeGlowLight = new PointLight(STACK_PALETTE.lavender, 3.6, 7.5, 1.5);
-  activeGlowLight.position.set(1.4, (SLAB_BASE_Y[initialStep] ?? 0) + 0.85, 1.4);
+  // Step-reactive Nebula Lavender / Mint-Emerald accent point light above & forward of the diorama
+  const initialAccent = STEP_ACCENT_COLORS[initialStep] ?? STEP_ACCENT_COLORS[0];
+  const activeGlowLight = new PointLight(initialAccent, 3.6, 8.5, 1.45);
+  activeGlowLight.position.set(1.15, 1.45, 1.15);
 
   scene.add(hemi, keyLight, fillLight, rimLight, activeGlowLight);
 
   return { renderer, scene, camera, activeGlowLight };
 }
-

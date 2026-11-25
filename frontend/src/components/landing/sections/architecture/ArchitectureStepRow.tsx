@@ -23,12 +23,17 @@ export function ArchitectureStepRow({
         bottom: true,
         left: false,
       }}
-      nodes={isLast ? ["br"] : ["tr", "br"]}
+      nodes={[{ corner: "br", mode: isLast ? "corner-br" : "tee-left" }]}
       className={cn(
-        "flex-1 transition-colors duration-200 lg:border-l-0 border-l bp-border-l",
+        "flex-1 transition-colors duration-200 bp-border-l lg:border-l-0",
         isOpen ? "bg-[#d591fe]/16" : "hover:bg-[#121314]/[0.04]",
       )}
     >
+      <PixelXMarker
+        corner="bl"
+        mode={isLast ? "corner-bl" : "tee-right"}
+        className={isLast ? "lg:hidden" : undefined}
+      />
       <button
         type="button"
         aria-expanded={isOpen}
