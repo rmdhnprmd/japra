@@ -5,6 +5,12 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Workspace;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Workspace\RegisterAuditorEmailRequest;
+use App\Http\Requests\Workspace\ToggleSingleOwnerOverrideRequest;
+use App\Http\Requests\Workspace\UpdateApprovalRuleRequest;
+use App\Http\Requests\Workspace\UpdateSodProfileRequest;
+use App\Http\Requests\Workspace\VerifyAuditorEmailRequest;
+use App\Http\Resources\Workspace\ApprovalRuleResource;
 use App\Models\ActivityLog;
 use App\Models\ApprovalItem;
 use App\Models\ApprovalRule;
@@ -50,7 +56,7 @@ class ControlsController extends Controller
             ->where('tenant_id', $tenant->id)
             ->orderBy('transaction_type')
             ->get()
-            ->map(fn (ApprovalRule $r): array => $this->formatApprovalRule($r))
+            ->map(static fn (ApprovalRule $r): array => (new ApprovalRuleResource($r))->resolve($request))
             ->values()
             ->all();
 
@@ -128,7 +134,7 @@ class ControlsController extends Controller
         ]);
     }
 
-    public function updateApprovalRule(Request $request, string $ruleId): JsonResponse
+    public function updateApprovalRule(UpdateApprovalRuleRequest $request, string $ruleId): JsonResponse
     {
         [$actor, $tenant] = $this->resolveTenant($request);
 
@@ -137,13 +143,7 @@ class ControlsController extends Controller
             ->where('tenant_id', $tenant->id)
             ->findOrFail($ruleId);
 
-        $validated = $request->validate([
-            'manager_limit' => ['required', 'numeric', 'min:0', 'max:999999999999'],
-            'hard_cap' => ['required', 'numeric', 'min:0', 'max:999999999999'],
-            'branch_sla_business_days' => ['sometimes', 'integer', 'min:1', 'max:14'],
-            'ta_sla_business_days' => ['sometimes', 'integer', 'min:1', 'max:14'],
-            'online_pin' => ['nullable', 'string'],
-        ]);
+        $validated = $request->validated();
 
         $newManagerLimit = (float) $validated['manager_limit'];
         $newHardCap = (float) $validated['hard_cap'];
@@ -221,21 +221,16 @@ class ControlsController extends Controller
         );
 
         return response()->json([
-            'rule' => $this->formatApprovalRule($rule),
+            'rule' => (new ApprovalRuleResource($rule))->resolve($request),
             'direction' => $isLoosening ? 'LOOSENED' : ($isTightening ? 'TIGHTENED' : 'UPDATED'),
             'in_flight_escalated_count' => $escalatedCount,
         ]);
     }
 
-    public function updateSodProfile(Request $request): JsonResponse
+    public function updateSodProfile(UpdateSodProfileRequest $request): JsonResponse
     {
         [$actor, $tenant] = $this->resolveTenant($request);
-
-        $validated = $request->validate([
-            'target_profile' => ['required', 'in:STRICT,LIGHT'],
-            'online_pin' => ['nullable', 'string'],
-            'reason' => ['nullable', 'string', 'max:500'],
-        ]);
+        $validated = $request->validated();
 
         $target = (string) $validated['target_profile'];
         if ($target === $tenant->sod_profile) {
@@ -308,13 +303,10 @@ class ControlsController extends Controller
         ]);
     }
 
-    public function toggleSingleOwnerOverride(Request $request): JsonResponse
+    public function toggleSingleOwnerOverride(ToggleSingleOwnerOverrideRequest $request): JsonResponse
     {
         [$actor, $tenant] = $this->resolveTenant($request);
-
-        $validated = $request->validate([
-            'enabled' => ['required', 'boolean'],
-        ]);
+        $validated = $request->validated();
 
         $enabled = (bool) $validated['enabled'];
 
@@ -364,14 +356,10 @@ class ControlsController extends Controller
         ]);
     }
 
-    public function registerOrRotateAuditorEmail(Request $request): JsonResponse
+    public function registerOrRotateAuditorEmail(RegisterAuditorEmailRequest $request): JsonResponse
     {
         [$actor, $tenant] = $this->resolveTenant($request);
-
-        $validated = $request->validate([
-            'auditor_email' => ['required', 'email:rfc', 'max:255'],
-            'online_pin' => ['nullable', 'string'],
-        ]);
+        $validated = $request->validated();
 
         $newEmail = strtolower(trim((string) $validated['auditor_email']));
         if ($actor->email !== null && strtolower($actor->email) === $newEmail) {
@@ -482,13 +470,10 @@ class ControlsController extends Controller
         return response()->json($response);
     }
 
-    public function verifyAuditorEmail(Request $request): JsonResponse
+    public function verifyAuditorEmail(VerifyAuditorEmailRequest $request): JsonResponse
     {
         [$actor, $tenant] = $this->resolveTenant($request);
-
-        $validated = $request->validate([
-            'code' => ['required', 'digits:6'],
-        ]);
+        $validated = $request->validated();
 
         if (! in_array($tenant->auditor_email_status, ['PENDING_VERIFICATION', 'ROTATION_PENDING'], true)) {
             return response()->json([
@@ -589,22 +574,5 @@ class ControlsController extends Controller
             'auditor_email' => $tenant->auditor_email,
             'auditor_email_status' => $tenant->auditor_email_status,
         ]);
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function formatApprovalRule(ApprovalRule $rule): array
-    {
-        return [
-            'id' => $rule->id,
-            'transaction_type' => $rule->transaction_type,
-            'manager_limit' => (float) $rule->manager_limit,
-            'hard_cap' => (float) $rule->hard_cap,
-            'recommended_hard_cap' => (float) $rule->manager_limit * 5.0,
-            'branch_sla_business_days' => (int) $rule->branch_sla_business_days,
-            'ta_sla_business_days' => (int) $rule->ta_sla_business_days,
-            'updated_at' => $rule->updated_at?->toIso8601String(),
-        ];
     }
 }

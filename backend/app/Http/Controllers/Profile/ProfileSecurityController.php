@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Profile;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Profile\EnableMfaRequest;
+use App\Http\Requests\Profile\UpdateOnlinePinRequest;
+use App\Http\Requests\Profile\UpdatePasswordRequest;
+use App\Http\Requests\Profile\UpdatePosPinRequest;
 use App\Services\Auth\TotpService;
 use App\Services\Security\PasswordPolicy;
 use App\Services\Security\PinSecurityService;
@@ -27,15 +31,11 @@ class ProfileSecurityController extends Controller
         private readonly SecurityAuditLogger $auditLogger,
     ) {}
 
-    public function updatePassword(Request $request): JsonResponse
+    public function updatePassword(UpdatePasswordRequest $request): JsonResponse
     {
         $user = $this->actor($request);
         $user->loadMissing('roles');
-
-        $validated = $request->validate([
-            'current_password' => ['required', 'string'],
-            'new_password' => ['required', 'string', 'min:8', 'max:128', 'different:current_password'],
-        ]);
+        $validated = $request->validated();
 
         if (! Hash::check($validated['current_password'], (string) $user->password_hash)) {
             return response()->json([
@@ -74,15 +74,11 @@ class ProfileSecurityController extends Controller
         ]);
     }
 
-    public function updatePosPin(Request $request): JsonResponse
+    public function updatePosPin(UpdatePosPinRequest $request): JsonResponse
     {
         $user = $this->actor($request);
         $user->loadMissing('roles');
-
-        $validated = $request->validate([
-            'current_password' => ['required', 'string'],
-            'new_pos_pin' => ['required', 'string', 'regex:/^\d{6}$/'],
-        ]);
+        $validated = $request->validated();
 
         if (! Hash::check($validated['current_password'], (string) $user->password_hash)) {
             return response()->json([
@@ -124,7 +120,7 @@ class ProfileSecurityController extends Controller
         ]);
     }
 
-    public function updateOnlinePin(Request $request): JsonResponse
+    public function updateOnlinePin(UpdateOnlinePinRequest $request): JsonResponse
     {
         $user = $this->actor($request);
         $user->loadMissing('roles');
@@ -137,12 +133,7 @@ class ProfileSecurityController extends Controller
             ], Response::HTTP_FORBIDDEN);
         }
 
-        $validated = $request->validate([
-            'mode' => ['required', 'string', 'in:change,reset'],
-            'current_pin' => ['nullable', 'string', 'regex:/^\d{6,8}$/'],
-            'current_password' => ['nullable', 'string'],
-            'new_online_pin' => ['required', 'string', 'regex:/^\d{6,8}$/'],
-        ]);
+        $validated = $request->validated();
 
         if ($this->pinSecurity->isWeakPin($validated['new_online_pin'])) {
             return response()->json([
@@ -235,13 +226,10 @@ class ProfileSecurityController extends Controller
         ]);
     }
 
-    public function enableMfa(Request $request): JsonResponse
+    public function enableMfa(EnableMfaRequest $request): JsonResponse
     {
         $user = $this->actor($request);
-
-        $validated = $request->validate([
-            'code' => ['required', 'string', 'size:6'],
-        ]);
+        $validated = $request->validated();
 
         $pending = $request->session()->get('profile_mfa_setup');
         if (! is_array($pending) || ($pending['user_id'] ?? null) !== $user->id || ! isset($pending['secret'], $pending['recovery_codes'])) {

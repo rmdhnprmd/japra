@@ -6,6 +6,8 @@ namespace App\Http\Controllers\Workspace;
 
 use App\Attributes\RequiresPrimaryRead;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Workspace\StoreDeputyRequest;
+use App\Http\Resources\Workspace\DeputyAssignmentResource;
 use App\Models\DeputyAssignment;
 use App\Models\User;
 use App\Services\Security\PinSecurityService;
@@ -37,39 +39,16 @@ class DeputyController extends Controller
             ->get();
 
         return response()->json([
-            'deputies' => $assignments->map(static fn (DeputyAssignment $assignment): array => [
-                'id' => $assignment->id,
-                'status' => $assignment->status,
-                'is_currently_active' => $assignment->isEffectivelyActive(),
-                'starts_at' => $assignment->starts_at?->toIso8601String(),
-                'ends_at' => $assignment->ends_at?->toIso8601String(),
-                'grant_payroll_final' => $assignment->grant_payroll_final,
-                'grant_bank_settlement' => $assignment->grant_bank_settlement,
-                'delegator_name' => $assignment->delegator?->full_name,
-                'deputy' => $assignment->deputy ? [
-                    'id' => $assignment->deputy->id,
-                    'full_name' => $assignment->deputy->full_name,
-                    'email' => $assignment->deputy->email,
-                    'branch_id' => $assignment->deputy->branch_id,
-                    'branch_name' => $assignment->deputy->branch?->name,
-                    'roles' => $assignment->deputy->roleCodes(),
-                ] : null,
-            ])->values()->all(),
+            'deputies' => $assignments->map(
+                static fn (DeputyAssignment $assignment): array => (new DeputyAssignmentResource($assignment))->resolve($request),
+            )->values()->all(),
         ]);
     }
 
-    public function store(Request $request): JsonResponse
+    public function store(StoreDeputyRequest $request): JsonResponse
     {
         [$actor, $tenant] = $this->resolveTenant($request);
-
-        $validated = $request->validate([
-            'deputy_user_id' => ['required', 'uuid'],
-            'starts_at' => ['required', 'date'],
-            'ends_at' => ['required', 'date', 'after:starts_at'],
-            'grant_payroll_final' => ['sometimes', 'boolean'],
-            'grant_bank_settlement' => ['sometimes', 'boolean'],
-            'online_pin' => ['required', 'string', 'regex:/^\d{6,8}$/'],
-        ]);
+        $validated = $request->validated();
 
         $pinCheck = $this->pinSecurity->verifyOnlinePin($actor, $validated['online_pin']);
         if (! $pinCheck['ok']) {

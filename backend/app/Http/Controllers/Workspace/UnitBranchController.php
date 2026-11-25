@@ -6,6 +6,11 @@ namespace App\Http\Controllers\Workspace;
 
 use App\Attributes\RequiresPrimaryRead;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Workspace\StoreBranchRequest;
+use App\Http\Requests\Workspace\StoreBusinessUnitRequest;
+use App\Http\Requests\Workspace\UpdateBranchRequest;
+use App\Http\Requests\Workspace\UpdateBusinessUnitRequest;
+use App\Http\Resources\Workspace\BusinessUnitResource;
 use App\Models\Branch;
 use App\Models\BusinessUnit;
 use App\Models\Tenant;
@@ -53,41 +58,16 @@ class UnitBranchController extends Controller
 
         return response()->json([
             'quotas' => $this->quotaService->summaryForTenant($tenant),
-            'business_units' => $units->map(static fn (BusinessUnit $unit): array => [
-                'id' => $unit->id,
-                'name' => $unit->name,
-                'unit_type' => $unit->unit_type,
-                'status' => $unit->status,
-                'created_at' => $unit->created_at?->toIso8601String(),
-                'branches' => $unit->branches->map(static fn (Branch $branch): array => [
-                    'id' => $branch->id,
-                    'business_unit_id' => $branch->business_unit_id,
-                    'code' => $branch->code,
-                    'name' => $branch->name,
-                    'address' => $branch->address,
-                    'phone_number' => $branch->phone_number,
-                    'timezone' => $branch->timezone,
-                    'tax_scheme' => $branch->tax_scheme,
-                    'service_charge_rate' => $branch->service_charge_rate,
-                    'is_tax_inclusive' => $branch->is_tax_inclusive,
-                    'active_modules' => $branch->active_modules ?? [],
-                    'active_roles' => $branch->active_roles ?? [],
-                    'offline_sales_limit_hours' => $branch->offline_sales_limit_hours,
-                    'status' => $branch->status,
-                    'member_count' => (int) ($branchMemberCounts[$branch->id] ?? 0),
-                ])->values()->all(),
-            ])->values()->all(),
+            'business_units' => $units->map(
+                static fn (BusinessUnit $unit): array => (new BusinessUnitResource($unit, $branchMemberCounts))->resolve($request),
+            )->values()->all(),
         ]);
     }
 
-    public function storeUnit(Request $request): JsonResponse
+    public function storeUnit(StoreBusinessUnitRequest $request): JsonResponse
     {
         [$user, $tenant] = $this->resolveTenant($request);
-
-        $validated = $request->validate([
-            'name' => ['required', 'string', 'min:2', 'max:150'],
-            'unit_type' => ['required', 'string', 'in:RETAIL,SERVICES,MANUFACTURING,AGENCY'],
-        ]);
+        $validated = $request->validated();
 
         if (! $this->quotaService->isUnitTypeAllowed($tenant, $validated['unit_type'])) {
             return $this->sodEngine->blockResponse(
@@ -142,16 +122,12 @@ class UnitBranchController extends Controller
         ], Response::HTTP_CREATED);
     }
 
-    public function updateUnit(Request $request, string $unitId): JsonResponse
+    public function updateUnit(UpdateBusinessUnitRequest $request, string $unitId): JsonResponse
     {
         [$user, $tenant] = $this->resolveTenant($request);
 
         $unit = BusinessUnit::where('tenant_id', $tenant->id)->findOrFail($unitId);
-
-        $validated = $request->validate([
-            'name' => ['sometimes', 'string', 'min:2', 'max:150'],
-            'status' => ['sometimes', 'string', 'in:ACTIVE,ARCHIVED'],
-        ]);
+        $validated = $request->validated();
 
         if (($validated['status'] ?? null) === 'ARCHIVED' && $unit->status !== 'ARCHIVED') {
             $activeUnitsCount = BusinessUnit::where('tenant_id', $tenant->id)
@@ -223,25 +199,10 @@ class UnitBranchController extends Controller
         ]);
     }
 
-    public function storeBranch(Request $request): JsonResponse
+    public function storeBranch(StoreBranchRequest $request): JsonResponse
     {
         [$user, $tenant] = $this->resolveTenant($request);
-
-        $validated = $request->validate([
-            'business_unit_id' => ['required', 'uuid'],
-            'code' => ['required', 'string', 'min:2', 'max:32', 'regex:/^[A-Za-z0-9_-]+$/'],
-            'name' => ['required', 'string', 'min:2', 'max:150'],
-            'address' => ['nullable', 'string', 'max:500'],
-            'phone_number' => ['nullable', 'string', 'max:40'],
-            'timezone' => ['required', 'string', 'in:Asia/Jakarta,Asia/Makassar,Asia/Jayapura'],
-            'tax_scheme' => ['sometimes', 'string', 'in:NONE,PPN,PB1'],
-            'service_charge_rate' => ['sometimes', 'numeric', 'min:0', 'max:100'],
-            'is_tax_inclusive' => ['sometimes', 'boolean'],
-            'active_modules' => ['sometimes', 'array'],
-            'active_modules.*' => ['string', 'max:50'],
-            'active_roles' => ['sometimes', 'array'],
-            'active_roles.*' => ['string', 'max:60'],
-        ]);
+        $validated = $request->validated();
 
         if (! $this->quotaService->canAddBranch($tenant)) {
             $quotas = $this->quotaService->summaryForTenant($tenant);
@@ -332,26 +293,12 @@ class UnitBranchController extends Controller
         ], Response::HTTP_CREATED);
     }
 
-    public function updateBranch(Request $request, string $branchId): JsonResponse
+    public function updateBranch(UpdateBranchRequest $request, string $branchId): JsonResponse
     {
         [$user, $tenant] = $this->resolveTenant($request);
 
         $branch = Branch::where('tenant_id', $tenant->id)->findOrFail($branchId);
-
-        $validated = $request->validate([
-            'name' => ['sometimes', 'string', 'min:2', 'max:150'],
-            'address' => ['nullable', 'string', 'max:500'],
-            'phone_number' => ['nullable', 'string', 'max:40'],
-            'timezone' => ['sometimes', 'string', 'in:Asia/Jakarta,Asia/Makassar,Asia/Jayapura'],
-            'tax_scheme' => ['sometimes', 'string', 'in:NONE,PPN,PB1'],
-            'service_charge_rate' => ['sometimes', 'numeric', 'min:0', 'max:100'],
-            'is_tax_inclusive' => ['sometimes', 'boolean'],
-            'active_modules' => ['sometimes', 'array'],
-            'active_modules.*' => ['string', 'max:50'],
-            'active_roles' => ['sometimes', 'array'],
-            'active_roles.*' => ['string', 'max:60'],
-            'status' => ['sometimes', 'string', 'in:ACTIVE,ARCHIVED'],
-        ]);
+        $validated = $request->validated();
 
         if (isset($validated['active_modules'])) {
             $normalizedModules = array_values(array_unique(array_map('strtoupper', $validated['active_modules'])));

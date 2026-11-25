@@ -6,9 +6,11 @@ namespace App\Http\Controllers\Workspace;
 
 use App\Attributes\RequiresPrimaryRead;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Workspace\DuplicateRoleRequest;
+use App\Http\Requests\Workspace\UpdateRoleRequest;
+use App\Http\Resources\Workspace\RoleResource;
 use App\Models\Permission;
 use App\Models\Role;
-use App\Services\Auth\BuiltInRoles;
 use App\Services\Rbac\PermissionCatalog;
 use App\Services\SecurityAuditLogger;
 use App\Services\Sod\SodRuleEngine;
@@ -55,26 +57,13 @@ class RoleController extends Controller
             'subscription_tier' => $tenant->subscription_tier,
             'task_markers' => PermissionCatalog::TASK_MARKERS,
             'permission_catalog' => PermissionCatalog::definitions(),
-            'roles' => $roles->map(static fn (Role $role): array => [
-                'id' => $role->id,
-                'code' => $role->code,
-                'name' => $role->name,
-                'is_built_in' => $role->is_built_in,
-                'base_built_in_code' => $role->base_built_in_code,
-                'member_count' => (int) ($role->users_count ?? 0),
-                'permissions' => $role->permissions->map(static fn (Permission $perm): array => [
-                    'id' => $perm->id,
-                    'code' => $perm->code,
-                    'module' => $perm->module,
-                    'task_marker' => $perm->task_marker,
-                    'label' => $catalogIndexed[$perm->code]['label'] ?? $perm->code,
-                    'is_tenant_exclusive' => (bool) ($catalogIndexed[$perm->code]['is_tenant_exclusive'] ?? false),
-                ])->values()->all(),
-            ])->values()->all(),
+            'roles' => $roles->map(
+                static fn (Role $role): array => (new RoleResource($role, $catalogIndexed))->resolve($request),
+            )->values()->all(),
         ]);
     }
 
-    public function duplicate(Request $request): JsonResponse
+    public function duplicate(DuplicateRoleRequest $request): JsonResponse
     {
         [$user, $tenant] = $this->resolveTenant($request);
         $quotas = $this->quotaService->summaryForTenant($tenant);
@@ -93,12 +82,7 @@ class RoleController extends Controller
             );
         }
 
-        $validated = $request->validate([
-            'base_role_code' => ['required', 'string', 'in:'.implode(',', BuiltInRoles::BRANCH_BUILT_IN_CODES)],
-            'name' => ['required', 'string', 'min:2', 'max:100'],
-            'permission_codes' => ['sometimes', 'array', 'min:1'],
-            'permission_codes.*' => ['string', 'max:100'],
-        ]);
+        $validated = $request->validated();
 
         $baseCode = strtoupper($validated['base_role_code']);
         $permissionCodes = isset($validated['permission_codes'])
@@ -152,11 +136,11 @@ class RoleController extends Controller
         $role->load('permissions');
 
         return response()->json([
-            'role' => $this->formatCustomRole($role),
+            'role' => (new RoleResource($role))->resolve($request),
         ], Response::HTTP_CREATED);
     }
 
-    public function update(Request $request, string $roleId): JsonResponse
+    public function update(UpdateRoleRequest $request, string $roleId): JsonResponse
     {
         [$user, $tenant] = $this->resolveTenant($request);
 
@@ -170,11 +154,7 @@ class RoleController extends Controller
             ], Response::HTTP_FORBIDDEN);
         }
 
-        $validated = $request->validate([
-            'name' => ['sometimes', 'string', 'min:2', 'max:100'],
-            'permission_codes' => ['sometimes', 'array', 'min:1'],
-            'permission_codes.*' => ['string', 'max:100'],
-        ]);
+        $validated = $request->validated();
 
         if (isset($validated['name'])) {
             $role->name = trim($validated['name']);
@@ -229,7 +209,7 @@ class RoleController extends Controller
         $role->load('permissions')->loadCount('users');
 
         return response()->json([
-            'role' => $this->formatCustomRole($role),
+            'role' => (new RoleResource($role))->resolve($request),
         ]);
     }
 
@@ -306,27 +286,6 @@ class RoleController extends Controller
         }
 
         return ['permissions' => $permissions];
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function formatCustomRole(Role $role): array
-    {
-        return [
-            'id' => $role->id,
-            'code' => $role->code,
-            'name' => $role->name,
-            'is_built_in' => false,
-            'base_built_in_code' => $role->base_built_in_code,
-            'member_count' => (int) ($role->users_count ?? 0),
-            'permissions' => $role->permissions->map(static fn (Permission $p): array => [
-                'id' => $p->id,
-                'code' => $p->code,
-                'module' => $p->module,
-                'task_marker' => $p->task_marker,
-            ])->values()->all(),
-        ];
     }
 }
 

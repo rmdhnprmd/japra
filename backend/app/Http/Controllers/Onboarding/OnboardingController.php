@@ -9,6 +9,12 @@ use App\Attributes\RequiresPrimaryRead;
 use App\Data\StructuredBlockPayload;
 use App\Enums\SecurityErrorCode;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Onboarding\OnboardingStep1Request;
+use App\Http\Requests\Onboarding\OnboardingStep2Request;
+use App\Http\Requests\Onboarding\OnboardingStep3Request;
+use App\Http\Requests\Onboarding\OnboardingStep4Request;
+use App\Http\Requests\Onboarding\OnboardingStep5Request;
+use App\Http\Requests\Onboarding\OnboardingStep6Request;
 use App\Models\ApprovalRule;
 use App\Models\Branch;
 use App\Models\BusinessUnit;
@@ -115,22 +121,10 @@ class OnboardingController extends Controller
      * Step 1: Legal Entity, SoD Profile (PT locked STRICT; UMKM supports 1-Approver Fast Setup),
      * Workspace Slug, Online PIN (>= 6 digits), & Optional Auditor Email / NPWP (PRD 13 Step 1).
      */
-    public function step1(Request $request): JsonResponse
+    public function step1(OnboardingStep1Request $request): JsonResponse
     {
         [$user, $tenant] = $this->resolveTenant($request);
-
-        $validated = $request->validate([
-            'entity_type' => ['required', 'string', 'in:UMKM,CV,PT'],
-            'sod_profile' => ['nullable', 'string', 'in:STRICT,LIGHT'],
-            'is_single_approver_mode' => ['sometimes', 'boolean'],
-            'legal_name' => ['required', 'string', 'min:2', 'max:200'],
-            'display_name' => ['required', 'string', 'min:2', 'max:200'],
-            'slug' => ['required', 'string', 'min:3', 'max:80', 'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/'],
-            'default_timezone' => ['required', 'string', 'in:Asia/Jakarta,Asia/Makassar,Asia/Jayapura'],
-            'online_pin' => ['required', 'string', 'regex:/^\d{6,8}$/'],
-            'auditor_email' => ['nullable', 'email', 'max:255'],
-            'npwp' => ['nullable', 'string', 'max:30'],
-        ]);
+        $validated = $request->validated();
 
         // Auditor Email MUST differ from Tenant Admin email (PRD 13 Step 1)
         if (! empty($validated['auditor_email']) && strtolower(trim($validated['auditor_email'])) === strtolower((string) $user->email)) {
@@ -222,14 +216,10 @@ class OnboardingController extends Controller
     /**
      * Step 2: Business Unit & Canonical Industry Type (RETAIL, SERVICES, MANUFACTURING, AGENCY).
      */
-    public function step2(Request $request): JsonResponse
+    public function step2(OnboardingStep2Request $request): JsonResponse
     {
         [$user, $tenant] = $this->resolveTenant($request);
-
-        $validated = $request->validate([
-            'name' => ['required', 'string', 'min:2', 'max:150'],
-            'unit_type' => ['required', 'string', 'in:RETAIL,SERVICES,MANUFACTURING,AGENCY'],
-        ]);
+        $validated = $request->validated();
 
         $unit = BusinessUnit::where('tenant_id', $tenant->id)->orderBy('created_at')->first();
         if ($unit === null) {
@@ -267,7 +257,7 @@ class OnboardingController extends Controller
     /**
      * Step 3: First Branch, Timezone (WIB/WITA/WIT), & Optional Sample Data Toggle (PRD 13 Step 3).
      */
-    public function step3(Request $request): JsonResponse
+    public function step3(OnboardingStep3Request $request): JsonResponse
     {
         [$user, $tenant] = $this->resolveTenant($request);
         $unit = BusinessUnit::where('tenant_id', $tenant->id)->orderBy('created_at')->first();
@@ -280,14 +270,7 @@ class OnboardingController extends Controller
             ], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 
-        $validated = $request->validate([
-            'name' => ['required', 'string', 'min:2', 'max:150'],
-            'code' => ['required', 'string', 'min:2', 'max:32'],
-            'address' => ['nullable', 'string', 'max:500'],
-            'phone_number' => ['nullable', 'string', 'max:40'],
-            'timezone' => ['required', 'string', 'in:Asia/Jakarta,Asia/Makassar,Asia/Jayapura'],
-            'load_sample_data' => ['sometimes', 'boolean'],
-        ]);
+        $validated = $request->validated();
 
         $catalogDefaults = $this->catalog->catalogForUnitType($unit->unit_type);
         $branch = Branch::where('tenant_id', $tenant->id)->orderBy('created_at')->first();
@@ -344,7 +327,7 @@ class OnboardingController extends Controller
      * Step 4: Confirm Active Modules & Branch Roles.
      * On Light 1-Approver mode, auto-populates default 10M/50M approval rules and auto-skips Step 5 -> Step 6 (PRD 13 §2).
      */
-    public function step4(Request $request): JsonResponse
+    public function step4(OnboardingStep4Request $request): JsonResponse
     {
         [$user, $tenant] = $this->resolveTenant($request);
         $unit = BusinessUnit::where('tenant_id', $tenant->id)->orderBy('created_at')->first();
@@ -358,12 +341,7 @@ class OnboardingController extends Controller
             ], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 
-        $validated = $request->validate([
-            'enabled_addons' => ['sometimes', 'array'],
-            'enabled_addons.*' => ['string', 'max:60'],
-            'active_roles' => ['sometimes', 'array'],
-            'active_roles.*' => ['string', 'max:60'],
-        ]);
+        $validated = $request->validated();
 
         $defaults = $this->catalog->catalogForUnitType($unit->unit_type);
         $addons = $validated['enabled_addons'] ?? $defaults['default_addons'];
@@ -402,18 +380,10 @@ class OnboardingController extends Controller
     /**
      * Step 5: Manager Limits & Approval SLA (enforces Hard Cap = 5 x Manager Limit, PRD 13 Step 5).
      */
-    public function step5(Request $request): JsonResponse
+    public function step5(OnboardingStep5Request $request): JsonResponse
     {
         [$user, $tenant] = $this->resolveTenant($request);
-
-        $validated = $request->validate([
-            'preset' => ['required', 'string', 'in:CONSERVATIVE,MODERATE,FLEXIBLE,CONFIGURE_LATER'],
-            'branch_sla_business_days' => ['sometimes', 'integer', 'min:1', 'max:5'],
-            'ta_sla_business_days' => ['sometimes', 'integer', 'min:1', 'max:5'],
-            'overrides' => ['sometimes', 'array'],
-            'overrides.*.transaction_type' => ['required_with:overrides', 'string', 'in:PURCHASE_ORDER,SUPPLIER_BILL,B2B_SALES,POS_VOID,STOCK_ADJUSTMENT'],
-            'overrides.*.manager_limit' => ['required_with:overrides', 'numeric', 'min:500000', 'max:1000000000'],
-        ]);
+        $validated = $request->validated();
 
         $presetConfig = OnboardingCatalogService::MANAGER_LIMIT_PRESETS[$validated['preset']];
         $branchSla = (int) ($validated['branch_sla_business_days'] ?? 1);
@@ -468,23 +438,11 @@ class OnboardingController extends Controller
     /**
      * Step 6: Quick Team Invite (Email or non-email Staff ID/PIN) with instant SoD warnings, or Skip & Invite Later.
      */
-    public function step6(Request $request): JsonResponse
+    public function step6(OnboardingStep6Request $request): JsonResponse
     {
         [$user, $tenant] = $this->resolveTenant($request);
         $branch = Branch::where('tenant_id', $tenant->id)->orderBy('created_at')->first();
-
-        $validated = $request->validate([
-            'skip' => ['sometimes', 'boolean'],
-            'invites' => ['sometimes', 'array', 'max:20'],
-            'invites.*.full_name' => ['required_with:invites', 'string', 'min:2', 'max:150'],
-            'invites.*.auth_mode' => ['required_with:invites', 'string', 'in:email,staff_id'],
-            'invites.*.email' => ['nullable', 'email', 'max:255'],
-            'invites.*.staff_id' => ['nullable', 'string', 'max:60'],
-            'invites.*.password' => ['nullable', 'string', 'min:8', 'max:128'],
-            'invites.*.pos_pin' => ['nullable', 'string', 'regex:/^\d{6}$/'],
-            'invites.*.roles' => ['required_with:invites', 'array', 'min:1'],
-            'invites.*.roles.*' => ['string', 'in:CO_ADMIN,BRANCH_MANAGER,ACCOUNTANT,PURCHASING,WAREHOUSE_STAFF,HR_PAYROLL,SALES_STAFF,PROJECT_STAFF,CASHIER'],
-        ]);
+        $validated = $request->validated();
 
         if ((bool) ($validated['skip'] ?? false)) {
             $tenant->update([

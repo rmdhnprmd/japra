@@ -6,6 +6,11 @@ namespace App\Http\Controllers\Workspace;
 
 use App\Attributes\RequiresPrimaryRead;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Workspace\EvaluateMemberRolesRequest;
+use App\Http\Requests\Workspace\MoveMemberRequest;
+use App\Http\Requests\Workspace\StoreMemberRequest;
+use App\Http\Requests\Workspace\UpdateMemberRequest;
+use App\Http\Resources\Workspace\MemberResource;
 use App\Models\Branch;
 use App\Models\DeputyAssignment;
 use App\Models\Role;
@@ -74,65 +79,22 @@ class MemberController extends Controller
 
         return response()->json([
             'sod_profile' => $tenant->sod_profile,
-            'members' => $members->map(function (User $member) use ($tenant, $openShiftsByUser, $claimsByUser, $activeDeputies): array {
-                $evaluation = $this->roleEvaluator->evaluateRoles($member->roles, $tenant->sod_profile);
-                $shiftRow = $openShiftsByUser->get($member->id);
-                $deputy = $activeDeputies->get($member->id);
-
-                return [
-                    'id' => $member->id,
-                    'full_name' => $member->full_name,
-                    'email' => $member->email,
-                    'staff_id' => $member->staff_id,
-                    'username' => $member->username,
-                    'phone_number' => $member->phone_number,
-                    'status' => $member->status,
-                    'is_mfa_enabled' => $member->is_mfa_enabled,
-                    'has_export_permission' => $member->has_export_permission,
-                    'has_pos_pin' => ! empty($member->pos_pin_hash),
-                    'force_change_credentials' => $member->force_change_credentials,
-                    'context_version' => $member->context_version,
-                    'branch' => $member->branch ? [
-                        'id' => $member->branch->id,
-                        'code' => $member->branch->code,
-                        'name' => $member->branch->name,
-                        'timezone' => $member->branch->timezone,
-                        'business_unit_id' => $member->branch->business_unit_id,
-                        'business_unit_name' => $member->branch->businessUnit?->name,
-                    ] : null,
-                    'roles' => $member->roles->map(static fn (Role $role): array => [
-                        'id' => $role->id,
-                        'code' => $role->code,
-                        'name' => $role->name,
-                        'is_built_in' => $role->is_built_in,
-                        'base_built_in_code' => $role->base_built_in_code,
-                    ])->values()->all(),
-                    'sod_evaluation' => $evaluation,
-                    'has_open_pos_shift' => $shiftRow !== null && (int) $shiftRow->cnt > 0,
-                    'has_open_cover_shift' => $shiftRow !== null && (bool) $shiftRow->has_cover,
-                    'open_shortage_claim_balance' => (string) ($claimsByUser[$member->id] ?? '0.0000'),
-                    'active_deputy' => $deputy ? [
-                        'id' => $deputy->id,
-                        'starts_at' => $deputy->starts_at?->toIso8601String(),
-                        'ends_at' => $deputy->ends_at?->toIso8601String(),
-                        'grant_payroll_final' => $deputy->grant_payroll_final,
-                        'grant_bank_settlement' => $deputy->grant_bank_settlement,
-                    ] : null,
-                ];
+            'members' => $members->map(function (User $member) use ($request, $tenant, $openShiftsByUser, $claimsByUser, $activeDeputies): array {
+                return (new MemberResource(
+                    resource: $member,
+                    sodEvaluation: $this->roleEvaluator->evaluateRoles($member->roles, $tenant->sod_profile),
+                    openShiftRow: $openShiftsByUser->get($member->id),
+                    openShortageClaimBalance: (string) ($claimsByUser[$member->id] ?? '0.0000'),
+                    activeDeputy: $activeDeputies->get($member->id),
+                ))->resolve($request);
             })->values()->all(),
         ]);
     }
 
-    public function evaluateRoles(Request $request): JsonResponse
+    public function evaluateRoles(EvaluateMemberRolesRequest $request): JsonResponse
     {
         [$actor, $tenant] = $this->resolveTenant($request);
-
-        $validated = $request->validate([
-            'role_ids' => ['sometimes', 'array'],
-            'role_ids.*' => ['uuid'],
-            'role_codes' => ['sometimes', 'array'],
-            'role_codes.*' => ['string', 'max:60'],
-        ]);
+        $validated = $request->validated();
 
         $roles = $this->resolveTenantRoles(
             $tenant->id,
@@ -152,26 +114,10 @@ class MemberController extends Controller
         ]);
     }
 
-    public function store(Request $request): JsonResponse
+    public function store(StoreMemberRequest $request): JsonResponse
     {
         [$actor, $tenant] = $this->resolveTenant($request);
-
-        $validated = $request->validate([
-            'full_name' => ['required', 'string', 'min:2', 'max:150'],
-            'branch_id' => ['nullable', 'uuid'],
-            'role_ids' => ['sometimes', 'array'],
-            'role_ids.*' => ['uuid'],
-            'role_codes' => ['sometimes', 'array'],
-            'role_codes.*' => ['string', 'max:60'],
-            'has_export_permission' => ['sometimes', 'boolean'],
-            'credential_method' => ['required', 'string', 'in:EMAIL,DIRECT_STAFF_ID'],
-            'email' => ['nullable', 'email', 'max:255'],
-            'staff_id' => ['nullable', 'string', 'min:2', 'max:60', 'regex:/^[A-Za-z0-9._-]+$/'],
-            'username' => ['nullable', 'string', 'min:2', 'max:80', 'regex:/^[A-Za-z0-9._-]+$/'],
-            'phone_number' => ['nullable', 'string', 'max:40'],
-            'password' => ['required', 'string', 'min:8', 'max:128'],
-            'pos_pin' => ['nullable', 'string', 'regex:/^\d{6}$/'],
-        ]);
+        $validated = $request->validated();
 
         $roles = $this->resolveTenantRoles(
             $tenant->id,
@@ -404,20 +350,12 @@ class MemberController extends Controller
         return response()->json($responseBody, Response::HTTP_CREATED);
     }
 
-    public function update(Request $request, string $memberId): JsonResponse
+    public function update(UpdateMemberRequest $request, string $memberId): JsonResponse
     {
         [$actor, $tenant] = $this->resolveTenant($request);
 
         $member = User::where('tenant_id', $tenant->id)->with('roles')->findOrFail($memberId);
-
-        $validated = $request->validate([
-            'full_name' => ['sometimes', 'string', 'min:2', 'max:150'],
-            'has_export_permission' => ['sometimes', 'boolean'],
-            'role_ids' => ['sometimes', 'array', 'min:1'],
-            'role_ids.*' => ['uuid'],
-            'role_codes' => ['sometimes', 'array', 'min:1'],
-            'role_codes.*' => ['string', 'max:60'],
-        ]);
+        $validated = $request->validated();
 
         $evaluation = null;
         if (isset($validated['role_ids']) || isset($validated['role_codes'])) {
@@ -527,7 +465,7 @@ class MemberController extends Controller
         ]);
     }
 
-    public function move(Request $request, string $memberId): JsonResponse
+    public function move(MoveMemberRequest $request, string $memberId): JsonResponse
     {
         [$actor, $tenant] = $this->resolveTenant($request);
 
@@ -543,14 +481,7 @@ class MemberController extends Controller
             ], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 
-        $validated = $request->validate([
-            'destination_branch_id' => ['required', 'uuid'],
-            'role_ids' => ['sometimes', 'array', 'min:1'],
-            'role_ids.*' => ['uuid'],
-            'role_codes' => ['sometimes', 'array', 'min:1'],
-            'role_codes.*' => ['string', 'max:60'],
-            'online_pin' => ['required', 'string', 'regex:/^\d{6,8}$/'],
-        ]);
+        $validated = $request->validated();
 
         // 1. Pre-check Guard (POS Shift & Cover Shift)
         $blockers = $this->detectMoveBlockers($tenant->id, $member->id);
