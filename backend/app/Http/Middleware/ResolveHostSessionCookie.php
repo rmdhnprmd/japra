@@ -31,9 +31,22 @@ class ResolveHostSessionCookie
         $adminHosts = config('japra.hosts.admin', []);
         $isAdminHost = in_array($host, $adminHosts, true);
 
+        /** @var list<string> $posHosts */
+        $posHosts = config('japra.hosts.pos', []);
+        $origin = strtolower((string) $request->headers->get('Origin', ''));
+        $referer = strtolower((string) $request->headers->get('Referer', ''));
+        $surfaceHeader = strtolower((string) $request->header('X-Japra-Surface', ''));
+        $isPosSurface = $surfaceHeader === 'pos'
+            || in_array($host, $posHosts, true)
+            || str_contains($origin, ':3001')
+            || str_contains($referer, ':3001')
+            || str_contains($origin, 'pos.japra.');
+
         $cookieName = $isAdminHost
             ? (string) config('japra.cookies.admin', 'japra_admin_session')
-            : (string) config('japra.cookies.erp', 'japra_erp_session');
+            : ($isPosSurface
+                ? (string) config('japra.cookies.pos', 'japra_pos_session')
+                : (string) config('japra.cookies.erp', 'japra_erp_session'));
 
         $sameSite = $isAdminHost ? 'strict' : 'lax';
         $lifetime = $isAdminHost

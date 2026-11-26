@@ -12,6 +12,8 @@ use Illuminate\Support\Facades\Hash;
  */
 final class PinSecurityService
 {
+    public const PBKDF2_ITERATIONS = 600000;
+
     /** @var list<string> */
     private const BLOCKED_WEAK_PINS = [
         '000000',
@@ -96,6 +98,42 @@ final class PinSecurityService
         }
 
         return ['ok' => true];
+    }
+
+    /**
+     * Generates synchronized bcrypt + PBKDF2-HMAC-SHA256 (>= 600,000 iterations) verifier attributes
+     * for online and offline Web Crypto POS PIN verification (PRD 04 & Tech 06 §3.1).
+     *
+     * @return array{
+     *     pos_pin_hash: string,
+     *     pos_pin_pbkdf2_hash: string,
+     *     pos_pin_pbkdf2_salt: string,
+     *     pos_pin_pbkdf2_iterations: int,
+     *     pos_pin_rotated_at: \Illuminate\Support\Carbon
+     * }
+     */
+    public function makePosPinAttributes(string $pin): array
+    {
+        $salt = bin2hex(random_bytes(16));
+        $iterations = self::PBKDF2_ITERATIONS;
+        $pbkdf2 = hash_pbkdf2('sha256', $pin, $salt, $iterations, 64, false);
+
+        return [
+            'pos_pin_hash' => Hash::make($pin),
+            'pos_pin_pbkdf2_hash' => $pbkdf2,
+            'pos_pin_pbkdf2_salt' => $salt,
+            'pos_pin_pbkdf2_iterations' => $iterations,
+            'pos_pin_rotated_at' => now(),
+        ];
+    }
+
+    public function verifyPosPin(User $user, string $pin): bool
+    {
+        if (empty($user->pos_pin_hash)) {
+            return false;
+        }
+
+        return Hash::check($pin, (string) $user->pos_pin_hash);
     }
 }
 

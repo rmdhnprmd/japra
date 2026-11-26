@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace App\Services\Approvals;
 
 use App\Actions\Inventory\PostApprovedOpnameAction;
+use App\Actions\Pos\ManagePosShiftAction;
+use App\Actions\Pos\PosAnomalyAndQuarantineAction;
+use App\Actions\Pos\PosSyncResolutionAction;
+use App\Actions\Pos\PosVoidAndRefundAction;
 use App\Actions\Sales\ManageSalesOrderAction;
 use App\Models\ApprovalItem;
 use App\Models\BranchTransfer;
@@ -57,6 +61,10 @@ final class ApprovalOutcomeDispatcher
             'CUSTOMER_CREDIT_LIMIT' => $this->handleCustomerCreditLimit($item, $outcome),
             'CREDIT_NOTE' => $this->handleCreditNote($item, $outcome, $actor),
             'PAYROLL_FINAL' => $this->container->make(PayrollApprovalOutcomeHandler::class)->handle($item, $outcome, $actor, $input, $ipAddress),
+            'POS_REFUND' => $this->container->make(PosVoidAndRefundAction::class)->applyApprovedRefund($item, $outcome, $actor),
+            'POS_COVER_SHIFT_VARIANCE' => $outcome === 'APPROVED' ? $this->container->make(ManagePosShiftAction::class)->applyApprovedCoverShiftVariance($item, $actor) : null,
+            'POS_SYNC_FAILED_COVER_SHIFT' => $this->container->make(PosSyncResolutionAction::class)->applyApprovedCoverShiftSyncResolution($item, $outcome, $actor),
+            'POS_QUARANTINE_RECONCILE' => $this->container->make(PosAnomalyAndQuarantineAction::class)->applyApprovedQuarantineReconcile($item, $outcome, $actor),
             default => null,
         };
     }

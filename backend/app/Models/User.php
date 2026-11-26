@@ -30,6 +30,10 @@ use Symfony\Component\Uid\Uuid;
     'password_hash',
     'online_pin_hash',
     'pos_pin_hash',
+    'pos_pin_pbkdf2_hash',
+    'pos_pin_pbkdf2_salt',
+    'pos_pin_pbkdf2_iterations',
+    'pos_pin_rotated_at',
     'pin_verifiers_version',
     'is_mfa_enabled',
     'mfa_secret',
@@ -44,7 +48,7 @@ use Symfony\Component\Uid\Uuid;
     'context_version',
     'status',
 ])]
-#[Hidden(['password_hash', 'online_pin_hash', 'pos_pin_hash', 'mfa_secret', 'mfa_recovery_codes', 'remember_token'])]
+#[Hidden(['password_hash', 'online_pin_hash', 'pos_pin_hash', 'pos_pin_pbkdf2_hash', 'pos_pin_pbkdf2_salt', 'mfa_secret', 'mfa_recovery_codes', 'remember_token'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
@@ -83,10 +87,12 @@ class User extends Authenticatable
             'force_change_credentials' => 'boolean',
             'has_export_permission' => 'boolean',
             'pin_verifiers_version' => 'integer',
+            'pos_pin_pbkdf2_iterations' => 'integer',
             'context_version' => 'integer',
             'online_pin_failed_attempts' => 'integer',
             'mfa_recovery_codes' => 'array',
             'online_pin_locked_until' => 'datetime',
+            'pos_pin_rotated_at' => 'datetime',
             'email_verified_at' => 'datetime',
             'last_active_at' => 'datetime',
         ];

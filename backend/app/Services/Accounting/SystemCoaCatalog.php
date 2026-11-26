@@ -16,6 +16,8 @@ final class SystemCoaCatalog
 
     public const BANK = '1102';
 
+    public const XENDIT_CLEARING = '1103';
+
     public const AR = '1120';
 
     public const INVENTORY = '1130';
@@ -26,6 +28,8 @@ final class SystemCoaCatalog
 
     public const EMPLOYEE_RECEIVABLE = '1145';
 
+    public const POS_DEVICE_LOSS_SUSPENSE = '1146';
+
     public const VAT_INPUT = '1150';
 
     public const INTERBRANCH_DUE_FROM = '1190';
@@ -35,6 +39,10 @@ final class SystemCoaCatalog
     public const GRN_CLEARING = '2105';
 
     public const VAT_OUTPUT = '2110';
+
+    public const CUSTOMER_OVERPAYMENT_LIABILITY = '2115';
+
+    public const DISPUTED_OFFLINE_SUSPENSE = '2116';
 
     public const PAYROLL_PAYABLE = '2120';
 
@@ -52,6 +60,10 @@ final class SystemCoaCatalog
 
     public const SALES_RETURNS = '4102';
 
+    public const POS_PROMOTIONAL_DISCOUNT = '4103';
+
+    public const OTHER_INCOME = '4201';
+
     public const COGS = '5101';
 
     public const COGS_VARIANCE = '5102';
@@ -63,6 +75,8 @@ final class SystemCoaCatalog
     public const OPERATING_EXPENSE = '6102';
 
     public const BAD_DEBT_EXPENSE = '6105';
+
+    public const CASH_SHORTAGE_EXPENSE = '6106';
 
     public const SALARY_EXPENSE = '6201';
 
@@ -76,16 +90,20 @@ final class SystemCoaCatalog
         return [
             self::CASH => ['name' => 'Kas Cabang', 'type' => 'ASSET', 'interbranch' => false],
             self::BANK => ['name' => 'Bank Operasional', 'type' => 'ASSET', 'interbranch' => false],
+            self::XENDIT_CLEARING => ['name' => 'Kliring Xendit / Payment Gateway', 'type' => 'ASSET', 'interbranch' => false],
             self::AR => ['name' => 'Piutang Usaha', 'type' => 'ASSET', 'interbranch' => false],
             self::INVENTORY => ['name' => 'Persediaan Barang Dagang', 'type' => 'ASSET', 'interbranch' => false],
             self::GOODS_IN_TRANSIT => ['name' => 'Persediaan Dalam Perjalanan', 'type' => 'ASSET', 'interbranch' => false],
             self::LOGISTICS_CLAIM => ['name' => 'Piutang Klaim Logistik / Ekspedisi', 'type' => 'ASSET', 'interbranch' => false],
             self::EMPLOYEE_RECEIVABLE => ['name' => 'Piutang Karyawan (Klaim Kasir)', 'type' => 'ASSET', 'interbranch' => false],
+            self::POS_DEVICE_LOSS_SUSPENSE => ['name' => 'Unreconciled POS Device Loss / Suspense', 'type' => 'ASSET', 'interbranch' => false],
             self::VAT_INPUT => ['name' => 'PPN Masukan', 'type' => 'ASSET', 'interbranch' => false],
             self::INTERBRANCH_DUE_FROM => ['name' => 'Piutang Antar Cabang (Due From)', 'type' => 'ASSET', 'interbranch' => true],
             self::AP => ['name' => 'Utang Usaha', 'type' => 'LIABILITY', 'interbranch' => false],
             self::GRN_CLEARING => ['name' => 'Utang Penerimaan Belum Ditagih (GRN Clearing)', 'type' => 'LIABILITY', 'interbranch' => false],
             self::VAT_OUTPUT => ['name' => 'Utang Pajak / PPN Keluaran', 'type' => 'LIABILITY', 'interbranch' => false],
+            self::CUSTOMER_OVERPAYMENT_LIABILITY => ['name' => 'Kewajiban Kelebihan Bayar Pembeli', 'type' => 'LIABILITY', 'interbranch' => false],
+            self::DISPUTED_OFFLINE_SUSPENSE => ['name' => 'Disputed Offline POS Transactions / Suspense', 'type' => 'LIABILITY', 'interbranch' => false],
             self::PAYROLL_PAYABLE => ['name' => 'Hutang Gaji Tertunda', 'type' => 'LIABILITY', 'interbranch' => false],
             self::PPH21_PAYABLE => ['name' => 'Hutang PPh 21 Karyawan', 'type' => 'LIABILITY', 'interbranch' => false],
             self::BPJS_PAYABLE => ['name' => 'Hutang Iuran BPJS', 'type' => 'LIABILITY', 'interbranch' => false],
@@ -94,12 +112,15 @@ final class SystemCoaCatalog
             self::OPENING_BALANCE_EQUITY => ['name' => 'Opening Balance Equity', 'type' => 'EQUITY', 'interbranch' => false],
             self::SALES_REVENUE => ['name' => 'Pendapatan Penjualan', 'type' => 'REVENUE', 'interbranch' => false],
             self::SALES_RETURNS => ['name' => 'Retur & Potongan Penjualan', 'type' => 'REVENUE', 'interbranch' => false],
+            self::POS_PROMOTIONAL_DISCOUNT => ['name' => 'Diskon Promosi & Penyesuaian POS', 'type' => 'REVENUE', 'interbranch' => false],
+            self::OTHER_INCOME => ['name' => 'Pendapatan Lain-Lain (Selisih Lebih Kas)', 'type' => 'REVENUE', 'interbranch' => false],
             self::COGS => ['name' => 'Harga Pokok Penjualan (COGS)', 'type' => 'COGS', 'interbranch' => false],
             self::COGS_VARIANCE => ['name' => 'Selisih HPP / COGS Variance', 'type' => 'COGS', 'interbranch' => false],
             self::INVENTORY_SHRINKAGE => ['name' => 'Selisih & Susut Persediaan', 'type' => 'COGS', 'interbranch' => false],
-            self::BANK_ADMIN_EXPENSE => ['name' => 'Beban Administrasi Bank', 'type' => 'EXPENSE', 'interbranch' => false],
+            self::BANK_ADMIN_EXPENSE => ['name' => 'Beban Administrasi Bank & MDR', 'type' => 'EXPENSE', 'interbranch' => false],
             self::OPERATING_EXPENSE => ['name' => 'Beban Operasional Umum', 'type' => 'EXPENSE', 'interbranch' => false],
             self::BAD_DEBT_EXPENSE => ['name' => 'Beban Piutang Tak Tertagih', 'type' => 'EXPENSE', 'interbranch' => false],
+            self::CASH_SHORTAGE_EXPENSE => ['name' => 'Beban Selisih Kurang Kas', 'type' => 'EXPENSE', 'interbranch' => false],
             self::SALARY_EXPENSE => ['name' => 'Beban Gaji & Tunjangan', 'type' => 'EXPENSE', 'interbranch' => false],
             self::BPJS_EMPLOYER_EXPENSE => ['name' => 'Beban BPJS Perusahaan', 'type' => 'EXPENSE', 'interbranch' => false],
         ];

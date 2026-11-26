@@ -27,6 +27,7 @@ class EnsureWorkspaceStatus
         'api/workspace/branches',
         'api/system/export',
         'api/profile/security',
+        'api/pos/import-backup',
     ];
 
     /** @var list<string> */
@@ -34,6 +35,8 @@ class EnsureWorkspaceStatus
         'api/auth/logout',
         'api/profile/security',
         'api/workspace/billing',
+        'api/pos/import-backup',
+        'api/pos/heartbeat',
     ];
 
     public function __construct(
@@ -62,7 +65,9 @@ class EnsureWorkspaceStatus
                 return $next($request);
             }
 
-            if (! $user->isTenantAdmin() || ! $this->matchesAnyPrefix($path, self::HARD_SUSPENDED_TA_ALLOWED_PREFIXES)) {
+            $isForceCloseWhileHardSuspended = preg_match('#^api/pos/devices/[^/]+/force-close-shift$#', $path) === 1;
+
+            if (! $user->isTenantAdmin() || (! $isForceCloseWhileHardSuspended && ! $this->matchesAnyPrefix($path, self::HARD_SUSPENDED_TA_ALLOWED_PREFIXES))) {
                 return $this->sodEngine->blockResponse(
                     payload: $this->sodEngine->subscriptionHardSuspended($tenant),
                     httpStatus: Response::HTTP_FORBIDDEN,
@@ -79,8 +84,9 @@ class EnsureWorkspaceStatus
         if ($tenant->status === 'SUSPENDED_READ_ONLY' && ! $isReadMethod) {
             // PRD 03 §6.3 item 3: Reject and Request Changes remain open for queue cleanup during Read-Only suspension
             $isApprovalCleanupAction = preg_match('#^api/approvals/[^/]+/(reject|request-changes)$#', $path) === 1;
+            $isPosShiftCloseAction = preg_match('#^api/pos/(shifts/[^/]+/close|devices/[^/]+/force-close-shift)$#', $path) === 1;
 
-            if (! $isApprovalCleanupAction && ! $this->matchesAnyPrefix($path, self::READ_ONLY_MUTATION_WHITELIST)) {
+            if (! $isApprovalCleanupAction && ! $isPosShiftCloseAction && ! $this->matchesAnyPrefix($path, self::READ_ONLY_MUTATION_WHITELIST)) {
                 $user->loadMissing('roles');
 
                 return $this->sodEngine->blockResponse(

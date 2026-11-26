@@ -96,7 +96,7 @@ class ProfileSecurityController extends Controller
             ], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 
-        $user->pos_pin_hash = Hash::make($validated['new_pos_pin']);
+        $user->forceFill($this->pinSecurity->makePosPinAttributes($validated['new_pos_pin']));
         $user->pin_verifiers_version = (int) $user->pin_verifiers_version + 1;
         $user->force_change_credentials = false;
         $user->save();

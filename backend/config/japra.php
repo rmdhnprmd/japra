@@ -18,6 +18,7 @@ return [
     'cookies' => [
         'erp' => env('JAPRA_ERP_SESSION_COOKIE', 'japra_erp_session'),
         'admin' => env('JAPRA_ADMIN_SESSION_COOKIE', 'japra_admin_session'),
+        'pos' => env('JAPRA_POS_SESSION_COOKIE', 'japra_pos_session'),
     ],
 
     'idle_timeout_minutes' => [

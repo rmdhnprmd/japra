@@ -163,7 +163,7 @@ final class ResetStaffCredentialsAction
             }
 
             if ($newPosPin !== null) {
-                $updates['pos_pin_hash'] = Hash::make($newPosPin);
+                $updates = array_merge($updates, $this->pinSecurity->makePosPinAttributes($newPosPin));
                 $updates['pin_verifiers_version'] = (int) $targetUser->pin_verifiers_version + 1;
             }
 

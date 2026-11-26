@@ -201,6 +201,10 @@ final class CreateMemberAction
             $evaluation,
             $ipAddress,
         ): User {
+            $pinAttrs = $posPin !== null
+                ? $this->pinSecurity->makePosPinAttributes((string) $posPin)
+                : [];
+
             $member = User::create([
                 'id' => Uuid::v7()->toRfc4122(),
                 'tenant_id' => $tenant->id,
@@ -211,7 +215,11 @@ final class CreateMemberAction
                 'username' => $username,
                 'phone_number' => $validated['phone_number'] ?? null,
                 'password_hash' => Hash::make($password),
-                'pos_pin_hash' => $posPin !== null ? Hash::make($posPin) : null,
+                'pos_pin_hash' => $pinAttrs['pos_pin_hash'] ?? null,
+                'pos_pin_pbkdf2_hash' => $pinAttrs['pos_pin_pbkdf2_hash'] ?? null,
+                'pos_pin_pbkdf2_salt' => $pinAttrs['pos_pin_pbkdf2_salt'] ?? null,
+                'pos_pin_pbkdf2_iterations' => $pinAttrs['pos_pin_pbkdf2_iterations'] ?? 600000,
+                'pos_pin_rotated_at' => $pinAttrs['pos_pin_rotated_at'] ?? null,
                 'has_export_permission' => $hasExportPermission,
                 'force_change_credentials' => $method === 'DIRECT_STAFF_ID',
                 'status' => 'ACTIVE',

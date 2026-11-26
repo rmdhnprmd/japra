@@ -27,7 +27,14 @@ use App\Http\Controllers\Inventory\StockMovementController;
 use App\Http\Controllers\Inventory\StockOpnameController;
 use App\Http\Controllers\Onboarding\OnboardingController;
 use App\Http\Controllers\Platform\PlatformComplianceController;
+use App\Http\Controllers\Pos\PosDeviceController;
+use App\Http\Controllers\Pos\PosOrderAndCheckoutController;
+use App\Http\Controllers\Pos\PosResolutionController;
+use App\Http\Controllers\Pos\PosShiftController;
+use App\Http\Controllers\Pos\PosSyncController;
+use App\Http\Controllers\Pos\PosTerminalController;
 use App\Http\Controllers\Profile\ProfileSecurityController;
+use App\Http\Controllers\Webhooks\XenditWebhookController;
 use App\Http\Controllers\Purchasing\GrnController;
 use App\Http\Controllers\Purchasing\PurchaseOrderController;
 use App\Http\Controllers\Purchasing\SupplierBillController;
@@ -60,6 +67,9 @@ Route::prefix('public/auditor-oversight')->group(function (): void {
     Route::post('/{token}/decide', [AuditorOversightController::class, 'decide'])
         ->middleware(['throttle:tier0-public']);
 });
+
+// Global Non-RLS Xendit Payment Webhook (X-CALLBACK-TOKEN verified)
+Route::post('/webhooks/xendit', [XenditWebhookController::class, 'receive']);
 
 // Path 1 & Path 2: Tenant Portal Authentication (app.japra.com)
 Route::prefix('auth')->group(function (): void {
@@ -315,6 +325,55 @@ Route::prefix('profile/security')
         Route::post('/online-pin', [ProfileSecurityController::class, 'updateOnlinePin']);
         Route::post('/mfa/setup', [ProfileSecurityController::class, 'setupMfa']);
         Route::post('/mfa/enable', [ProfileSecurityController::class, 'enableMfa']);
+    });
+
+// Sprint 5: POS Terminal, Offline Sync Engine, Dynamic QRIS & ERP Resolution Center
+Route::post('/pos/auth/exchange-handoff', [PosTerminalController::class, 'exchangeHandoff']);
+
+Route::prefix('pos')
+    ->middleware(['auth:sanctum,web', 'tenant.scope', 'workspace.status'])
+    ->group(function (): void {
+        // Device Pairing, Sandbox Provisioning, EOEK Rotation & Force Decommission
+        Route::get('/devices', [PosDeviceController::class, 'index']);
+        Route::post('/devices/pair', [PosDeviceController::class, 'pair']);
+        Route::post('/devices/sandbox', [PosDeviceController::class, 'provisionSandbox']);
+        Route::post('/devices/{deviceId}/rotate-eoek', [PosDeviceController::class, 'rotateEoek']);
+        Route::post('/devices/{deviceId}/force-decommission', [PosDeviceController::class, 'forceDecommission'])->middleware('idempotent');
+        Route::post('/devices/{deviceId}/force-close-shift', [PosShiftController::class, 'forceCloseByDevice'])->middleware('idempotent');
+
+        // Terminal Session Bootstrap, Heartbeat & CRM Lookup
+        Route::get('/bootstrap', [PosTerminalController::class, 'bootstrap']);
+        Route::post('/heartbeat', [PosTerminalController::class, 'heartbeat']);
+        Route::get('/crm/customers', [PosTerminalController::class, 'lookupCustomers']);
+
+        // Shifts, Cover Shift, Cash In/Out & Blind Cash Count
+        Route::get('/shifts', [PosShiftController::class, 'index']);
+        Route::post('/shifts/open', [PosShiftController::class, 'open'])->middleware('idempotent');
+        Route::post('/shifts/{shiftId}/cash-movement', [PosShiftController::class, 'cashMovement'])->middleware('idempotent');
+        Route::post('/shifts/{shiftId}/close', [PosShiftController::class, 'close'])->middleware('idempotent');
+
+        // Durable Offline Sync Inbox & Batch Status
+        Route::get('/sync/inbox', [PosSyncController::class, 'inbox']);
+        Route::post('/sync', [PosSyncController::class, 'sync']);
+        Route::get('/sync/batch/{batchId}', [PosSyncController::class, 'batchStatus']);
+        Route::post('/sync/failed-items/{itemId}/resolve', [PosResolutionController::class, 'resolveFailedItem'])->middleware('idempotent');
+
+        // Dynamic QRIS Checkout, Receipts, Same-Shift Void & Cross-Shift Refund
+        Route::get('/orders', [PosOrderAndCheckoutController::class, 'index']);
+        Route::post('/checkout-intents/qris', [PosOrderAndCheckoutController::class, 'createQrisIntent'])->middleware('idempotent');
+        Route::get('/checkout-intents/{intentId}', [PosOrderAndCheckoutController::class, 'checkIntentStatus']);
+        Route::post('/orders/{orderId}/void', [PosOrderAndCheckoutController::class, 'voidOrder'])->middleware('idempotent');
+        Route::get('/refunds', [PosOrderAndCheckoutController::class, 'listRefunds']);
+        Route::post('/refunds', [PosOrderAndCheckoutController::class, 'submitRefund'])->middleware('idempotent');
+
+        // Anomaly Audits, Concurrent Opname Reviews, Backup Import & Quarantine Reconciliation
+        Route::get('/anomalies', [PosResolutionController::class, 'listAnomalies']);
+        Route::post('/anomalies/{auditId}/resolve', [PosResolutionController::class, 'resolveAnomaly'])->middleware('idempotent');
+        Route::get('/opname-reviews', [PosResolutionController::class, 'listOpnameReviews']);
+        Route::post('/opname-reviews/{reviewId}/resolve', [PosResolutionController::class, 'resolveOpnameReview'])->middleware('idempotent');
+        Route::post('/import-backup', [PosResolutionController::class, 'importBackup'])->middleware('idempotent');
+        Route::get('/quarantined-batches', [PosResolutionController::class, 'listQuarantinedBatches']);
+        Route::post('/quarantined-batches/{batchId}/reconcile', [PosResolutionController::class, 'reconcileQuarantinedBatch'])->middleware('idempotent');
     });
 
 // Path 3: Isolated Super Admin Platform Console (admin.japra.com ONLY)

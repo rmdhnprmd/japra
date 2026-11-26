@@ -11,7 +11,7 @@ return [
         static fn (string $origin): string => trim($origin),
         explode(',', (string) env(
             'CORS_ALLOWED_ORIGINS',
-            'http://localhost:3000,http://127.0.0.1:3000,http://app.japra.local:3000,http://admin.japra.local:3000,http://pos.japra.local:3001,https://app.japra.com,https://admin.japra.com,https://pos.japra.com,https://japra.com'
+            'http://localhost:3000,http://127.0.0.1:3000,http://localhost:3001,http://127.0.0.1:3001,http://app.japra.local:3000,http://admin.japra.local:3000,http://pos.japra.local:3001,https://app.japra.com,https://admin.japra.com,https://pos.japra.com,https://japra.com'
         )),
     ))),
 
