@@ -92,12 +92,17 @@ export function PostLoginPreviewSkeleton() {
         ))}
       </div>
 
-      <div className="flex flex-wrap gap-2.5">
-        <div className="flex min-h-10 flex-1 items-center justify-center rounded-lg bg-accent/25 px-3.5">
+      <div className="space-y-2.5">
+        <div className="flex min-h-10 w-full items-center justify-center rounded-lg bg-accent/25 px-4">
           <SkeletonBlock className="h-3.5 w-36 bg-white/35" />
         </div>
-        <div className="flex min-h-10 w-28 items-center justify-center rounded-lg border border-line-strong bg-surface px-3.5">
-          <SkeletonBlock className="h-3.5 w-16" />
+        <div className="grid grid-cols-2 gap-2.5">
+          <div className="flex min-h-10 items-center justify-center rounded-lg border border-line-strong bg-surface px-3.5">
+            <SkeletonBlock className="h-3.5 w-16" />
+          </div>
+          <div className="flex min-h-10 items-center justify-center rounded-lg border border-line-strong bg-surface px-3.5">
+            <SkeletonBlock className="h-3.5 w-20" />
+          </div>
         </div>
       </div>
     </div>

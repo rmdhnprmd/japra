@@ -5,6 +5,7 @@ import {
   FileSearch,
   Inbox,
   KeyRound,
+  MonitorSmartphone,
   ShieldCheck,
   SlidersHorizontal,
   Users,
@@ -23,6 +24,14 @@ interface QuickModuleCard {
 }
 
 const QUICK_MODULES: QuickModuleCard[] = [
+  {
+    href: "/pos",
+    title: "Point of Sale",
+    description: "Pairing terminal DPoP, EOEK 16-karakter, Sync Resolution Center, & pemulihan backup.",
+    cta: "Buka POS Hub",
+    icon: MonitorSmartphone,
+    tone: "accent",
+  },
   {
     href: "/approvals",
     title: "Approval Inbox",

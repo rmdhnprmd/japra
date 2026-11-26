@@ -24,6 +24,8 @@ export interface DdnsNavSubItem {
   key: string;
   label: string;
   href: string;
+  locked?: boolean;
+  lockedReason?: string;
 }
 
 export interface DdnsNavItem {
@@ -32,6 +34,7 @@ export interface DdnsNavItem {
   href: string;
   icon: DdnsNavIcon;
   badge?: "Upgrade" | "Sprint 2B" | "Sprint 3+";
+  pillLabel?: string;
   locked?: boolean;
   lockedReason?: string;
   implemented?: boolean;

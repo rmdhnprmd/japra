@@ -2,6 +2,7 @@
 
 import type { BusinessUnitSummaryDto } from "@japra/api-contract";
 import { Archive, RotateCcw } from "lucide-react";
+import Link from "next/link";
 
 interface UnitsTreeListProps {
   units: BusinessUnitSummaryDto[];
@@ -96,16 +97,24 @@ export function UnitsTreeList({
                       ))}
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    disabled={isPending}
-                    onClick={() =>
-                      onToggleBranchStatus(branch.id, branch.status === "ACTIVE" ? "ARCHIVED" : "ACTIVE")
-                    }
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-line px-2.5 py-1.5 text-[11px] font-medium text-muted hover:border-line-strong hover:text-ink"
-                  >
-                    {branch.status === "ACTIVE" ? "Arsipkan" : "Pulihkan"}
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <Link
+                      href="/pos?tab=devices"
+                      className="inline-flex items-center rounded-lg border border-line px-2.5 py-1.5 font-mono text-[11px] font-medium text-accent hover:border-accent/50"
+                    >
+                      POS Devices
+                    </Link>
+                    <button
+                      type="button"
+                      disabled={isPending}
+                      onClick={() =>
+                        onToggleBranchStatus(branch.id, branch.status === "ACTIVE" ? "ARCHIVED" : "ACTIVE")
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-line px-2.5 py-1.5 text-[11px] font-medium text-muted hover:border-line-strong hover:text-ink"
+                    >
+                      {branch.status === "ACTIVE" ? "Arsipkan" : "Pulihkan"}
+                    </button>
+                  </div>
                 </div>
               ))
             )}

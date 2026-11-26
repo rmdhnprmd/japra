@@ -28,6 +28,7 @@ import { TopSystemBannerBar } from "./header/TopSystemBannerBar";
 interface ErpHeaderProps {
   context: WorkspaceContextDto;
   selectedScope: SelectedScope;
+  currentSearch?: string;
   sidebarCollapsed: boolean;
   onToggleSidebar: () => void;
   onOpenMobileMenu: () => void;
@@ -38,6 +39,7 @@ interface ErpHeaderProps {
 export function ErpHeader({
   context,
   selectedScope,
+  currentSearch = "",
   sidebarCollapsed,
   onToggleSidebar,
   onOpenMobileMenu,
@@ -47,7 +49,7 @@ export function ErpHeader({
   const pathname = usePathname();
   const banners = resolveTopSystemBanners(context);
   const groups = buildDdnsNavigation(context, selectedScope);
-  const breadcrumb = resolveErpBreadcrumb(groups, pathname);
+  const breadcrumb = resolveErpBreadcrumb(groups, pathname, currentSearch);
   const scopeMeta = resolveScopeMeta(context, selectedScope);
 
   return (

@@ -14,6 +14,7 @@ import { InventorySubNav } from "@/components/erp/inventory/InventorySubNav";
 import { MovementsTable } from "@/components/erp/inventory/MovementsTable";
 import { ErpFeedbackAlerts } from "@/components/erp/shared/ErpFeedbackAlerts";
 import { ErpPageHeader } from "@/components/erp/shared/ErpPageHeader";
+import { ErpTabBar } from "@/components/erp/shared/ErpTabBar";
 import { useErpFeedback } from "@/components/erp/shared/useErpFeedback";
 import {
   dispatchDeliveryOrder,
@@ -149,26 +150,19 @@ function InventoryMovementsContent() {
 
       <InventorySubNav />
 
-      <div className="flex flex-wrap gap-2 border-b border-line pb-2">
-        <button
-          type="button"
-          onClick={() => setTab("movements")}
-          className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
-            tab === "movements" ? "bg-ink text-bg" : "text-muted hover:text-ink"
-          }`}
-        >
-          Stock Ledger Movements
-        </button>
-        <button
-          type="button"
-          onClick={() => setTab("delivery-orders")}
-          className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
-            tab === "delivery-orders" ? "bg-ink text-bg" : "text-muted hover:text-ink"
-          }`}
-        >
-          Outbound Delivery Orders &amp; Returns ({deliverableSos.length} Ready)
-        </button>
-      </div>
+      <ErpTabBar
+        ariaLabel="Inventory movements sections"
+        activeKey={tab}
+        onChange={setTab}
+        items={[
+          { key: "movements", label: "Stock Ledger Movements" },
+          {
+            key: "delivery-orders",
+            label: "Outbound Delivery Orders & Returns",
+            count: deliverableSos.length,
+          },
+        ]}
+      />
 
       <ErpFeedbackAlerts
         blockPayload={feedback.blockPayload}

@@ -8,4 +8,8 @@ export type {
 } from "./nav/types";
 export { buildDdnsNavigation, resolveRoleAccentVar } from "./nav/buildDdnsNav";
 export { resolveSidebarStatusCard, resolveTopSystemBanners } from "./nav/banners";
-export { resolveErpBreadcrumb, resolveScopeMeta } from "./nav/scopeMeta";
+export {
+  isNavSubItemActive,
+  resolveErpBreadcrumb,
+  resolveScopeMeta,
+} from "./nav/scopeMeta";

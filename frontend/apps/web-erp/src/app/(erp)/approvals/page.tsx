@@ -8,19 +8,34 @@ import type {
 } from "@japra/api-contract";
 import { CheckCheck, ExternalLink, Plus, RefreshCw } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useState, useTransition } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useState, useTransition } from "react";
 import { ApprovalDetailDrawer } from "@/components/erp/approvals/ApprovalDetailDrawer";
 import { ApprovalsTable } from "@/components/erp/approvals/ApprovalsTable";
 import { BulkApproveSummary } from "@/components/erp/approvals/BulkApproveSummary";
 import { SubmitApprovalModal } from "@/components/erp/approvals/SubmitApprovalModal";
 import { ErpFeedbackAlerts } from "@/components/erp/shared/ErpFeedbackAlerts";
 import { ErpPageHeader } from "@/components/erp/shared/ErpPageHeader";
+import { ErpStatusBox } from "@/components/erp/shared/ErpStatusBox";
+import { ErpTabBar } from "@/components/erp/shared/ErpTabBar";
 import { useErpFeedback } from "@/components/erp/shared/useErpFeedback";
 import { useWorkspaceContext } from "@/components/erp/WorkspaceContextProvider";
 import { bulkApproveItems, fetchApprovalsInbox } from "@/lib/workspace/workspaceClient";
 
-export default function ApprovalsInboxPage() {
+function parseApprovalTabParam(
+  rawTab: string | null,
+  fallback: ApprovalTabKey,
+  allowedKeys: ReadonlySet<ApprovalTabKey>,
+): ApprovalTabKey {
+  if (rawTab && allowedKeys.has(rawTab as ApprovalTabKey)) {
+    return rawTab as ApprovalTabKey;
+  }
+  return fallback;
+}
+
+function ApprovalsInboxContent() {
   const { context, selectedScope: selectedBranchId } = useWorkspaceContext();
+  const searchParams = useSearchParams();
   const feedback = useErpFeedback();
   const isTa = Boolean(context?.user.is_tenant_admin);
   const isDeputy = Boolean(context?.deputy);
@@ -29,7 +44,19 @@ export default function ApprovalsInboxPage() {
   const defaultTab: ApprovalTabKey =
     isTa || isDeputy ? "needs_my_decision" : isBm ? "pending" : "my_submissions";
 
-  const [activeTab, setActiveTab] = useState<ApprovalTabKey>(defaultTab);
+  const allowedTabs = new Set<ApprovalTabKey>([
+    ...(isTa || isDeputy ? (["needs_my_decision"] as const) : []),
+    ...(isTa || Boolean(context?.deputy?.grant_payroll_final) ? (["payroll_final"] as const) : []),
+    ...(isTa || isBm ? (["pending", "escalated"] as const) : []),
+    "my_submissions",
+    "history",
+  ]);
+  const queryTabKey = searchParams.toString();
+  const [tabOverride, setTabOverride] = useState<{ query: string; tab: ApprovalTabKey } | null>(null);
+  const activeTab =
+    tabOverride && tabOverride.query === queryTabKey
+      ? tabOverride.tab
+      : parseApprovalTabParam(searchParams.get("tab"), defaultTab, allowedTabs);
   const [data, setData] = useState<ApprovalsIndexResponseDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({});
@@ -217,50 +244,25 @@ export default function ApprovalsInboxPage() {
         </div>
       ) : null}
 
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-2">
-        <div className="flex flex-wrap gap-1.5">
-          {tabs
-            .filter((t) => t.visible)
-            .map((t) => {
-              const active = activeTab === t.key;
-              return (
-                <button
-                  key={t.key}
-                  type="button"
-                  onClick={() => setActiveTab(t.key)}
-                  className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition ${
-                    active
-                      ? "bg-accent text-accent-ink"
-                      : "border border-line bg-surface text-ink hover:bg-surface-2"
-                  }`}
-                >
-                  <span>{t.label}</span>
-                  {typeof t.count === "number" && t.count > 0 ? (
-                    <span
-                      className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] ${
-                        active ? "bg-accent-ink/20 text-accent-ink" : "bg-surface-2 text-ink"
-                      }`}
-                    >
-                      {t.count}
-                    </span>
-                  ) : null}
-                </button>
-              );
-            })}
-        </div>
-
-        {selectedCount > 0 ? (
-          <button
-            type="button"
-            disabled={isPending || Boolean(data?.subscription_read_only)}
-            onClick={handleBulkApprove}
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-positive/40 bg-tint-mint px-3.5 text-xs font-semibold text-[var(--tint-ink-mint)] hover:opacity-90 disabled:opacity-50"
-          >
-            <CheckCheck className="size-4" aria-hidden />
-            <span>Bulk Approve ({selectedCount})</span>
-          </button>
-        ) : null}
-      </div>
+      <ErpTabBar
+        ariaLabel="Approval inbox tabs"
+        activeKey={activeTab}
+        onChange={(nextTab) => setTabOverride({ query: queryTabKey, tab: nextTab })}
+        items={tabs}
+        actions={
+          selectedCount > 0 ? (
+            <button
+              type="button"
+              disabled={isPending || Boolean(data?.subscription_read_only)}
+              onClick={handleBulkApprove}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-positive/40 bg-tint-mint px-3.5 text-xs font-semibold text-[var(--tint-ink-mint)] hover:opacity-90 disabled:opacity-50"
+            >
+              <CheckCheck className="size-4" aria-hidden />
+              <span>Bulk Approve ({selectedCount})</span>
+            </button>
+          ) : null
+        }
+      />
 
       <ApprovalsTable
         items={data?.items ?? []}
@@ -303,5 +305,13 @@ export default function ApprovalsInboxPage() {
         />
       ) : null}
     </div>
+  );
+}
+
+export default function ApprovalsInboxPage() {
+  return (
+    <Suspense fallback={<ErpStatusBox message="Memuat Approval Inbox..." />}>
+      <ApprovalsInboxContent />
+    </Suspense>
   );
 }

@@ -2,8 +2,127 @@
   "shell": {
     "badge": "Isolated PWA · Offline-First",
     "title": "JapraERP Cashier POS",
-    "subtitle": "Sprint 0 shell ready for Dexie IndexedDB, DPoP device binding, and offline receipt queue.",
+    "subtitle": "Ready for 72-hour offline sales, DPoP device binding, and durable queue synchronization.",
     "sampleTotalLabel": "Active Cart Total"
+  },
+  "pos": {
+    "nav": {
+      "register": "Register (F2)",
+      "heldBills": "Held Bills",
+      "orders": "Receipts & Refunds",
+      "shift": "Shift & Cash Drawer",
+      "syncQueue": "Sync Queue & Backup",
+      "lockTerminal": "Lock Terminal",
+      "switchCashier": "Switch Cashier",
+      "backToErp": "Back to Branch Workspace",
+      "backToSandbox": "Back to ERP Sandbox"
+    },
+    "statusPill": {
+      "onlineSynced": "Online · Synced",
+      "syncing": "Syncing...",
+      "offlineMode": "Offline Mode (Local)"
+    },
+    "banners": {
+      "sandboxNotice": "POS Sandbox Mode (Sample Trial Data) · Non-Production",
+      "coverShiftActive": "Manager Cover Shift Active — Remaining",
+      "coverShiftExpired": "Cover Shift 12-hour timer expired. Close Register immediately.",
+      "quota72hWarning": "Offline lease approaching 72h / 8-shift limit. Connect to internet to synchronize.",
+      "hardLockedOffline": "Terminal auto-locked (>7 days offline). Reconnect or export a .japra-pos-backup emergency archive.",
+      "readOnlyNotice": "Workspace is in Read-Only mode. You may still close the active shift."
+    },
+    "register": {
+      "searchPlaceholder": "Scan barcode or search SKU / product name (F2)...",
+      "noOpenShiftTitle": "No Active Cashier Shift",
+      "noOpenShiftBody": "Open a cashier shift with starting cash float before ringing up orders.",
+      "openShiftCta": "Open Shift Now",
+      "emptyCart": "Cart is empty. Tap any catalog item or scan barcode to add items.",
+      "customerOnlineOnly": "CRM Customer / Loyalty Points",
+      "customerOfflineDisabled": "CRM customer search requires an active internet connection.",
+      "holdBill": "Hold Bill (F4)",
+      "payNow": "Charge / Pay (F9)",
+      "discountCart": "Order Discount",
+      "taxLabel": "Tax",
+      "serviceChargeLabel": "Service Charge",
+      "subtotalLabel": "Subtotal",
+      "totalLabel": "Grand Total",
+      "paymentTitle": "Order Payment",
+      "cashMethod": "Cash",
+      "qrisMethod": "Dynamic QRIS",
+      "debitMethod": "Debit Card",
+      "transferMethod": "Bank Transfer",
+      "tenderedLabel": "Cash Tendered",
+      "changeLabel": "Change Due",
+      "exactCash": "Exact Cash",
+      "confirmCashPayment": "Complete Payment",
+      "generateQris": "Generate QRIS Code",
+      "qrisWaiting": "Waiting for customer QRIS settlement...",
+      "qrisUnverifiedTitle": "Connection Lost While Verifying QRIS",
+      "qrisUnverifiedBody": "Do not collect cash before re-checking status unless the customer chooses to abort QRIS and pay cash.",
+      "qrisRetryCheck": "Re-Check Payment Status",
+      "qrisFallbackCash": "Abort QRIS & Switch to Cash"
+    },
+    "heldBills": {
+      "title": "Held Bills",
+      "empty": "No held bills saved on this terminal.",
+      "resume": "Resume in Register",
+      "delete": "Discard Bill"
+    },
+    "orders": {
+      "title": "Shift Receipts, Same-Shift Void & Cross-Shift Refund",
+      "searchPlaceholder": "Search receipt number...",
+      "reprint": "Reprint Receipt",
+      "voidSameShift": "Same-Shift Void",
+      "refundCrossShift": "Cross-Shift Refund",
+      "refundOnlineOnly": "Cross-shift refunds require an active internet connection.",
+      "voidPinPrompt": "Enter 6-digit Branch Manager POS PIN to authorize Void"
+    },
+    "shift": {
+      "title": "Shift Lifecycle & Cash Drawer",
+      "openingFloat": "Opening Cash Float",
+      "coverShiftToggle": "Manager Cover Shift Mode (Max 12h)",
+      "coverShiftReason": "Mandatory written reason for Cover Shift",
+      "openShiftBtn": "Open Register & Start Shift",
+      "cashIn": "Cash In",
+      "cashOut": "Cash Out",
+      "closeTitle": "Close Register (Blind Cash Count)",
+      "actualCashLabel": "Actual Physical Cash Count",
+      "blindHint": "Count physical drawer cash first before entering the final amount.",
+      "varianceChoiceLabel": "Cash Variance Resolution",
+      "varianceExpense": "Record as Cash Shortage Expense / Overage Income",
+      "varianceStaffClaim": "Record as Staff Shortage Receivable (PP 36/2021)",
+      "closeShiftBtn": "Confirm Close Register",
+      "forceCloseBtn": "Force Close Stuck Shift"
+    },
+    "syncQueue": {
+      "title": "Sync Queue & Emergency Offline Backup",
+      "syncNow": "Sync Queue Now",
+      "pendingReceipts": "Pending Offline Receipts",
+      "pendingShifts": "Pending Shift Records",
+      "exportBackupTitle": "Export Encrypted Backup (.japra-pos-backup)",
+      "exportBackupDesc": "Generate an AES-256-GCM + RSA-OAEP encrypted and ECDSA-signed offline recovery package for ERP import.",
+      "eoekInputPlaceholder": "Enter 16-char Device EOEK",
+      "exportBtn": "Download .japra-pos-backup"
+    },
+    "lockModal": {
+      "title": "Terminal Locked (Idle)",
+      "subtitle": "Enter your 6-digit POS PIN to unlock the register offline or online.",
+      "pinPlaceholder": "6-digit POS PIN",
+      "unlockBtn": "Unlock Register",
+      "switchUserBtn": "Sign Out & Switch Cashier"
+    },
+    "clockModal": {
+      "title": "Device Clock Integrity Alert",
+      "body": "Backward clock jump (>5m) or >15m drift from server NTP was detected. Reconnect online or calibrate using Branch Manager PIN + 16-char EOEK.",
+      "managerPinLabel": "6-digit Branch Manager POS PIN",
+      "eoekLabel": "16-char Emergency Offline Export Key (EOEK)",
+      "manualTimeLabel": "Actual Store Date & Time",
+      "calibrateBtn": "Calibrate & Unlock"
+    },
+    "common": {
+      "loading": "Bootstrapping POS terminal...",
+      "cancel": "Cancel",
+      "submit": "Save",
+      "retry": "Retry"
+    }
   }
 }
-

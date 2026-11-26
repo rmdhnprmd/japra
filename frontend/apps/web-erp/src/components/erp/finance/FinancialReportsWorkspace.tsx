@@ -12,6 +12,7 @@ import { TrialBalanceReportCard } from "@/components/erp/finance/TrialBalanceRep
 import { ErpFeedbackAlerts } from "@/components/erp/shared/ErpFeedbackAlerts";
 import { ErpPageHeader } from "@/components/erp/shared/ErpPageHeader";
 import { ErpStatusBox } from "@/components/erp/shared/ErpStatusBox";
+import { ErpTabBar } from "@/components/erp/shared/ErpTabBar";
 import { resolveBranchParam } from "@/components/erp/shared/erpPermissions";
 import { useErpAsyncLoad } from "@/components/erp/shared/useErpAsyncLoad";
 import { useErpFeedback } from "@/components/erp/shared/useErpFeedback";
@@ -82,20 +83,16 @@ export function FinancialReportsWorkspace() {
         notice={feedback.notice}
       />
 
-      <div className="flex flex-wrap gap-2">
-        {(["TB", "PL", "BS"] as const).map((key) => (
-          <button
-            key={key}
-            type="button"
-            onClick={() => setReportTab(key)}
-            className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold ${
-              reportTab === key ? "bg-ink text-bg" : "border border-line bg-surface text-muted"
-            }`}
-          >
-            {key === "TB" ? "Trial Balance" : key === "PL" ? "Profit & Loss" : "Balance Sheet"}
-          </button>
-        ))}
-      </div>
+      <ErpTabBar
+        ariaLabel="Financial statement views"
+        activeKey={reportTab}
+        onChange={setReportTab}
+        items={[
+          { key: "TB", label: "Trial Balance" },
+          { key: "PL", label: "Profit & Loss" },
+          { key: "BS", label: "Balance Sheet" },
+        ]}
+      />
 
       {loading ? (
         <ErpStatusBox message="Generating reports..." />

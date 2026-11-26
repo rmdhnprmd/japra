@@ -7,9 +7,17 @@ import type { SidebarStatusCard, TopSystemBanner } from "./types";
  */
 export function resolveSidebarStatusCard(ctx: WorkspaceContextDto): SidebarStatusCard | null {
   const status = (ctx.tenant?.status ?? "ACTIVE").toUpperCase();
+  const isTa = ctx.user.is_tenant_admin;
   const staticCard = STATIC_SIDEBAR_STATUS_CARDS[status];
   if (staticCard) {
-    return staticCard;
+    if (isTa) {
+      return staticCard;
+    }
+    return {
+      tone: staticCard.tone,
+      title: staticCard.title,
+      subtitle: staticCard.subtitle,
+    };
   }
 
   if (status === "TRIAL") {
@@ -17,9 +25,12 @@ export function resolveSidebarStatusCard(ctx: WorkspaceContextDto): SidebarStatu
     return {
       tone: "trial",
       title: `Trial: ${days} days left`,
-      subtitle: "Full add-on sandbox active. Upgrade anytime without data loss.",
-      ctaLabel: "Choose a plan",
-      ctaHref: "/workspace/billing",
+      subtitle: isTa
+        ? "Full add-on sandbox active. Upgrade anytime without data loss."
+        : "Evaluation sandbox active across all add-on modules.",
+      ...(isTa
+        ? { ctaLabel: "Choose a plan", ctaHref: "/workspace/billing" }
+        : {}),
     };
   }
 

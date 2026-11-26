@@ -36,6 +36,7 @@ function buildCommandEntries(
 
       if (item.children && item.children.length > 0) {
         for (const sub of item.children) {
+          if (sub.locked) continue;
           entries.push({
             id: `route:${sub.key}`,
             kind: "route",
@@ -64,7 +65,10 @@ function buildCommandEntries(
     href: "/profile/security",
   });
 
-  if (context.user.is_tenant_admin || context.deputy !== null) {
+  const isTrialTa =
+    context.user.is_tenant_admin && (context.tenant?.status ?? "").toUpperCase() === "TRIAL";
+
+  if ((context.user.is_tenant_admin && !isTrialTa) || (!context.user.is_tenant_admin && context.deputy !== null)) {
     entries.push({
       id: "scope:ALL",
       kind: "scope",

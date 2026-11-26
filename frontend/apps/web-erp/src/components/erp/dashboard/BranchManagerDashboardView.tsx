@@ -51,7 +51,7 @@ export function BranchManagerDashboardView({ summary }: BranchManagerDashboardVi
 
         <Link
           href="/hr/staff"
-          className="rounded-2xl border border-line bg-surface p-4 transition hover:border-accent/60 sm:col-span-2 xl:col-span-4"
+          className="rounded-2xl border border-line bg-surface p-4 transition hover:border-accent/60 sm:col-span-2"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -64,6 +64,23 @@ export function BranchManagerDashboardView({ summary }: BranchManagerDashboardVi
               </p>
             </div>
             <span className="font-mono text-[11px] text-accent">Buka HR Operasional →</span>
+          </div>
+        </Link>
+
+        <Link
+          href="/pos"
+          className="rounded-2xl border border-line bg-surface p-4 transition hover:border-accent/60 sm:col-span-2"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="font-mono text-[10.5px] uppercase tracking-wider text-muted">
+                POS Hub &amp; Cover Shift Manajer
+              </p>
+              <p className="mt-1 font-display text-lg font-semibold text-ink">
+                Sync gagal: {summary.kpis.pos_failed_sync_count} · Terminal &amp; Anomali
+              </p>
+            </div>
+            <span className="font-mono text-[11px] text-accent">Kelola POS Cabang →</span>
           </div>
         </Link>
       </div>

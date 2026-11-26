@@ -1,6 +1,6 @@
 import type { WorkspaceContextDto } from "@japra/api-contract";
 import type { SelectedScope } from "@/components/erp/WorkspaceContextProvider";
-import type { DdnsNavGroup } from "./types";
+import type { DdnsNavGroup, DdnsNavSubItem } from "./types";
 
 const TIMEZONE_ABBR: Record<string, string> = {
   "Asia/Jakarta": "WIB",
@@ -11,6 +11,8 @@ const TIMEZONE_ABBR: Record<string, string> = {
 export interface ErpScopeMeta {
   scopeLabel: string;
   scopeShortLabel: string;
+  unitName: string | null;
+  branchName: string | null;
   timezone: string;
   timezoneAbbr: string;
   unitCount: number;
@@ -41,9 +43,12 @@ export function resolveScopeMeta(
   if (selectedScope === "ALL") {
     if (!context.user.is_tenant_admin && !context.deputy && context.user.branch) {
       const tz = context.user.branch.timezone ?? defaultTz;
+      const parentUnit = units.find((u) => u.id === context.user.branch?.business_unit_id) ?? units[0];
       return {
         scopeLabel: `${context.user.branch.name} (${context.user.branch.code})`,
         scopeShortLabel: context.user.branch.name,
+        unitName: parentUnit?.name ?? null,
+        branchName: context.user.branch.name,
         timezone: tz,
         timezoneAbbr: formatTimezoneAbbr(tz),
         unitCount,
@@ -54,6 +59,8 @@ export function resolveScopeMeta(
     return {
       scopeLabel: `All business units (${unitCount})`,
       scopeShortLabel: "All Units",
+      unitName: null,
+      branchName: null,
       timezone: defaultTz,
       timezoneAbbr: formatTimezoneAbbr(defaultTz),
       unitCount,
@@ -67,6 +74,8 @@ export function resolveScopeMeta(
       return {
         scopeLabel: `${unit.name} › ${found.name} (${found.code})`,
         scopeShortLabel: found.name,
+        unitName: unit.name,
+        branchName: found.name,
         timezone: found.timezone,
         timezoneAbbr: formatTimezoneAbbr(found.timezone),
         unitCount,
@@ -78,6 +87,8 @@ export function resolveScopeMeta(
   return {
     scopeLabel: `All business units (${unitCount})`,
     scopeShortLabel: "All Units",
+    unitName: null,
+    branchName: null,
     timezone: defaultTz,
     timezoneAbbr: formatTimezoneAbbr(defaultTz),
     unitCount,
@@ -85,10 +96,77 @@ export function resolveScopeMeta(
   };
 }
 
+function splitHref(href: string): { path: string; search: string } {
+  const qIndex = href.indexOf("?");
+  if (qIndex === -1) return { path: href, search: "" };
+  return { path: href.slice(0, qIndex), search: href.slice(qIndex + 1) };
+}
+
+function matchesQueryParams(
+  expectedSearch: string,
+  currentParams: URLSearchParams,
+): boolean {
+  const expectedParams = new URLSearchParams(expectedSearch);
+  for (const [key, value] of expectedParams.entries()) {
+    if (currentParams.get(key) !== value) {
+      return false;
+    }
+  }
+  return true;
+}
+
 /**
- * Derives the topbar breadcrumb trail from resolved DDNS groups and current pathname.
+ * Determines whether a sidebar sub-item is active, ensuring query-less base items
+ * (like `/pos`) stay inactive when a sibling query-tab item (like `/pos?tab=sync`) matches.
  */
-export function resolveErpBreadcrumb(groups: DdnsNavGroup[], pathname: string): ErpBreadcrumb {
+export function isNavSubItemActive(
+  sub: DdnsNavSubItem,
+  siblings: readonly DdnsNavSubItem[],
+  pathname: string,
+  currentSearch = "",
+): boolean {
+  const { path: subPath, search: subSearch } = splitHref(sub.href);
+  const normalizedSearch = currentSearch.startsWith("?")
+    ? currentSearch.slice(1)
+    : currentSearch;
+  const currentParams = new URLSearchParams(normalizedSearch);
+
+  if (subSearch) {
+    return pathname === subPath && matchesQueryParams(subSearch, currentParams);
+  }
+
+  const matchesPath = pathname === subPath || pathname.startsWith(`${subPath}/`);
+  if (!matchesPath) {
+    return false;
+  }
+
+  const querySiblingsOnSamePath = siblings.filter((other) => {
+    if (other.key === sub.key) return false;
+    const parsed = splitHref(other.href);
+    return parsed.path === subPath && parsed.search !== "";
+  });
+
+  if (querySiblingsOnSamePath.length > 0 && pathname === subPath) {
+    const hasActiveQuerySibling = querySiblingsOnSamePath.some((other) => {
+      const { search } = splitHref(other.href);
+      return matchesQueryParams(search, currentParams);
+    });
+    if (hasActiveQuerySibling) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+/**
+ * Derives the topbar breadcrumb trail from resolved DDNS groups, current pathname, and query string.
+ */
+export function resolveErpBreadcrumb(
+  groups: DdnsNavGroup[],
+  pathname: string,
+  search = "",
+): ErpBreadcrumb {
   if (pathname === "/profile/security" || pathname.startsWith("/profile/")) {
     return { parentLabel: "Account", currentLabel: "Security & 2FA" };
   }
@@ -99,18 +177,26 @@ export function resolveErpBreadcrumb(groups: DdnsNavGroup[], pathname: string): 
   for (const group of groups) {
     for (const item of group.items) {
       if (item.children) {
-        const subMatch = item.children.find(
-          (sub) => pathname === sub.href || pathname.startsWith(`${sub.href}/`),
+        const activeSub = item.children.find((sub) =>
+          isNavSubItemActive(sub, item.children ?? [], pathname, search),
         );
-        if (subMatch) {
-          return { parentLabel: item.label, currentLabel: subMatch.label };
+        if (activeSub) {
+          return { parentLabel: item.label, currentLabel: activeSub.label };
         }
       }
 
-      if (pathname === item.href || (item.href !== "/dashboard" && pathname.startsWith(`${item.href}/`))) {
+      const itemBaseHref = item.href.split("?")[0];
+      if (
+        pathname === itemBaseHref ||
+        (itemBaseHref !== "/dashboard" && pathname.startsWith(`${itemBaseHref}/`))
+      ) {
         return { parentLabel: group.label, currentLabel: item.label };
       }
     }
+  }
+
+  if (pathname === "/pos" || pathname.startsWith("/pos/")) {
+    return { parentLabel: "Add-on Modules", currentLabel: "Point of Sale" };
   }
 
   return { parentLabel: "Workspace", currentLabel: "Overview" };

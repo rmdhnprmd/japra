@@ -2,8 +2,127 @@
   "shell": {
     "badge": "PWA Terisolasi · Mode Offline",
     "title": "Kasir POS JapraERP",
-    "subtitle": "Kerangka Sprint 0 siap untuk Dexie IndexedDB, pairing perangkat DPoP, dan antrean struk offline 72 jam.",
+    "subtitle": "Siap untuk pencatatan offline 72 jam, pairing DPoP, dan sinkronisasi antrean terjamin.",
     "sampleTotalLabel": "Total Keranjang Aktif"
+  },
+  "pos": {
+    "nav": {
+      "register": "Kasir (F2)",
+      "heldBills": "Nota Tertahan",
+      "orders": "Riwayat Struk & Retur",
+      "shift": "Kelola Shift & Kas",
+      "syncQueue": "Antrean Sync & Cadangan",
+      "lockTerminal": "Kunci Terminal",
+      "switchCashier": "Ganti Kasir",
+      "backToErp": "Kembali ke Workspace Cabang",
+      "backToSandbox": "Kembali ke ERP Sandbox"
+    },
+    "statusPill": {
+      "onlineSynced": "Online · Tersinkron",
+      "syncing": "Menyinkronkan...",
+      "offlineMode": "Mode Offline (Lokal)"
+    },
+    "banners": {
+      "sandboxNotice": "Mode Sandbox POS (Data Uji Coba) · Non-Produksi",
+      "coverShiftActive": "Shift Darurat Manajer Aktif — Sisa waktu",
+      "coverShiftExpired": "Batas waktu 12 jam Shift Darurat terlampaui. Segera Tutup Register!",
+      "quota72hWarning": "Mode Offline mendekati batas kuota 72 jam / 8 shift. Segera hubungkan ke internet untuk sinkronisasi.",
+      "hardLockedOffline": "Terminal terkunci otomatis (>7 hari offline). Hubungkan ke internet atau ekspor berkas cadangan .japra-pos-backup.",
+      "readOnlyNotice": "Workspace dalam Mode Baca Saja. Anda tetap dapat menutup shift aktif."
+    },
+    "register": {
+      "searchPlaceholder": "Scan barcode atau cari produk / SKU (F2)...",
+      "noOpenShiftTitle": "Belum Ada Shift Kasir Aktif",
+      "noOpenShiftBody": "Buka shift kasir terlebih dahulu dengan modal awal laci kas untuk mulai transaksi.",
+      "openShiftCta": "Buka Shift Sekarang",
+      "emptyCart": "Keranjang belanja kosong. Ketuk produk di kiri atau scan barcode untuk menambahkan item.",
+      "customerOnlineOnly": "Pelanggan CRM / Poin Loyalti",
+      "customerOfflineDisabled": "Pencarian CRM membutuhkan koneksi online.",
+      "holdBill": "Tahan Nota (F4)",
+      "payNow": "Bayar (F9)",
+      "discountCart": "Diskon Nota",
+      "taxLabel": "Pajak",
+      "serviceChargeLabel": "Biaya Layanan",
+      "subtotalLabel": "Subtotal",
+      "totalLabel": "Total Tagihan",
+      "paymentTitle": "Pembayaran Pesanan",
+      "cashMethod": "Tunai",
+      "qrisMethod": "QRIS Dinamis",
+      "debitMethod": "Kartu Debit",
+      "transferMethod": "Transfer Bank",
+      "tenderedLabel": "Uang Diterima",
+      "changeLabel": "Kembalian",
+      "exactCash": "Uang Pas",
+      "confirmCashPayment": "Selesaikan Pembayaran",
+      "generateQris": "Buat Kode QRIS",
+      "qrisWaiting": "Menunggu pembayaran QRIS pelanggan...",
+      "qrisUnverifiedTitle": "Koneksi Terputus Saat Memverifikasi QRIS",
+      "qrisUnverifiedBody": "Jangan ambil uang tunai sebelum mengecek ulang, kecuali pelanggan memilih membatalkan QRIS dan membayar tunai.",
+      "qrisRetryCheck": "Cek Status Ulang",
+      "qrisFallbackCash": "Batalkan QRIS & Ganti Tunai"
+    },
+    "heldBills": {
+      "title": "Daftar Nota Tertahan",
+      "empty": "Tidak ada nota tertahan di terminal ini.",
+      "resume": "Lanjutkan ke Kasir",
+      "delete": "Hapus Nota"
+    },
+    "orders": {
+      "title": "Riwayat Transaksi & Void / Retur",
+      "searchPlaceholder": "Cari nomor struk...",
+      "reprint": "Cetak Ulang",
+      "voidSameShift": "Void Shift Ini",
+      "refundCrossShift": "Ajukan Retur Lintas Shift",
+      "refundOnlineOnly": "Retur lintas shift membutuhkan koneksi online.",
+      "voidPinPrompt": "Masukkan PIN Manajer Cabang 6-digit untuk otorisasi Void"
+    },
+    "shift": {
+      "title": "Shift Kasir, Kas Laci & Tutup Register",
+      "openingFloat": "Modal Awal Laci Kas",
+      "coverShiftToggle": "Mode Cover Shift Manajer (Maks. 12 Jam)",
+      "coverShiftReason": "Alasan wajib memulai Cover Shift",
+      "openShiftBtn": "Buka Register & Mulai Shift",
+      "cashIn": "Kas Masuk",
+      "cashOut": "Kas Keluar",
+      "closeTitle": "Tutup Register (Blind Cash Count)",
+      "actualCashLabel": "Total Uang Fisik di Laci",
+      "blindHint": "Hitung seluruh uang tunai fisik di laci lalu masukkan nominal sebenarnya.",
+      "varianceChoiceLabel": "Penyelesaian Selisih Kas (Jika Ada)",
+      "varianceExpense": "Catat sebagai Beban Selisih / Pendapatan Lainnya",
+      "varianceStaffClaim": "Catat sebagai Piutang Kekurangan Kasir (PP 36/2021)",
+      "closeShiftBtn": "Konfirmasi Tutup Register",
+      "forceCloseBtn": "Force Close Shift Macet"
+    },
+    "syncQueue": {
+      "title": "Antrean Sinkronisasi & Cadangan Darurat",
+      "syncNow": "Sinkronkan Sekarang",
+      "pendingReceipts": "Struk Menunggu Upload",
+      "pendingShifts": "Shift Menunggu Upload",
+      "exportBackupTitle": "Ekspor Cadangan Terenkripsi (.japra-pos-backup)",
+      "exportBackupDesc": "Unduh paket cadangan offline yang dienkripsi AES-256-GCM + RSA-OAEP + tanda tangan ECDSA perangkat untuk diimpor ke ERP Pusat.",
+      "eoekInputPlaceholder": "Masukkan 16-karakter EOEK perangkat",
+      "exportBtn": "Unduh .japra-pos-backup"
+    },
+    "lockModal": {
+      "title": "Terminal Terkunci (Idle)",
+      "subtitle": "Masukkan PIN POS 6-digit Anda untuk membuka layar kasir secara offline/online.",
+      "pinPlaceholder": "6-digit PIN POS",
+      "unlockBtn": "Buka Kunci",
+      "switchUserBtn": "Keluar & Ganti Kasir"
+    },
+    "clockModal": {
+      "title": "Peringatan Integritas Jam Perangkat",
+      "body": "Terdeteksi lompatan waktu mundur (>5 menit) atau selisih waktu >15 menit dari server. Hubungkan ke internet atau lakukan kalibrasi manual dengan PIN Manajer + EOEK 16-karakter.",
+      "managerPinLabel": "PIN Manajer Cabang 6-digit",
+      "eoekLabel": "Kunci Ekspor Darurat (16 karakter EOEK)",
+      "manualTimeLabel": "Tanggal & Jam Toko Aktual",
+      "calibrateBtn": "Kalibrasi & Buka Terminal"
+    },
+    "common": {
+      "loading": "Memuat terminal POS...",
+      "cancel": "Batal",
+      "submit": "Simpan",
+      "retry": "Coba Lagi"
+    }
   }
 }
-

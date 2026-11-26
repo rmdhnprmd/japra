@@ -15,6 +15,7 @@ import { TaxAmendmentsPanel } from "@/components/erp/finance/TaxAmendmentsPanel"
 import { ErpFeedbackAlerts } from "@/components/erp/shared/ErpFeedbackAlerts";
 import { ErpPageHeader } from "@/components/erp/shared/ErpPageHeader";
 import { ErpStatusBox } from "@/components/erp/shared/ErpStatusBox";
+import { ErpTabBar } from "@/components/erp/shared/ErpTabBar";
 import { hasWorkspacePermission, resolveBranchParam } from "@/components/erp/shared/erpPermissions";
 import { useErpAsyncLoad } from "@/components/erp/shared/useErpAsyncLoad";
 import { useErpFeedback } from "@/components/erp/shared/useErpFeedback";
@@ -94,24 +95,20 @@ export function PeriodsAndClaimsWorkspace() {
         description="Enforce 0-override 3 Pre-Lock Guards, 48h Reopen Windows, SPT Pembetulan filings, and Cashier Shortage Claim resolutions."
       />
       <FinanceSubNav />
-      <div className="flex flex-wrap gap-2">
-        {(["PERIODS", "SPT", "CLAIMS"] as const).map((key) => (
-          <button
-            key={key}
-            type="button"
-            onClick={() => setTab(key)}
-            className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold ${
-              tab === key ? "bg-ink text-bg" : "border border-line bg-surface text-muted"
-            }`}
-          >
-            {key === "PERIODS"
-              ? "Accounting Periods"
-              : key === "SPT"
-                ? "SPT Pembetulan"
-                : `Shortage Claims (${claims.filter((c) => c.status !== "FULLY_SETTLED" && c.status !== "WRITTEN_OFF").length})`}
-          </button>
-        ))}
-      </div>
+      <ErpTabBar
+        ariaLabel="Periods, SPT, and shortage claims"
+        activeKey={tab}
+        onChange={setTab}
+        items={[
+          { key: "PERIODS", label: "Accounting Periods" },
+          { key: "SPT", label: "SPT Pembetulan" },
+          {
+            key: "CLAIMS",
+            label: "Shortage Claims",
+            count: claims.filter((c) => c.status !== "FULLY_SETTLED" && c.status !== "WRITTEN_OFF").length,
+          },
+        ]}
+      />
       <ErpFeedbackAlerts
         blockPayload={feedback.blockPayload}
         onDismissBlock={() => feedback.setBlockPayload(null)}

@@ -17,6 +17,7 @@ import { SidebarUserFooter } from "./sidebar/SidebarUserFooter";
 interface ErpSidebarProps {
   context: WorkspaceContextDto;
   selectedScope: SelectedScope;
+  currentSearch?: string;
   onSelectScope: (scope: SelectedScope) => void;
   onSignOut: () => void;
   collapsed: boolean;
@@ -27,6 +28,7 @@ interface ErpSidebarProps {
 export function ErpSidebar({
   context,
   selectedScope,
+  currentSearch = "",
   onSelectScope,
   onSignOut,
   collapsed,
@@ -51,6 +53,9 @@ export function ErpSidebar({
           subscriptionTier={context.tenant?.subscription_tier ?? "TRIAL"}
           unitCount={scopeMeta.unitCount}
           branchCount={scopeMeta.branchCount}
+          unitName={scopeMeta.unitName}
+          branchName={scopeMeta.branchName}
+          isTenantAdmin={context.user.is_tenant_admin}
           roleLabel={roleAccent.label}
           roleColorVar={roleAccent.colorVar}
           collapsed={isCollapsed}
@@ -70,6 +75,7 @@ export function ErpSidebar({
         <SidebarNavGroups
           groups={groups}
           pathname={pathname}
+          currentSearch={currentSearch}
           roleAccentColorVar={roleAccent.colorVar}
           collapsed={isCollapsed}
           onCloseMobile={onCloseMobile}

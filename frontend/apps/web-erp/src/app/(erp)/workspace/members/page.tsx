@@ -17,6 +17,7 @@ import { MoveMemberPanel } from "@/components/erp/members/MoveMemberPanel";
 import type { ActiveBranchOption } from "@/components/erp/members/types";
 import { ErpFeedbackAlerts } from "@/components/erp/shared/ErpFeedbackAlerts";
 import { ErpPageHeader } from "@/components/erp/shared/ErpPageHeader";
+import { ErpTabBar } from "@/components/erp/shared/ErpTabBar";
 import { useErpFeedback } from "@/components/erp/shared/useErpFeedback";
 import { useWorkspaceContext } from "@/components/erp/WorkspaceContextProvider";
 import {
@@ -121,26 +122,19 @@ export default function MembersAndDeputiesPage() {
         }
       />
 
-      <div className="flex gap-2 border-b border-line pb-2">
-        <button
-          type="button"
-          onClick={() => setActiveTab("members")}
-          className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
-            activeTab === "members" ? "bg-accent-soft text-ink" : "text-muted hover:text-ink"
-          }`}
-        >
-          Team Members ({members.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab("deputies")}
-          className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
-            activeTab === "deputies" ? "bg-accent-soft text-ink" : "text-muted hover:text-ink"
-          }`}
-        >
-          Deputy Approver ({deputies.filter((d) => d.is_currently_active).length} aktif)
-        </button>
-      </div>
+      <ErpTabBar
+        ariaLabel="Members and deputy tabs"
+        activeKey={activeTab}
+        onChange={setActiveTab}
+        items={[
+          { key: "members", label: "Team Members", count: members.length },
+          {
+            key: "deputies",
+            label: "Deputy Approver",
+            count: deputies.filter((d) => d.is_currently_active).length,
+          },
+        ]}
+      />
 
       <ErpFeedbackAlerts
         blockPayload={feedback.blockPayload}

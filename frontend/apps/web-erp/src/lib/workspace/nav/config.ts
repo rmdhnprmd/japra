@@ -6,12 +6,21 @@ export interface RoleAccentRule {
   colorVar: string;
 }
 
+export interface NavPermissionContext {
+  isTa: boolean;
+  isBranchManager: boolean;
+  hasInventoryModule: boolean;
+  hasAnyPerm: (...codes: readonly string[]) => boolean;
+}
+
 export interface OperationSubNavDef {
   key: string;
   label: string;
   href: string;
   permCodes: readonly string[];
   requiresBranchTransfer?: boolean;
+  requiresInventoryModule?: boolean;
+  customPredicate?: (nav: NavPermissionContext) => boolean;
 }
 
 export interface OperationNavDef {
@@ -22,7 +31,15 @@ export interface OperationNavDef {
   permCodes: readonly string[];
   badge?: DdnsNavItem["badge"];
   implemented?: boolean;
+  requiresInventoryModule?: boolean;
   children?: readonly OperationSubNavDef[];
+}
+
+export interface PosSubNavDef {
+  key: string;
+  label: string;
+  href: string;
+  showFor: "ALL" | "BM_OR_ACTING" | "SUPERVISORY";
 }
 
 export interface AddonNavDef {
@@ -59,6 +76,7 @@ export const DEFAULT_ROLE_ACCENT = {
 export const RECOVERY_NAV_ITEMS: readonly DdnsNavItem[] = [
   { key: "billing", label: "Billing & Restore", href: "/workspace/billing", icon: "billing", implemented: true },
   { key: "units", label: "Units & Branches", href: "/workspace/units", icon: "units", implemented: true },
+  { key: "pos-recovery", label: "POS Backup & Quarantine", href: "/pos?tab=quarantine", icon: "pos", implemented: true },
   { key: "security", label: "Account Security", href: "/profile/security", icon: "settings", implemented: true },
 ];
 
@@ -72,9 +90,19 @@ export const OPERATION_NAV_DEFS: readonly OperationNavDef[] = [
     permCodes: ["sales.view", "sales.create_order", "sales.create_invoice", "sales.verify_ar"],
     implemented: true,
     children: [
-      { key: "sales-quotations", label: "Quotations", href: "/sales/quotations", permCodes: ["sales.view", "sales.create_order"] },
-      { key: "sales-orders", label: "Sales Orders", href: "/sales/orders", permCodes: ["sales.view", "sales.create_order"] },
-      { key: "sales-invoices", label: "Invoices", href: "/sales/invoices", permCodes: ["sales.view", "sales.create_invoice", "sales.verify_ar"] },
+      { key: "sales-quotations", label: "Quotations", href: "/sales/quotations", permCodes: ["sales.create_order"] },
+      { key: "sales-orders", label: "Sales Orders", href: "/sales/orders", permCodes: ["sales.create_order"] },
+      {
+        key: "sales-invoices",
+        label: "Invoices",
+        href: "/sales/invoices",
+        permCodes: ["sales.create_invoice", "sales.verify_ar"],
+        // Hidden from pure Sales Staff for SoD; Branch Manager keeps fallback view/access (PRD 02 §5.4.1)
+        customPredicate: (nav) =>
+          nav.isTa ||
+          nav.hasAnyPerm("sales.create_invoice", "sales.verify_ar") ||
+          (nav.isBranchManager && nav.hasAnyPerm("sales.view")),
+      },
       { key: "sales-credit-notes", label: "Credit Notes", href: "/sales/credit-notes", permCodes: ["sales.view", "sales.create_order", "sales.create_invoice", "sales.verify_ar"] },
       { key: "sales-customers", label: "Customers", href: "/sales/customers", permCodes: ["sales.view", "sales.create_order", "sales.create_invoice", "sales.verify_ar"] },
     ],
@@ -88,7 +116,14 @@ export const OPERATION_NAV_DEFS: readonly OperationNavDef[] = [
     implemented: true,
     children: [
       { key: "purchasing-orders", label: "Purchase Orders", href: "/purchasing/orders", permCodes: ["purchasing.view", "purchasing.create_po", "purchasing.verify_3way"] },
-      { key: "purchasing-grn", label: "Goods Received", href: "/purchasing/grn", permCodes: ["purchasing.view", "purchasing.receive_grn"] },
+      {
+        key: "purchasing-grn",
+        label: "Goods Received",
+        href: "/purchasing/grn",
+        // Hidden from Purchasing Staff (SoD) and hidden in non-inventory units like Services/Agency
+        permCodes: ["purchasing.receive_grn", "purchasing.verify_3way"],
+        requiresInventoryModule: true,
+      },
       { key: "purchasing-bills", label: "Supplier Bills", href: "/purchasing/bills", permCodes: ["purchasing.view", "purchasing.create_po", "purchasing.verify_3way"] },
       { key: "purchasing-suppliers", label: "Suppliers", href: "/purchasing/suppliers", permCodes: ["purchasing.view", "purchasing.create_po", "purchasing.verify_3way"] },
     ],
@@ -100,11 +135,30 @@ export const OPERATION_NAV_DEFS: readonly OperationNavDef[] = [
     icon: "inventory",
     permCodes: ["inventory.view", "inventory.manage_products", "inventory.receive_stock", "inventory.stock_opname", "inventory.branch_transfer"],
     implemented: true,
+    requiresInventoryModule: true,
     children: [
       { key: "inventory-products", label: "Products", href: "/inventory/products", permCodes: ["inventory.view", "inventory.manage_products", "inventory.receive_stock", "inventory.stock_opname"] },
-      { key: "inventory-movements", label: "Stock Movements", href: "/inventory/movements", permCodes: ["inventory.view", "inventory.manage_products", "inventory.receive_stock"] },
-      { key: "inventory-opnames", label: "Stock Opname", href: "/inventory/opnames", permCodes: ["inventory.view", "inventory.stock_opname"] },
-      { key: "inventory-transfers", label: "Branch Transfer", href: "/inventory/transfers", permCodes: ["inventory.view", "inventory.branch_transfer"], requiresBranchTransfer: true },
+      {
+        key: "inventory-movements",
+        label: "Stock Movements",
+        href: "/inventory/movements",
+        // Sales & Purchasing only have inventory.view (stock lookup), not movements/opname
+        permCodes: ["inventory.manage_products", "inventory.receive_stock", "inventory.dispatch_outbound", "inventory.reconcile_offline"],
+      },
+      {
+        key: "inventory-opnames",
+        label: "Stock Opname",
+        href: "/inventory/opnames",
+        permCodes: ["inventory.stock_opname", "inventory.reconcile_offline"],
+      },
+      {
+        key: "inventory-transfers",
+        label: "Branch Transfer",
+        href: "/inventory/transfers",
+        // Restricted strictly to TA, Branch Manager, Warehouse Staff
+        permCodes: ["inventory.branch_transfer"],
+        requiresBranchTransfer: true,
+      },
     ],
   },
   {
@@ -148,6 +202,14 @@ export const ADDON_NAV_DEFS: readonly AddonNavDef[] = [
   { moduleKey: "CRM", navKey: "crm", label: "CRM & Loyalty", icon: "crm", permCodes: ["crm.view", "crm.manage"], allowedOnBasic: false },
   { moduleKey: "ASSET_MAINTENANCE", navKey: "assets", label: "Asset & Maintenance", icon: "assets", permCodes: ["assets.view", "assets.manage", "assets.verify_depreciation"], allowedOnBasic: false },
   { moduleKey: "SALES_CHANNELS", navKey: "channels", label: "Sales Channels", icon: "channels", permCodes: ["sales_channels.view", "sales_channels.manage", "sales_channels.reconcile_settlement"], allowedOnBasic: false },
+];
+
+export const POS_SUB_NAV_DEFS: readonly PosSubNavDef[] = [
+  { key: "pos-orders", label: "Closing & Z-Reports", href: "/pos?tab=orders", showFor: "ALL" },
+  { key: "pos-sync", label: "Sync Resolution Center", href: "/pos?tab=sync", showFor: "ALL" },
+  { key: "pos-quarantine", label: "Quarantined Batches", href: "/pos?tab=quarantine", showFor: "ALL" },
+  { key: "pos-anomalies", label: "Void, Refund & Anomaly", href: "/pos?tab=anomalies", showFor: "BM_OR_ACTING" },
+  { key: "pos-devices", label: "Terminals & Cover Shift", href: "/pos", showFor: "BM_OR_ACTING" },
 ];
 
 export const WORKSPACE_NAV_ITEMS: readonly DdnsNavItem[] = [

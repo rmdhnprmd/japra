@@ -8,6 +8,9 @@ interface SidebarTenantHeaderProps {
   subscriptionTier: string;
   unitCount: number;
   branchCount: number;
+  unitName: string | null;
+  branchName: string | null;
+  isTenantAdmin: boolean;
   roleLabel: string;
   roleColorVar: string;
   collapsed: boolean;
@@ -19,6 +22,9 @@ export function SidebarTenantHeader({
   subscriptionTier,
   unitCount,
   branchCount,
+  unitName,
+  branchName,
+  isTenantAdmin,
   roleLabel,
   roleColorVar,
   collapsed,
@@ -42,6 +48,10 @@ export function SidebarTenantHeader({
     );
   }
 
+  const branchSubtitle = unitName && branchName
+    ? `${unitName} • ${branchName}`
+    : branchName ?? "Assigned Branch";
+
   return (
     <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-3">
       <Link
@@ -57,11 +67,25 @@ export function SidebarTenantHeader({
           />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="truncate font-display text-[13px] font-semibold leading-tight text-ink">
-            {tenantName}
-          </p>
+          <div className="flex items-center justify-between gap-1.5">
+            <p className="truncate font-display text-[13px] font-semibold leading-tight text-ink">
+              {tenantName}
+            </p>
+            {!isTenantAdmin ? (
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-line bg-surface px-1.5 py-0.5 font-mono text-[9.5px] font-medium text-ink">
+                <span
+                  className="size-1.5 rounded-full"
+                  style={{ backgroundColor: roleColorVar }}
+                  aria-hidden
+                />
+                <span>{roleLabel.replace(" Staff", "").replace("Branch ", "")}</span>
+              </span>
+            ) : null}
+          </div>
           <p className="mt-0.5 truncate text-[10.5px] leading-tight text-muted">
-            {subscriptionTier} · {unitCount} Unit{unitCount === 1 ? "" : "s"} · {branchCount} Cabang
+            {isTenantAdmin
+              ? `${subscriptionTier} · ${unitCount} Unit${unitCount === 1 ? "" : "s"} · ${branchCount} Cabang`
+              : branchSubtitle}
           </p>
         </div>
       </Link>

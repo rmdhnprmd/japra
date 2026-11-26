@@ -2,7 +2,8 @@
 
 import { AlertTriangle, Loader2, LogIn, RefreshCw } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
 import { ErpHeader } from "./ErpHeader";
 import { ErpSidebar } from "./ErpSidebar";
 import { StructuredBlockBanner } from "./StructuredBlockBanner";
@@ -14,6 +15,17 @@ const SIDEBAR_COLLAPSED_STORAGE_KEY = "japra:erp:sidebar-collapsed";
 
 function parseCollapsed(raw: string | null): "0" | "1" {
   return raw === "1" ? "1" : "0";
+}
+
+function SearchQueryBridge({ onSearchChange }: { onSearchChange: (search: string) => void }) {
+  const searchParams = useSearchParams();
+  const serialized = searchParams.toString();
+
+  useEffect(() => {
+    onSearchChange(serialized ? `?${serialized}` : "");
+  }, [serialized, onSearchChange]);
+
+  return null;
 }
 
 export function ErpAppShell({ children }: { children: React.ReactNode }) {
@@ -29,6 +41,7 @@ export function ErpAppShell({ children }: { children: React.ReactNode }) {
   } = useWorkspaceContext();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
+  const [currentSearch, setCurrentSearch] = useState("");
   const [collapsedFlag, setCollapsedFlag] = useStoredPreference<"0" | "1">(
     SIDEBAR_COLLAPSED_STORAGE_KEY,
     "0",
@@ -119,9 +132,13 @@ export function ErpAppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex min-h-svh bg-bg text-ink">
+      <Suspense fallback={null}>
+        <SearchQueryBridge onSearchChange={setCurrentSearch} />
+      </Suspense>
       <ErpSidebar
         context={context}
         selectedScope={selectedScope}
+        currentSearch={currentSearch}
         onSelectScope={setSelectedScope}
         onSignOut={() => void signOut()}
         collapsed={sidebarCollapsed}
@@ -132,6 +149,7 @@ export function ErpAppShell({ children }: { children: React.ReactNode }) {
         <ErpHeader
           context={context}
           selectedScope={selectedScope}
+          currentSearch={currentSearch}
           sidebarCollapsed={sidebarCollapsed}
           onToggleSidebar={() => setCollapsedFlag(sidebarCollapsed ? "0" : "1")}
           onOpenMobileMenu={() => setMobileOpen(true)}

@@ -9,7 +9,18 @@ interface PostLoginPreviewCardProps {
   onReset: () => void;
 }
 
+const primaryButtonClass =
+  "inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-[var(--cta-bg)] px-4 text-[13px] font-semibold whitespace-nowrap text-[var(--cta-ink)] shadow-[var(--shadow-cta)] transition-colors hover:bg-[var(--cta-hover)]";
+
+const secondaryButtonClass =
+  "inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-line-strong bg-surface px-3.5 text-[13px] font-medium whitespace-nowrap text-ink transition-colors hover:bg-surface-2";
+
 export function PostLoginPreviewCard({ routing, onReset }: PostLoginPreviewCardProps) {
+  const hasWorkspaceDestination =
+    routing.destinationPath.startsWith("/onboarding") ||
+    routing.destinationPath.startsWith("/dashboard") ||
+    routing.destinationPath.startsWith("/workspace");
+
   return (
     <div className="space-y-4 rounded-xl border border-line bg-surface p-5 shadow-[var(--shadow-glass)]">
       <div className="flex items-center justify-between gap-2">
@@ -55,47 +66,38 @@ export function PostLoginPreviewCard({ routing, onReset }: PostLoginPreviewCardP
         </div>
       </dl>
 
-      <div className="flex flex-wrap gap-2.5">
-        {routing.destinationPath.startsWith("/onboarding") ||
-        routing.destinationPath.startsWith("/dashboard") ||
-        routing.destinationPath.startsWith("/workspace") ? (
+      <div className="space-y-2.5">
+        {hasWorkspaceDestination ? (
           <>
-            <Link
-              href={routing.destinationPath}
-              className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-lg bg-[var(--cta-bg)] px-3.5 text-[13px] font-semibold text-[var(--cta-ink)] shadow-[var(--shadow-cta)] transition-colors hover:bg-[var(--cta-hover)]"
-            >
+            <Link href={routing.destinationPath} className={primaryButtonClass}>
               <span>
                 {routing.destinationPath.startsWith("/onboarding")
                   ? "Continue to Onboarding"
                   : "Open Workspace"}
               </span>
-              <ArrowRight className="size-3.5" aria-hidden />
+              <ArrowRight className="size-3.5 shrink-0" aria-hidden />
             </Link>
-            <button
-              type="button"
-              onClick={onReset}
-              className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-line-strong bg-surface px-3.5 text-[13px] font-medium text-ink transition-colors hover:bg-surface-2"
-            >
-              <RotateCcw className="size-3.5" aria-hidden />
-              <span>Switch</span>
-            </button>
+            <div className="grid grid-cols-2 gap-2.5">
+              <button type="button" onClick={onReset} className={secondaryButtonClass}>
+                <RotateCcw className="size-3.5 shrink-0" aria-hidden />
+                <span>Switch</span>
+              </button>
+              <Link href="/" className={secondaryButtonClass}>
+                Back to Home
+              </Link>
+            </div>
           </>
         ) : (
-          <button
-            type="button"
-            onClick={onReset}
-            className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-lg bg-[var(--cta-bg)] px-3.5 text-[13px] font-semibold text-[var(--cta-ink)] shadow-[var(--shadow-cta)] transition-colors hover:bg-[var(--cta-hover)]"
-          >
-            <RotateCcw className="size-3.5" aria-hidden />
-            <span>Switch Account / Flow</span>
-          </button>
+          <>
+            <button type="button" onClick={onReset} className={primaryButtonClass}>
+              <RotateCcw className="size-3.5 shrink-0" aria-hidden />
+              <span>Switch Account / Flow</span>
+            </button>
+            <Link href="/" className={`${secondaryButtonClass} w-full`}>
+              Back to Home
+            </Link>
+          </>
         )}
-        <Link
-          href="/"
-          className="inline-flex min-h-10 items-center justify-center rounded-lg border border-line-strong bg-surface px-3.5 text-[13px] font-medium text-ink transition-colors hover:bg-surface-2"
-        >
-          Back to Home
-        </Link>
       </div>
     </div>
   );
