@@ -53,13 +53,13 @@ Route::get('/health', static fn () => response()->json([
     'timestamp' => now()->toIso8601String(),
 ]));
 
-// Tier 0 Public Solo-Admin Strict Auditor Oversight (256-bit one-time token + Turnstile + 3/hr/IP throttle)
-Route::prefix('public/auditor-oversight')
-    ->middleware(['throttle:tier0-public'])
-    ->group(function (): void {
-        Route::get('/{token}', [AuditorOversightController::class, 'show']);
-        Route::post('/{token}/decide', [AuditorOversightController::class, 'decide']);
-    });
+// Tier 0 Public Solo-Admin Strict Auditor Oversight (256-bit one-time token + Turnstile + 3 decisions/hr/IP throttle)
+Route::prefix('public/auditor-oversight')->group(function (): void {
+    Route::get('/{token}', [AuditorOversightController::class, 'show'])
+        ->middleware(['throttle:tier0-public-read']);
+    Route::post('/{token}/decide', [AuditorOversightController::class, 'decide'])
+        ->middleware(['throttle:tier0-public']);
+});
 
 // Path 1 & Path 2: Tenant Portal Authentication (app.japra.com)
 Route::prefix('auth')->group(function (): void {

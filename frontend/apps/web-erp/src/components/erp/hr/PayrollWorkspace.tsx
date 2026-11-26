@@ -92,7 +92,7 @@ export function PayrollWorkspace() {
     auto_cap_shortage: boolean;
     notes?: string;
   }) {
-    const idem = `pay-run-${Date.now()}`;
+    const idem = crypto.randomUUID();
     await runMutation(() => createPayrollRun(payload, idem), {
       errorFallback: "Gagal membuat draf payroll run.",
       onSuccess: async (res) => {
@@ -115,7 +115,7 @@ export function PayrollWorkspace() {
   }
 
   async function handleVerifyBatch(batchId: string) {
-    await runMutation(() => verifyPayrollBatch(batchId, branchParam, `pay-ver-${Date.now()}`), {
+    await runMutation(() => verifyPayrollBatch(batchId, branchParam, crypto.randomUUID()), {
       errorFallback: "Gagal memverifikasi batch payroll.",
       onSuccess: async () => {
         feedback.setNotice("Batch berhasil diverifikasi Akuntan & diteruskan ke Approval Inbox.");
@@ -132,7 +132,7 @@ export function PayrollWorkspace() {
   }) {
     if (!disburseTarget) return;
     await runMutation(
-      () => disbursePayrollBatch(disburseTarget.id, payload, `pay-disb-${Date.now()}`),
+      () => disbursePayrollBatch(disburseTarget.id, payload, crypto.randomUUID()),
       {
         errorFallback: "Gagal mencairkan batch payroll.",
         onSuccess: async (res) => {
@@ -158,7 +158,7 @@ export function PayrollWorkspace() {
   }) {
     if (!retryTarget) return;
     await runMutation(
-      () => retryFailedPayrollPayouts(retryTarget.id, payload, `pay-retry-${Date.now()}`),
+      () => retryFailedPayrollPayouts(retryTarget.id, payload, crypto.randomUUID()),
       {
         errorFallback: "Gagal mengulang pencairan gagal.",
         onSuccess: async (res) => {
@@ -201,7 +201,9 @@ export function PayrollWorkspace() {
       {loading ? (
         <ErpStatusBox message="Memuat sub-batch payroll..." />
       ) : batches.length === 0 ? (
-        <ErpStatusBox message="Belum ada sub-batch payroll yang tersedia di cakupan peran Anda." />
+        feedback.errorMessage || feedback.blockPayload ? null : (
+          <ErpStatusBox message="Belum ada sub-batch payroll yang tersedia di cakupan peran Anda." />
+        )
       ) : (
         <div className="space-y-4">
           {batches.map((batch) => (

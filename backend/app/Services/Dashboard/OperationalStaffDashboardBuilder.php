@@ -175,7 +175,7 @@ final class OperationalStaffDashboardBuilder
             $pendingAttendances = (int) DB::table('attendances')
                 ->where('tenant_id', $tenant->id)
                 ->when($branchId !== null, static fn ($q) => $q->where('branch_id', $branchId))
-                ->where('verification_status', 'PENDING')
+                ->whereNull('verified_at')
                 ->count();
             $tasks[] = [
                 'module' => 'HR_PAYROLL',

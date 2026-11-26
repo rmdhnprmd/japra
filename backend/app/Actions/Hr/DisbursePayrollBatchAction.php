@@ -177,7 +177,7 @@ final class DisbursePayrollBatchAction
                     'status' => 'PROCESSING',
                     'authorized_by_user_id' => $actor->id,
                     'secondary_oversight_token' => $lockedBatch->secondary_oversight_token,
-                    'idempotency_key' => $idempotencyKey,
+                    'idempotency_key' => $idempotencyKey !== null && Uuid::isValid($idempotencyKey) ? $idempotencyKey : null,
                     'is_sample_data' => false,
                 ]);
 

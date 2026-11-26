@@ -34,6 +34,7 @@ export function PayrollRunWizard({
   const [pph21Mode, setPph21Mode] = useState<"NET" | "GROSS_UP">("NET");
   const [autoBpjs, setAutoBpjs] = useState(true);
   const [autoShortage, setAutoShortage] = useState(true);
+  const [includeOwner, setIncludeOwner] = useState(!isBmFallback);
   const [notes, setNotes] = useState("");
 
   async function handleSubmit(e: FormEvent) {
@@ -41,7 +42,7 @@ export function PayrollRunWizard({
     await onGenerate({
       ...(branchId ? { branch_id: branchId } : {}),
       period_year_month: periodYm,
-      include_owner: !isBmFallback,
+      include_owner: isBmFallback ? false : includeOwner,
       default_pph21_mode: pph21Mode,
       auto_calculate_bpjs: autoBpjs,
       auto_deduct_shortage_claims: autoShortage,
@@ -124,6 +125,16 @@ export function PayrollRunWizard({
           />
           <span>Potong otomatis Employee Shortage Claim (Cap PP 36/2021 ≤ 50% Bruto)</span>
         </label>
+        {!isBmFallback ? (
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={includeOwner}
+              onChange={(e) => setIncludeOwner(e.target.checked)}
+            />
+            <span>Sertakan Sub-Batch Owner / Direktur (OWNER_PAYROLL)</span>
+          </label>
+        ) : null}
       </div>
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3">

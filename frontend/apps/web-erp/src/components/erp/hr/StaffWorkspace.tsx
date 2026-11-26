@@ -133,7 +133,9 @@ export function StaffWorkspace() {
       {loading ? (
         <ErpStatusBox message="Memuat direktori karyawan..." />
       ) : employees.length === 0 ? (
-        <ErpStatusBox message="Belum ada profil karyawan pada cabang ini." />
+        feedback.errorMessage || feedback.blockPayload ? null : (
+          <ErpStatusBox message="Belum ada profil karyawan pada cabang ini." />
+        )
       ) : (
         <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
           <table className="w-full text-left text-xs">

@@ -19,6 +19,7 @@ interface QuickModuleCard {
   icon: LucideIcon;
   tone?: "accent" | "positive";
   tenantAdminOnly?: boolean;
+  requiresApprovalsAccess?: boolean;
 }
 
 const QUICK_MODULES: QuickModuleCard[] = [
@@ -28,6 +29,7 @@ const QUICK_MODULES: QuickModuleCard[] = [
     description: "Antrean persetujuan Primary DB, Bulk Approve 5 kriteria, eskalasi SoD, & timeline audit.",
     cta: "Buka inbox",
     icon: Inbox,
+    requiresApprovalsAccess: true,
   },
   {
     href: "/workspace/controls",
@@ -81,10 +83,18 @@ const QUICK_MODULES: QuickModuleCard[] = [
 
 interface QuickModulesGridProps {
   isTenantAdmin: boolean;
+  canAccessApprovals?: boolean;
 }
 
-export function QuickModulesGrid({ isTenantAdmin }: QuickModulesGridProps) {
-  const visibleModules = QUICK_MODULES.filter((mod) => !mod.tenantAdminOnly || isTenantAdmin);
+export function QuickModulesGrid({
+  isTenantAdmin,
+  canAccessApprovals = true,
+}: QuickModulesGridProps) {
+  const visibleModules = QUICK_MODULES.filter((mod) => {
+    if (mod.tenantAdminOnly && !isTenantAdmin) return false;
+    if (mod.requiresApprovalsAccess && !canAccessApprovals) return false;
+    return true;
+  });
 
   return (
     <section className="space-y-3">

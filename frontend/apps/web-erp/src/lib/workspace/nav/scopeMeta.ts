@@ -92,6 +92,9 @@ export function resolveErpBreadcrumb(groups: DdnsNavGroup[], pathname: string): 
   if (pathname === "/profile/security" || pathname.startsWith("/profile/")) {
     return { parentLabel: "Account", currentLabel: "Security & 2FA" };
   }
+  if (pathname === "/hr/payroll" || pathname.startsWith("/hr/payroll/")) {
+    return { parentLabel: "HR & Payroll", currentLabel: "Payroll Runs" };
+  }
 
   for (const group of groups) {
     for (const item of group.items) {

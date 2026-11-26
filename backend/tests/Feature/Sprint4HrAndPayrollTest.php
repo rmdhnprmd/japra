@@ -578,6 +578,13 @@ it('executes Multi-Sub-Batch Payroll Auto-Split, BM 0-HR/0-Accountant Fallback, 
         'updated_at' => now(),
     ]);
 
+    // Verify GET /api/hr/staff aggregates non-empty open shortage claims cleanly on PostgreSQL
+    $staffWithClaims = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson("https://app.japra.com/api/hr/staff?branch_id={$env['branch_a_id']}")
+        ->assertStatus(200);
+    $cashierStaffRow = collect($staffWithClaims->json('data'))->firstWhere('id', $cashierEmpId);
+    expect((float) $cashierStaffRow['open_shortage_claim_balance'])->toBe(4000000.0);
+
     // 1. Branch A BM (has active HR & Accountant) is blocked from Payroll
     loginS4($this, $env['bm_email']);
     $this->withHeaders(['Host' => 'app.japra.com'])
@@ -821,23 +828,41 @@ it('enforces Solo-Admin Strict 256-bit Public Auditor Oversight + Turnstile + Si
         ->assertStatus(422)
         ->assertJsonPath('error', 'TURNSTILE_VERIFICATION_FAILED');
 
-    // 3rd request from 127.0.0.1: Valid Turnstile decision succeeds, logs OWNER_PAYROLL_AUDITOR_SIGNED
+    // 2nd decision POST from 127.0.0.1: Valid Turnstile decision succeeds, logs OWNER_PAYROLL_AUDITOR_SIGNED
     $this->withHeaders(['Host' => 'app.japra.com', 'CF-Turnstile-Response' => 'dev_turnstile_non_interactive_ok'])
         ->postJson("https://app.japra.com/api/public/auditor-oversight/{$rawAuditorToken}/decide", [
             'decision' => 'APPROVE',
             'reason' => 'Terverifikasi oleh Auditor Independen',
         ])
         ->assertStatus(200)
-        ->assertJsonPath('data.status', 'APPROVED_FOR_DISBURSEMENT');
+        ->assertJsonPath('data.status', 'APPROVED_FOR_DISBURSEMENT')
+        ->assertJsonPath('data.batch_scope', 'OWNER_PAYROLL')
+        ->assertJsonPath('data.can_decide', false)
+        ->assertJsonPath('data.is_consumed', true);
 
-    // 4th request from 127.0.0.1 hits Tier 0 rate limit (3 req/hr/IP -> 429)
+    // Reload GET after decision confirms summary renders without consuming decision rate limit
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson("https://app.japra.com/api/public/auditor-oversight/{$rawAuditorToken}")
+        ->assertStatus(200)
+        ->assertJsonPath('data.status', 'APPROVED_FOR_DISBURSEMENT')
+        ->assertJsonPath('data.can_decide', false);
+
+    // 3rd decision POST from 127.0.0.1 confirms 1-time token cannot be reused (410 CHALLENGE_ALREADY_CONSUMED)
+    $this->withHeaders(['Host' => 'app.japra.com', 'CF-Turnstile-Response' => 'dev_turnstile_non_interactive_ok'])
+        ->postJson("https://app.japra.com/api/public/auditor-oversight/{$rawAuditorToken}/decide", [
+            'decision' => 'APPROVE',
+        ])
+        ->assertStatus(410)
+        ->assertJsonPath('error', 'CHALLENGE_ALREADY_CONSUMED');
+
+    // 4th decision POST from 127.0.0.1 hits Tier 0 decision rate limit (3 req/hr/IP -> 429)
     $this->withHeaders(['Host' => 'app.japra.com', 'CF-Turnstile-Response' => 'dev_turnstile_non_interactive_ok'])
         ->postJson("https://app.japra.com/api/public/auditor-oversight/{$rawAuditorToken}/decide", [
             'decision' => 'APPROVE',
         ])
         ->assertStatus(429);
 
-    // Replay from a different IP confirms 1-time token cannot be reused (410 CHALLENGE_ALREADY_CONSUMED)
+    // Replay from a different IP confirms 1-time token remains consumed cross-IP
     $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.50'])
         ->withHeaders(['Host' => 'app.japra.com', 'CF-Turnstile-Response' => 'dev_turnstile_non_interactive_ok'])
         ->postJson("https://app.japra.com/api/public/auditor-oversight/{$rawAuditorToken}/decide", [
@@ -938,4 +963,13 @@ it('enforces Solo-Admin Strict 256-bit Public Auditor Oversight + Turnstile + Si
         ->assertJsonPath('payroll_data_excluded', true);
     expect($bmDash->json('kpis'))->toHaveKeys(['active_staff_count', 'pending_leave_requests_count']);
     expect($bmDash->json('kpis'))->not->toHaveKey('total_net_amount');
+
+    // Verify HR_PAYROLL Operational Staff Dashboard builds cleanly without SQL column errors
+    loginS4($this, $env['hr_email']);
+    $hrDash = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/dashboard/summary')
+        ->assertStatus(200)
+        ->assertJsonPath('view_mode', 'OPERATIONAL_STAFF');
+    expect(collect($hrDash->json('tasks'))->pluck('title')->all())
+        ->toContain('Unverified Attendance Logs');
 });

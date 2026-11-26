@@ -34,66 +34,7 @@ final class AuditorOversightAction
         $row = $resolved['resolved'];
         $conn = DB::connection('pgsql_write');
 
-        $summary = $conn->transaction(static function () use ($conn, $row): array {
-            $conn->statement("SELECT set_config('app.current_tenant_id', ?, true)", [(string) $row->tenant_id]);
-
-            $batch = $conn->table('payroll_batches as pb')
-                ->leftJoin('branches as b', 'b.id', '=', 'pb.branch_id')
-                ->where('pb.tenant_id', $row->tenant_id)
-                ->where('pb.id', $row->payroll_batch_id)
-                ->first([
-                    'pb.id',
-                    'pb.batch_number',
-                    'pb.period_year_month',
-                    'pb.batch_scope',
-                    'pb.status',
-                    'pb.total_gross_amount',
-                    'pb.total_net_amount',
-                    'pb.auditor_challenge_expires_at',
-                    'pb.auditor_challenge_consumed_at',
-                    'pb.auditor_signed_at',
-                    'pb.auditor_decision_reason',
-                    'b.name as branch_name',
-                ]);
-
-            $tenant = $conn->table('tenants')
-                ->where('id', $row->tenant_id)
-                ->first(['legal_name', 'display_name']);
-
-            $recipientCount = (int) $conn->table('payroll_batch_items')
-                ->where('tenant_id', $row->tenant_id)
-                ->where('payroll_batch_id', $row->payroll_batch_id)
-                ->count();
-
-            $expiresAt = $batch?->auditor_challenge_expires_at ? Carbon::parse((string) $batch->auditor_challenge_expires_at) : null;
-            $isExpired = $expiresAt !== null && $expiresAt->isPast();
-            $isConsumed = $batch?->auditor_challenge_consumed_at !== null;
-
-            return [
-                'payroll_batch_id' => (string) $batch?->id,
-                'batch_number' => $batch?->batch_number,
-                'period_year_month' => $batch?->period_year_month,
-                'batch_scope' => $batch?->batch_scope,
-                'status' => $batch?->status,
-                'tenant_legal_name' => $tenant?->legal_name,
-                'tenant_display_name' => $tenant?->display_name,
-                'branch_name' => $batch?->branch_name,
-                'recipient_count' => $recipientCount,
-                'total_gross_amount' => (float) ($batch?->total_gross_amount ?? 0),
-                'total_net_amount' => (float) ($batch?->total_net_amount ?? 0),
-                'expires_at' => $expiresAt?->toIso8601String(),
-                'consumed_at' => $batch?->auditor_challenge_consumed_at
-                    ? Carbon::parse((string) $batch->auditor_challenge_consumed_at)->toIso8601String()
-                    : null,
-                'signed_at' => $batch?->auditor_signed_at
-                    ? Carbon::parse((string) $batch->auditor_signed_at)->toIso8601String()
-                    : null,
-                'auditor_decision_reason' => $batch?->auditor_decision_reason,
-                'is_expired' => $isExpired,
-                'is_consumed' => $isConsumed,
-                'can_decide' => ! $isExpired && ! $isConsumed && $batch?->status === 'AWAITING_AUDITOR_SIGN_OFF',
-            ];
-        });
+        $summary = $conn->transaction(fn (): array => $this->buildSummary($conn, (string) $row->tenant_id, (string) $row->payroll_batch_id));
 
         return ['ok' => true, 'body' => $summary];
     }
@@ -202,17 +143,76 @@ final class AuditorOversightAction
 
             return [
                 'ok' => true,
-                'body' => [
-                    'payroll_batch_id' => $batch->id,
-                    'batch_number' => $batch->batch_number,
-                    'status' => $batch->status,
-                    'auditor_signed_at' => $batch->auditor_signed_at?->toIso8601String(),
-                    'consumed_at' => $batch->auditor_challenge_consumed_at?->toIso8601String(),
-                ],
+                'body' => $this->buildSummary($conn, $tenantId, $batch->id),
             ];
         });
 
         return $result;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function buildSummary(\Illuminate\Database\ConnectionInterface $conn, string $tenantId, string $batchId): array
+    {
+        $conn->statement("SELECT set_config('app.current_tenant_id', ?, true)", [$tenantId]);
+
+        $batch = $conn->table('payroll_batches as pb')
+            ->leftJoin('branches as b', 'b.id', '=', 'pb.branch_id')
+            ->where('pb.tenant_id', $tenantId)
+            ->where('pb.id', $batchId)
+            ->first([
+                'pb.id',
+                'pb.batch_number',
+                'pb.period_year_month',
+                'pb.batch_scope',
+                'pb.status',
+                'pb.total_gross_amount',
+                'pb.total_net_amount',
+                'pb.auditor_challenge_expires_at',
+                'pb.auditor_challenge_consumed_at',
+                'pb.auditor_signed_at',
+                'pb.auditor_decision_reason',
+                'b.name as branch_name',
+            ]);
+
+        $tenant = $conn->table('tenants')
+            ->where('id', $tenantId)
+            ->first(['legal_name', 'display_name']);
+
+        $recipientCount = (int) $conn->table('payroll_batch_items')
+            ->where('tenant_id', $tenantId)
+            ->where('payroll_batch_id', $batchId)
+            ->count();
+
+        $expiresAt = $batch?->auditor_challenge_expires_at ? Carbon::parse((string) $batch->auditor_challenge_expires_at) : null;
+        $isExpired = $expiresAt !== null && $expiresAt->isPast();
+        $isConsumed = $batch?->auditor_challenge_consumed_at !== null;
+
+        return [
+            'payroll_batch_id' => (string) $batch?->id,
+            'batch_number' => $batch?->batch_number,
+            'period_year_month' => $batch?->period_year_month,
+            'batch_scope' => $batch?->batch_scope,
+            'status' => $batch?->status,
+            'tenant_legal_name' => $tenant?->legal_name,
+            'tenant_display_name' => $tenant?->display_name,
+            'branch_name' => $batch?->branch_name,
+            'recipient_count' => $recipientCount,
+            'total_gross_amount' => (float) ($batch?->total_gross_amount ?? 0),
+            'total_net_amount' => (float) ($batch?->total_net_amount ?? 0),
+            'expires_at' => $expiresAt?->toIso8601String(),
+            'consumed_at' => $batch?->auditor_challenge_consumed_at
+                ? Carbon::parse((string) $batch->auditor_challenge_consumed_at)->toIso8601String()
+                : null,
+            'signed_at' => $batch?->auditor_signed_at
+                ? Carbon::parse((string) $batch->auditor_signed_at)->toIso8601String()
+                : null,
+            'auditor_decision_reason' => $batch?->auditor_decision_reason,
+            'is_expired' => $isExpired,
+            'is_consumed' => $isConsumed,
+            'can_decide' => ! $isExpired && ! $isConsumed && $batch?->status === 'AWAITING_AUDITOR_SIGN_OFF',
+        ];
     }
 
     /**

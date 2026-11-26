@@ -8,6 +8,7 @@ import { BranchManagerDashboardView } from "@/components/erp/dashboard/BranchMan
 import { ExecutiveDashboardView } from "@/components/erp/dashboard/ExecutiveDashboardView";
 import { OperationalDashboardView } from "@/components/erp/dashboard/OperationalDashboardView";
 import { QuickModulesGrid } from "@/components/erp/dashboard/QuickModulesGrid";
+import { hasWorkspacePermission } from "@/components/erp/shared/erpPermissions";
 import { ErpFeedbackAlerts } from "@/components/erp/shared/ErpFeedbackAlerts";
 import { ErpPageHeader } from "@/components/erp/shared/ErpPageHeader";
 import { useErpFeedback } from "@/components/erp/shared/useErpFeedback";
@@ -130,7 +131,14 @@ export default function DashboardPage() {
         <OperationalDashboardView summary={summary} />
       )}
 
-      <QuickModulesGrid isTenantAdmin={user.is_tenant_admin} />
+      <QuickModulesGrid
+        isTenantAdmin={user.is_tenant_admin}
+        canAccessApprovals={
+          user.is_tenant_admin ||
+          context.deputy !== null ||
+          hasWorkspacePermission(context, "approvals.view", "approvals.approve_level1")
+        }
+      />
     </div>
   );
 }

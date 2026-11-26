@@ -28,12 +28,24 @@ export async function apiRequest<TData = Record<string, unknown>>(
     headers.set("Content-Type", "application/json");
   }
 
-  const response = await fetch(url, {
-    ...init,
-    headers,
-    credentials: "include",
-    cache: "no-store",
-  });
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      ...init,
+      headers,
+      credentials: "include",
+      cache: "no-store",
+    });
+  } catch (error) {
+    return {
+      ok: false,
+      status: 0,
+      data: {
+        error: "NETWORK_ERROR",
+        message: error instanceof Error ? error.message : "Network request failed.",
+      } as TData,
+    };
+  }
 
   let data: unknown = {};
   const contentType = response.headers.get("content-type") ?? "";

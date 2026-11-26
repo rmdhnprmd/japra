@@ -185,7 +185,9 @@ export function LeaveWorkspace() {
       {loading ? (
         <ErpStatusBox message="Memuat pengajuan cuti..." />
       ) : leaves.length === 0 ? (
-        <ErpStatusBox message="Belum ada pengajuan cuti pada cabang ini." />
+        feedback.errorMessage || feedback.blockPayload ? null : (
+          <ErpStatusBox message="Belum ada pengajuan cuti pada cabang ini." />
+        )
       ) : (
         <div className="space-y-3">
           {leaves.map((l) => (

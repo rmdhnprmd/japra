@@ -90,7 +90,7 @@ final class LedgerPostingService
             'transaction_date' => $effectiveDate,
             'status' => 'POSTED',
             'description' => $description,
-            'idempotency_key' => $idempotencyKey,
+            'idempotency_key' => $idempotencyKey !== null && Uuid::isValid($idempotencyKey) ? $idempotencyKey : null,
             'created_by' => $actorId,
             'is_sample_data' => false,
         ]);

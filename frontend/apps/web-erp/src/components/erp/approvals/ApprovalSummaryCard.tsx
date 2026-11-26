@@ -1,5 +1,6 @@
 import type { ApprovalItemDto } from "@japra/api-contract";
-import { ShieldAlert } from "lucide-react";
+import { ExternalLink, ShieldAlert } from "lucide-react";
+import Link from "next/link";
 import { formatIdr } from "@/lib/workspace/formatters";
 
 interface ApprovalSummaryCardProps {
@@ -34,12 +35,28 @@ export function ApprovalSummaryCard({ item }: ApprovalSummaryCardProps) {
         </div>
       </div>
 
-      {item.is_maker && !item.requires_single_owner_override ? (
+      {item.is_maker && !item.can_approve ? (
         <div className="flex items-start gap-2 rounded-xl border border-warning/35 bg-tint-peach p-3 text-[11.5px] text-[var(--tint-ink-peach)]">
           <ShieldAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
           <span>
             Anda pembuat dokumen ini sehingga tombol Approve dinonaktifkan otomatis (Anti-Self-Approval SoD).
           </span>
+        </div>
+      ) : null}
+
+      {item.auditor_oversight?.requires_auditor_oversight &&
+      item.auditor_oversight?.dev_auditor_token ? (
+        <div className="rounded-xl border border-accent/40 bg-accent/10 p-3 text-[11.5px] text-ink">
+          <p className="font-semibold">Tautan Tanda Tangan Auditor Eksternal (Dev 256-bit Link)</p>
+          <Link
+            href={`/auditor-oversight/${item.auditor_oversight.dev_auditor_token}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-1 inline-flex items-center gap-1 font-mono font-semibold text-accent underline"
+          >
+            <span>Buka Halaman Otorisasi Auditor</span>
+            <ExternalLink className="size-3.5" aria-hidden />
+          </Link>
         </div>
       ) : null}
     </>

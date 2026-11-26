@@ -6,7 +6,8 @@ import type {
   ApprovalTabKey,
   BulkApproveResultDto,
 } from "@japra/api-contract";
-import { CheckCheck, Plus, RefreshCw } from "lucide-react";
+import { CheckCheck, ExternalLink, Plus, RefreshCw } from "lucide-react";
+import Link from "next/link";
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { ApprovalDetailDrawer } from "@/components/erp/approvals/ApprovalDetailDrawer";
 import { ApprovalsTable } from "@/components/erp/approvals/ApprovalsTable";
@@ -35,6 +36,7 @@ export default function ApprovalsInboxPage() {
   const [focusedItem, setFocusedItem] = useState<ApprovalItemDto | null>(null);
   const [showSubmitModal, setShowSubmitModal] = useState(false);
   const [bulkSummary, setBulkSummary] = useState<BulkApproveResultDto | null>(null);
+  const [devAuditorToken, setDevAuditorToken] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
   const { setErrorMessage, handleApiError, clearFeedback } = feedback;
@@ -184,6 +186,28 @@ export default function ApprovalsInboxPage() {
         notice={feedback.notice}
       />
 
+      {devAuditorToken ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-accent/40 bg-accent/10 px-4 py-3 text-xs text-ink">
+          <div>
+            <p className="font-semibold">
+              Owner Payroll Menunggu Otorisasi Auditor Eksternal (One-Time 256-bit Link)
+            </p>
+            <p className="mt-0.5 font-mono text-[11px] text-muted">
+              /auditor-oversight/{devAuditorToken}
+            </p>
+          </div>
+          <Link
+            href={`/auditor-oversight/${devAuditorToken}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 rounded-lg bg-accent px-3 py-1.5 font-semibold text-white"
+          >
+            <span>Buka Tautan Auditor</span>
+            <ExternalLink className="size-3.5" aria-hidden />
+          </Link>
+        </div>
+      ) : null}
+
       {bulkSummary ? <BulkApproveSummary summary={bulkSummary} /> : null}
 
       {data?.subscription_read_only ? (
@@ -256,8 +280,9 @@ export default function ApprovalsInboxPage() {
           onBeforeAction={clearAllAlerts}
           onError={handleApiError}
           onValidationError={setErrorMessage}
-          onCompleted={async (message) => {
+          onCompleted={async (message, auditorToken) => {
             feedback.setNotice(message);
+            setDevAuditorToken(auditorToken ?? null);
             setFocusedItem(null);
             await loadInbox(activeTab);
           }}

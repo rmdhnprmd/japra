@@ -68,7 +68,8 @@ class StaffController extends Controller
             ->whereIn('status', ['OPEN', 'PARTIALLY_SETTLED'])
             ->where('remaining_balance', '>', 0)
             ->groupBy('employee_user_id')
-            ->pluck(DB::raw('SUM(remaining_balance)'), 'employee_user_id')
+            ->selectRaw('employee_user_id, COALESCE(SUM(remaining_balance), 0) as open_balance')
+            ->pluck('open_balance', 'employee_user_id')
             ->all();
 
         $isTa = $actor->isTenantAdmin();

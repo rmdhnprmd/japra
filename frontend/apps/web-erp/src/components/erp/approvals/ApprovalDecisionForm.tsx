@@ -17,7 +17,7 @@ interface ApprovalDecisionFormProps {
   onBeforeAction: () => void;
   onError: (data: unknown, fallback: string) => void;
   onValidationError: (message: string) => void;
-  onCompleted: (notice: string) => Promise<void> | void;
+  onCompleted: (notice: string, devAuditorToken?: string | null) => Promise<void> | void;
 }
 
 export function ApprovalDecisionForm({
@@ -65,10 +65,12 @@ export function ApprovalDecisionForm({
         return;
       }
 
+      const devAuditorToken = res.data.item?.auditor_oversight?.dev_auditor_token ?? null;
       await onCompleted(
         res.data.escalated
           ? "Nominal melampaui Batas Manajer terbaru — dokumen otomatis dieskalasi ke Tenant Admin."
           : `Dokumen ${item.subject_reference ?? item.subject_type} berhasil disetujui.`,
+        devAuditorToken,
       );
     });
   }

@@ -65,7 +65,16 @@ export function AuditorOversightCard({ token }: AuditorOversightCardProps) {
       return;
     }
 
-    setSummary(res.data.data);
+    setSummary((prev) =>
+      prev
+        ? {
+            ...prev,
+            ...res.data.data,
+            is_consumed: res.data.data.is_consumed ?? true,
+            can_decide: res.data.data.can_decide ?? false,
+          }
+        : res.data.data,
+    );
     setNotice(
       decision === "APPROVE"
         ? "Owner Payroll berhasil ditandatangani oleh Auditor Eksternal dan dibuka untuk pencairan."

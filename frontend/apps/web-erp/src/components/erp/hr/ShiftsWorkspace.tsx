@@ -167,7 +167,9 @@ export function ShiftsWorkspace() {
       {loading ? (
         <ErpStatusBox message="Memuat jadwal shift..." />
       ) : shifts.length === 0 ? (
-        <ErpStatusBox message="Belum ada jadwal shift pada cabang ini." />
+        feedback.errorMessage || feedback.blockPayload ? null : (
+          <ErpStatusBox message="Belum ada jadwal shift pada cabang ini." />
+        )
       ) : (
         <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
           <table className="w-full text-left text-xs">

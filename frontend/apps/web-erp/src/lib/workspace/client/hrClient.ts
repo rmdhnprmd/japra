@@ -19,20 +19,20 @@ export interface HrStaffListDto {
 }
 
 export function fetchHrStaff(branchId?: string | null): Promise<ApiResponse<HrStaffListDto>> {
-  return apiRequest<HrStaffListDto>(`/hr/staff${buildQueryString({ branch_id: branchId })}`);
+  return apiRequest<HrStaffListDto>(`/api/hr/staff${buildQueryString({ branch_id: branchId })}`);
 }
 
 export function createHrEmployee(
   payload: UpsertEmployeePayload,
 ): Promise<ApiResponse<{ data: HrEmployeeDto }>> {
-  return postJson<{ data: HrEmployeeDto }>("/hr/staff", payload);
+  return postJson<{ data: HrEmployeeDto }>("/api/hr/staff", payload);
 }
 
 export function updateHrEmployee(
   employeeId: string,
   payload: Partial<UpsertEmployeePayload>,
 ): Promise<ApiResponse<{ data: HrEmployeeDto }>> {
-  return patchJson<{ data: HrEmployeeDto }>(`/hr/staff/${employeeId}`, payload);
+  return patchJson<{ data: HrEmployeeDto }>(`/api/hr/staff/${employeeId}`, payload);
 }
 
 export function resetStaffCredentials(
@@ -40,7 +40,7 @@ export function resetStaffCredentials(
   payload: ResetStaffCredentialsPayload,
 ): Promise<ApiResponse<ResetStaffCredentialsResponseDto>> {
   return postJson<ResetStaffCredentialsResponseDto>(
-    `/hr/staff/${employeeId}/reset-credentials`,
+    `/api/hr/staff/${employeeId}/reset-credentials`,
     payload,
   );
 }
@@ -52,7 +52,7 @@ export function fetchHrAttendances(params?: {
   employee_id?: string;
 }): Promise<ApiResponse<{ data: HrAttendanceDto[] }>> {
   return apiRequest<{ data: HrAttendanceDto[] }>(
-    `/hr/attendance${buildQueryString(params ?? {})}`,
+    `/api/hr/attendance${buildQueryString(params ?? {})}`,
   );
 }
 
@@ -69,13 +69,13 @@ export function recordHrAttendance(payload: {
     notes?: string | null;
   }>;
 }): Promise<ApiResponse<{ data: HrAttendanceDto[] }>> {
-  return postJson<{ data: HrAttendanceDto[] }>("/hr/attendance", payload);
+  return postJson<{ data: HrAttendanceDto[] }>("/api/hr/attendance", payload);
 }
 
 export function verifyHrAttendance(
   attendanceId: string,
 ): Promise<ApiResponse<{ data: HrAttendanceDto }>> {
-  return postJson<{ data: HrAttendanceDto }>(`/hr/attendance/${attendanceId}/verify`);
+  return postJson<{ data: HrAttendanceDto }>(`/api/hr/attendance/${attendanceId}/verify`);
 }
 
 export function fetchHrShifts(params?: {
@@ -83,7 +83,7 @@ export function fetchHrShifts(params?: {
   date_from?: string;
   date_to?: string;
 }): Promise<ApiResponse<{ data: HrWorkShiftDto[] }>> {
-  return apiRequest<{ data: HrWorkShiftDto[] }>(`/hr/shifts${buildQueryString(params ?? {})}`);
+  return apiRequest<{ data: HrWorkShiftDto[] }>(`/api/hr/shifts${buildQueryString(params ?? {})}`);
 }
 
 export function upsertHrShifts(payload: {
@@ -97,7 +97,7 @@ export function upsertHrShifts(payload: {
     notes?: string | null;
   }>;
 }): Promise<ApiResponse<{ data: HrWorkShiftDto[] }>> {
-  return postJson<{ data: HrWorkShiftDto[] }>("/hr/shifts", payload);
+  return postJson<{ data: HrWorkShiftDto[] }>("/api/hr/shifts", payload);
 }
 
 export function updateHrShift(
@@ -110,14 +110,14 @@ export function updateHrShift(
     notes: string | null;
   }>,
 ): Promise<ApiResponse<{ data: HrWorkShiftDto }>> {
-  return patchJson<{ data: HrWorkShiftDto }>(`/hr/shifts/${shiftId}`, payload);
+  return patchJson<{ data: HrWorkShiftDto }>(`/api/hr/shifts/${shiftId}`, payload);
 }
 
 export function fetchHrLeaves(params?: {
   branch_id?: string | null;
   status?: string;
 }): Promise<ApiResponse<{ data: HrLeaveRequestDto[] }>> {
-  return apiRequest<{ data: HrLeaveRequestDto[] }>(`/hr/leave${buildQueryString(params ?? {})}`);
+  return apiRequest<{ data: HrLeaveRequestDto[] }>(`/api/hr/leave${buildQueryString(params ?? {})}`);
 }
 
 export function submitHrLeave(payload: {
@@ -128,14 +128,14 @@ export function submitHrLeave(payload: {
   end_date: string;
   reason: string;
 }): Promise<ApiResponse<{ data: HrLeaveRequestDto }>> {
-  return postJson<{ data: HrLeaveRequestDto }>("/hr/leave", payload);
+  return postJson<{ data: HrLeaveRequestDto }>("/api/hr/leave", payload);
 }
 
 export function decideHrLeave(
   leaveId: string,
   payload: { decision: "APPROVE" | "REJECT"; decision_notes?: string | null },
 ): Promise<ApiResponse<{ data: HrLeaveRequestDto }>> {
-  return postJson<{ data: HrLeaveRequestDto }>(`/hr/leave/${leaveId}/decide`, payload);
+  return postJson<{ data: HrLeaveRequestDto }>(`/api/hr/leave/${leaveId}/decide`, payload);
 }
 
 export function fetchPayrollBatches(params?: {
@@ -145,7 +145,7 @@ export function fetchPayrollBatches(params?: {
   status?: string;
 }): Promise<ApiResponse<PayrollBatchesIndexDto>> {
   return apiRequest<PayrollBatchesIndexDto>(
-    `/hr/payroll/batches${buildQueryString(params ?? {})}`,
+    `/api/hr/payroll/batches${buildQueryString(params ?? {})}`,
   );
 }
 
@@ -154,7 +154,7 @@ export function fetchPayrollBatch(
   branchId?: string | null,
 ): Promise<ApiResponse<{ data: PayrollBatchDto }>> {
   return apiRequest<{ data: PayrollBatchDto }>(
-    `/hr/payroll/batches/${batchId}${buildQueryString({ branch_id: branchId })}`,
+    `/api/hr/payroll/batches/${batchId}${buildQueryString({ branch_id: branchId })}`,
   );
 }
 
@@ -162,7 +162,7 @@ export function createPayrollRun(
   payload: CreatePayrollRunPayload,
   idempotencyKey?: string,
 ): Promise<ApiResponse<{ run_group_id: string; data: PayrollBatchDto[] }>> {
-  return apiRequest<{ run_group_id: string; data: PayrollBatchDto[] }>("/hr/payroll/batches", {
+  return apiRequest<{ run_group_id: string; data: PayrollBatchDto[] }>("/api/hr/payroll/batches", {
     method: "POST",
     headers: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined,
     body: JSON.stringify(payload),
@@ -174,7 +174,7 @@ export function submitPayrollBatch(
   branchId?: string | null,
 ): Promise<ApiResponse<{ data: PayrollBatchDto; sod_routing: string }>> {
   return postJson<{ data: PayrollBatchDto; sod_routing: string }>(
-    `/hr/payroll/batches/${batchId}/submit`,
+    `/api/hr/payroll/batches/${batchId}/submit`,
     branchId ? { branch_id: branchId } : {},
   );
 }
@@ -185,7 +185,7 @@ export function verifyPayrollBatch(
   idempotencyKey?: string,
 ): Promise<ApiResponse<{ data: PayrollBatchDto; approval_item_id: string }>> {
   return apiRequest<{ data: PayrollBatchDto; approval_item_id: string }>(
-    `/hr/payroll/batches/${batchId}/verify`,
+    `/api/hr/payroll/batches/${batchId}/verify`,
     {
       method: "POST",
       headers: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined,
@@ -205,7 +205,7 @@ export function disbursePayrollBatch(
   },
   idempotencyKey?: string,
 ): Promise<ApiResponse<{ data: PayrollBatchDto }>> {
-  return apiRequest<{ data: PayrollBatchDto }>(`/hr/payroll/batches/${batchId}/disburse`, {
+  return apiRequest<{ data: PayrollBatchDto }>(`/api/hr/payroll/batches/${batchId}/disburse`, {
     method: "POST",
     headers: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined,
     body: JSON.stringify(payload),
@@ -226,7 +226,7 @@ export function retryFailedPayrollPayouts(
   idempotencyKey?: string,
 ): Promise<ApiResponse<{ data: PayrollBatchDto; retried_count: number }>> {
   return apiRequest<{ data: PayrollBatchDto; retried_count: number }>(
-    `/hr/payroll/batches/${batchId}/retry-failed-payouts`,
+    `/api/hr/payroll/batches/${batchId}/retry-failed-payouts`,
     {
       method: "POST",
       headers: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined,

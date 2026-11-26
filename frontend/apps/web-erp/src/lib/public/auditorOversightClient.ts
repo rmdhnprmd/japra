@@ -5,7 +5,7 @@ export function fetchAuditorOversight(
   token: string,
 ): Promise<ApiResponse<{ data: AuditorOversightSummaryDto }>> {
   return apiRequest<{ data: AuditorOversightSummaryDto }>(
-    `/public/auditor-oversight/${encodeURIComponent(token)}`,
+    `/api/public/auditor-oversight/${encodeURIComponent(token)}`,
   );
 }
 
@@ -18,7 +18,7 @@ export function submitAuditorOversightDecision(
   },
 ): Promise<ApiResponse<{ data: AuditorOversightSummaryDto }>> {
   return apiRequest<{ data: AuditorOversightSummaryDto }>(
-    `/public/auditor-oversight/${encodeURIComponent(token)}/decide`,
+    `/api/public/auditor-oversight/${encodeURIComponent(token)}/decide`,
     {
       method: "POST",
       headers: {

@@ -178,6 +178,7 @@ final class CreatePayrollRunAction
             ];
         }
 
+        $normalizedIdemKey = $idempotencyKey !== null && Uuid::isValid($idempotencyKey) ? $idempotencyKey : null;
         $runGroupId = Uuid::v7()->toRfc4122();
         $soloAdminStrict = $tenant->sod_profile === 'STRICT' && $this->roleDirectory->countActiveTenantAdmins($tenant->id) < 2;
 
@@ -190,7 +191,7 @@ final class CreatePayrollRunAction
             $runGroupId,
             $soloAdminStrict,
             $data,
-            $idempotencyKey,
+            $normalizedIdemKey,
             $ipAddress,
         ): array {
             $batches = [];
@@ -232,7 +233,7 @@ final class CreatePayrollRunAction
                     'total_net_amount' => number_format($totalNet, 4, '.', ''),
                     'created_by' => $actor->id,
                     'notes' => $data['notes'] ?? null,
-                    'idempotency_key' => $scopeIndex === 1 ? $idempotencyKey : null,
+                    'idempotency_key' => $scopeIndex === 1 ? $normalizedIdemKey : null,
                     'is_sample_data' => false,
                 ]);
 

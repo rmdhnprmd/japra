@@ -34,5 +34,9 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('tier0-public', static function (Request $request): Limit {
             return Limit::perHour(3)->by((string) $request->ip());
         });
+
+        RateLimiter::for('tier0-public-read', static function (Request $request): Limit {
+            return Limit::perMinute(30)->by((string) $request->ip());
+        });
     }
 }

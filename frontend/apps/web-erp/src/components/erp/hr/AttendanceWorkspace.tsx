@@ -181,7 +181,9 @@ export function AttendanceWorkspace() {
       {loading ? (
         <ErpStatusBox message="Memuat data kehadiran..." />
       ) : records.length === 0 ? (
-        <ErpStatusBox message="Belum ada catatan absensi pada cabang ini." />
+        feedback.errorMessage || feedback.blockPayload ? null : (
+          <ErpStatusBox message="Belum ada catatan absensi pada cabang ini." />
+        )
       ) : (
         <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
           <table className="w-full text-left text-xs">

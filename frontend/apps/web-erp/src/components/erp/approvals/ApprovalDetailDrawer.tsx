@@ -15,7 +15,7 @@ interface ApprovalDetailDrawerProps {
   onBeforeAction: () => void;
   onError: (data: unknown, fallback: string) => void;
   onValidationError: (message: string) => void;
-  onCompleted: (notice: string) => Promise<void> | void;
+  onCompleted: (notice: string, devAuditorToken?: string | null) => Promise<void> | void;
 }
 
 export function ApprovalDetailDrawer({
