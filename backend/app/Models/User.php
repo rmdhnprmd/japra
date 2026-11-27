@@ -46,6 +46,10 @@ use Symfony\Component\Uid\Uuid;
     'has_export_permission',
     'acting_as_bm_branch_id',
     'context_version',
+    'avatar_data_url',
+    'avatar_updated_at',
+    'signature_data_url',
+    'signature_updated_at',
     'status',
 ])]
 #[Hidden(['password_hash', 'online_pin_hash', 'pos_pin_hash', 'pos_pin_pbkdf2_hash', 'pos_pin_pbkdf2_salt', 'mfa_secret', 'mfa_recovery_codes', 'remember_token'])]
@@ -95,6 +99,8 @@ class User extends Authenticatable
             'pos_pin_rotated_at' => 'datetime',
             'email_verified_at' => 'datetime',
             'last_active_at' => 'datetime',
+            'avatar_updated_at' => 'datetime',
+            'signature_updated_at' => 'datetime',
         ];
     }
 

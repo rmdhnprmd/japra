@@ -8,13 +8,14 @@ import type {
 } from "@japra/api-contract";
 import { CheckCheck, ExternalLink, Plus, RefreshCw } from "lucide-react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState, useTransition } from "react";
 import { ApprovalDetailDrawer } from "@/components/erp/approvals/ApprovalDetailDrawer";
 import { ApprovalsTable } from "@/components/erp/approvals/ApprovalsTable";
 import { BulkApproveSummary } from "@/components/erp/approvals/BulkApproveSummary";
 import { SubmitApprovalModal } from "@/components/erp/approvals/SubmitApprovalModal";
 import { ErpFeedbackAlerts } from "@/components/erp/shared/ErpFeedbackAlerts";
+import { useOverlayTarget } from "@/components/erp/shared/ErpOverlay";
 import { ErpPageHeader } from "@/components/erp/shared/ErpPageHeader";
 import { ErpStatusBox } from "@/components/erp/shared/ErpStatusBox";
 import { ErpTabBar } from "@/components/erp/shared/ErpTabBar";
@@ -34,6 +35,7 @@ function parseApprovalTabParam(
 }
 
 function ApprovalsInboxContent() {
+  const router = useRouter();
   const { context, selectedScope: selectedBranchId } = useWorkspaceContext();
   const searchParams = useSearchParams();
   const feedback = useErpFeedback();
@@ -60,7 +62,7 @@ function ApprovalsInboxContent() {
   const [data, setData] = useState<ApprovalsIndexResponseDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({});
-  const [focusedItem, setFocusedItem] = useState<ApprovalItemDto | null>(null);
+  const detailDrawer = useOverlayTarget<ApprovalItemDto>();
   const [showSubmitModal, setShowSubmitModal] = useState(false);
   const [bulkSummary, setBulkSummary] = useState<BulkApproveResultDto | null>(null);
   const [devAuditorToken, setDevAuditorToken] = useState<string | null>(null);
@@ -79,7 +81,7 @@ function ApprovalsInboxContent() {
         setSelectedIds({});
         setErrorMessage(null);
       } else {
-        handleApiError(res.data, "Gagal memuat Approval Inbox.");
+        handleApiError(res.data, "Failed to load the Approval Inbox.");
       }
       setLoading(false);
     },
@@ -99,7 +101,7 @@ function ApprovalsInboxContent() {
         setSelectedIds({});
         setErrorMessage(null);
       } else {
-        handleApiError(res.data, "Gagal memuat Approval Inbox.");
+        handleApiError(res.data, "Failed to load the Approval Inbox.");
       }
       setLoading(false);
     })();
@@ -124,7 +126,7 @@ function ApprovalsInboxContent() {
     startTransition(async () => {
       const res = await bulkApproveItems({ items: chosen });
       if (!res.ok) {
-        handleApiError(res.data, "Gagal mengeksekusi Bulk Approve.");
+        handleApiError(res.data, "Failed to execute Bulk Approve.");
         return;
       }
       setBulkSummary(res.data);
@@ -147,7 +149,7 @@ function ApprovalsInboxContent() {
     },
     {
       key: "pending",
-      label: "Pending (Cabang)",
+      label: "Pending (Branch)",
       count: data?.counts.pending,
       visible: isTa || isBm,
     },
@@ -175,12 +177,20 @@ function ApprovalsInboxContent() {
   return (
     <div className="space-y-6">
       <ErpPageHeader
-        eyebrow="Approval Inbox · PostgreSQL Primary Read (Nol Lag)"
-        title="Pusat Persetujuan Multi-Jenjang & SoD"
+        eyebrow="Approval Inbox · Primary DB Read (Zero Lag)"
+        title="Multi-Tier Approvals & SoD"
         description={
           <>
-            Tab <strong>Needs my decision</strong> mengabaikan filter cabang sidebar agar tidak ada eskalasi terlewat.
-            Bulk Approve dibatasi ketat pada 5 kriteria risiko rendah (≤ 10% Batas Manajer).
+            {isTa || isDeputy ? (
+              <>
+                The <strong>Needs my decision</strong> tab ignores the sidebar branch filter so every escalation stays visible.{" "}
+              </>
+            ) : (
+              <>
+                Displays your branch queue and escalated submissions.{" "}
+              </>
+            )}
+            Bulk Approve applies only to 5 low-risk criteria (≤ 10% of the Manager Limit).
           </>
         }
         actions={
@@ -192,7 +202,7 @@ function ApprovalsInboxContent() {
               className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-xs font-medium text-ink hover:bg-surface-2"
             >
               <RefreshCw className="size-3.5" aria-hidden />
-              <span>Segarkan</span>
+              <span>Refresh</span>
             </button>
             <button
               type="button"
@@ -200,7 +210,7 @@ function ApprovalsInboxContent() {
               className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-accent px-3.5 text-xs font-semibold text-accent-ink hover:opacity-90"
             >
               <Plus className="size-3.5" aria-hidden />
-              <span>Ajukan Dokumen</span>
+              <span>Submit Document</span>
             </button>
           </>
         }
@@ -217,7 +227,7 @@ function ApprovalsInboxContent() {
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-accent/40 bg-accent/10 px-4 py-3 text-xs text-ink">
           <div>
             <p className="font-semibold">
-              Owner Payroll Menunggu Otorisasi Auditor Eksternal (One-Time 256-bit Link)
+              Owner Payroll Awaiting External Auditor Authorization (One-Time 256-bit Link)
             </p>
             <p className="mt-0.5 font-mono text-[11px] text-muted">
               /auditor-oversight/{devAuditorToken}
@@ -229,7 +239,7 @@ function ApprovalsInboxContent() {
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1 rounded-lg bg-accent px-3 py-1.5 font-semibold text-white"
           >
-            <span>Buka Tautan Auditor</span>
+            <span>Open Auditor Link</span>
             <ExternalLink className="size-3.5" aria-hidden />
           </Link>
         </div>
@@ -239,15 +249,18 @@ function ApprovalsInboxContent() {
 
       {data?.subscription_read_only ? (
         <div className="rounded-xl border border-warning/40 bg-tint-peach px-4 py-3 text-xs text-[var(--tint-ink-peach)]">
-          <strong>Suspended (Read-Only):</strong> Tombol Approve dinonaktifkan dan SLA dibekukan. Aksi Reject &amp;
-          Request Changes tetap dibuka untuk pembersihan antrean.
+          <strong>Suspended (Read-Only):</strong> Approval is disabled and SLA timers are paused. Reject and
+          Request Changes remain available to clear the queue.
         </div>
       ) : null}
 
       <ErpTabBar
         ariaLabel="Approval inbox tabs"
         activeKey={activeTab}
-        onChange={(nextTab) => setTabOverride({ query: queryTabKey, tab: nextTab })}
+        onChange={(nextTab) => {
+          setTabOverride({ query: queryTabKey, tab: nextTab });
+          router.replace(`/approvals?tab=${nextTab}`, { scroll: false });
+        }}
         items={tabs}
         actions={
           selectedCount > 0 ? (
@@ -270,47 +283,45 @@ function ApprovalsInboxContent() {
         hasData={Boolean(data)}
         selectedIds={selectedIds}
         onToggleSelect={(id, checked) => setSelectedIds((prev) => ({ ...prev, [id]: checked }))}
-        onInspect={(item) => setFocusedItem(item)}
+        onInspect={(item) => detailDrawer.openWith(item)}
       />
 
-      {focusedItem ? (
-        <ApprovalDetailDrawer
-          key={`${focusedItem.id}-${focusedItem.version}`}
-          item={focusedItem}
-          isTa={isTa}
-          onClose={() => setFocusedItem(null)}
-          onBeforeAction={clearAllAlerts}
-          onError={handleApiError}
-          onValidationError={setErrorMessage}
-          onCompleted={async (message, auditorToken) => {
-            feedback.setNotice(message);
-            setDevAuditorToken(auditorToken ?? null);
-            setFocusedItem(null);
-            await loadInbox(activeTab);
-          }}
-        />
-      ) : null}
+      <ApprovalDetailDrawer
+        open={detailDrawer.open}
+        item={detailDrawer.target}
+        isTa={isTa}
+        onClose={detailDrawer.close}
+        onExited={detailDrawer.clear}
+        onBeforeAction={clearAllAlerts}
+        onError={handleApiError}
+        onValidationError={setErrorMessage}
+        onCompleted={async (message, auditorToken) => {
+          feedback.setNotice(message);
+          setDevAuditorToken(auditorToken ?? null);
+          detailDrawer.close();
+          await loadInbox(activeTab);
+        }}
+      />
 
-      {showSubmitModal ? (
-        <SubmitApprovalModal
-          selectedBranchId={selectedBranchId}
-          onClose={() => setShowSubmitModal(false)}
-          onBeforeSubmit={clearAllAlerts}
-          onError={handleApiError}
-          onSubmitted={async () => {
-            feedback.setNotice("Dokumen berhasil masuk ke Approval Inbox.");
-            setShowSubmitModal(false);
-            await loadInbox(activeTab);
-          }}
-        />
-      ) : null}
+      <SubmitApprovalModal
+        open={showSubmitModal}
+        selectedBranchId={selectedBranchId}
+        onClose={() => setShowSubmitModal(false)}
+        onBeforeSubmit={clearAllAlerts}
+        onError={handleApiError}
+        onSubmitted={async () => {
+          feedback.setNotice("Document submitted to the Approval Inbox.");
+          setShowSubmitModal(false);
+          await loadInbox(activeTab);
+        }}
+      />
     </div>
   );
 }
 
 export default function ApprovalsInboxPage() {
   return (
-    <Suspense fallback={<ErpStatusBox message="Memuat Approval Inbox..." />}>
+    <Suspense fallback={<ErpStatusBox message="Loading Approval Inbox..." />}>
       <ApprovalsInboxContent />
     </Suspense>
   );

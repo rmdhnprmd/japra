@@ -30,7 +30,7 @@ export function useAuditorOversight(token: string) {
         setError(
           extractApiErrorMessage(
             res.data,
-            "Tautan pengawasan auditor tidak ditemukan atau tidak valid.",
+            "Auditor oversight link is invalid or not found.",
           ),
         );
         return;
@@ -46,11 +46,11 @@ export function useAuditorOversight(token: string) {
   const handleDecision = useCallback(
     async (decision: AuditorDecision) => {
       if (!turnstileToken) {
-        setError("Selesaikan verifikasi keamanan Turnstile terlebih dahulu.");
+        setError("Complete the Turnstile security check first.");
         return;
       }
       if (decision === "REJECT" && !reason.trim()) {
-        setError("Alasan penolakan wajib diisi saat menolak Owner Payroll.");
+        setError("Enter a reason to reject Owner Payroll.");
         return;
       }
 
@@ -65,7 +65,7 @@ export function useAuditorOversight(token: string) {
         });
 
         if (!res.ok || !res.data) {
-          setError(extractApiErrorMessage(res.data, "Gagal memproses keputusan auditor."));
+          setError(extractApiErrorMessage(res.data, "Failed to process auditor decision."));
           return;
         }
 
@@ -82,8 +82,8 @@ export function useAuditorOversight(token: string) {
         );
         setNotice(
           decision === "APPROVE"
-            ? "Owner Payroll berhasil ditandatangani oleh Auditor Eksternal dan dibuka untuk pencairan."
-            : "Owner Payroll ditolak oleh Auditor Eksternal.",
+            ? "External Auditor signed Owner Payroll. Disbursement is now unlocked."
+            : "External Auditor rejected Owner Payroll.",
         );
       } finally {
         setSubmitting(false);

@@ -1,49 +1,109 @@
 "use client";
 
-import type { CreditNoteDto, DeliveryOrderDto, SalesOrderDto } from "@japra/api-contract";
+import type { CreditNoteDto, DeliveryOrderDto } from "@japra/api-contract";
+import { useMemo, useState } from "react";
 import { ErpStatusBox } from "@/components/erp/shared/ErpStatusBox";
 import { formatDateTimeId } from "@/lib/workspace/formatters";
-import { DispatchDeliveryOrderForm } from "./DispatchDeliveryOrderForm";
 import { PendingReturnReceiptsCard } from "./PendingReturnReceiptsCard";
+
+type DeliveryOrderStatusFilter = "ALL" | "DISPATCHED" | "PARTIAL" | "HOLD";
+
+const DO_STATUS_FILTERS: Array<{ key: DeliveryOrderStatusFilter; label: string }> = [
+  { key: "ALL", label: "All" },
+  { key: "DISPATCHED", label: "Dispatched" },
+  { key: "PARTIAL", label: "Partial" },
+  { key: "HOLD", label: "Hold (OOS)" },
+];
+
+function matchesDeliveryOrderStatus(status: string, filter: DeliveryOrderStatusFilter): boolean {
+  switch (filter) {
+    case "ALL":
+      return true;
+    case "DISPATCHED":
+      return status === "DISPATCHED";
+    case "PARTIAL":
+      return status === "PARTIAL" || status === "PARTIAL_ON_HOLD";
+    case "HOLD":
+      return status === "HOLD_OOS_CONFLICT";
+  }
+}
+
+function deliveryOrderStatusPillClass(status: string): string {
+  switch (status) {
+    case "DISPATCHED":
+      return "border-transparent bg-tint-mint text-[var(--tint-ink-mint)]";
+    case "PARTIAL":
+    case "PARTIAL_ON_HOLD":
+      return "border-transparent bg-tint-sky text-[var(--tint-ink-sky)]";
+    case "HOLD_OOS_CONFLICT":
+    case "CANCELLED":
+      return "border-danger-border bg-danger-soft text-danger-ink";
+    default:
+      return "border-line bg-bg text-ink";
+  }
+}
 
 interface DeliveryOrdersPanelProps {
   deliveryOrders: DeliveryOrderDto[];
-  deliverableSos: SalesOrderDto[];
   pendingReturnNotes: CreditNoteDto[];
-  canDispatch: boolean;
+  search: string;
   canReceiveReturn: boolean;
   submitting: boolean;
-  onDispatch: (payload: {
-    sales_order_id: string;
-    courier_name?: string;
-    tracking_number?: string;
-    notes?: string;
-    resolution_mode: "NORMAL" | "PARTIAL_DELIVERY" | "HOLD_ORDER";
-    lines?: Array<{ sales_order_line_id: string; qty: number }>;
-  }) => Promise<boolean>;
   onReceiveReturn: (creditNoteId: string) => Promise<void>;
 }
 
 export function DeliveryOrdersPanel({
   deliveryOrders,
-  deliverableSos,
   pendingReturnNotes,
-  canDispatch,
+  search,
   canReceiveReturn,
   submitting,
-  onDispatch,
   onReceiveReturn,
 }: DeliveryOrdersPanelProps) {
-  return (
-    <div className="space-y-6">
-      {canDispatch ? (
-        <DispatchDeliveryOrderForm
-          deliverableSos={deliverableSos}
-          submitting={submitting}
-          onDispatch={onDispatch}
-        />
-      ) : null}
+  const [statusFilter, setStatusFilter] = useState<DeliveryOrderStatusFilter>("ALL");
 
+  const searchedOrders = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    if (!query) return deliveryOrders;
+    return deliveryOrders.filter((doItem) => {
+      if (doItem.do_number.toLowerCase().includes(query)) return true;
+      if ((doItem.so_number ?? "").toLowerCase().includes(query)) return true;
+      if ((doItem.customer_name ?? "").toLowerCase().includes(query)) return true;
+      if ((doItem.branch_name ?? "").toLowerCase().includes(query)) return true;
+      if ((doItem.courier_name ?? "").toLowerCase().includes(query)) return true;
+      if ((doItem.tracking_number ?? "").toLowerCase().includes(query)) return true;
+      return doItem.lines.some(
+        (line) =>
+          (line.sku ?? "").toLowerCase().includes(query) ||
+          (line.product_name ?? "").toLowerCase().includes(query),
+      );
+    });
+  }, [deliveryOrders, search]);
+
+  const filterCounts = useMemo(
+    () =>
+      DO_STATUS_FILTERS.map((tab) => ({
+        ...tab,
+        count:
+          tab.key === "ALL"
+            ? searchedOrders.length
+            : searchedOrders.filter((item) => matchesDeliveryOrderStatus(item.status, tab.key)).length,
+      })),
+    [searchedOrders],
+  );
+
+  const filteredOrders = useMemo(
+    () =>
+      statusFilter === "ALL"
+        ? searchedOrders
+        : searchedOrders.filter((item) => matchesDeliveryOrderStatus(item.status, statusFilter)),
+    [searchedOrders, statusFilter],
+  );
+
+  const isFiltered = statusFilter !== "ALL" || Boolean(search.trim());
+
+  return (
+    <div className="space-y-5">
       {canReceiveReturn ? (
         <PendingReturnReceiptsCard
           notes={pendingReturnNotes}
@@ -52,11 +112,42 @@ export function DeliveryOrdersPanel({
         />
       ) : null}
 
-      {deliveryOrders.length === 0 ? (
-        <ErpStatusBox message="No Outbound Delivery Orders recorded yet." />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div role="tablist" aria-label="Filter Delivery Orders by status" className="flex flex-wrap items-center gap-1.5">
+          {filterCounts.map((tab) => {
+            const active = statusFilter === tab.key;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setStatusFilter(tab.key)}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition ${
+                  active
+                    ? "border-accent bg-accent/10 text-ink"
+                    : "border-line bg-surface text-muted hover:border-line-strong hover:text-ink"
+                }`}
+              >
+                <span>{tab.label}</span>
+                <span className="font-mono text-[10.5px] opacity-80">{tab.count}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {filteredOrders.length === 0 ? (
+        <ErpStatusBox
+          message={
+            isFiltered
+              ? "No Outbound Delivery Orders match the current filter."
+              : "No Outbound Delivery Orders recorded yet."
+          }
+        />
       ) : (
         <div className="space-y-3">
-          {deliveryOrders.map((doItem) => (
+          {filteredOrders.map((doItem) => (
             <div key={doItem.id} className="rounded-2xl border border-line bg-surface p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
@@ -72,7 +163,9 @@ export function DeliveryOrdersPanel({
                     {doItem.tracking_number ? ` (${doItem.tracking_number})` : ""}
                   </p>
                 </div>
-                <span className="rounded-full border border-line bg-bg px-2.5 py-0.5 font-mono text-[10px] font-semibold text-ink">
+                <span
+                  className={`rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold ${deliveryOrderStatusPillClass(doItem.status)}`}
+                >
                   {doItem.status}
                 </span>
               </div>

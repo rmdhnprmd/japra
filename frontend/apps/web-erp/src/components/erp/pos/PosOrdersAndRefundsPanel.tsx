@@ -39,17 +39,17 @@ export function PosOrdersAndRefundsPanel({
   return (
     <div className="space-y-6">
       <section className="space-y-3">
-        <h2 className="font-display text-sm font-semibold text-ink">Riwayat Shift Kasir ({shifts.length})</h2>
+        <h2 className="font-display text-sm font-semibold text-ink">Cashier Shift History ({shifts.length})</h2>
         <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
           <table className="w-full text-left text-xs">
             <thead className="border-b border-line bg-bg font-mono text-[10.5px] uppercase text-muted">
               <tr>
                 <th className="px-4 py-2.5">Shift</th>
-                <th className="px-4 py-2.5">Kasir / Mode</th>
+                <th className="px-4 py-2.5">Cashier / Mode</th>
                 <th className="px-4 py-2.5">Status</th>
-                <th className="px-4 py-2.5 text-right">Ekspektasi</th>
-                <th className="px-4 py-2.5 text-right">Aktual</th>
-                <th className="px-4 py-2.5 text-right">Selisih</th>
+                <th className="px-4 py-2.5 text-right">Expected</th>
+                <th className="px-4 py-2.5 text-right">Actual</th>
+                <th className="px-4 py-2.5 text-right">Variance</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
@@ -62,7 +62,7 @@ export function PosOrdersAndRefundsPanel({
                     {s.cashier_name ?? "—"}
                     {s.is_cover_shift ? (
                       <span className="ml-1.5 rounded bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] text-amber-700">
-                        COVER 12J
+                        COVER 12H
                       </span>
                     ) : null}
                   </td>
@@ -88,16 +88,16 @@ export function PosOrdersAndRefundsPanel({
       </section>
 
       <section className="space-y-3">
-        <h2 className="font-display text-sm font-semibold text-ink">Transaksi POS &amp; Ajukan Retur Lintas Shift</h2>
+        <h2 className="font-display text-sm font-semibold text-ink">POS Orders &amp; Cross-Shift Refunds</h2>
         <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
           <table className="w-full text-left text-xs">
             <thead className="border-b border-line bg-bg font-mono text-[10.5px] uppercase text-muted">
               <tr>
-                <th className="px-4 py-2.5">Struk</th>
-                <th className="px-4 py-2.5">Metode</th>
-                <th className="px-4 py-2.5">Waktu</th>
+                <th className="px-4 py-2.5">Receipt</th>
+                <th className="px-4 py-2.5">Method</th>
+                <th className="px-4 py-2.5">Timestamp</th>
                 <th className="px-4 py-2.5 text-right">Total</th>
-                <th className="px-4 py-2.5 text-right">Aksi</th>
+                <th className="px-4 py-2.5 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
@@ -122,7 +122,7 @@ export function PosOrdersAndRefundsPanel({
                         }}
                         className="rounded-lg border border-line-strong px-2.5 py-1 text-[11px] font-medium text-ink hover:border-accent"
                       >
-                        Ajukan Retur
+                        Request Refund
                       </button>
                     ) : null}
                   </td>
@@ -137,10 +137,10 @@ export function PosOrdersAndRefundsPanel({
         <div className="space-y-3 rounded-2xl border border-accent/40 bg-surface p-4">
           <div className="flex items-center justify-between">
             <h3 className="font-display text-sm font-semibold text-ink">
-              Pengajuan Retur Lintas Shift · {selectedOrder.receipt_number} (Eskalasi Tier 2 TA)
+              Cross-Shift Refund Request · {selectedOrder.receipt_number} (Tier 2 Tenant Admin Escalation)
             </h3>
             <button type="button" onClick={() => setSelectedOrder(null)} className="text-xs text-muted hover:text-ink">
-              Tutup
+              Close
             </button>
           </div>
           <div className="space-y-2">
@@ -159,8 +159,8 @@ export function PosOrdersAndRefundsPanel({
                   }
                   className="rounded-lg border border-line-strong bg-surface px-2.5 py-1 text-xs text-ink"
                 >
-                  <option value="AVAILABLE_STOCK">Layak Jual (AVAILABLE_STOCK)</option>
-                  <option value="DAMAGED_QUARANTINE">Rusak / Karantina (DAMAGED_QUARANTINE)</option>
+                  <option value="AVAILABLE_STOCK">Resellable (AVAILABLE_STOCK)</option>
+                  <option value="DAMAGED_QUARANTINE">Damaged / Quarantine (DAMAGED_QUARANTINE)</option>
                 </select>
               </div>
             ))}
@@ -171,12 +171,12 @@ export function PosOrdersAndRefundsPanel({
               onChange={(e) => setRefundMethod(e.target.value as "CASH" | "XENDIT_REFUND" | "BANK_TRANSFER")}
               className="rounded-lg border border-line-strong bg-bg px-3 py-2 text-xs text-ink"
             >
-              <option value="CASH">Tunai (Laci Kas)</option>
-              <option value="XENDIT_REFUND">Xendit Refund (Otomatis)</option>
-              <option value="BANK_TRANSFER">Transfer Bank Manual</option>
+              <option value="CASH">Cash (Register Drawer)</option>
+              <option value="XENDIT_REFUND">Xendit Refund (Automatic)</option>
+              <option value="BANK_TRANSFER">Manual Bank Transfer</option>
             </select>
             <input
-              placeholder="Alasan retur wajib diisi (min. 5 karakter)"
+              placeholder="Refund reason required (min. 5 characters)"
               value={refundReason}
               onChange={(e) => setRefundReason(e.target.value)}
               className="rounded-lg border border-line-strong bg-bg px-3 py-2 text-xs text-ink"
@@ -200,7 +200,7 @@ export function PosOrdersAndRefundsPanel({
               }}
               className="rounded-lg bg-accent px-4 py-2 text-xs font-semibold text-accent-ink disabled:opacity-50"
             >
-              Kirim ke Approval TA
+              Submit for Tenant Admin Approval
             </button>
           </div>
         </div>
@@ -208,14 +208,14 @@ export function PosOrdersAndRefundsPanel({
 
       {refunds.length > 0 ? (
         <section className="space-y-2">
-          <h3 className="font-display text-sm font-semibold text-ink">Status Pengajuan Retur ({refunds.length})</h3>
+          <h3 className="font-display text-sm font-semibold text-ink">Refund Request Status ({refunds.length})</h3>
           <div className="divide-y divide-line rounded-2xl border border-line bg-surface">
             {refunds.map((r) => (
               <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs">
                 <div>
                   <span className="font-mono font-semibold text-ink">{r.refund_number}</span>
                   <span className="ml-2 text-muted">
-                    Struk {r.order?.receipt_number ?? "—"} · {r.stock_condition} · {r.refund_method}
+                    Receipt {r.order?.receipt_number ?? "—"} · {r.stock_condition} · {r.refund_method}
                   </span>
                 </div>
                 <div className="flex items-center gap-3">

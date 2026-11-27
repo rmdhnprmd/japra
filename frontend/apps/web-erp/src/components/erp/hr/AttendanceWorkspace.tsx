@@ -44,7 +44,7 @@ export function AttendanceWorkspace() {
       ]);
       if (!isCurrent()) return;
       if (!attRes.ok || !attRes.data) {
-        handleApiError(attRes.data, "Gagal memuat daftar absensi.");
+        handleApiError(attRes.data, "Failed to load attendance records.");
         return;
       }
       setRecords(attRes.data.data);
@@ -77,10 +77,10 @@ export function AttendanceWorkspace() {
           ],
         }),
       {
-        errorFallback: "Gagal mencatat absensi harian.",
+        errorFallback: "Failed to record daily attendance.",
         onSuccess: async () => {
           setNotes("");
-          feedback.setNotice("Absensi harian berhasil dicatat.");
+          feedback.setNotice("Daily attendance recorded.");
           await reload();
         },
       },
@@ -89,9 +89,9 @@ export function AttendanceWorkspace() {
 
   async function handleVerify(attendanceId: string) {
     await runMutation(() => verifyHrAttendance(attendanceId), {
-      errorFallback: "Gagal memverifikasi absensi.",
+      errorFallback: "Failed to verify attendance.",
       onSuccess: async () => {
-        feedback.setNotice("Catatan absensi berhasil diverifikasi.");
+        feedback.setNotice("Attendance record verified.");
         await reload();
       },
     });
@@ -102,7 +102,7 @@ export function AttendanceWorkspace() {
       <ErpPageHeader
         eyebrow="HR & Timekeeping"
         title="Daily Attendance & Overtime Verification"
-        description="Pencatatan kehadiran harian cabang, lembur, dan verifikasi supervisor sebelum kalkulasi payroll."
+        description="Record daily branch attendance, log overtime, and verify entries before payroll runs."
       />
       <HrSubNav />
       <ErpFeedbackAlerts
@@ -115,7 +115,7 @@ export function AttendanceWorkspace() {
       {canManage && employees.length > 0 ? (
         <form onSubmit={handleRecord} className="grid gap-3 rounded-2xl border border-line bg-surface p-5 text-xs sm:grid-cols-5">
           <div>
-            <label className="block font-medium text-ink">Karyawan</label>
+            <label className="block font-medium text-ink">Employee</label>
             <select
               value={employeeId}
               onChange={(e) => setEmployeeId(e.target.value)}
@@ -129,7 +129,7 @@ export function AttendanceWorkspace() {
             </select>
           </div>
           <div>
-            <label className="block font-medium text-ink">Tanggal</label>
+            <label className="block font-medium text-ink">Date</label>
             <input
               type="date"
               required
@@ -145,16 +145,16 @@ export function AttendanceWorkspace() {
               onChange={(e) => setStatus(e.target.value as HrAttendanceDto["status"])}
               className="mt-1 w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-ink"
             >
-              <option value="PRESENT">PRESENT (Hadir)</option>
-              <option value="LATE">LATE (Terlambat)</option>
-              <option value="HALF_DAY">HALF_DAY</option>
-              <option value="SICK">SICK</option>
-              <option value="LEAVE">LEAVE</option>
-              <option value="ABSENT">ABSENT</option>
+              <option value="PRESENT">Present</option>
+              <option value="LATE">Late</option>
+              <option value="HALF_DAY">Half Day</option>
+              <option value="SICK">Sick</option>
+              <option value="LEAVE">Leave</option>
+              <option value="ABSENT">Absent</option>
             </select>
           </div>
           <div>
-            <label className="block font-medium text-ink">Lembur (Jam)</label>
+            <label className="block font-medium text-ink">Overtime (Hours)</label>
             <input
               type="number"
               min={0}
@@ -172,28 +172,28 @@ export function AttendanceWorkspace() {
               className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-accent px-4 py-2 font-semibold text-white disabled:opacity-50"
             >
               <Plus className="size-3.5" aria-hidden />
-              <span>Catat</span>
+              <span>Record</span>
             </button>
           </div>
         </form>
       ) : null}
 
       {loading ? (
-        <ErpStatusBox message="Memuat data kehadiran..." />
+        <ErpStatusBox message="Loading attendance records..." />
       ) : records.length === 0 ? (
         feedback.errorMessage || feedback.blockPayload ? null : (
-          <ErpStatusBox message="Belum ada catatan absensi pada cabang ini." />
+          <ErpStatusBox message="No attendance records for this branch yet." />
         )
       ) : (
         <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
           <table className="w-full text-left text-xs">
             <thead className="border-b border-line bg-surface-2/60 font-mono text-[10.5px] uppercase text-muted">
               <tr>
-                <th className="px-4 py-3">Tanggal</th>
-                <th className="px-4 py-3">Karyawan</th>
-                <th className="px-4 py-3">Status &amp; Lembur</th>
-                <th className="px-4 py-3">Verifikasi</th>
-                <th className="px-4 py-3 text-right">Aksi</th>
+                <th className="px-4 py-3">Date</th>
+                <th className="px-4 py-3">Employee</th>
+                <th className="px-4 py-3">Status &amp; Overtime</th>
+                <th className="px-4 py-3">Verification</th>
+                <th className="px-4 py-3 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
@@ -208,7 +208,7 @@ export function AttendanceWorkspace() {
                     <span className="rounded bg-surface-2 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-ink">
                       {rec.status}
                     </span>
-                    <span className="ml-2 font-mono text-muted">OT {rec.overtime_hours}j</span>
+                    <span className="ml-2 font-mono text-muted">OT {rec.overtime_hours}h</span>
                   </td>
                   <td className="px-4 py-3 text-muted">
                     {rec.verified_at ? (
@@ -216,7 +216,7 @@ export function AttendanceWorkspace() {
                         Verified ({rec.verified_by_name ?? "-"})
                       </span>
                     ) : (
-                      <span className="font-mono text-warning">Pending Verify</span>
+                      <span className="font-mono text-warning">Pending Verification</span>
                     )}
                   </td>
                   <td className="px-4 py-3 text-right">

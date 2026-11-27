@@ -38,9 +38,6 @@ final class AccountingPeriodController extends Controller
         }
 
         $branch = $auth['branch'];
-        if ($branch instanceof Branch && ! $this->periodExists($tenant->id, $branch->id, now()->format('Y-m'))) {
-            $this->periodAction->ensurePeriod($tenant->id, $branch->id, now()->format('Y-m'));
-        }
 
         $periods = AccountingPeriod::query()
             ->with('branch:id,code,name')
@@ -190,14 +187,5 @@ final class AccountingPeriodController extends Controller
             'compliance_clearance_required' => $result['compliance_clearance_required'],
             'approval_item_id' => $result['approval_item_id'],
         ]);
-    }
-
-    private function periodExists(string $tenantId, string $branchId, string $ym): bool
-    {
-        return AccountingPeriod::query()
-            ->where('tenant_id', $tenantId)
-            ->where('branch_id', $branchId)
-            ->where('period_year_month', $ym)
-            ->exists();
     }
 }

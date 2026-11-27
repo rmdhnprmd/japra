@@ -272,7 +272,7 @@ function loginS5Email(mixed $test, string $email, ?string $mfaSecret = null): vo
     }
 }
 
-function loginS5Staff(mixed $test, string $slug, string $staffId, string $pin, string $deviceId): string
+function loginS5Staff(mixed $test, string $slug, string $staffId, string $pin, string $deviceId, ?string $privatePem = null): string
 {
     $test->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/auth/logout');
     $login = $test->withHeaders(['Host' => 'app.japra.com'])
@@ -286,7 +286,12 @@ function loginS5Staff(mixed $test, string $slug, string $staffId, string $pin, s
 
     $handoffCode = (string) $login->json('routing.handoff_code');
     if ($handoffCode !== '') {
-        $ex = $test->withHeaders(['Host' => 'app.japra.com'])
+        $headers = ['Host' => 'app.japra.com'];
+        if ($privatePem !== null) {
+            $headers['X-POS-Device-Id'] = $deviceId;
+            $headers['X-POS-DPoP'] = buildDpopHeaderForTest($privatePem, 'POST', '/api/pos/auth/exchange-handoff', $deviceId);
+        }
+        $ex = $test->withHeaders($headers)
             ->postJson('https://app.japra.com/api/pos/auth/exchange-handoff', [
                 'handoff_code' => $handoffCode,
                 'device_id' => $deviceId,
@@ -405,7 +410,15 @@ it('manages Trial Sandbox SANDBOX-POS-01, hardware pairing quota, EOEK rotation,
     Event::assertDispatched(PosDeviceKeyRotatedEvent::class);
 
     // Cashier logs in via Staff ID + verifies DPoP & PBKDF2 >= 600k verifier bootstrap
-    loginS5Staff($this, $env['slug'], $env['cashier_staff_id'], '319472', $dev1Id);
+    loginS5Staff($this, $env['slug'], $env['cashier_staff_id'], '319472', $dev1Id, $keyPair1['private_pem']);
+
+    // Missing DPoP rejected (no optional DPoP bypass on hardware devices)
+    $this->withHeaders([
+        'Host' => 'app.japra.com',
+        'X-POS-Device-Id' => $dev1Id,
+    ])->getJson("https://app.japra.com/api/pos/bootstrap?device_id={$dev1Id}")
+        ->assertStatus(403)
+        ->assertJsonPath('error', 'INVALID_POS_DPOP_SIGNATURE');
 
     // Tampered DPoP rejected
     $this->withHeaders([
@@ -489,10 +502,14 @@ it('processes Durable Inbox 202 ACK, duplicate batch idempotency, partial failur
         'locked_at' => now(),
     ]);
 
-    loginS5Staff($this, $env['slug'], $env['cashier_staff_id'], '319472', $devId);
+    loginS5Staff($this, $env['slug'], $env['cashier_staff_id'], '319472', $devId, $kp['private_pem']);
 
     // Clock tamper (>15m drift without manual calibration) blocked with 400 DEVICE_CLOCK_TAMPERED
-    $this->withHeaders(['Host' => 'app.japra.com', 'X-POS-Device-Id' => $devId])
+    $this->withHeaders([
+        'Host' => 'app.japra.com',
+        'X-POS-Device-Id' => $devId,
+        'X-POS-DPoP' => buildDpopHeaderForTest($kp['private_pem'], 'POST', '/api/pos/sync', $devId),
+    ])
         ->postJson('https://app.japra.com/api/pos/sync', [
             'batch_idempotency_key' => Uuid::v7()->toRfc4122(),
             'client_time_utc' => now()->subHours(2)->toIso8601String(),
@@ -578,20 +595,32 @@ it('processes Durable Inbox 202 ACK, duplicate batch idempotency, partial failur
         ],
     ];
 
-    $ack = $this->withHeaders(['Host' => 'app.japra.com', 'X-POS-Device-Id' => $devId])
+    $ack = $this->withHeaders([
+        'Host' => 'app.japra.com',
+        'X-POS-Device-Id' => $devId,
+        'X-POS-DPoP' => buildDpopHeaderForTest($kp['private_pem'], 'POST', '/api/pos/sync', $devId),
+    ])
         ->postJson('https://app.japra.com/api/pos/sync', $syncPayload);
     $ack->assertStatus(202)->assertJsonPath('status', 'RECEIVED');
     $batchId = (string) $ack->json('batch_id');
     Event::assertDispatched(PosBatchCommittedEvent::class);
 
     // Duplicate batch upload returns 200 POS_SYNC_DUPLICATE_BATCH
-    $this->withHeaders(['Host' => 'app.japra.com', 'X-POS-Device-Id' => $devId])
+    $this->withHeaders([
+        'Host' => 'app.japra.com',
+        'X-POS-Device-Id' => $devId,
+        'X-POS-DPoP' => buildDpopHeaderForTest($kp['private_pem'], 'POST', '/api/pos/sync', $devId),
+    ])
         ->postJson('https://app.japra.com/api/pos/sync', $syncPayload)
         ->assertStatus(200)
         ->assertJsonPath('rule_event.rule_code', 'POS_SYNC_DUPLICATE_BATCH');
 
     // Batch status confirms Partial ACK (committed_client_uuids holds ord1+ord2; failed_items holds ord3+ord4)
-    $statusRes = $this->withHeaders(['Host' => 'app.japra.com', 'X-POS-Device-Id' => $devId])
+    $statusRes = $this->withHeaders([
+        'Host' => 'app.japra.com',
+        'X-POS-Device-Id' => $devId,
+        'X-POS-DPoP' => buildDpopHeaderForTest($kp['private_pem'], 'GET', "/api/pos/sync/batch/{$batchId}", $devId),
+    ])
         ->getJson("https://app.japra.com/api/pos/sync/batch/{$batchId}");
     $statusRes->assertStatus(200);
     expect($statusRes->json('data.committed_client_uuids'))->toContain($ord1Uuid, $ord2Uuid);
@@ -676,21 +705,32 @@ it('handles Dynamic QRIS Checkout Intents, Xendit webhook 401/202 idempotency, b
     $devId = (string) $pair->json('data.device.id');
 
     // Cashier opens shift
-    loginS5Staff($this, $env['slug'], $env['cashier_staff_id'], '319472', $devId);
-    $shiftRes = $this->withHeaders(['Host' => 'app.japra.com', 'X-POS-Device-Id' => $devId])
+    loginS5Staff($this, $env['slug'], $env['cashier_staff_id'], '319472', $devId, $kp['private_pem']);
+    $shiftRes = $this->withHeaders([
+        'Host' => 'app.japra.com',
+        'X-POS-Device-Id' => $devId,
+        'X-POS-DPoP' => buildDpopHeaderForTest($kp['private_pem'], 'POST', '/api/pos/shifts/open', $devId),
+    ])
         ->postJson('https://app.japra.com/api/pos/shifts/open', ['opening_cash_float' => 150000])
         ->assertStatus(201);
     $shiftId = (string) $shiftRes->json('data.id');
 
     // 1. Happy-path QRIS Intent (creates payment_transaction PENDING without early pos_orders)
-    $intent1 = $this->withHeaders(['Host' => 'app.japra.com', 'X-POS-Device-Id' => $devId])
+    // Also proves server ignores tampered client unit_price_snapshot & total_amount, computing authoritative Rp 111.000
+    $intent1 = $this->withHeaders([
+        'Host' => 'app.japra.com',
+        'X-POS-Device-Id' => $devId,
+        'X-POS-DPoP' => buildDpopHeaderForTest($kp['private_pem'], 'POST', '/api/pos/checkout-intents/qris', $devId),
+    ])
         ->postJson('https://app.japra.com/api/pos/checkout-intents/qris', [
             'pos_shift_id' => $shiftId,
             'client_generated_uuid' => Uuid::v7()->toRfc4122(),
+            'total_amount' => 1000,
             'lines' => [
-                ['product_id' => $itemId, 'uom_name' => 'Pcs', 'qty' => 1, 'unit_price_snapshot' => 100000, 'tax_rate_snapshot' => 0.11],
+                ['product_id' => $itemId, 'uom_name' => 'Pcs', 'qty' => 1, 'unit_price_snapshot' => 1000, 'tax_rate_snapshot' => 0],
             ],
         ])->assertStatus(201);
+    expect((float) $intent1->json('data.gross_amount'))->toBe(111000.0);
     $ext1 = (string) $intent1->json('data.xendit_external_id');
     expect(DB::connection('pgsql_super_admin')->table('pos_orders')->where('tenant_id', $env['tenant_id'])->count())->toBe(0);
 
@@ -713,7 +753,11 @@ it('handles Dynamic QRIS Checkout Intents, Xendit webhook 401/202 idempotency, b
     expect(DB::connection('pgsql_super_admin')->table('pos_orders')->where('tenant_id', $env['tenant_id'])->count())->toBe(1);
 
     // 2. Case A Conflict: Fallback Cash syncs FIRST -> late Xendit webhook arrives -> Suspense 2115 without second pos_orders
-    $intent2 = $this->withHeaders(['Host' => 'app.japra.com', 'X-POS-Device-Id' => $devId])
+    $intent2 = $this->withHeaders([
+        'Host' => 'app.japra.com',
+        'X-POS-Device-Id' => $devId,
+        'X-POS-DPoP' => buildDpopHeaderForTest($kp['private_pem'], 'POST', '/api/pos/checkout-intents/qris', $devId),
+    ])
         ->postJson('https://app.japra.com/api/pos/checkout-intents/qris', [
             'pos_shift_id' => $shiftId,
             'client_generated_uuid' => Uuid::v7()->toRfc4122(),
@@ -724,7 +768,11 @@ it('handles Dynamic QRIS Checkout Intents, Xendit webhook 401/202 idempotency, b
     $intent2Id = (string) $intent2->json('data.intent_id');
     $ext2 = (string) $intent2->json('data.xendit_external_id');
 
-    $this->withHeaders(['Host' => 'app.japra.com', 'X-POS-Device-Id' => $devId])
+    $this->withHeaders([
+        'Host' => 'app.japra.com',
+        'X-POS-Device-Id' => $devId,
+        'X-POS-DPoP' => buildDpopHeaderForTest($kp['private_pem'], 'POST', '/api/pos/sync', $devId),
+    ])
         ->postJson('https://app.japra.com/api/pos/sync', [
             'orders' => [[
                 'client_generated_uuid' => Uuid::v7()->toRfc4122(),
@@ -749,7 +797,11 @@ it('handles Dynamic QRIS Checkout Intents, Xendit webhook 401/202 idempotency, b
     expect(DB::connection('pgsql_super_admin')->table('pos_orders')->where('tenant_id', $env['tenant_id'])->count())->toBe(2);
 
     // 3. Case B Conflict: Webhook settles WHILE tablet is offline -> Fallback Cash arrives later -> Suspense 2115 without second stock deduction
-    $intent3 = $this->withHeaders(['Host' => 'app.japra.com', 'X-POS-Device-Id' => $devId])
+    $intent3 = $this->withHeaders([
+        'Host' => 'app.japra.com',
+        'X-POS-Device-Id' => $devId,
+        'X-POS-DPoP' => buildDpopHeaderForTest($kp['private_pem'], 'POST', '/api/pos/checkout-intents/qris', $devId),
+    ])
         ->postJson('https://app.japra.com/api/pos/checkout-intents/qris', [
             'pos_shift_id' => $shiftId,
             'client_generated_uuid' => Uuid::v7()->toRfc4122(),
@@ -764,7 +816,11 @@ it('handles Dynamic QRIS Checkout Intents, Xendit webhook 401/202 idempotency, b
         ->postJson('https://app.japra.com/api/webhooks/xendit', ['id' => 'evt-case-b', 'external_id' => $ext3, 'status' => 'SETTLED'])
         ->assertStatus(202);
 
-    $this->withHeaders(['Host' => 'app.japra.com', 'X-POS-Device-Id' => $devId])
+    $this->withHeaders([
+        'Host' => 'app.japra.com',
+        'X-POS-Device-Id' => $devId,
+        'X-POS-DPoP' => buildDpopHeaderForTest($kp['private_pem'], 'POST', '/api/pos/sync', $devId),
+    ])
         ->postJson('https://app.japra.com/api/pos/sync', [
             'orders' => [[
                 'client_generated_uuid' => Uuid::v7()->toRfc4122(),
@@ -792,8 +848,12 @@ it('handles Dynamic QRIS Checkout Intents, Xendit webhook 401/202 idempotency, b
     loginS5Email($this, $env['bm_email']);
     $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/profile/security/pos-pin', ['new_pos_pin' => '951753', 'current_password' => 'StrongPass#2026'])->assertStatus(200);
 
-    loginS5Staff($this, $env['slug'], $env['cashier_staff_id'], '319472', $devId);
-    $this->withHeaders(['Host' => 'app.japra.com', 'X-POS-Device-Id' => $devId])
+    loginS5Staff($this, $env['slug'], $env['cashier_staff_id'], '319472', $devId, $kp['private_pem']);
+    $this->withHeaders([
+        'Host' => 'app.japra.com',
+        'X-POS-Device-Id' => $devId,
+        'X-POS-DPoP' => buildDpopHeaderForTest($kp['private_pem'], 'POST', '/api/pos/sync', $devId),
+    ])
         ->postJson('https://app.japra.com/api/pos/sync', [
             'orders' => [
                 [
@@ -863,7 +923,11 @@ it('enforces Cover Shift 12h expiry, Cover Shift self-void/force-close SoD, Blin
     $devId = (string) $pair->json('data.device.id');
 
     // 1. BM initiates Cover Shift -> verifies SoD blocks self Force Close & self Same-Shift Void, and 12h expiry blocks sales
-    $coverRes = $this->withHeaders(['Host' => 'app.japra.com', 'X-POS-Device-Id' => $devId])
+    $coverRes = $this->withHeaders([
+        'Host' => 'app.japra.com',
+        'X-POS-Device-Id' => $devId,
+        'X-POS-DPoP' => buildDpopHeaderForTest($kp['private_pem'], 'POST', '/api/pos/shifts/open', $devId),
+    ])
         ->postJson('https://app.japra.com/api/pos/shifts/open', [
             'opening_cash_float' => 100000,
             'is_cover_shift' => true,
@@ -873,7 +937,11 @@ it('enforces Cover Shift 12h expiry, Cover Shift self-void/force-close SoD, Blin
 
     // Ring 1 order inside Cover Shift
     $coverOrderUuid = Uuid::v7()->toRfc4122();
-    $this->withHeaders(['Host' => 'app.japra.com', 'X-POS-Device-Id' => $devId])
+    $this->withHeaders([
+        'Host' => 'app.japra.com',
+        'X-POS-Device-Id' => $devId,
+        'X-POS-DPoP' => buildDpopHeaderForTest($kp['private_pem'], 'POST', '/api/pos/sync', $devId),
+    ])
         ->postJson('https://app.japra.com/api/pos/sync', [
             'orders' => [[
                 'client_generated_uuid' => $coverOrderUuid,
@@ -912,7 +980,11 @@ it('enforces Cover Shift 12h expiry, Cover Shift self-void/force-close SoD, Blin
         ->where('id', $coverShiftId)
         ->update(['cover_shift_expires_at' => now()->subMinute()]);
 
-    $this->withHeaders(['Host' => 'app.japra.com', 'X-POS-Device-Id' => $devId])
+    $this->withHeaders([
+        'Host' => 'app.japra.com',
+        'X-POS-Device-Id' => $devId,
+        'X-POS-DPoP' => buildDpopHeaderForTest($kp['private_pem'], 'POST', '/api/pos/checkout-intents/qris', $devId),
+    ])
         ->postJson('https://app.japra.com/api/pos/checkout-intents/qris', [
             'pos_shift_id' => $coverShiftId,
             'lines' => [['product_id' => $prodId, 'uom_name' => 'Pcs', 'qty' => 1, 'unit_price_snapshot' => 100000]],
@@ -926,14 +998,22 @@ it('enforces Cover Shift 12h expiry, Cover Shift self-void/force-close SoD, Blin
         ->assertStatus(200);
 
     // 2. Cashier shift -> 2 orders -> Same-Shift Void (BM PIN) -> Blind Cash Count Shortage (STAFF_RECEIVABLE) -> Cross-Shift Refund RFD-
-    loginS5Staff($this, $env['slug'], $env['cashier_staff_id'], '319472', $devId);
-    $cashierShiftId = (string) $this->withHeaders(['Host' => 'app.japra.com', 'X-POS-Device-Id' => $devId])
+    loginS5Staff($this, $env['slug'], $env['cashier_staff_id'], '319472', $devId, $kp['private_pem']);
+    $cashierShiftId = (string) $this->withHeaders([
+        'Host' => 'app.japra.com',
+        'X-POS-Device-Id' => $devId,
+        'X-POS-DPoP' => buildDpopHeaderForTest($kp['private_pem'], 'POST', '/api/pos/shifts/open', $devId),
+    ])
         ->postJson('https://app.japra.com/api/pos/shifts/open', ['opening_cash_float' => 100000])
         ->assertStatus(201)->json('data.id');
 
     $ordVoidUuid = Uuid::v7()->toRfc4122();
     $ordKeepUuid = Uuid::v7()->toRfc4122();
-    $this->withHeaders(['Host' => 'app.japra.com', 'X-POS-Device-Id' => $devId])
+    $this->withHeaders([
+        'Host' => 'app.japra.com',
+        'X-POS-Device-Id' => $devId,
+        'X-POS-DPoP' => buildDpopHeaderForTest($kp['private_pem'], 'POST', '/api/pos/sync', $devId),
+    ])
         ->postJson('https://app.japra.com/api/pos/sync', [
             'orders' => [
                 [
@@ -970,6 +1050,19 @@ it('enforces Cover Shift 12h expiry, Cover Shift self-void/force-close SoD, Blin
             'reason' => 'Pelanggan salah pesan',
         ])
         ->assertStatus(200);
+
+    // Cross-shift refund must be rejected while shift is still OPEN
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/pos/refunds', [
+            'pos_order_id' => $ordKeepId,
+            'refund_method' => 'CASH',
+            'reason' => 'Premature refund while shift open',
+            'lines' => [
+                ['pos_order_line_id' => $ordKeepLineId, 'qty' => 1, 'return_condition' => 'AVAILABLE_STOCK'],
+            ],
+        ])
+        ->assertStatus(422)
+        ->assertJsonPath('error', 'ORDER_SHIFT_STILL_OPEN_USE_VOID');
 
     // Close shift short by Rp 50.000 (expected = 100k + 222k = 322k; actual = 272k) -> STAFF_RECEIVABLE claim
     $closeRes = $this->withHeaders(['Host' => 'app.japra.com'])
@@ -1024,12 +1117,20 @@ it('enforces Hard Suspended .japra-pos-backup recovery, Force Decommission Lost 
         ])->assertStatus(201);
     $devId = (string) $pair->json('data.device.id');
 
-    loginS5Staff($this, $env['slug'], $env['cashier_staff_id'], '319472', $devId);
-    $boot = $this->withHeaders(['Host' => 'app.japra.com', 'X-POS-Device-Id' => $devId])
+    loginS5Staff($this, $env['slug'], $env['cashier_staff_id'], '319472', $devId, $kp['private_pem']);
+    $boot = $this->withHeaders([
+        'Host' => 'app.japra.com',
+        'X-POS-Device-Id' => $devId,
+        'X-POS-DPoP' => buildDpopHeaderForTest($kp['private_pem'], 'GET', '/api/pos/bootstrap', $devId),
+    ])
         ->getJson("https://app.japra.com/api/pos/bootstrap?device_id={$devId}")->assertStatus(200);
     $serverPubPem = (string) $boot->json('data.device.server_rsa_public_key');
 
-    $openShiftId = (string) $this->withHeaders(['Host' => 'app.japra.com', 'X-POS-Device-Id' => $devId])
+    $openShiftId = (string) $this->withHeaders([
+        'Host' => 'app.japra.com',
+        'X-POS-Device-Id' => $devId,
+        'X-POS-DPoP' => buildDpopHeaderForTest($kp['private_pem'], 'POST', '/api/pos/shifts/open', $devId),
+    ])
         ->postJson('https://app.japra.com/api/pos/shifts/open', ['opening_cash_float' => 100000])
         ->assertStatus(201)->json('data.id');
 
@@ -1037,7 +1138,11 @@ it('enforces Hard Suspended .japra-pos-backup recovery, Force Decommission Lost 
     // while TA imports encrypted & ECDSA-signed .japra-pos-backup + executes Force Close Shift!
     DB::connection('pgsql_super_admin')->table('tenants')->where('id', $env['tenant_id'])->update(['status' => 'HARD_SUSPENDED']);
 
-    $this->withHeaders(['Host' => 'app.japra.com', 'X-POS-Device-Id' => $devId])
+    $this->withHeaders([
+        'Host' => 'app.japra.com',
+        'X-POS-Device-Id' => $devId,
+        'X-POS-DPoP' => buildDpopHeaderForTest($kp['private_pem'], 'POST', '/api/pos/sync', $devId),
+    ])
         ->postJson('https://app.japra.com/api/pos/sync', ['orders' => []])
         ->assertStatus(403)
         ->assertJsonPath('rule_code', 'SUBSCRIPTION_HARD_SUSPENDED');
@@ -1059,6 +1164,15 @@ it('enforces Hard Suspended .japra-pos-backup recovery, Force Decommission Lost 
     ], $serverPubPem, $kp['private_pem']);
 
     loginS5Email($this, $env['ta_email'], $env['ta_mfa_secret']);
+    // Plaintext / unsigned .japra-pos-backup must be rejected
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/pos/import-backup', [
+            'device_id' => $devId,
+            'backup_content' => json_encode(['orders' => []], JSON_THROW_ON_ERROR),
+        ])
+        ->assertStatus(422)
+        ->assertJsonPath('error', 'UNENCRYPTED_BACKUP_REJECTED');
+
     $importRes = $this->withHeaders(['Host' => 'app.japra.com'])
         ->postJson('https://app.japra.com/api/pos/import-backup', [
             'device_id' => $devId,
@@ -1102,7 +1216,11 @@ it('enforces Hard Suspended .japra-pos-backup recovery, Force Decommission Lost 
         ->assertJsonPath('data.device.status', 'DECOMMISSIONED');
 
     loginS5Email($this, $env['bm_email']);
-    $this->withHeaders(['Host' => 'app.japra.com', 'X-POS-Device-Id' => $devId])
+    $this->withHeaders([
+        'Host' => 'app.japra.com',
+        'X-POS-Device-Id' => $devId,
+        'X-POS-DPoP' => buildDpopHeaderForTest($kp['private_pem'], 'POST', '/api/pos/sync', $devId),
+    ])
         ->postJson('https://app.japra.com/api/pos/sync', [
             'orders' => [[
                 'client_generated_uuid' => Uuid::v7()->toRfc4122(),

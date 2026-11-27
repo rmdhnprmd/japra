@@ -9,6 +9,7 @@ import { PayrollDisburseModal } from "@/components/erp/hr/PayrollDisburseModal";
 import { PayrollRetryPayoutsModal } from "@/components/erp/hr/PayrollRetryPayoutsModal";
 import { PayrollRunWizard } from "@/components/erp/hr/PayrollRunWizard";
 import { ErpFeedbackAlerts } from "@/components/erp/shared/ErpFeedbackAlerts";
+import { useOverlayTarget } from "@/components/erp/shared/ErpOverlay";
 import { ErpPageHeader } from "@/components/erp/shared/ErpPageHeader";
 import { ErpStatusBox } from "@/components/erp/shared/ErpStatusBox";
 import { hasWorkspacePermission, resolveBranchParam } from "@/components/erp/shared/erpPermissions";
@@ -42,8 +43,8 @@ export function PayrollWorkspace() {
     can_verify: false,
     can_disburse: false,
   });
-  const [disburseTarget, setDisburseTarget] = useState<PayrollBatchDto | null>(null);
-  const [retryTarget, setRetryTarget] = useState<PayrollBatchDto | null>(null);
+  const disburseModal = useOverlayTarget<PayrollBatchDto>();
+  const retryModal = useOverlayTarget<PayrollBatchDto>();
 
   const branchParam = resolveBranchParam(selectedScope);
   const isTa = Boolean(context?.user.is_tenant_admin);
@@ -64,7 +65,7 @@ export function PayrollWorkspace() {
       ]);
       if (!isCurrent()) return;
       if (!pRes.ok || !pRes.data) {
-        handleApiError(pRes.data, "Akses payroll diblokir atau gagal memuat batch.");
+        handleApiError(pRes.data, "Payroll access blocked or batches failed to load.");
         setBatches([]);
         return;
       }
@@ -94,10 +95,10 @@ export function PayrollWorkspace() {
   }) {
     const idem = crypto.randomUUID();
     await runMutation(() => createPayrollRun(payload, idem), {
-      errorFallback: "Gagal membuat draf payroll run.",
+      errorFallback: "Failed to create payroll run draft.",
       onSuccess: async (res) => {
         feedback.setNotice(
-          `Berhasil membuat ${res.data?.data.length ?? 0} sub-batch payroll terpisah.`,
+          `Created ${res.data?.data.length ?? 0} payroll sub-batches.`,
         );
         await reload();
       },
@@ -106,9 +107,9 @@ export function PayrollWorkspace() {
 
   async function handleSubmitBatch(batchId: string) {
     await runMutation(() => submitPayrollBatch(batchId, branchParam), {
-      errorFallback: "Gagal mengirimkan batch payroll.",
+      errorFallback: "Failed to submit payroll batch.",
       onSuccess: async (res) => {
-        feedback.setNotice(`Batch dikirim (${res.data?.sod_routing ?? "OK"}).`);
+        feedback.setNotice(`Batch submitted (${res.data?.sod_routing ?? "OK"}).`);
         await reload();
       },
     });
@@ -116,9 +117,9 @@ export function PayrollWorkspace() {
 
   async function handleVerifyBatch(batchId: string) {
     await runMutation(() => verifyPayrollBatch(batchId, branchParam, crypto.randomUUID()), {
-      errorFallback: "Gagal memverifikasi batch payroll.",
+      errorFallback: "Failed to verify payroll batch.",
       onSuccess: async () => {
-        feedback.setNotice("Batch berhasil diverifikasi Akuntan & diteruskan ke Approval Inbox.");
+        feedback.setNotice("Accountant verified the batch and routed it to the Approval Inbox.");
         await reload();
       },
     });
@@ -130,17 +131,17 @@ export function PayrollWorkspace() {
     payment_channel: "XENPAYOUTS" | "BANK_TRANSFER";
     failed_employee_ids?: string[];
   }) {
-    if (!disburseTarget) return;
+    if (!disburseModal.target) return;
     await runMutation(
-      () => disbursePayrollBatch(disburseTarget.id, payload, crypto.randomUUID()),
+      () => disbursePayrollBatch(disburseModal.target!.id, payload, crypto.randomUUID()),
       {
-        errorFallback: "Gagal mencairkan batch payroll.",
+        errorFallback: "Failed to disburse payroll batch.",
         onSuccess: async (res) => {
-          setDisburseTarget(null);
+          disburseModal.close();
           feedback.setNotice(
             res.data?.data.status === "PARTIALLY_FAILED_DISBURSEMENT"
-              ? "Pencairan selesai sebagian — item gagal dibalikkan otomatis ke akun 2120 untuk retry."
-              : "Payroll berhasil dicairkan & jurnal akuntansi diposting.",
+              ? "Disbursement partially completed — failed items reversed to account 2120 for retry."
+              : "Payroll disbursed and GL journal posted.",
           );
           await reload();
         },
@@ -156,15 +157,15 @@ export function PayrollWorkspace() {
       bank_account_holder: string;
     }>;
   }) {
-    if (!retryTarget) return;
+    if (!retryModal.target) return;
     await runMutation(
-      () => retryFailedPayrollPayouts(retryTarget.id, payload, crypto.randomUUID()),
+      () => retryFailedPayrollPayouts(retryModal.target!.id, payload, crypto.randomUUID()),
       {
-        errorFallback: "Gagal mengulang pencairan gagal.",
+        errorFallback: "Failed to retry failed payouts.",
         onSuccess: async (res) => {
-          setRetryTarget(null);
+          retryModal.close();
           feedback.setNotice(
-            `${res.data?.retried_count ?? 0} item payout gagal berhasil dikirim ulang & dilunaskan.`,
+            `Retried and settled ${res.data?.retried_count ?? 0} failed payout items.`,
           );
           await reload();
         },
@@ -177,7 +178,7 @@ export function PayrollWorkspace() {
       <ErpPageHeader
         eyebrow="Multi-Sub-Batch Payroll Engine"
         title="Payroll Runs, PPh 21 / BPJS & XenPayouts"
-        description="Auto-split Regular Staff, Executive Officer, & Owner Payroll dengan pemotongan Shortage Claim (PP 36/2021 ≤ 50%), 2-level SoD, dan External Auditor Oversight."
+        description="Auto-split Regular Staff, Executive Officer, and Owner payroll with PP 36/2021 shortage claim caps (≤ 50%), two-level SoD, and External Auditor sign-off."
       />
       <HrSubNav />
       <ErpFeedbackAlerts
@@ -199,10 +200,10 @@ export function PayrollWorkspace() {
       ) : null}
 
       {loading ? (
-        <ErpStatusBox message="Memuat sub-batch payroll..." />
+        <ErpStatusBox message="Loading payroll sub-batches..." />
       ) : batches.length === 0 ? (
         feedback.errorMessage || feedback.blockPayload ? null : (
-          <ErpStatusBox message="Belum ada sub-batch payroll yang tersedia di cakupan peran Anda." />
+          <ErpStatusBox message="No payroll sub-batches available for your role scope yet." />
         )
       ) : (
         <div className="space-y-4">
@@ -216,31 +217,31 @@ export function PayrollWorkspace() {
               submitting={submitting}
               onSubmitForVerify={handleSubmitBatch}
               onVerify={handleVerifyBatch}
-              onOpenDisburse={setDisburseTarget}
-              onOpenRetry={setRetryTarget}
+              onOpenDisburse={disburseModal.openWith}
+              onOpenRetry={retryModal.openWith}
             />
           ))}
         </div>
       )}
 
-      {disburseTarget ? (
-        <PayrollDisburseModal
-          batch={disburseTarget}
-          accounts={accounts}
-          submitting={submitting}
-          onClose={() => setDisburseTarget(null)}
-          onConfirm={handleDisburse}
-        />
-      ) : null}
+      <PayrollDisburseModal
+        open={disburseModal.open}
+        batch={disburseModal.target}
+        accounts={accounts}
+        submitting={submitting}
+        onClose={disburseModal.close}
+        onExited={disburseModal.clear}
+        onConfirm={handleDisburse}
+      />
 
-      {retryTarget ? (
-        <PayrollRetryPayoutsModal
-          batch={retryTarget}
-          submitting={submitting}
-          onClose={() => setRetryTarget(null)}
-          onConfirm={handleRetry}
-        />
-      ) : null}
+      <PayrollRetryPayoutsModal
+        open={retryModal.open}
+        batch={retryModal.target}
+        submitting={submitting}
+        onClose={retryModal.close}
+        onExited={retryModal.clear}
+        onConfirm={handleRetry}
+      />
     </div>
   );
 }

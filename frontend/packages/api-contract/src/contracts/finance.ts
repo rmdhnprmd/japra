@@ -38,6 +38,9 @@ export interface ApBillDto {
   branch_name: string | null;
   supplier_id: string;
   supplier_name: string | null;
+  supplier_bank_code?: string | null;
+  supplier_bank_account_number?: string | null;
+  supplier_bank_account_holder?: string | null;
   purchase_order_id: string | null;
   po_number: string | null;
   bill_number: string;

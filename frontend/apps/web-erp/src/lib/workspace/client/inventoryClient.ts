@@ -1,17 +1,99 @@
 import type {
+  BranchTransferDestinationDto,
   BranchTransferDto,
   CreditNoteDto,
   DeliveryOrderDto,
+  ProductCategoryDto,
+  ProductCategoryIconKey,
   ProductDto,
   StockMovementDto,
   StockOpnameDto,
 } from "@japra/api-contract";
 import { apiRequest, type ApiResponse } from "@/lib/apiClient";
-import { buildQueryString, patchJson, postJson } from "./helpers";
+import { buildQueryString, deleteJson, patchJson, postJson } from "./helpers";
+
+export interface UpsertProductUomInput {
+  uom_name: string;
+  conversion_to_base: number;
+  barcode?: string | null;
+  sell_price_override?: number | null;
+}
+
+export interface CreateInventoryProductPayload {
+  branch_id?: string;
+  category_id?: string | null;
+  sku: string;
+  barcode?: string | null;
+  name: string;
+  short_description?: string | null;
+  image_data_url?: string | null;
+  base_uom?: string;
+  default_sell_price: number;
+  tax_rate?: number;
+  is_stock_tracked?: boolean;
+  min_reorder_level?: number;
+  rack_location?: string | null;
+  branch_sell_price_override?: number | null;
+  uoms?: UpsertProductUomInput[];
+}
+
+export interface UpdateInventoryProductPayload {
+  branch_id?: string;
+  category_id?: string | null;
+  name?: string;
+  barcode?: string | null;
+  short_description?: string | null;
+  image_data_url?: string | null;
+  base_uom?: string;
+  default_sell_price?: number;
+  tax_rate?: number;
+  is_stock_tracked?: boolean;
+  min_reorder_level?: number;
+  rack_location?: string | null;
+  branch_sell_price_override?: number | null;
+  uoms?: UpsertProductUomInput[];
+}
+
+export function fetchProductCategories(): Promise<ApiResponse<{ data: ProductCategoryDto[] }>> {
+  return apiRequest<{ data: ProductCategoryDto[] }>("/api/inventory/product-categories", {
+    method: "GET",
+  });
+}
+
+export function createProductCategory(payload: {
+  name: string;
+  icon_key: ProductCategoryIconKey;
+  sort_order?: number;
+}): Promise<ApiResponse<{ data: ProductCategoryDto }>> {
+  return postJson<{ data: ProductCategoryDto }>("/api/inventory/product-categories", payload);
+}
+
+export function updateProductCategory(
+  categoryId: string,
+  payload: {
+    name?: string;
+    icon_key?: ProductCategoryIconKey;
+    sort_order?: number;
+  },
+): Promise<ApiResponse<{ data: ProductCategoryDto }>> {
+  return patchJson<{ data: ProductCategoryDto }>(
+    `/api/inventory/product-categories/${categoryId}`,
+    payload,
+  );
+}
+
+export function deleteProductCategory(
+  categoryId: string,
+): Promise<ApiResponse<{ status: string; category_id: string }>> {
+  return deleteJson<{ status: string; category_id: string }>(
+    `/api/inventory/product-categories/${categoryId}`,
+  );
+}
 
 export function fetchInventoryProducts(params: {
   branch_id?: string | null;
   q?: string;
+  category_id?: string | null;
 } = {}): Promise<ApiResponse<{ branch_id: string | null; data: ProductDto[] }>> {
   const qs = buildQueryString(params);
   return apiRequest<{ branch_id: string | null; data: ProductDto[] }>(`/api/inventory/products${qs}`, {
@@ -19,24 +101,15 @@ export function fetchInventoryProducts(params: {
   });
 }
 
-export function createInventoryProduct(payload: {
-  branch_id?: string;
-  sku: string;
-  barcode?: string | null;
-  name: string;
-  base_uom?: string;
-  default_sell_price: number;
-  tax_rate?: number;
-  min_reorder_level?: number;
-  rack_location?: string | null;
-  uoms?: Array<{ uom_name: string; conversion_to_base: number; barcode?: string | null }>;
-}): Promise<ApiResponse<{ data: ProductDto }>> {
+export function createInventoryProduct(
+  payload: CreateInventoryProductPayload,
+): Promise<ApiResponse<{ data: ProductDto }>> {
   return postJson<{ data: ProductDto }>("/api/inventory/products", payload);
 }
 
 export function updateInventoryProduct(
   productId: string,
-  payload: Record<string, unknown>,
+  payload: UpdateInventoryProductPayload,
 ): Promise<ApiResponse<{ data: ProductDto }>> {
   return patchJson<{ data: ProductDto }>(`/api/inventory/products/${productId}`, payload);
 }
@@ -80,9 +153,17 @@ export function submitStockOpname(
   );
 }
 
-export function fetchBranchTransfers(branchId?: string | null): Promise<ApiResponse<{ data: BranchTransferDto[] }>> {
+export function fetchBranchTransfers(branchId?: string | null): Promise<
+  ApiResponse<{
+    destination_branches?: BranchTransferDestinationDto[];
+    data: BranchTransferDto[];
+  }>
+> {
   const qs = buildQueryString({ branch_id: branchId });
-  return apiRequest<{ data: BranchTransferDto[] }>(`/api/inventory/transfers${qs}`, { method: "GET" });
+  return apiRequest<{
+    destination_branches?: BranchTransferDestinationDto[];
+    data: BranchTransferDto[];
+  }>(`/api/inventory/transfers${qs}`, { method: "GET" });
 }
 
 export function createBranchTransfer(payload: {
@@ -91,7 +172,7 @@ export function createBranchTransfer(payload: {
   transfer_scope: "INTERNAL_UNIT" | "INTER_UNIT_REQUISITION" | "EMERGENCY_RELOCATION";
   bap_attachment_key?: string | null;
   notes?: string;
-  lines: Array<{ product_id: string; requested_qty: number }>;
+  lines: Array<{ product_id: string; requested_qty: number; notes?: string }>;
 }): Promise<ApiResponse<{ data: BranchTransferDto }>> {
   return postJson<{ data: BranchTransferDto }>("/api/inventory/transfers", payload);
 }

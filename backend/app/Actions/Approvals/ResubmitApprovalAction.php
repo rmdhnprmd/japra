@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\Approvals\ApprovalTimelineRecorder;
 use App\Services\Approvals\ApprovalWorkflowService;
 use App\Services\Approvals\BusinessDaySlaCalculator;
+use App\Services\Notifications\NotificationDispatcher;
 use App\Services\SecurityAuditLogger;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\Response;
@@ -25,6 +26,7 @@ final class ResubmitApprovalAction
         private readonly BusinessDaySlaCalculator $slaCalculator,
         private readonly SecurityAuditLogger $auditLogger,
         private readonly ApprovalTimelineRecorder $timelineRecorder,
+        private readonly NotificationDispatcher $notifications,
     ) {}
 
     /**
@@ -141,6 +143,8 @@ final class ResubmitApprovalAction
                 ],
                 ipAddress: $ipAddress,
             );
+
+            $this->notifications->notifyApprovalPending($tenant->id, $item, $maker, isResubmit: true);
         });
 
         return ['ok' => true, 'item' => $item->fresh(['branch', 'maker', 'decider'])];

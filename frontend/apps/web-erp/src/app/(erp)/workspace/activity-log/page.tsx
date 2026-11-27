@@ -7,11 +7,12 @@ import { ActivityLogEntryRow } from "@/components/erp/activity-log/ActivityLogEn
 import { ActivityLogFilters } from "@/components/erp/activity-log/ActivityLogFilters";
 import { ErpFeedbackAlerts } from "@/components/erp/shared/ErpFeedbackAlerts";
 import { ErpPageHeader } from "@/components/erp/shared/ErpPageHeader";
+import { ErpRouteGuard } from "@/components/erp/shared/ErpRouteGuard";
 import { useErpFeedback } from "@/components/erp/shared/useErpFeedback";
 import { useWorkspaceContext } from "@/components/erp/WorkspaceContextProvider";
 import { buildActivityLogExportUrl, fetchActivityLogs } from "@/lib/workspace/workspaceClient";
 
-export default function ActivityLogPage() {
+function ActivityLogContent() {
   const { context } = useWorkspaceContext();
   const feedback = useErpFeedback();
   const [items, setItems] = useState<ActivityLogEntryDto[]>([]);
@@ -58,7 +59,7 @@ export default function ActivityLogPage() {
         setFacets(res.data.facets);
         setErrorMessage(null);
       } else {
-        handleApiError(res.data, "Gagal memuat Activity Log.");
+        handleApiError(res.data, "Failed to load the activity log.");
       }
       setLoading(false);
     })();
@@ -82,7 +83,7 @@ export default function ActivityLogPage() {
         setNextCursor(res.data.next_cursor);
         setHasMore(res.data.has_more);
       } else {
-        handleApiError(res.data, "Gagal memuat halaman berikutnya.");
+        handleApiError(res.data, "Failed to load the next page.");
       }
     });
   }
@@ -99,7 +100,7 @@ export default function ActivityLogPage() {
   if (!context?.user.is_tenant_admin) {
     return (
       <div className="rounded-2xl border border-line bg-surface p-6 text-sm text-muted">
-        Activity Log eksklusif untuk Tenant Admin / Co-Admin.
+        Only Tenant Admins and Co-Admins can view the Activity Log.
       </div>
     );
   }
@@ -109,7 +110,7 @@ export default function ActivityLogPage() {
       <ErpPageHeader
         eyebrow="Immutable Audit Trail · PostgreSQL Append-Only"
         title="Activity Log & Audit Streaming Export"
-        description="Jejak audit permanen (`pgsql_audit` / `app_audit_writer`), dibaca via keyset pagination pada Read-Replica (`pgsql_read`)."
+        description="Permanent append-only audit trail queried from the read replica via keyset pagination."
         actions={
           <>
             <button
@@ -119,7 +120,7 @@ export default function ActivityLogPage() {
               className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-xs font-medium text-ink hover:bg-surface-2"
             >
               <RefreshCw className="size-3.5" aria-hidden />
-              <span>Segarkan</span>
+              <span>Refresh</span>
             </button>
 
             {canExportAudit ? (
@@ -134,7 +135,7 @@ export default function ActivityLogPage() {
             ) : (
               <span className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-line bg-surface-2 px-3 text-xs font-medium text-muted">
                 <Lock className="size-3.5" aria-hidden />
-                <span>Export CSV (Upgrade ke Business)</span>
+                <span>Export CSV (Upgrade to Business)</span>
               </span>
             )}
           </>
@@ -159,10 +160,10 @@ export default function ActivityLogPage() {
 
       <div className="overflow-hidden rounded-2xl border border-line bg-surface">
         {loading ? (
-          <div className="p-6 text-xs text-muted">Memuat entri Activity Log...</div>
+          <div className="p-6 text-xs text-muted">Loading activity log entries...</div>
         ) : items.length === 0 ? (
           <div className="p-6 text-xs text-muted">
-            Belum ada catatan aktivitas yang cocok dengan filter ini.
+            No activity entries match these filters.
           </div>
         ) : (
           <div className="divide-y divide-line">
@@ -188,10 +189,21 @@ export default function ActivityLogPage() {
             onClick={handleLoadMore}
             className="inline-flex min-h-9 items-center rounded-lg border border-line bg-surface px-4 text-xs font-semibold text-ink hover:bg-surface-2 disabled:opacity-50"
           >
-            {isPending ? "Memuat..." : "Muat 25 Entri Berikutnya (Keyset Cursor)"}
+            {isPending ? "Loading..." : "Load Next 25 Entries"}
           </button>
         </div>
       ) : null}
     </div>
+  );
+}
+
+export default function ActivityLogPage() {
+  return (
+    <ErpRouteGuard
+      requireTenantAdmin
+      deniedMessage="Only Tenant Admins and Co-Admins can access the Activity Log."
+    >
+      <ActivityLogContent />
+    </ErpRouteGuard>
   );
 }

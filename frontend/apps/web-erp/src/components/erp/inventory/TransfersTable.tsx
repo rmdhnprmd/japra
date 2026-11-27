@@ -6,7 +6,11 @@ import { formatDateTimeId, formatIdr } from "@/lib/workspace/formatters";
 
 interface TransfersTableProps {
   transfers: BranchTransferDto[];
+  isFiltered?: boolean;
   canMutate: boolean;
+  currentUserId: string | null;
+  currentBranchId: string | null;
+  isTenantAdmin: boolean;
   submitting: boolean;
   onDispatch: (transferId: string) => Promise<void>;
   onReceive: (
@@ -19,9 +23,28 @@ interface TransfersTableProps {
   ) => Promise<void>;
 }
 
+function transferStatusPillClass(status: string): string {
+  switch (status) {
+    case "IN_TRANSIT":
+      return "border-transparent bg-tint-sky text-[var(--tint-ink-sky)]";
+    case "RECEIVED":
+    case "RESOLVED":
+      return "border-transparent bg-tint-mint text-[var(--tint-ink-mint)]";
+    case "SHORTAGE_ESCALATED":
+    case "OVER_RECEIVED":
+      return "border-danger-border bg-danger-soft text-danger-ink";
+    default:
+      return "border-line bg-bg text-ink";
+  }
+}
+
 export function TransfersTable({
   transfers,
+  isFiltered = false,
   canMutate,
+  currentUserId,
+  currentBranchId,
+  isTenantAdmin,
   submitting,
   onDispatch,
   onReceive,
@@ -36,14 +59,25 @@ export function TransfersTable({
   if (transfers.length === 0) {
     return (
       <div className="rounded-2xl border border-line bg-surface p-8 text-center text-xs text-muted">
-        No branch transfers found.
+        {isFiltered ? "No branch transfers match the current filter." : "No branch transfers found."}
       </div>
     );
   }
 
   return (
     <div className="space-y-3">
-      {transfers.map((t) => (
+      {transfers.map((t) => {
+        const canDispatchRow =
+          canMutate &&
+          t.status === "DRAFT" &&
+          (isTenantAdmin || currentBranchId === t.origin_branch_id);
+        const canReceiveRow =
+          canMutate &&
+          t.status === "IN_TRANSIT" &&
+          (isTenantAdmin || currentBranchId === t.destination_branch_id) &&
+          t.dispatched_by_id !== currentUserId;
+
+        return (
         <div key={t.id} className="rounded-2xl border border-line bg-surface p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -56,10 +90,12 @@ export function TransfersTable({
               <p className="text-[11px] text-muted">Created {formatDateTimeId(t.created_at)}</p>
             </div>
             <div className="flex items-center gap-2">
-              <span className="rounded-full border border-line bg-bg px-2.5 py-0.5 font-mono text-[10.5px] font-semibold text-ink">
+              <span
+                className={`rounded-full border px-2.5 py-0.5 font-mono text-[10.5px] font-semibold ${transferStatusPillClass(t.status)}`}
+              >
                 {t.status}
               </span>
-              {canMutate && t.status === "DRAFT" ? (
+              {canDispatchRow ? (
                 <button
                   type="button"
                   disabled={submitting}
@@ -69,7 +105,7 @@ export function TransfersTable({
                   Dispatch
                 </button>
               ) : null}
-              {canMutate && t.status === "IN_TRANSIT" ? (
+              {canReceiveRow ? (
                 <button
                   type="button"
                   onClick={() => {
@@ -102,16 +138,20 @@ export function TransfersTable({
             ))}
           </div>
 
-          {receivingId === t.id ? (
+          {canReceiveRow && receivingId === t.id ? (
             <div className="mt-3 space-y-3 rounded-xl border border-line-strong bg-bg/70 p-3">
               <p className="text-xs font-semibold text-ink">Confirm Destination Receipt</p>
               {t.lines.map((l) => (
                 <div key={l.id} className="flex items-center justify-between gap-3 text-xs">
                   <span>{l.sku} (Dispatched: {l.dispatched_qty})</span>
                   <input
+                    id={`trf-recv-qty-${l.id}`}
+                    name={`received_qty_${l.id}`}
+                    aria-label={`Received quantity for ${l.sku ?? l.id}`}
                     type="number"
                     min="0"
                     step="0.01"
+                    autoComplete="off"
                     value={qtyMap[l.id] ?? String(l.dispatched_qty)}
                     onChange={(e) => setQtyMap((prev) => ({ ...prev, [l.id]: e.target.value }))}
                     className="w-28 rounded-lg border border-line-strong bg-bg px-2 py-1 text-right font-mono text-xs text-ink"
@@ -120,6 +160,9 @@ export function TransfersTable({
               ))}
               <div className="grid gap-2 sm:grid-cols-2">
                 <select
+                  id={`trf-shortage-res-${t.id}`}
+                  name={`shortage_resolution_${t.id}`}
+                  aria-label="Shortage resolution"
                   value={shortageRes}
                   onChange={(e) =>
                     setShortageRes(
@@ -133,6 +176,9 @@ export function TransfersTable({
                   <option value="ESCALATE_SHORTAGE">Shortage: Escalate Dispute</option>
                 </select>
                 <select
+                  id={`trf-over-res-${t.id}`}
+                  name={`over_receive_resolution_${t.id}`}
+                  aria-label="Over-received resolution"
                   value={overRes}
                   onChange={(e) => setOverRes(e.target.value as "RETURN_EXCESS" | "ACCEPT_EXCESS")}
                   className="rounded-lg border border-line-strong bg-bg px-2.5 py-1.5 text-xs text-ink"
@@ -164,7 +210,8 @@ export function TransfersTable({
             </div>
           ) : null}
         </div>
-      ))}
+        );
+      })}
     </div>
   );
 }

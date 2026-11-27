@@ -48,6 +48,47 @@ it('supports self-service password update, POS PIN rotation, TA Online PIN reset
         ])
         ->assertStatus(200);
 
+    // 0. Self-service profile name update rejects empty/short names and logs PROFILE_NAME_UPDATED
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->patchJson('https://app.japra.com/api/profile/security/name', [
+            'full_name' => 'A',
+        ])
+        ->assertStatus(422);
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->patchJson('https://app.japra.com/api/profile/security/name', [
+            'full_name' => '   Security Admin Updated   ',
+        ])
+        ->assertStatus(200)
+        ->assertJsonPath('status', 'profile_name_updated')
+        ->assertJsonPath('full_name', 'Security Admin Updated');
+
+    // 0b. Self-service avatar upload & removal
+    $avatarImg = imagecreatetruecolor(64, 48);
+    $blue = imagecolorallocate($avatarImg, 25, 118, 210);
+    imagefilledrectangle($avatarImg, 0, 0, 63, 47, $blue);
+    ob_start();
+    imagepng($avatarImg);
+    $avatarRawPng = ob_get_clean();
+    unset($avatarImg);
+
+    $avatarDataUrl = 'data:image/png;base64,'.base64_encode((string) $avatarRawPng);
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/profile/security/avatar', [
+            'avatar_data_url' => 'not-a-valid-image',
+        ])
+        ->assertStatus(422)
+        ->assertJsonPath('code', 'INVALID_AVATAR_IMAGE');
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/profile/security/avatar', [
+            'avatar_data_url' => $avatarDataUrl,
+        ])
+        ->assertStatus(200)
+        ->assertJsonPath('status', 'avatar_updated')
+        ->assertJsonPath('has_avatar', true);
+
     // 1. Password change enforces strong admin policy
     $this->withHeaders(['Host' => 'app.japra.com'])
         ->postJson('https://app.japra.com/api/profile/security/password', [
@@ -122,12 +163,48 @@ it('supports self-service password update, POS PIN rotation, TA Online PIN reset
         ->assertStatus(200)
         ->assertJsonPath('is_mfa_enabled', true);
 
-    // Confirm /api/auth/me reflects 2FA enabled + active 24h PIN cooling
+    // 5. Digital signature upload & deletion for signature-authorized roles
+    $img = imagecreatetruecolor(80, 40);
+    imagesavealpha($img, true);
+    $black = imagecolorallocate($img, 10, 10, 10);
+    imageline($img, 5, 30, 75, 10, $black);
+    ob_start();
+    imagepng($img);
+    $rawPng = ob_get_clean();
+    unset($img);
+
+    $dataUrl = 'data:image/png;base64,'.base64_encode((string) $rawPng);
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/profile/security/signature', [
+            'signature_data_url' => $dataUrl,
+        ])
+        ->assertStatus(200)
+        ->assertJsonPath('status', 'signature_updated')
+        ->assertJsonPath('has_signature', true);
+
+    // Confirm /api/auth/me reflects updated name + avatar + 2FA enabled + active 24h PIN cooling + saved signature
     $this->withHeaders(['Host' => 'app.japra.com'])
         ->getJson('https://app.japra.com/api/auth/me')
         ->assertStatus(200)
+        ->assertJsonPath('user.full_name', 'Security Admin Updated')
+        ->assertJsonPath('user.has_avatar', true)
         ->assertJsonPath('user.is_mfa_enabled', true)
+        ->assertJsonPath('user.requires_signature', true)
+        ->assertJsonPath('user.has_signature', true)
         ->assertJsonPath('tenant.is_pin_cooling_active', true);
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->deleteJson('https://app.japra.com/api/profile/security/avatar')
+        ->assertStatus(200)
+        ->assertJsonPath('status', 'avatar_removed')
+        ->assertJsonPath('has_avatar', false);
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->deleteJson('https://app.japra.com/api/profile/security/signature')
+        ->assertStatus(200)
+        ->assertJsonPath('status', 'signature_removed')
+        ->assertJsonPath('has_signature', false);
 
     // Confirm audit events persisted
     $events = DB::connection('pgsql_super_admin')
@@ -137,10 +214,15 @@ it('supports self-service password update, POS PIN rotation, TA Online PIN reset
         ->all();
 
     expect($events)->toContain(
+        'PROFILE_NAME_UPDATED',
+        'AVATAR_UPDATED',
+        'AVATAR_REMOVED',
         'PASSWORD_CHANGED',
         'POS_PIN_ROTATED',
         'ONLINE_PIN_CHANGED',
         'ONLINE_PIN_RESET_COOLING_STARTED',
         'MFA_ENABLED',
+        'SIGNATURE_UPDATED',
+        'SIGNATURE_REMOVED',
     );
 });

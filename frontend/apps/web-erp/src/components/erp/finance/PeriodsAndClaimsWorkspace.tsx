@@ -16,7 +16,7 @@ import { ErpFeedbackAlerts } from "@/components/erp/shared/ErpFeedbackAlerts";
 import { ErpPageHeader } from "@/components/erp/shared/ErpPageHeader";
 import { ErpStatusBox } from "@/components/erp/shared/ErpStatusBox";
 import { ErpTabBar } from "@/components/erp/shared/ErpTabBar";
-import { hasWorkspacePermission, resolveBranchParam } from "@/components/erp/shared/erpPermissions";
+import { canOperationalMutate, hasWorkspacePermission, resolveBranchParam } from "@/components/erp/shared/erpPermissions";
 import { useErpAsyncLoad } from "@/components/erp/shared/useErpAsyncLoad";
 import { useErpFeedback } from "@/components/erp/shared/useErpFeedback";
 import { useErpMutation } from "@/components/erp/shared/useErpMutation";
@@ -51,6 +51,12 @@ export function PeriodsAndClaimsWorkspace() {
 
   const branchParam = resolveBranchParam(selectedScope);
   const canLock = hasWorkspacePermission(context, "finance.period_lock");
+  const canEnsurePeriod = canOperationalMutate(
+    context,
+    "finance.period_lock",
+    "finance.journal_create",
+    "approvals.approve_level1",
+  );
 
   const loadData = useCallback(
     async (isCurrent: () => boolean) => {
@@ -122,6 +128,7 @@ export function PeriodsAndClaimsWorkspace() {
         <PeriodsPanel
           periods={periods}
           canLock={canLock}
+          canEnsure={canEnsurePeriod}
           submitting={submitting}
           onEnsurePeriod={(ym) =>
             runAction(

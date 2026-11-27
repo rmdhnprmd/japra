@@ -36,7 +36,7 @@ export function resolveSidebarStatusCard(ctx: WorkspaceContextDto): SidebarStatu
 
   if (ctx.deputy) {
     const until = ctx.deputy.ends_at
-      ? new Date(ctx.deputy.ends_at).toLocaleDateString("id-ID", {
+      ? new Date(ctx.deputy.ends_at).toLocaleDateString("en-US", {
           day: "numeric",
           month: "short",
           year: "numeric",
@@ -70,12 +70,12 @@ export function resolveTopSystemBanners(ctx: WorkspaceContextDto): TopSystemBann
 
   if (ctx.tenant?.is_pin_cooling_active) {
     const until = ctx.tenant.pin_cooling_ends_at
-      ? new Date(ctx.tenant.pin_cooling_ends_at).toLocaleString("id-ID")
+      ? new Date(ctx.tenant.pin_cooling_ends_at).toLocaleString("en-US")
       : "24 hours";
     banners.push({
       priority: 2,
       tone: "warning",
-      message: `24-Hour High-Risk Cooling Period active until ${until}. High-risk SoD & security changes are temporarily locked.`,
+      message: `24-hour high-risk cooling period active until ${until}. High-risk SoD and security changes are locked.`,
       ctaLabel: "Account Security",
       ctaHref: "/profile/security",
     });

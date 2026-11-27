@@ -229,6 +229,16 @@ final class PosVoidAndRefundAction
             return ['ok' => false, 'status' => Response::HTTP_FORBIDDEN, 'block' => $this->sodEngine->branchContextMismatch($branch->id, $order->branch_id)];
         }
 
+        $shift = PosShift::query()->where('tenant_id', $tenant->id)->find($order->pos_shift_id);
+        if ($shift instanceof PosShift && $shift->status === 'OPEN') {
+            return [
+                'ok' => false,
+                'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                'error' => 'ORDER_SHIFT_STILL_OPEN_USE_VOID',
+                'message' => 'Cross-shift refund is only allowed for receipts from a closed shift. Use Same-Shift Void for an active shift.',
+            ];
+        }
+
         if (PosVoid::query()->where('tenant_id', $tenant->id)->where('pos_order_id', $order->id)->exists()) {
             return ['ok' => false, 'status' => Response::HTTP_UNPROCESSABLE_ENTITY, 'error' => 'ORDER_VOIDED', 'message' => 'Cannot refund a voided POS receipt.'];
         }

@@ -32,8 +32,16 @@ class PurchaseOrder extends Model
         'notes',
         'idempotency_key',
         'created_by',
+        'creator_signature',
+        'creator_signed_at',
         'approved_by',
+        'approver_signature',
+        'approved_at',
         'submitted_at',
+        'last_emailed_at',
+        'last_emailed_to',
+        'last_whatsapp_sent_at',
+        'last_whatsapp_sent_to',
         'is_sample_data',
     ];
 
@@ -47,7 +55,11 @@ class PurchaseOrder extends Model
     {
         return [
             'expected_delivery_date' => 'date',
+            'creator_signed_at' => 'datetime',
+            'approved_at' => 'datetime',
             'submitted_at' => 'datetime',
+            'last_emailed_at' => 'datetime',
+            'last_whatsapp_sent_at' => 'datetime',
             'is_sample_data' => 'boolean',
         ];
     }
@@ -59,7 +71,7 @@ class PurchaseOrder extends Model
 
     public function supplier(): BelongsTo
     {
-        return $this->belongsTo(Supplier::class, 'supplier_id');
+        return $this->belongsTo(Supplier::class, 'supplier_id')->withTrashed();
     }
 
     public function creator(): BelongsTo

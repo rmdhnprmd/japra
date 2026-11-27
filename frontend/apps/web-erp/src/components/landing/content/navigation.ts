@@ -17,7 +17,7 @@ export const HEADER_ACTIONS = {
 
 /** §3.10 Footer. */
 export const FOOTER = {
-  greeting: "One control system for multi-branch growth across Indonesia.",
+  greeting: "One ledger for multi-branch growth across Indonesia.",
   ecosystem: [
     { label: "About Us", href: "/about" },
     { label: "Pricing & Plans", href: "/pricing" },

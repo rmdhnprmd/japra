@@ -18,6 +18,7 @@ class ApprovalItemResource extends JsonResource
 {
     /**
      * @param  array{eligible: bool, reason?: ?string}  $bulkCheck
+     * @param  ?array<string, mixed>  $subjectDetails
      */
     public function __construct(
         ApprovalItem $resource,
@@ -26,6 +27,7 @@ class ApprovalItemResource extends JsonResource
         private readonly bool $isTa,
         private readonly bool $isDeputy,
         private readonly array $bulkCheck,
+        private readonly ?array $subjectDetails = null,
     ) {
         parent::__construct($resource);
     }
@@ -101,6 +103,7 @@ class ApprovalItemResource extends JsonResource
                 && (! $isMaker || $canSingleOwnerOverride || $canSoloPayrollOwnerApprove)
                 && ($this->isTa || $this->isDeputy || ((int) $item->tier_level === 1 && $this->actor->hasRole('BRANCH_MANAGER'))),
             'can_resubmit' => $isMaker && $item->status === 'REQUEST_CHANGES',
+            'subject_details' => $this->subjectDetails,
             'timeline' => is_array($item->timeline) ? $item->timeline : [],
         ];
     }

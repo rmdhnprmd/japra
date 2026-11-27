@@ -38,12 +38,17 @@ app.japra.com (Sidebar Staf Sales — Single-Branch Scope, 280px)
     └── Sales Channels       [Channels, Channel Orders]
 ```
 
-### Matriks Varian Sidebar (Gate 3)
-1. **Basic Tier**: Menampilkan `Dashboard`, `Sales`, dan `Inventory (View)` pada unit Dagang; `CRM & Loyalty` serta `Sales Channels` disembunyikan bersih tanpa ikon gembok.
-2. **Trial / Business / Enterprise**: Membuka `CRM & Loyalty` dan `Sales Channels` penuh sesuai modul aktif cabang.
-3. **Services / Agency Unit**: Modul `Inventory` disembunyikan; penawaran dan SO berfokus pada layanan/termin jasa.
-4. **State Suspended (Read-only)**: Kartu oranye suspensi; seluruh tombol buat/konversi/cetak resi mutasi dikunci (`SUBSCRIPTION_READ_ONLY_BRANCH`).
-5. **Rail (`64px`), Flyout (`240px`), & Mobile Drawer (`320px`)**: Pola responsif standar dengan menu profil pribadi (`Profile > Security`).
+### Matriks Varian Sidebar (10 Varian pada Gate 3 — `new_japra.pen`)
+1. **`Variant 1: TRIAL`**: Membuka `Dashboard`, `Sales`, `Inventory (View)`, `CRM & Loyalty`, dan `Sales Channels` untuk evaluasi 14 hari.
+2. **`Variant 2: BASIC TIER`**: Menampilkan `Dashboard`, `Sales`, dan `Inventory (View)` pada unit Dagang; `CRM & Loyalty` serta `Sales Channels` disembunyikan bersih tanpa ikon gembok.
+3. **`Variant 3: BUSINESS TIER`**: Membuka `CRM & Loyalty` dan `Sales Channels` penuh pada unit Dagang.
+4. **`Variant 4: ENTERPRISE TIER`**: Portofolio penjualan omnichannel penuh dengan kapasitas kuota cabang/kanal skala korporat.
+5. **`Variant 5: SUSPENDED`**: Kartu oranye suspensi; seluruh tombol buat/konversi/cetak resi mutasi dikunci (`SUBSCRIPTION_READ_ONLY_BRANCH`).
+6. **`Variant 6: SERVICES UNIT`**: Modul `Inventory` disembunyikan; penawaran dan SO berfokus pada layanan/termin jasa.
+7. **`Variant 7: MANUFACTURING PLANT`**: Menyesuaikan antrean penjualan B2B/kontrak produk jadi pabrik dengan cek stok bahan/produk jadi (`View`).
+8. **`Variant 8: RAIL (64px)`**: Mode rel ikon vertikal `64px` dengan lencana notifikasi pipeline.
+9. **`Variant 9: FLYOUT (240px)`**: Panel submenu melayang saat kursor diarahkan ke ikon pada mode rail.
+10. **`Variant 10: MOBILE DRAWER (320px)`**: Laci navigasi responsif dengan menu profil pribadi (`Profile > Security`).
 
 ---
 

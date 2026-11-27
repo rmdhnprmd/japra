@@ -32,7 +32,7 @@ export function MemberCredentialFields({
   return (
     <div className="space-y-3 rounded-xl border border-line bg-bg/50 p-4">
       <div className="flex flex-wrap items-center gap-3">
-        <span className="text-[11px] font-medium text-muted">4. Metode Kredensial:</span>
+        <span className="text-[11px] font-medium text-muted">4. Credential Method:</span>
         <label className="inline-flex items-center gap-1.5 text-xs text-ink">
           <input
             type="radio"
@@ -54,26 +54,26 @@ export function MemberCredentialFields({
             checked={credentialMethod === "DIRECT_STAFF_ID"}
             onChange={() => onCredentialMethodChange("DIRECT_STAFF_ID")}
           />
-          <span>Direct Staff ID (Khusus Kasir &amp; Staf Gudang)</span>
+          <span>Direct Staff ID (Cashier &amp; Warehouse Staff Only)</span>
         </label>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-3">
         {credentialMethod === "EMAIL" ? (
           <div>
-            <label className="mb-1 block text-[11px] text-muted">Work Email (Unik Global)</label>
+            <label className="mb-1 block text-[11px] text-muted">Work Email (Globally Unique)</label>
             <input
               type="email"
               required
               value={email}
               onChange={(e) => onEmailChange(e.target.value)}
-              placeholder="staf@perusahaan.co.id"
+              placeholder="staff@company.co.id"
               className="w-full rounded-lg border border-line-strong bg-bg px-3 py-2 text-xs text-ink"
             />
           </div>
         ) : (
           <div>
-            <label className="mb-1 block text-[11px] text-muted">Staff ID (Unik per Tenant)</label>
+            <label className="mb-1 block text-[11px] text-muted">Staff ID (Unique per Tenant)</label>
             <input
               type="text"
               required
@@ -86,7 +86,7 @@ export function MemberCredentialFields({
         )}
         <div>
           <label className="mb-1 block text-[11px] text-muted">
-            Password Awal (min 8 alfanumerik)
+            Initial Password (min. 8 alphanumeric characters)
           </label>
           <input
             type="password"
@@ -99,7 +99,7 @@ export function MemberCredentialFields({
         </div>
         {requiresPosPin ? (
           <div>
-            <label className="mb-1 block text-[11px] text-muted">POS PIN 6-Digit</label>
+            <label className="mb-1 block text-[11px] text-muted">6-Digit POS PIN</label>
             <input
               type="password"
               inputMode="numeric"

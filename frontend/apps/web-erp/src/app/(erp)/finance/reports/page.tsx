@@ -1,6 +1,11 @@
 import { FinancialReportsWorkspace } from "@/components/erp/finance/FinancialReportsWorkspace";
+import { ErpRouteGuard } from "@/components/erp/shared/ErpRouteGuard";
 
 export default function FinanceReportsPage() {
-  return <FinancialReportsWorkspace />;
+  return (
+    <ErpRouteGuard requireOperationSubItem={{ operationKey: "finance", subKey: "finance-reports" }}>
+      <FinancialReportsWorkspace />
+    </ErpRouteGuard>
+  );
 }
 

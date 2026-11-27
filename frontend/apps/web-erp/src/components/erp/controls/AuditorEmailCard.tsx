@@ -39,14 +39,14 @@ export function AuditorEmailCard({
         online_pin: auditorPin.trim() || undefined,
       });
       if (!res.ok) {
-        onError(res.data, "Gagal menyimpan Auditor Email.");
+        onError(res.data, "Failed to save Auditor Email.");
         return;
       }
       if (typeof res.data.dev_verification_code === "string") {
         setDevCodeHint(res.data.dev_verification_code);
       }
       setAuditorPin("");
-      await onSuccess(String(res.data.message ?? "Auditor Email diperbarui."));
+      await onSuccess(String(res.data.message ?? "Updated Auditor Email."));
     });
   }
 
@@ -56,13 +56,13 @@ export function AuditorEmailCard({
       startTransition(async () => {
         const res = await verifyAuditorEmailCode(code);
         if (!res.ok) {
-          onError(res.data, "Kode verifikasi tidak valid.");
+          onError(res.data, "Invalid verification code.");
           resolve(false);
           return;
         }
         setDevCodeHint(null);
         await onSuccess(
-          "Auditor Email berhasil diverifikasi dan kini aktif sebagai pengawas independen.",
+          "Verified Auditor Email. Independent oversight is now active.",
         );
         resolve(true);
       });
@@ -74,10 +74,10 @@ export function AuditorEmailCard({
     startTransition(async () => {
       const res = await cancelAuditorEmailRotation();
       if (!res.ok) {
-        onError(res.data, "Gagal membatalkan rotasi Auditor Email.");
+        onError(res.data, "Failed to cancel Auditor Email rotation.");
         return;
       }
-      await onSuccess("Rotasi Auditor Email 72 jam dibatalkan. Alamat pengawas lama tetap aktif.");
+      await onSuccess("Canceled 72-hour Auditor Email rotation. The existing auditor address remains active.");
     });
   }
 
@@ -97,9 +97,9 @@ export function AuditorEmailCard({
             <span>Secondary Oversight / Auditor Email</span>
           </h2>
           <p className="mt-1 text-xs text-muted">
-            Wajib berbeda dari email Tenant Admin. Menerima alert prioritas tinggi atas pelonggaran
-            batas, override, dan pembukaan periode. Rotasi alamat terverifikasi dilindungi tunda
-            keamanan 72 jam.
+            Must differ from the Tenant Admin email. Receives high-priority alerts for loosened
+            limits, overrides, and period reopens. Rotating a verified address requires a 72-hour
+            security delay.
           </p>
         </div>
         <span
@@ -125,15 +125,15 @@ export function AuditorEmailCard({
         <div>
           <label className="block text-[11.5px] font-medium text-ink">
             {tenant.auditor_email_status === "VERIFIED"
-              ? "Ganti / Rotasi Alamat Auditor Email (Tunda 72 Jam)"
-              : "Alamat Auditor Email Independen"}
+              ? "Rotate Auditor Email (72-Hour Delay)"
+              : "Independent Auditor Email"}
           </label>
           <input
             type="email"
             required
             value={auditorInput}
             onChange={(e) => setAuditorInput(e.target.value)}
-            placeholder="auditor@kap-eksternal.co.id"
+            placeholder="auditor@external-firm.com"
             className="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink outline-none focus:border-accent"
           />
         </div>
@@ -141,7 +141,7 @@ export function AuditorEmailCard({
         {showPinField ? (
           <div>
             <label className="block text-[11.5px] font-medium text-ink">
-              PIN Online Tenant Admin (6-8 digit, wajib untuk rotasi)
+              Tenant Admin Online PIN (6–8 digits, required for rotation)
             </label>
             <input
               type="password"
@@ -160,8 +160,8 @@ export function AuditorEmailCard({
           className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-accent px-3.5 text-xs font-semibold text-accent-ink transition hover:opacity-90 disabled:opacity-50"
         >
           {tenant.auditor_email_status === "VERIFIED"
-            ? "Ajukan Rotasi (72 Jam)"
-            : "Daftarkan & Kirim Kode Verifikasi"}
+            ? "Request Rotation (72 Hours)"
+            : "Register & Send Verification Code"}
         </button>
       </form>
 

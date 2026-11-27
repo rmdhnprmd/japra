@@ -3,7 +3,7 @@
 
 ## 13. Prasyarat Gerbang Rilis (*Release Gates*) & Penutupan Isu Teknis
 
-Bab ini menetapkan lima gerbang kendali mutu (*Gates*) menuju rilis v1.0, spesifikasi kriptografi dan siklus akun, arah produk atas 11 isu strategis (*Open Items*), serta log keputusan konsultan hingga rilis `v1.0-rc30`.
+Bab ini menetapkan lima gerbang kendali mutu (*Gates*) menuju rilis v1.0, spesifikasi kriptografi dan siklus akun, arah produk atas 11 isu strategis (*Open Items*), serta log keputusan konsultan hingga rilis `v1.0-rc31`.
 
 ---
 
@@ -120,7 +120,7 @@ Seluruh 11 butir isu strategis (*Open Items*) telah ditetapkan keputusannya seca
 
 ---
 
-### 13.4 Lampiran Log Keputusan Produk & Harmonisasi (v1.0-rc22 s.d. v1.0-rc30)
+### 13.4 Lampiran Log Keputusan Produk & Harmonisasi (v1.0-rc22 s.d. v1.0-rc31)
 
 Tabel berikut mencatat keputusan arsitektural utama yang disahkan dalam iterasi rilis:
 
@@ -135,6 +135,7 @@ Tabel berikut mencatat keputusan arsitektural utama yang disahkan dalam iterasi 
 | **v1.0-rc28** | Harmonisasi Lintas 31 Dokumen, SSOT, RLS Xendit, & Edge POS | Menetapkan `1 Email = 1 Tenant` (`uq_users_email_active`) + unik per-tenant `staff_id`/`username`, menghapus override Pre-Lock Guard & mengizinkan Akuntan mengunci periode langsung, menutup celah Deputy pada *Owner Payroll* via tantangan 256-bit `AWAITING_AUDITOR_SIGN_OFF` + verifikasi `Auditor Email` Profil Ringan & masa tenang rotasinya, menyempurnakan DDNS `activeInventoryUnitsCount` (requester Gudang/Manajer), memperluas edge UI `web-pos` (QRIS intent *append-only* `pos_orders`, suspens konflik terlambat, Idle Lock 15m, *Zero-Quota Fallback* vs >72h Lock, rekonsiliasi 3 larik UUID), merangkum 8 peran cabang + 5 add-on, mendokumentasikan Light CQRS + `ShouldDispatchAfterCommit` + 3 Test Harness + Terraform IaC + indeks pra-RLS webhook + *partial failure* XenPayouts + pengalihan tautan Gate 3 ke `new_japra.pen`. | PRD 00–19, CHANGELOG, Tech 00–09 |
 | **v1.0-rc29** | Penutupan Celah P0 SQL/RLS, Konflik QRIS Dua Arah, & Harmonisasi Kontrak | Menambahkan policy `users_auth_lookup_select` bagi `app_auth_lookup` di bawah `FORCE ROW LEVEL SECURITY`, memperluas izin `UPDATE` + proteksi kolom `activity_logs` & tabel PII bagi `app_compliance_worker`, menetapkan iterasi per-tenant `app_migrator`, memperbaiki urutan `resolve_xendit_webhook_tenant()` + keunikan global `xendit_external_id`/`xendit_id`, menambahkan `checkout_snapshot` & penanganan Kasus B konflik QRIS (`aborted_qris_intent_id`), mendaftarkan `FLAG_MANUAL_CLOCK_CALIBRATED` ke `pos_order_anomaly_audits` & `SecurityAuditEventType`, menambahkan klausul hapus 1-klik `is_sample_data = true`, mewajibkan `Auditor Email VERIFIED` H+0 untuk 5 aksi berisiko tinggi Solo-Admin Ketat, memperkuat audit + *Force Change Password & PIN* reset staf oleh BM, serta menyelaraskan 14 inkonsistensi lintas dokumen (`override_policy.mode: NONE`, Deputy opt-in PRD 17, Asset Disposal SSOT, preset "Atur Nanti", tabel Dexie `offline_orders`, kanal Reverb POS, status `OPEN` klaim kasir, 9 role DB, `new_japra.pen`, `Capabilities Dial`, PSAK 201/109, `packages/api-contract`, dan penomoran sub-bab). | PRD 00–09, 11, 13–19, CHANGELOG, Tech 00–02, 04, 06, 07, 09 |
 | **v1.0-rc30** | Penutupan Celah P1 Akuntansi Gate 1 & Pelengkapan 7 Dokumen P2 | Melengkapi jurnal detail *Branch Transfer* (3 opsi selisih kurang + *Over-Received* + *Moving Average* 0% markup + eliminasi konsolidasi *Due To/Due From*), iuran BPJS porsi perusahaan & PPh 21 *Gross-Up*, pelunasan tunai klaim kasir (`cash-settlement`), *Opening Balance* (`3999`) & impor migrasi, Multi-UoM & PB1/Service Charge, *Refund* lintas shift POS, tab `SPT Pembetulan` (`TAX_RETROACTIVE_AMENDMENT_REQUIRED`), prorata & PPN SaaS, *Transfer Ownership*, rute `Profile > Security`, 5 spesifikasi halaman peran tersisa (`PRD 20`–`24`), ERD & DDL tabel inti PostgreSQL 16+ (`Tech 10`), serta integrasi *Sales Channels* + katalog API inti + Observability/DR Drill (`Tech 11`). | PRD 00–02, 04–06, 09, 11, 16, 18–24, CHANGELOG, Tech 00, 10, 11 |
+| **v1.0-rc31** | Pelengkapan DDL Gate 1 & Harmonisasi Inkonsistensi Lintas Dokumen | Melengkapi DDL tabel global/platform (`plans`, `platform_users`, `platform_personal_access_tokens`, `demo_requests`, `public_site_contents`, `platform_audit_logs`), tabel master pihak (`suppliers`, `customers`, `employees`) & FK header transaksi, 9 tabel detail baris transaksi + `personal_access_tokens` + `pos_refunds`, `channel_sku_mappings` & `sales_channel_orders`, serta menyelaraskan format `OFF-{BRANCH}-{DEVICE}-{SEQ}`, kebijakan `ON DELETE` opsional, `branch_sell_price_override`, `uq_coa_tenant_code`, varian sidebar `PRD 20`–`24` vs `new_japra.pen`, dan indeks 39 dokumen (`GATE-1-SIGNOFF-BRIEF.md`). | PRD 00, 05, 09, 11, 18, 20–24, CHANGELOG, Tech 00, 03, 04, 07, 10, 11, GATE-1-SIGNOFF-BRIEF |
 
 ---
 

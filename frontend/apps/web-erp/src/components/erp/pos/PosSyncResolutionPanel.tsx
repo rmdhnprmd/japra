@@ -39,11 +39,11 @@ export function PosSyncResolutionPanel({
     <div className="space-y-6">
       <section className="space-y-3">
         <h2 className="font-display text-sm font-semibold text-ink">
-          Antrean Resolusi Struk Gagal Sync ({failedItems.length})
+          Failed Sync Receipt Resolution Queue ({failedItems.length})
         </h2>
         {failedItems.length === 0 ? (
           <div className="rounded-2xl border border-line bg-surface p-6 text-center text-xs text-muted">
-            Tidak ada struk offline yang gagal validasi master data.
+            No offline receipts failed master data validation.
           </div>
         ) : (
           <div className="space-y-3">
@@ -66,7 +66,7 @@ export function PosSyncResolutionPanel({
                       <p className="font-mono text-[10.5px] text-muted">
                         {item.branch_name ?? item.branch_id} · {item.device_name ?? item.device_id} ·{" "}
                         {formatDateTimeId(item.created_at)}
-                        {item.approval_item_id ? ` · Eskalasi Approval TA: ${item.approval_item_id.slice(0, 8)}` : ""}
+                        {item.approval_item_id ? ` · Escalated to Tenant Admin Approval: ${item.approval_item_id.slice(0, 8)}` : ""}
                       </p>
                     </div>
 
@@ -78,7 +78,7 @@ export function PosSyncResolutionPanel({
                           onClick={() => void onResolveFailedItem(item.id, { resolution_action: "RETRY_MASTER_SYNC" })}
                           className="rounded-lg bg-accent px-3 py-1.5 text-[11px] font-semibold text-accent-ink disabled:opacity-50"
                         >
-                          Retry Sync Master Data
+                          Retry Master Data Sync
                         </button>
                         <button
                           type="button"
@@ -86,7 +86,7 @@ export function PosSyncResolutionPanel({
                           onClick={() => setEditingId(editingId === item.id ? null : item.id)}
                           className="rounded-lg border border-line-strong px-3 py-1.5 text-[11px] font-medium text-ink hover:border-accent"
                         >
-                          Edit SKU/UoM &amp; Kirim Ulang
+                          Edit SKU/UoM &amp; Resubmit
                         </button>
                         <button
                           type="button"
@@ -94,12 +94,12 @@ export function PosSyncResolutionPanel({
                           onClick={() =>
                             void onResolveFailedItem(item.id, {
                               resolution_action: "DISCARD_SUSPENSE",
-                              notes: "Buang item & buka Stock Opname ad-hoc",
+                              notes: "Discard item and open ad-hoc stock opname",
                             })
                           }
                           className="rounded-lg border border-danger-border px-3 py-1.5 text-[11px] font-medium text-danger-ink hover:bg-danger-soft disabled:opacity-50"
                         >
-                          Buang ke Akun Suspense + Opname
+                          Discard to Suspense + Opname
                         </button>
                       </div>
                     ) : null}
@@ -108,19 +108,19 @@ export function PosSyncResolutionPanel({
                   {editingId === item.id ? (
                     <div className="mt-3 grid gap-2 rounded-xl border border-line bg-bg p-3 md:grid-cols-4">
                       <input
-                        placeholder="SKU pengganti (opsional)"
+                        placeholder="Replacement SKU (optional)"
                         value={skuOverride}
                         onChange={(e) => setSkuOverride(e.target.value)}
                         className="rounded-lg border border-line-strong bg-surface px-3 py-1.5 font-mono text-xs text-ink"
                       />
                       <input
-                        placeholder="UoM pengganti (mis. PCS/BOX)"
+                        placeholder="Replacement UoM (e.g., PCS/BOX)"
                         value={uomOverride}
                         onChange={(e) => setUomOverride(e.target.value)}
                         className="rounded-lg border border-line-strong bg-surface px-3 py-1.5 font-mono text-xs text-ink"
                       />
                       <input
-                        placeholder="Catatan resolusi"
+                        placeholder="Resolution notes"
                         value={notes}
                         onChange={(e) => setNotes(e.target.value)}
                         className="rounded-lg border border-line-strong bg-surface px-3 py-1.5 text-xs text-ink"
@@ -143,7 +143,7 @@ export function PosSyncResolutionPanel({
                         }}
                         className="rounded-lg bg-ink px-3 py-1.5 text-xs font-semibold text-bg disabled:opacity-50"
                       >
-                        Simpan &amp; Proses Ulang
+                        Save &amp; Reprocess
                       </button>
                     </div>
                   ) : null}
@@ -156,17 +156,17 @@ export function PosSyncResolutionPanel({
 
       <section className="space-y-3">
         <h2 className="font-display text-sm font-semibold text-ink">
-          Riwayat Durable Inbox Batch ({batches.length})
+          Durable Inbox Batch History ({batches.length})
         </h2>
         <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
           <table className="w-full text-left text-xs">
             <thead className="border-b border-line bg-bg font-mono text-[10.5px] uppercase text-muted">
               <tr>
-                <th className="px-4 py-2.5">Perangkat</th>
+                <th className="px-4 py-2.5">Device</th>
                 <th className="px-4 py-2.5">Status</th>
-                <th className="px-4 py-2.5 text-right">Struk</th>
-                <th className="px-4 py-2.5">Diterima</th>
-                <th className="px-4 py-2.5">Keterangan</th>
+                <th className="px-4 py-2.5 text-right">Receipts</th>
+                <th className="px-4 py-2.5">Received</th>
+                <th className="px-4 py-2.5">Notes</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line">

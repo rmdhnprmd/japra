@@ -1,7 +1,7 @@
 "use client";
 
 import type { RolesIndexResponseDto, RoleSummaryDto } from "@japra/api-contract";
-import { Lock, Shield, Trash2 } from "lucide-react";
+import { Lock, PenLine, Shield, Trash2 } from "lucide-react";
 import { markerPillClass } from "./markerStyles";
 
 interface RolePermissionInspectorProps {
@@ -23,7 +23,7 @@ export function RolePermissionInspector({
     return (
       <div className="rounded-2xl border border-line bg-surface p-5">
         <p className="text-xs text-muted">
-          Pilih peran di sebelah kiri untuk melihat detail izin &amp; penanda tugas SoD.
+          Select a role on the left to inspect its permissions and SoD task markers.
         </p>
       </div>
     );
@@ -44,16 +44,23 @@ export function RolePermissionInspector({
               {role.is_built_in ? (
                 <span className="inline-flex items-center gap-1 rounded-full border border-line bg-bg px-2.5 py-0.5 font-mono text-[10px] text-muted">
                   <Lock className="size-3" aria-hidden />
-                  Built-in (Imutabel)
+                  Built-in (Immutable)
                 </span>
               ) : (
                 <span className="rounded-full bg-tint-lavender px-2.5 py-0.5 font-mono text-[10px] text-[var(--tint-ink-lavender)]">
                   Custom · Base: {role.base_built_in_code}
                 </span>
               )}
+              {role.requires_signature ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-tint-mint px-2.5 py-0.5 font-mono text-[10px] font-medium text-[var(--tint-ink-mint)]">
+                  <PenLine className="size-3" aria-hidden />
+                  Document Signature Active
+                </span>
+              ) : null}
             </div>
             <p className="mt-1 font-mono text-[11px] text-muted">
-              Code: {role.code} · {role.permissions?.length ?? 0} izin aktif
+              Code: {role.code} · {role.permissions?.length ?? 0} active permissions
+              {role.requires_signature ? " · Members configure signatures in Profile > Settings" : ""}
             </p>
           </div>
 
@@ -65,12 +72,12 @@ export function RolePermissionInspector({
               className="inline-flex items-center gap-1.5 rounded-lg border border-danger-border bg-danger-soft px-3 py-1.5 text-xs font-medium text-danger-ink"
             >
               <Trash2 className="size-3.5" aria-hidden />
-              <span>Hapus Peran</span>
+              <span>Delete Role</span>
             </button>
           ) : (
             <span className="inline-flex items-center gap-1.5 text-[11px] text-muted">
               <Shield className="size-3.5 text-accent" aria-hidden />
-              Terkunci untuk menjaga integritas SoD
+              Locked to preserve SoD integrity
             </span>
           )}
         </div>

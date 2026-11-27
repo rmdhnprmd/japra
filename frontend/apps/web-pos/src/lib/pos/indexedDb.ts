@@ -1,6 +1,8 @@
 import type {
   PosCatalogProductDto,
+  PosCrmCustomerDto,
   PosOrderDto,
+  PosOrderType,
   PosPinVerifierDto,
   PosQuotaLeaseDto,
   PosShiftDto,
@@ -20,13 +22,19 @@ export type PosStoreName =
 export interface OfflineOrderRecord extends PosOrderDto {
   client_generated_uuid: string;
   pos_shift_id: string;
+  pos_shift_client_uuid?: string | null;
   customer_id?: string | null;
   aborted_qris_intent_id?: string | null;
   offline_shift_index?: number;
   manual_clock_calibrated?: boolean;
+  sale_synced?: boolean;
+  offline_void_uuid?: string | null;
   offline_voided_at?: string | null;
   offline_void_reason?: string | null;
   offline_void_authorizer_id?: string | null;
+  offline_void_authorizer_pin_version?: number | null;
+  offline_void_requested_by_user_id?: string | null;
+  offline_void_sync_status?: "PENDING_SYNC" | "SYNCED_COMMITTED" | null;
   sync_status: "PENDING_SYNC" | "SYNCED_COMMITTED";
   sync_attempts: number;
   last_error?: string | null;
@@ -40,7 +48,9 @@ export interface OfflineShiftRecord extends PosShiftDto {
     event_type: "CASH_IN" | "CASH_OUT";
     amount: number;
     notes: string;
+    actor_id?: string | null;
     created_at: string;
+    synced?: boolean;
   }>;
   sync_status: "PENDING_SYNC" | "SYNCED_COMMITTED";
   expected_closing_cash_local?: number;
@@ -53,8 +63,11 @@ export interface HeldBillRecord {
   label: string;
   created_at: string;
   updated_at: string;
+  order_type?: PosOrderType;
+  order_label?: string | null;
   customer_id?: string | null;
   customer_name?: string | null;
+  customer?: PosCrmCustomerDto | null;
   cart_discount_amount: number;
   lines: Array<{
     product_id: string;
@@ -66,6 +79,7 @@ export interface HeldBillRecord {
     unit_price: number;
     tax_rate: number;
     discount_amount: number;
+    note?: string | null;
   }>;
 }
 
@@ -89,9 +103,11 @@ export interface PosStoredLeaseState {
   clock_tampered: boolean;
   manual_clock_calibrated: boolean;
   eoek_hash_sha256?: string;
+  offline_actor_switched?: boolean;
 }
 
 let dbPromise: Promise<IDBDatabase> | null = null;
+const IDB_OPEN_TIMEOUT_MS = 5_000;
 
 function openPosDb(): Promise<IDBDatabase> {
   if (typeof window === "undefined" || typeof window.indexedDB === "undefined") {
@@ -100,7 +116,26 @@ function openPosDb(): Promise<IDBDatabase> {
   if (dbPromise) return dbPromise;
 
   dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
-    const req = window.indexedDB.open(DB_NAME, DB_VERSION);
+    let settled = false;
+    const fail = (err: Error) => {
+      if (settled) return;
+      settled = true;
+      dbPromise = null;
+      reject(err);
+    };
+
+    const timer = window.setTimeout(() => {
+      fail(new Error("Timed out opening IndexedDB."));
+    }, IDB_OPEN_TIMEOUT_MS);
+
+    let req: IDBOpenDBRequest;
+    try {
+      req = window.indexedDB.open(DB_NAME, DB_VERSION);
+    } catch (err) {
+      window.clearTimeout(timer);
+      fail(err instanceof Error ? err : new Error("Failed to open IndexedDB."));
+      return;
+    }
 
     req.onupgradeneeded = () => {
       const db = req.result;
@@ -130,8 +165,31 @@ function openPosDb(): Promise<IDBDatabase> {
       }
     };
 
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error ?? new Error("Failed to open IndexedDB."));
+    req.onblocked = () => {
+      window.clearTimeout(timer);
+      fail(new Error("IndexedDB open request is blocked."));
+    };
+    req.onsuccess = () => {
+      window.clearTimeout(timer);
+      if (settled) {
+        req.result.close();
+        return;
+      }
+      settled = true;
+      const db = req.result;
+      db.onversionchange = () => {
+        db.close();
+        dbPromise = null;
+      };
+      db.onclose = () => {
+        dbPromise = null;
+      };
+      resolve(db);
+    };
+    req.onerror = () => {
+      window.clearTimeout(timer);
+      fail(req.error ?? new Error("Failed to open IndexedDB."));
+    };
   });
 
   return dbPromise;

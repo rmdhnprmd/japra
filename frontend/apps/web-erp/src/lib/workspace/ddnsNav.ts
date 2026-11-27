@@ -6,7 +6,13 @@ export type {
   SidebarStatusCard,
   TopSystemBanner,
 } from "./nav/types";
-export { buildDdnsNavigation, resolveRoleAccentVar } from "./nav/buildDdnsNav";
+export {
+  buildDdnsNavigation,
+  hasAddonAccess,
+  isPosSupervisoryDeviceManager,
+  resolveOperationChildren,
+  resolveRoleAccentVar,
+} from "./nav/buildDdnsNav";
 export { resolveSidebarStatusCard, resolveTopSystemBanners } from "./nav/banners";
 export {
   isNavSubItemActive,

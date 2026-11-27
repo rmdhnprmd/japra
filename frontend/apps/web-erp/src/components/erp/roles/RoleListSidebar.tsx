@@ -1,7 +1,7 @@
 "use client";
 
 import type { RoleSummaryDto } from "@japra/api-contract";
-import { Lock } from "lucide-react";
+import { Lock, PenLine } from "lucide-react";
 
 interface RoleListSidebarProps {
   roles: RoleSummaryDto[];
@@ -19,7 +19,7 @@ export function RoleListSidebar({
   return (
     <div className="space-y-2 rounded-2xl border border-line bg-surface p-3">
       {loading ? (
-        <p className="p-2 text-xs text-muted">Memuat peran...</p>
+        <p className="p-2 text-xs text-muted">Loading roles...</p>
       ) : (
         roles.map((role) => {
           const active = role.id === selectedRoleId;
@@ -35,9 +35,20 @@ export function RoleListSidebar({
               }`}
             >
               <div className="min-w-0">
-                <p className="truncate text-xs font-semibold text-ink">{role.name}</p>
+                <div className="flex items-center gap-1.5">
+                  <p className="truncate text-xs font-semibold text-ink">{role.name}</p>
+                  {role.requires_signature ? (
+                    <span
+                      title="Requires digital signature (Settings -> Signature)"
+                      className="inline-flex shrink-0 items-center gap-0.5 rounded bg-tint-mint px-1.5 py-0.5 font-mono text-[9px] font-medium text-[var(--tint-ink-mint)]"
+                    >
+                      <PenLine className="size-2.5" aria-hidden />
+                      SIG
+                    </span>
+                  ) : null}
+                </div>
                 <p className="truncate font-mono text-[10px] text-muted">
-                  {role.code} · {role.member_count ?? 0} anggota
+                  {role.code} · {role.member_count ?? 0} members
                 </p>
               </div>
               {role.is_built_in ? (

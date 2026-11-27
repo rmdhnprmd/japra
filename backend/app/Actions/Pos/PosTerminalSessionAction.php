@@ -13,6 +13,7 @@ use App\Models\PosShift;
 use App\Models\PosSyncFailedItem;
 use App\Models\PosSyncInbox;
 use App\Models\Product;
+use App\Models\ProductCategory;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Auth\HandoffTicketService;
@@ -165,12 +166,39 @@ final class PosTerminalSessionAction
             ->where('tenant_id', $tenant->id)
             ->where('business_unit_id', $branch->business_unit_id)
             ->with([
+                'category:id,name,slug,icon_key',
                 'uoms',
                 'branchStocks' => static fn ($q) => $q->where('branch_id', $branch->id),
             ])
             ->orderBy('name')
             ->limit(500)
             ->get();
+
+        $usedCategoryIds = Product::query()
+            ->where('tenant_id', $tenant->id)
+            ->where('business_unit_id', $branch->business_unit_id)
+            ->whereNotNull('category_id')
+            ->distinct()
+            ->pluck('category_id')
+            ->all();
+
+        $categories = $usedCategoryIds === []
+            ? []
+            : ProductCategory::query()
+                ->where('tenant_id', $tenant->id)
+                ->whereIn('id', $usedCategoryIds)
+                ->orderBy('sort_order')
+                ->orderBy('name')
+                ->get()
+                ->map(static fn (ProductCategory $c): array => [
+                    'id' => $c->id,
+                    'name' => $c->name,
+                    'slug' => $c->slug,
+                    'icon_key' => $c->icon_key,
+                    'sort_order' => (int) $c->sort_order,
+                ])
+                ->values()
+                ->all();
 
         $catalog = $products->map(static function (Product $p): array {
             $stock = $p->branchStocks->first();
@@ -183,9 +211,14 @@ final class PosTerminalSessionAction
 
             return [
                 'id' => $p->id,
+                'category_id' => $p->category_id,
+                'category_name' => $p->category?->name,
+                'category_icon_key' => $p->category?->icon_key,
                 'sku' => $p->sku,
                 'barcode' => $p->barcode,
                 'name' => $p->name,
+                'short_description' => $p->short_description,
+                'image_data_url' => $p->image_data_url,
                 'base_uom' => $p->base_uom,
                 'sell_price' => $sellPrice,
                 'tax_rate' => $normalizedTaxRate,
@@ -223,29 +256,41 @@ final class PosTerminalSessionAction
                 ->orderByDesc('transaction_timestamp')
                 ->limit(100)
                 ->get()
-                ->map(static fn (PosOrder $o): array => [
-                    'id' => $o->id,
-                    'client_generated_uuid' => $o->client_generated_uuid,
-                    'receipt_number' => $o->receipt_number,
-                    'payment_method' => $o->payment_method,
-                    'subtotal_amount' => (float) $o->subtotal_amount,
-                    'discount_amount' => (float) $o->discount_amount,
-                    'tax_amount' => (float) $o->tax_amount,
-                    'service_charge_amount' => (float) $o->service_charge_amount,
-                    'total_amount' => (float) $o->total_amount,
-                    'transaction_timestamp' => $o->transaction_timestamp?->toIso8601String(),
-                    'is_voided' => $o->voidRecord !== null,
-                    'lines' => $o->lines->map(static fn ($l): array => [
-                        'id' => $l->id,
-                        'product_id' => $l->product_id,
-                        'sku' => $l->product?->sku,
-                        'product_name' => $l->product?->name,
-                        'uom_name' => $l->uom_name,
-                        'qty' => (float) $l->qty,
-                        'unit_price_snapshot' => (float) $l->unit_price_snapshot,
-                        'line_total' => (float) $l->line_total,
-                    ])->values()->all(),
-                ])->values()->all()
+                ->map(static function (PosOrder $o): array {
+                    $snap = is_array($o->snapshot) ? $o->snapshot : [];
+                    $rawType = strtoupper(trim((string) ($snap['order_type'] ?? 'DIRECT')));
+                    $orderType = in_array($rawType, ['DIRECT', 'DINE_IN', 'TAKEAWAY', 'DELIVERY'], true) ? $rawType : 'DIRECT';
+                    $orderLabel = isset($snap['order_label']) && is_string($snap['order_label']) && trim($snap['order_label']) !== ''
+                        ? trim($snap['order_label'])
+                        : null;
+
+                    return [
+                        'id' => $o->id,
+                        'client_generated_uuid' => $o->client_generated_uuid,
+                        'receipt_number' => $o->receipt_number,
+                        'payment_method' => $o->payment_method,
+                        'order_type' => $orderType,
+                        'order_label' => $orderLabel,
+                        'subtotal_amount' => (float) $o->subtotal_amount,
+                        'discount_amount' => (float) $o->discount_amount,
+                        'tax_amount' => (float) $o->tax_amount,
+                        'service_charge_amount' => (float) $o->service_charge_amount,
+                        'total_amount' => (float) $o->total_amount,
+                        'transaction_timestamp' => $o->transaction_timestamp?->toIso8601String(),
+                        'is_voided' => $o->voidRecord !== null,
+                        'lines' => $o->lines->map(static fn ($l): array => [
+                            'id' => $l->id,
+                            'product_id' => $l->product_id,
+                            'sku' => $l->product?->sku,
+                            'product_name' => $l->product?->name,
+                            'uom_name' => $l->uom_name,
+                            'qty' => (float) $l->qty,
+                            'unit_price_snapshot' => (float) $l->unit_price_snapshot,
+                            'line_total' => (float) $l->line_total,
+                            'note' => $l->note,
+                        ])->values()->all(),
+                    ];
+                })->values()->all()
             : [];
 
         $crmEnabled = $this->quotaService->isAddonAllowed($tenant, 'CRM')
@@ -295,6 +340,7 @@ final class PosTerminalSessionAction
             'revoked_manager_ids' => $pinPack['revoked_manager_ids'],
             'manager_pin_verifiers' => $pinPack['manager_pin_verifiers'],
             'cashier_pin_verifiers' => $pinPack['cashier_pin_verifiers'],
+            'categories' => $categories,
             'catalog' => $catalog,
             'active_shift' => $activeShift ? [
                 'id' => $activeShift->id,

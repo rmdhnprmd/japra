@@ -77,8 +77,7 @@ final class PosQrisCheckoutAction
         }
 
         $resolvedLines = [];
-        $subtotal = 0.0;
-        $taxTotal = 0.0;
+        $calcLines = [];
 
         foreach ((array) $data['lines'] as $rawLine) {
             $res = $this->helper->resolveProductAndUom($tenant->id, (array) $rawLine);
@@ -92,15 +91,22 @@ final class PosQrisCheckoutAction
             }
 
             $qty = (float) $rawLine['qty'];
-            $unitPrice = (float) $rawLine['unit_price_snapshot'];
-            $taxRate = (float) ($rawLine['tax_rate_snapshot'] ?? $res['product']->tax_rate);
-            $lineDisc = (float) ($rawLine['discount_amount'] ?? 0);
+            // Always derive price and tax rate from authoritative server catalog (prevent client price tampering).
+            $unitPrice = $this->helper->resolveCatalogUnitPrice($branch, $res['product'], $res['uom_name'], $res['conversion']);
+            $taxRate = $this->helper->resolveEffectiveTaxRate($branch, $res['product']);
+            $lineDisc = max(0.0, min(round($qty * $unitPrice), round((float) ($rawLine['discount_amount'] ?? 0))));
             $lineTotal = max(0.0, round($qty * $unitPrice - $lineDisc, 4));
 
-            $subtotal += $lineTotal;
-            if (! $branch->is_tax_inclusive) {
-                $taxTotal += round($lineTotal * $taxRate, 4);
-            }
+            $calcLines[] = [
+                'qty' => $qty,
+                'unit_price' => $unitPrice,
+                'tax_rate' => $taxRate,
+                'discount_amount' => $lineDisc,
+            ];
+
+            $lineNote = isset($rawLine['note']) && is_string($rawLine['note']) && trim($rawLine['note']) !== ''
+                ? mb_substr(trim($rawLine['note']), 0, 160)
+                : null;
 
             $resolvedLines[] = [
                 'product_id' => $res['product']->id,
@@ -111,15 +117,30 @@ final class PosQrisCheckoutAction
                 'tax_rate_snapshot' => $taxRate,
                 'discount_amount' => $lineDisc,
                 'line_total' => $lineTotal,
+                'note' => $lineNote,
             ];
         }
 
-        $discountAmount = round((float) ($data['discount_amount'] ?? 0), 4);
-        $serviceCharge = round((float) ($data['service_charge_amount'] ?? 0), 4);
-        $taxAmount = isset($data['tax_amount']) ? round((float) $data['tax_amount'], 4) : round($taxTotal, 4);
-        $grossAmount = isset($data['total_amount'])
-            ? round((float) $data['total_amount'], 4)
-            : round(max(0.0, $subtotal - $discountAmount) + $serviceCharge + ($branch->is_tax_inclusive ? 0.0 : $taxAmount), 4);
+        $rawOrderType = strtoupper(trim((string) ($data['order_type'] ?? 'DIRECT')));
+        $orderType = in_array($rawOrderType, ['DIRECT', 'DINE_IN', 'TAKEAWAY', 'DELIVERY'], true) ? $rawOrderType : 'DIRECT';
+        $rawOrderLabel = isset($data['order_label']) && is_string($data['order_label']) ? trim($data['order_label']) : '';
+        $orderLabel = $rawOrderLabel !== '' ? mb_substr($rawOrderLabel, 0, 60) : null;
+
+        $computed = $this->helper->computeOrderTotals($branch, $calcLines, (float) ($data['discount_amount'] ?? 0));
+        $subtotal = $computed['subtotal_amount'];
+        $discountAmount = $computed['discount_amount'];
+        $serviceCharge = $computed['service_charge_amount'];
+        $taxAmount = $computed['tax_amount'];
+        $grossAmount = $computed['total_amount'];
+
+        if ($grossAmount <= 0.0) {
+            return [
+                'ok' => false,
+                'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                'error' => 'INVALID_ORDER_TOTAL',
+                'message' => 'Total pembayaran QRIS harus lebih besar dari Rp 0.',
+            ];
+        }
 
         $intentUuid = (string) ($data['client_generated_uuid'] ?? Uuid::v7()->toRfc4122());
 
@@ -174,6 +195,8 @@ final class PosQrisCheckoutAction
                 'pos_shift_id' => $shift->id,
                 'cashier_user_id' => $actor->id,
                 'customer_id' => $data['customer_id'] ?? null,
+                'order_type' => $orderType,
+                'order_label' => $orderLabel,
                 'receipt_number' => $receiptNo,
                 'subtotal_amount' => round($subtotal, 4),
                 'discount_amount' => $discountAmount,

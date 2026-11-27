@@ -1,0 +1,118 @@
+/* ---------- ERP Overlay, Modal & Drawer Motion ---------- */
+
+@layer components {
+  .erp-overlay-root {
+    transition: visibility 0s linear;
+  }
+
+  .erp-overlay-root[data-state="closed"] {
+    pointer-events: none;
+  }
+
+  .erp-overlay-root[data-state="open"] {
+    pointer-events: auto;
+  }
+
+  .erp-overlay-backdrop {
+    will-change: opacity;
+  }
+
+  .erp-overlay-backdrop[data-state="closed"] {
+    opacity: 0;
+    transition: opacity 160ms cubic-bezier(0.4, 0, 1, 1);
+  }
+
+  .erp-overlay-backdrop[data-state="open"] {
+    opacity: 1;
+    transition: opacity 220ms var(--ease-out);
+  }
+
+  .erp-modal-panel {
+    will-change: transform, opacity;
+  }
+
+  .erp-modal-panel[data-state="closed"] {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.97);
+    transition:
+      opacity 150ms cubic-bezier(0.4, 0, 1, 1),
+      transform 160ms cubic-bezier(0.4, 0, 1, 1);
+  }
+
+  .erp-modal-panel[data-state="open"] {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    transition:
+      opacity 220ms var(--ease-out),
+      transform 240ms var(--ease-out);
+  }
+
+  .erp-command-panel {
+    will-change: transform, opacity;
+  }
+
+  .erp-command-panel[data-state="closed"] {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0) scale(0.98);
+    transition:
+      opacity 140ms cubic-bezier(0.4, 0, 1, 1),
+      transform 150ms cubic-bezier(0.4, 0, 1, 1);
+  }
+
+  .erp-command-panel[data-state="open"] {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    transition:
+      opacity 200ms var(--ease-out),
+      transform 220ms var(--ease-out);
+  }
+
+  .erp-drawer-right {
+    will-change: transform, opacity;
+  }
+
+  .erp-drawer-right[data-state="closed"] {
+    opacity: 0.92;
+    transform: translate3d(100%, 0, 0);
+    transition:
+      opacity 170ms cubic-bezier(0.4, 0, 1, 1),
+      transform 190ms cubic-bezier(0.4, 0, 1, 1);
+  }
+
+  .erp-drawer-right[data-state="open"] {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+    transition:
+      opacity 220ms var(--ease-out),
+      transform 260ms var(--ease-out);
+  }
+
+  .erp-drawer-left {
+    will-change: transform, opacity;
+  }
+
+  .erp-drawer-left[data-state="closed"] {
+    opacity: 0.92;
+    transform: translate3d(-100%, 0, 0);
+    transition:
+      opacity 170ms cubic-bezier(0.4, 0, 1, 1),
+      transform 190ms cubic-bezier(0.4, 0, 1, 1);
+  }
+
+  .erp-drawer-left[data-state="open"] {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+    transition:
+      opacity 220ms var(--ease-out),
+      transform 260ms var(--ease-out);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .erp-modal-panel,
+    .erp-command-panel,
+    .erp-drawer-right,
+    .erp-drawer-left {
+      transform: none !important;
+    }
+  }
+}

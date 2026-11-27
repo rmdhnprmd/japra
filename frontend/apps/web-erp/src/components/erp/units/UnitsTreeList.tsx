@@ -20,7 +20,7 @@ export function UnitsTreeList({
   onToggleBranchStatus,
 }: UnitsTreeListProps) {
   if (loading) {
-    return <p className="text-xs text-muted">Memuat daftar unit &amp; cabang...</p>;
+    return <p className="text-xs text-muted">Loading business units and branches...</p>;
   }
 
   return (
@@ -52,12 +52,12 @@ export function UnitsTreeList({
               {unit.status === "ACTIVE" ? (
                 <>
                   <Archive className="size-3.5" aria-hidden />
-                  <span>Arsipkan Unit</span>
+                  <span>Archive Unit</span>
                 </>
               ) : (
                 <>
                   <RotateCcw className="size-3.5" aria-hidden />
-                  <span>Aktifkan</span>
+                  <span>Activate</span>
                 </>
               )}
             </button>
@@ -65,7 +65,7 @@ export function UnitsTreeList({
 
           <div className="mt-4 divide-y divide-line">
             {unit.branches.length === 0 ? (
-              <p className="py-2 text-xs text-muted">Belum ada cabang di unit bisnis ini.</p>
+              <p className="py-2 text-xs text-muted">No branches in this business unit yet.</p>
             ) : (
               unit.branches.map((branch) => (
                 <div key={branch.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
@@ -74,7 +74,7 @@ export function UnitsTreeList({
                       <span className="font-mono text-xs font-semibold text-accent">{branch.code}</span>
                       <span className="text-sm font-medium text-ink">{branch.name}</span>
                       <span className="font-mono text-[10.5px] text-muted">
-                        {branch.timezone} · {branch.tax_scheme} · {branch.member_count ?? 0} staf
+                        {branch.timezone} · {branch.tax_scheme} · {branch.member_count ?? 0} staff
                       </span>
                       <span
                         className={`rounded-full px-2 py-0.5 font-mono text-[10px] ${
@@ -112,7 +112,7 @@ export function UnitsTreeList({
                       }
                       className="inline-flex items-center gap-1.5 rounded-lg border border-line px-2.5 py-1.5 text-[11px] font-medium text-muted hover:border-line-strong hover:text-ink"
                     >
-                      {branch.status === "ACTIVE" ? "Arsipkan" : "Pulihkan"}
+                      {branch.status === "ACTIVE" ? "Archive" : "Restore"}
                     </button>
                   </div>
                 </div>

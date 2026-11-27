@@ -1,9 +1,9 @@
 import type { ModuleItem } from "./types";
 
 export const MODULES_SECTION = {
-  title: "Six modules. One unified ledger.",
+  title: "Six modules. One ledger.",
   intro:
-    "Finance, sales, purchasing, inventory, POS, and payroll run on a single live ledger.",
+    "Finance, sales, purchasing, inventory, POS, and payroll share one live ledger.",
 };
 
 /** §3.6 Core PRD operational modules. */

@@ -1,0 +1,207 @@
+/*
+ * JapraERP POS — Zillo-Inspired Design System Tokens (Light Default & Warm Dark).
+ * Warm blush-cream canvas, pure-white elevated cards, coral-vermilion primary accent,
+ * and deep-charcoal secondary contrast (WCAG AA >= 4.5:1).
+ */
+
+:root,
+.light {
+  color-scheme: light;
+
+  --bg: #fdf5f2;
+  --bg-gradient: radial-gradient(ellipse 80% 45% at 50% 0%, rgba(232, 93, 59, 0.08), transparent 72%);
+  --surface: #ffffff;
+  --surface-2: #f7efec;
+  --surface-3: #efe3de;
+  --glass: rgba(255, 255, 255, 0.84);
+  --glass-strong: rgba(255, 255, 255, 0.94);
+  --glass-highlight: rgba(38, 28, 24, 0.03);
+  --border: rgba(38, 28, 24, 0.09);
+  --border-strong: rgba(38, 28, 24, 0.18);
+
+  --text: #161413;
+  --muted: #6b625e;
+
+  --accent: #e85d3b;
+  --accent-hover: #d14b2a;
+  --accent-ink: #ffffff;
+  --accent-text: #c84222;
+  --accent-soft: rgba(232, 93, 59, 0.1);
+  --accent-border: rgba(232, 93, 59, 0.34);
+  --accent-gradient: linear-gradient(135deg, #f06d49 0%, #e04d2b 100%);
+
+  --contrast: #141414;
+  --contrast-hover: #2a2827;
+  --contrast-ink: #ffffff;
+
+  --positive: #10b981;
+  --tint-mint: #ecfdf5;
+  --tint-ink-mint: #065f46;
+  --positive-border: #a7f3d0;
+
+  --warning: #f59e0b;
+  --warning-ink: #ffffff;
+  --tint-peach: #fff7ed;
+  --tint-ink-peach: #9a3412;
+  --warning-border: #fed7aa;
+
+  --danger: #dc2626;
+  --danger-solid: #dc2626;
+  --danger-solid-hover: #b91c1c;
+  --danger-solid-ink: #ffffff;
+  --danger-soft: #fef2f2;
+  --danger-border: #fecaca;
+  --danger-ink: #991b1b;
+
+  --tint-sky: #eff6ff;
+  --tint-ink-sky: #1d4ed8;
+  --tint-violet: #f5f3ff;
+  --tint-ink-violet: #6d28d9;
+  --timezone-bg: #eff6ff;
+  --timezone-border: #bfdbfe;
+  --timezone-ink: #1d4ed8;
+
+  --sidebar-bg: #ffffff;
+  --sidebar-active-bg: rgba(232, 93, 59, 0.1);
+  --banner-chip-bg: rgba(22, 20, 19, 0.08);
+  --banner-chip-hover: rgba(22, 20, 19, 0.14);
+  --banner-pill-bg: rgba(22, 20, 19, 0.06);
+  --banner-pill-border: rgba(22, 20, 19, 0.18);
+  --overlay-backdrop: rgba(22, 20, 19, 0.42);
+  --role-pos-cashier: #10b981;
+
+  --shadow-card: 0 2px 8px -2px rgba(28, 18, 14, 0.06), 0 1px 2px rgba(28, 18, 14, 0.04);
+  --shadow-card-hover: 0 10px 24px -8px rgba(232, 93, 59, 0.16), 0 2px 6px rgba(28, 18, 14, 0.06);
+  --shadow-elevated: 0 20px 48px -16px rgba(28, 18, 14, 0.22), 0 2px 8px rgba(28, 18, 14, 0.08);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-fast: 160ms;
+
+  --r-thumb: 12px;
+  --r-sm: 10px;
+  --r-md: 12px;
+  --r-card: 16px;
+  --r-panel: 22px;
+  --r-pill: 9999px;
+
+  --pos-bg: var(--bg);
+  --pos-surface: var(--surface);
+  --pos-surface-2: var(--surface-2);
+  --pos-border: var(--border);
+  --pos-border-strong: var(--border-strong);
+  --pos-ink: var(--text);
+  --pos-muted: var(--muted);
+  --pos-accent: var(--accent);
+  --pos-accent-ink: var(--accent-ink);
+  --pos-amber: var(--warning);
+  --pos-danger: var(--danger);
+}
+
+.dark {
+  color-scheme: dark;
+
+  --bg: #141211;
+  --bg-gradient: radial-gradient(ellipse 80% 45% at 50% 0%, rgba(240, 109, 73, 0.09), transparent 72%);
+  --surface: #1d1a18;
+  --surface-2: #272320;
+  --surface-3: #332d2a;
+  --glass: rgba(29, 26, 24, 0.86);
+  --glass-strong: rgba(29, 26, 24, 0.94);
+  --glass-highlight: rgba(255, 240, 232, 0.05);
+  --border: rgba(255, 240, 232, 0.11);
+  --border-strong: rgba(255, 240, 232, 0.22);
+
+  --text: #faf6f4;
+  --muted: #b0a49e;
+
+  --accent: #f06d49;
+  --accent-hover: #f58464;
+  --accent-ink: #1a0b06;
+  --accent-text: #f79276;
+  --accent-soft: rgba(240, 109, 73, 0.16);
+  --accent-border: rgba(240, 109, 73, 0.4);
+  --accent-gradient: linear-gradient(135deg, #f58464 0%, #e85d3b 100%);
+
+  --contrast: #faf6f4;
+  --contrast-hover: #e7ded9;
+  --contrast-ink: #141211;
+
+  --positive: #34d399;
+  --tint-mint: #0e2923;
+  --tint-ink-mint: #6ee7b7;
+  --positive-border: rgba(52, 211, 153, 0.34);
+
+  --warning: #fbbf24;
+  --warning-ink: #1c1302;
+  --tint-peach: #2c1e12;
+  --tint-ink-peach: #fcd34d;
+  --warning-border: rgba(251, 191, 36, 0.36);
+
+  --danger: #f87171;
+  --danger-solid: #dc2626;
+  --danger-solid-hover: #ef4444;
+  --danger-solid-ink: #ffffff;
+  --danger-soft: rgba(239, 68, 68, 0.16);
+  --danger-border: rgba(248, 113, 113, 0.34);
+  --danger-ink: #fecaca;
+
+  --tint-sky: #172230;
+  --tint-ink-sky: #7dd3fc;
+  --tint-violet: #221a35;
+  --tint-ink-violet: #c4b5fd;
+  --timezone-bg: rgba(56, 189, 248, 0.14);
+  --timezone-border: rgba(56, 189, 248, 0.28);
+  --timezone-ink: #7dd3fc;
+
+  --sidebar-bg: #1d1a18;
+  --sidebar-active-bg: rgba(240, 109, 73, 0.16);
+  --banner-chip-bg: rgba(255, 255, 255, 0.12);
+  --banner-chip-hover: rgba(255, 255, 255, 0.2);
+  --banner-pill-bg: rgba(0, 0, 0, 0.28);
+  --banner-pill-border: rgba(255, 255, 255, 0.2);
+  --overlay-backdrop: rgba(10, 8, 7, 0.72);
+  --role-pos-cashier: #34d399;
+
+  --shadow-card: 0 2px 8px -2px rgba(0, 0, 0, 0.42);
+  --shadow-card-hover: 0 12px 28px -10px rgba(240, 109, 73, 0.22), 0 2px 6px rgba(0, 0, 0, 0.5);
+  --shadow-elevated: 0 20px 48px -16px rgba(0, 0, 0, 0.72), 0 2px 8px rgba(0, 0, 0, 0.5);
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-glass: var(--glass);
+  --color-glass-strong: var(--glass-strong);
+  --color-line: var(--border);
+  --color-line-strong: var(--border-strong);
+  --color-ink: var(--text);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-text: var(--accent-text);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-border: var(--accent-border);
+  --color-contrast: var(--contrast);
+  --color-contrast-hover: var(--contrast-hover);
+  --color-contrast-ink: var(--contrast-ink);
+  --color-positive: var(--positive);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-border: var(--danger-border);
+  --color-danger-ink: var(--danger-ink);
+  --color-tint-mint: var(--tint-mint);
+  --color-tint-peach: var(--tint-peach);
+  --color-tint-sky: var(--tint-sky);
+  --color-tint-violet: var(--tint-violet);
+
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-display: var(--font-jakarta), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --radius-card: var(--r-card);
+  --radius-panel: var(--r-panel);
+  --ease-out-expo: var(--ease-out);
+}

@@ -15,10 +15,10 @@ interface PosAnomalyAuditsPanelProps {
 }
 
 const RESOLUTION_OPTIONS: Array<{ value: PosAnomalyResolution; label: string }> = [
-  { value: "AUDITED_ACCEPTED", label: "Terima sebagai Beban Promo / Harga" },
-  { value: "CHARGED_TO_STAFF_RECEIVABLE", label: "Potong Gaji / Piutang Kasir (PP 36/2021)" },
-  { value: "RESOLVED_REFUNDED", label: "Refund Kelebihan Bayar / QRIS Ganda" },
-  { value: "RESOLVED_CASH_REVERSED", label: "Batalkan / Koreksi Pencatatan Tunai" },
+  { value: "AUDITED_ACCEPTED", label: "Accept as Promo / Price Expense" },
+  { value: "CHARGED_TO_STAFF_RECEIVABLE", label: "Deduct Salary / Cashier Receivable (PP 36/2021)" },
+  { value: "RESOLVED_REFUNDED", label: "Refund Overpayment / Duplicate QRIS" },
+  { value: "RESOLVED_CASH_REVERSED", label: "Void / Correct Cash Entry" },
 ];
 
 export function PosAnomalyAuditsPanel({
@@ -32,7 +32,7 @@ export function PosAnomalyAuditsPanel({
   if (anomalies.length === 0) {
     return (
       <div className="rounded-2xl border border-line bg-surface p-8 text-center text-xs text-muted">
-        Tidak ada temuan anomali offline, konflik QRIS ganda, PIN tercabut, atau kalibrasi jam manual.
+        No offline anomalies, duplicate QRIS conflicts, revoked PIN events, or manual clock drifts found.
       </div>
     );
   }
@@ -48,25 +48,25 @@ export function PosAnomalyAuditsPanel({
                   {audit.rule_code}
                 </span>
                 <span className="font-mono text-xs font-semibold text-ink tabular-nums">
-                  Selisih / Nilai: {formatIdr(audit.discrepancy_amount)}
+                  Variance / Amount: {formatIdr(audit.discrepancy_amount)}
                 </span>
                 <span className="rounded-full border border-line bg-bg px-2 py-0.5 font-mono text-[10px] text-muted">
                   {audit.status}
                 </span>
               </div>
               <p className="font-mono text-[11px] text-muted">
-                Struk: {audit.order?.receipt_number ?? "—"} · Kasir: {audit.cashier?.full_name ?? "—"} ·{" "}
+                Receipt: {audit.order?.receipt_number ?? "—"} · Cashier: {audit.cashier?.full_name ?? "—"} ·{" "}
                 {audit.branch?.name ?? audit.branch_id} · {formatDateTimeId(audit.created_at)}
               </p>
               {audit.resolution_notes ? (
-                <p className="text-xs text-ink">Catatan: {audit.resolution_notes}</p>
+                <p className="text-xs text-ink">Notes: {audit.resolution_notes}</p>
               ) : null}
             </div>
 
             {canResolve && audit.status === "PENDING_AUDIT" ? (
               <div className="w-full space-y-2 pt-2 md:w-auto md:min-w-80">
                 <input
-                  placeholder="Catatan investigasi auditor / manajer..."
+                  placeholder="Auditor or manager investigation notes..."
                   value={notesById[audit.id] ?? ""}
                   onChange={(e) => setNotesById((prev) => ({ ...prev, [audit.id]: e.target.value }))}
                   className="w-full rounded-lg border border-line-strong bg-bg px-3 py-1.5 text-xs text-ink"

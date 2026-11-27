@@ -21,6 +21,14 @@ export function patchJson<TResponse = Record<string, unknown>>(
   });
 }
 
+export function deleteJson<TResponse = Record<string, unknown>>(
+  path: string,
+): Promise<ApiResponse<TResponse>> {
+  return apiRequest<TResponse>(path, {
+    method: "DELETE",
+  });
+}
+
 export function buildQueryString(params: Record<string, string | number | null | undefined>): string {
   const qs = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {

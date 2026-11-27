@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Services\Approvals\ApprovalTimelineRecorder;
 use App\Services\Approvals\ApprovalWorkflowService;
 use App\Services\Approvals\BusinessDaySlaCalculator;
+use App\Services\Notifications\NotificationDispatcher;
 use App\Services\SecurityAuditLogger;
 use App\Services\Sod\SodRuleEngine;
 use Illuminate\Support\Facades\DB;
@@ -29,6 +30,7 @@ final class SubmitApprovalAction
         private readonly SodRuleEngine $sodEngine,
         private readonly SecurityAuditLogger $auditLogger,
         private readonly ApprovalTimelineRecorder $timelineRecorder,
+        private readonly NotificationDispatcher $notifications,
     ) {}
 
     /**
@@ -147,6 +149,7 @@ final class SubmitApprovalAction
                 'payroll_sub_batch' => $payrollSubBatch,
                 'is_period_reopen' => $isPeriodReopen,
                 'timeline' => $timeline,
+                'action_payload' => isset($input['action_payload']) && is_array($input['action_payload']) ? $input['action_payload'] : null,
                 'is_sample_data' => false,
             ]);
 
@@ -166,6 +169,8 @@ final class SubmitApprovalAction
                 ],
                 ipAddress: $ipAddress,
             );
+
+            $this->notifications->notifyApprovalPending($tenant->id, $item, $maker);
 
             return $item;
         });

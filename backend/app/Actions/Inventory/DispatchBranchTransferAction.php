@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\Accounting\LedgerPostingService;
 use App\Services\Accounting\SystemCoaCatalog;
 use App\Services\Inventory\MovingAverageValuationService;
+use App\Services\Notifications\NotificationDispatcher;
 use App\Services\SecurityAuditLogger;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\Response;
@@ -25,6 +26,7 @@ final class DispatchBranchTransferAction
         private readonly MovingAverageValuationService $valuation,
         private readonly LedgerPostingService $ledger,
         private readonly SecurityAuditLogger $auditLogger,
+        private readonly NotificationDispatcher $notifications,
     ) {}
 
     /**
@@ -116,6 +118,21 @@ final class DispatchBranchTransferAction
                     ],
                     ipAddress: $ipAddress,
                 );
+
+                $originName = $transfer->originBranch?->name ?? 'cabang asal';
+                $this->notifications->notifyBranchMembers($tenant->id, $transfer->destination_branch_id, [
+                    'category' => 'INVENTORY',
+                    'severity' => 'INFO',
+                    'title' => "Transfer Stok Masuk Dikirim: {$transfer->transfer_number}",
+                    'body' => "Pengiriman stok dari {$originName} sedang dalam perjalanan menuju cabang Anda.",
+                    'action_url' => null,
+                    'target_type' => 'branch_transfer',
+                    'target_id' => $transfer->id,
+                    'metadata' => [
+                        'transfer_number' => $transfer->transfer_number,
+                        'origin_branch_id' => $transfer->origin_branch_id,
+                    ],
+                ], excludeUserId: $actor->id);
             });
         } catch (DomainBlockException $e) {
             return ['ok' => false, 'status' => $e->httpStatus, 'block' => $e->payload];

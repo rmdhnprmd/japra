@@ -1,3 +1,5 @@
+import type { ProductCategoryIconKey } from "./inventory";
+
 export type PosDeviceStatus = "ACTIVE" | "LOCKED_OFFLINE" | "DECOMMISSIONED";
 
 export type PosShiftStatus = "OPEN" | "CLOSED" | "FORCE_CLOSED" | "EXCEPTION_RAISED";
@@ -37,17 +39,33 @@ export type PosReturnCondition = "AVAILABLE_STOCK" | "DAMAGED_QUARANTINE";
 
 export type PosPaymentMethod = "CASH" | "QRIS" | "DEBIT_CARD" | "TRANSFER" | "SPLIT";
 
+export type PosOrderType = "DIRECT" | "DINE_IN" | "TAKEAWAY" | "DELIVERY";
+
+export interface PosProductCategoryDto {
+  id: string;
+  name: string;
+  slug: string;
+  icon_key: ProductCategoryIconKey;
+  sort_order: number;
+}
+
 export interface PosQuotaLeaseDto {
   device_id: string;
+  tenant_id?: string;
   branch_id: string;
   issued_at: string;
   expires_at: string;
   max_shifts: number;
   max_hours: number;
-  max_offline_void_items: number;
-  max_offline_void_amount: number;
-  max_offline_discount_pct: number;
-  max_offline_discount_amount: number;
+  void_max_items_per_shift?: number;
+  void_max_amount_per_shift?: number;
+  discount_max_pct?: number;
+  discount_max_amount_per_shift?: number;
+  token_ttl_days?: number;
+  max_offline_void_items?: number;
+  max_offline_void_amount?: number;
+  max_offline_discount_pct?: number;
+  max_offline_discount_amount?: number;
   signature: string;
 }
 
@@ -107,9 +125,14 @@ export interface PosCatalogUomDto {
 
 export interface PosCatalogProductDto {
   id: string;
+  category_id: string | null;
+  category_name: string | null;
+  category_icon_key: ProductCategoryIconKey | null;
   sku: string;
   barcode: string | null;
   name: string;
+  short_description: string | null;
+  image_data_url: string | null;
   base_uom: string;
   sell_price: number;
   tax_rate: number;
@@ -161,7 +184,9 @@ export interface PosOrderLineDto {
   qty: number;
   unit_price_snapshot: number;
   tax_rate_snapshot?: number;
+  discount_amount?: number;
   line_total: number;
+  note?: string | null;
 }
 
 export interface PosOrderDto {
@@ -177,6 +202,8 @@ export interface PosOrderDto {
   client_generated_uuid: string;
   receipt_number: string;
   payment_method: PosPaymentMethod;
+  order_type?: PosOrderType;
+  order_label?: string | null;
   subtotal_amount: number;
   discount_amount: number;
   tax_amount: number;
@@ -266,6 +293,7 @@ export interface PosBootstrapDto {
   revoked_manager_ids: string[];
   manager_pin_verifiers: PosPinVerifierDto[];
   cashier_pin_verifiers: PosPinVerifierDto[];
+  categories: PosProductCategoryDto[];
   catalog: PosCatalogProductDto[];
   active_shift: PosShiftDto | null;
   shift_orders: PosOrderDto[];

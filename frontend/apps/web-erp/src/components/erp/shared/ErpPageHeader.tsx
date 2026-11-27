@@ -15,7 +15,7 @@ export function ErpPageHeader({ eyebrow, title, description, actions }: ErpPageH
         <h1 className="mt-1 font-display text-2xl font-semibold tracking-tight text-ink">{title}</h1>
         {description ? <p className="mt-1 text-xs text-muted">{description}</p> : null}
       </div>
-      {actions ? <div className="flex items-center gap-2">{actions}</div> : null}
+      {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
     </div>
   );
 }

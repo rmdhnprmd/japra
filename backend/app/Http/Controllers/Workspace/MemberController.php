@@ -134,6 +134,17 @@ class MemberController extends Controller
 
         $result = $this->updateMember->execute($tenant, $actor, $member, $request->validated(), $request->ip());
 
+        if (! $result['ok'] && isset($result['block'])) {
+            return $this->sodEngine->blockResponse(
+                payload: $result['block'],
+                httpStatus: $result['http_status'],
+                actor: $actor,
+                targetType: 'user',
+                targetId: $member->id,
+                ipAddress: $request->ip(),
+            );
+        }
+
         return response()->json($result['body'], $result['ok'] ? 200 : $result['http_status']);
     }
 

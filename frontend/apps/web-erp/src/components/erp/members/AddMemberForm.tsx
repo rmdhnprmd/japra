@@ -82,7 +82,7 @@ export function AddMemberForm({
       });
 
       if (!res.ok) {
-        onError(res.data, "Gagal mendaftarkan anggota baru.");
+        onError(res.data, "Failed to register new member.");
         return;
       }
 
@@ -102,13 +102,13 @@ export function AddMemberForm({
       className="space-y-4 rounded-2xl border border-accent/50 bg-surface p-5"
     >
       <h2 className="font-display text-base font-semibold text-ink">
-        Pendaftaran Anggota 5 Langkah (PRD 14 §3)
+        Register Member (5 Steps)
       </h2>
 
       {/* Step 1 */}
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
-          <label className="mb-1 block text-[11px] font-medium text-muted">1. Nama Lengkap</label>
+          <label className="mb-1 block text-[11px] font-medium text-muted">1. Full Name</label>
           <input
             type="text"
             required
@@ -120,7 +120,7 @@ export function AddMemberForm({
         </div>
         <div>
           <label className="mb-1 block text-[11px] font-medium text-muted">
-            1. Penugasan Cabang (1 Akun = 1 Cabang)
+            1. Branch Assignment (1 Account = 1 Branch)
           </label>
           <select
             value={effectiveBranchId}
@@ -139,7 +139,7 @@ export function AddMemberForm({
       {/* Step 2: Role selection */}
       <div>
         <p className="mb-1.5 text-[11px] font-medium text-muted">
-          2. Pilih Peran (Bawaan / Kustom)
+          2. Select Roles (Built-in / Custom)
         </p>
         <div className="flex flex-wrap gap-2">
           {roles
@@ -168,7 +168,7 @@ export function AddMemberForm({
             checked={hasExportPerm}
             onChange={(e) => setHasExportPerm(e.target.checked)}
           />
-          <span>Grant Export Permission (CSV/PDF laporan cabang)</span>
+          <span>Grant Export Permission (branch CSV/PDF reports)</span>
         </label>
       </div>
 
@@ -200,7 +200,7 @@ export function AddMemberForm({
         }
         className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[var(--cta-bg)] px-5 text-xs font-semibold text-[var(--cta-ink)] disabled:opacity-50"
       >
-        <span>{isPending ? "Menyimpan..." : "5. Save & Invite Member"}</span>
+        <span>{isPending ? "Saving..." : "5. Save & Invite Member"}</span>
       </button>
     </form>
   );

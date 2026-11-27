@@ -19,9 +19,12 @@ final class StoreProductRequest extends FormRequest
         return [
             'branch_id' => ['nullable', 'uuid'],
             'business_unit_id' => ['nullable', 'uuid'],
+            'category_id' => ['nullable', 'uuid'],
             'sku' => ['required', 'string', 'max:80'],
             'barcode' => ['nullable', 'string', 'max:100'],
             'name' => ['required', 'string', 'max:200'],
+            'short_description' => ['nullable', 'string', 'max:160'],
+            'image_data_url' => ['nullable', 'string', 'max:3200000'],
             'base_uom' => ['nullable', 'string', 'max:30'],
             'default_sell_price' => ['required', 'numeric', 'min:0'],
             'tax_rate' => ['nullable', 'numeric', 'min:0', 'max:1'],

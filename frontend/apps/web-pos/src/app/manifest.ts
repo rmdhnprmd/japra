@@ -8,8 +8,8 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: "/pos/register",
     scope: "/",
     display: "standalone",
-    background_color: "#0b0f14",
-    theme_color: "#0b0f14",
+    background_color: "#121314",
+    theme_color: "#121314",
     orientation: "any",
     icons: [
       {

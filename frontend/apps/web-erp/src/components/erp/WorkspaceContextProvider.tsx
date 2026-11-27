@@ -46,7 +46,7 @@ export function WorkspaceContextProvider({ children }: { children: React.ReactNo
       }
 
       if (!res.ok) {
-        setErrorMessage("Gagal memuat konteks workspace dari server API.");
+        setErrorMessage("Unable to load workspace context from the API server.");
         return;
       }
 
@@ -68,7 +68,7 @@ export function WorkspaceContextProvider({ children }: { children: React.ReactNo
       const res = await fetchWorkspaceContext();
       applyWorkspaceResponse(res);
     } catch {
-      setErrorMessage("Tidak dapat terhubung ke server API JapraERP.");
+      setErrorMessage("Unable to reach the JapraERP API server.");
     } finally {
       setLoading(false);
     }
@@ -83,7 +83,7 @@ export function WorkspaceContextProvider({ children }: { children: React.ReactNo
         applyWorkspaceResponse(res);
       } catch {
         if (!active) return;
-        setErrorMessage("Tidak dapat terhubung ke server API JapraERP.");
+        setErrorMessage("Unable to reach the JapraERP API server.");
       } finally {
         if (active) setLoading(false);
       }

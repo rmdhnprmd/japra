@@ -12,11 +12,14 @@ import { useCallback, useEffect, useMemo, useState, useTransition } from "react"
 import { AddMemberForm } from "@/components/erp/members/AddMemberForm";
 import { CredentialSlipBanner } from "@/components/erp/members/CredentialSlipBanner";
 import { DeputyManagementTab } from "@/components/erp/members/DeputyManagementTab";
+import { EditMemberEmailModal } from "@/components/erp/members/EditMemberEmailModal";
 import { MembersTable } from "@/components/erp/members/MembersTable";
 import { MoveMemberPanel } from "@/components/erp/members/MoveMemberPanel";
 import type { ActiveBranchOption } from "@/components/erp/members/types";
 import { ErpFeedbackAlerts } from "@/components/erp/shared/ErpFeedbackAlerts";
+import { useOverlayTarget } from "@/components/erp/shared/ErpOverlay";
 import { ErpPageHeader } from "@/components/erp/shared/ErpPageHeader";
+import { ErpRouteGuard } from "@/components/erp/shared/ErpRouteGuard";
 import { ErpTabBar } from "@/components/erp/shared/ErpTabBar";
 import { useErpFeedback } from "@/components/erp/shared/useErpFeedback";
 import { useWorkspaceContext } from "@/components/erp/WorkspaceContextProvider";
@@ -28,7 +31,7 @@ import {
   fetchRolesAndPermissions,
 } from "@/lib/workspace/workspaceClient";
 
-export default function MembersAndDeputiesPage() {
+function MembersAndDeputiesContent() {
   const { context, refreshContext } = useWorkspaceContext();
   const feedback = useErpFeedback();
   const [activeTab, setActiveTab] = useState<"members" | "deputies">("members");
@@ -40,6 +43,7 @@ export default function MembersAndDeputiesPage() {
   const [showInvite, setShowInvite] = useState(false);
   const [credentialSlip, setCredentialSlip] = useState<MemberCredentialSlipDto | null>(null);
   const [movePreview, setMovePreview] = useState<MoveMemberPreviewDto | null>(null);
+  const emailModal = useOverlayTarget<MemberSummaryDto>();
 
   const allActiveBranches: ActiveBranchOption[] = useMemo(() => {
     if (!context) return [];
@@ -86,7 +90,7 @@ export default function MembersAndDeputiesPage() {
       if (res.ok) {
         setMovePreview(res.data);
       } else {
-        feedback.handleApiError(res.data, "Gagal memuat pratinjau mutasi cabang.");
+        feedback.handleApiError(res.data, "Failed to load branch transfer preview.");
       }
     });
   }
@@ -96,10 +100,10 @@ export default function MembersAndDeputiesPage() {
     startTransition(async () => {
       const res = await deactivateMember(member.id);
       if (!res.ok) {
-        feedback.handleApiError(res.data, "Gagal menonaktifkan anggota.");
+        feedback.handleApiError(res.data, "Failed to deactivate member.");
         return;
       }
-      feedback.setNotice(`Akun ${member.full_name} dinonaktifkan dan sesi dicabut.`);
+      feedback.setNotice(`Deactivated ${member.full_name} and revoked active sessions.`);
       await loadAll();
     });
   }
@@ -109,7 +113,7 @@ export default function MembersAndDeputiesPage() {
       <ErpPageHeader
         eyebrow="Workspace · Team & Delegation"
         title="Members & Deputy Approver"
-        description="Penugasan cabang tunggal (1 Akun = 1 Cabang), deteksi bentrokan SoD, Direct Staff ID UMKM, mutasi cabang, dan delegasi Deputy sementara."
+        description="Manage single-branch assignments (1 Account = 1 Branch), SoD conflict checks, Direct Staff IDs, branch transfers, and temporary deputy delegations."
         actions={
           <button
             type="button"
@@ -117,7 +121,7 @@ export default function MembersAndDeputiesPage() {
             className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[var(--cta-bg)] px-4 text-xs font-semibold text-[var(--cta-ink)]"
           >
             <UserPlus className="size-3.5" aria-hidden />
-            <span>{showInvite ? "Tutup Form" : "Undang / Tambah Anggota"}</span>
+            <span>{showInvite ? "Close Form" : "Add Member"}</span>
           </button>
         }
       />
@@ -156,7 +160,7 @@ export default function MembersAndDeputiesPage() {
           onCreated={async (slip) => {
             if (slip) setCredentialSlip(slip);
             setShowInvite(false);
-            feedback.setNotice("Anggota tim berhasil didaftarkan dan dicatat di audit log.");
+            feedback.setNotice("Member added and recorded in the audit log.");
             await loadAll();
           }}
         />
@@ -172,7 +176,7 @@ export default function MembersAndDeputiesPage() {
           onError={feedback.handleApiError}
           onMoved={async () => {
             setMovePreview(null);
-            feedback.setNotice("Anggota berhasil dipindahkan; sesi lama dicabut dan context_version dinaikkan.");
+            feedback.setNotice("Member transferred, previous sessions revoked, and access context refreshed.");
             await loadAll();
           }}
         />
@@ -183,6 +187,11 @@ export default function MembersAndDeputiesPage() {
           members={members}
           loading={loading}
           isPending={isPending}
+          currentUserIsPrimaryTa={context?.user.roles.includes("TENANT_ADMIN") ?? false}
+          onRequestEditEmail={(member) => {
+            feedback.clearFeedback();
+            emailModal.openWith(member);
+          }}
           onRequestMove={handleOpenMoveModal}
           onDeactivate={handleDeactivateMember}
         />
@@ -198,6 +207,40 @@ export default function MembersAndDeputiesPage() {
           }}
         />
       )}
+
+      {emailModal.target ? (
+        <EditMemberEmailModal
+          key={emailModal.target.id}
+          member={emailModal.target}
+          open={emailModal.open}
+          isSelf={emailModal.target.id === context?.user.id}
+          onClose={emailModal.close}
+          onExited={emailModal.clear}
+          onBeforeSubmit={feedback.clearFeedback}
+          onError={feedback.handleApiError}
+          onUpdated={async (member, newEmail) => {
+            const isSelf = member.id === context?.user.id;
+            emailModal.close();
+            feedback.setNotice(
+              isSelf
+                ? `Updated your account email to ${newEmail}.`
+                : `Updated ${member.full_name}'s email to ${newEmail} and revoked active sessions.`,
+            );
+            await (isSelf ? Promise.all([loadAll(), refreshContext()]) : loadAll());
+          }}
+        />
+      ) : null}
     </div>
+  );
+}
+
+export default function MembersAndDeputiesPage() {
+  return (
+    <ErpRouteGuard
+      requireTenantAdmin
+      deniedMessage="Only Tenant Admins and Co-Admins can access Members & Deputies."
+    >
+      <MembersAndDeputiesContent />
+    </ErpRouteGuard>
   );
 }

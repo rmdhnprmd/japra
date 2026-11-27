@@ -1,8 +1,9 @@
 "use client";
 
-import { usePosMessages } from "./usePosLocale";
 import { AlertTriangle } from "lucide-react";
 import { useState, type FormEvent } from "react";
+import { PosAlert, PosButton, PosInput, PosModal, PosModalHeader } from "./ui";
+import { usePosMessages } from "./usePosLocale";
 
 interface ClockCalibrationModalProps {
   onCalibrate: (params: {
@@ -12,11 +13,16 @@ interface ClockCalibrationModalProps {
   }) => Promise<{ ok: boolean; message?: string }>;
 }
 
+function toLocalDateTimeInputValue(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 export function ClockCalibrationModal({ onCalibrate }: ClockCalibrationModalProps) {
   const m = usePosMessages();
   const [managerPin, setManagerPin] = useState("");
   const [eoek, setEoek] = useState("");
-  const [storeDateTime, setStoreDateTime] = useState(() => new Date().toISOString().slice(0, 16));
+  const [storeDateTime, setStoreDateTime] = useState(() => toLocalDateTimeInputValue(new Date()));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -31,71 +37,73 @@ export function ClockCalibrationModal({ onCalibrate }: ClockCalibrationModalProp
     });
     setBusy(false);
     if (!res.ok) {
-      setError(res.message ?? "Kalibrasi waktu gagal.");
+      setError(res.message ?? "Kalibrasi waktu ditolak. Periksa PIN Manajer dan EOEK.");
     }
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4">
-      <div className="w-full max-w-md rounded-2xl border border-red-500/50 bg-[var(--pos-surface)] p-6 shadow-2xl">
-        <div className="flex items-start gap-3">
-          <AlertTriangle className="mt-0.5 size-6 shrink-0 text-red-400" aria-hidden />
-          <div>
-            <h2 className="text-base font-semibold text-red-200">{m.pos.clockModal.title}</h2>
-            <p className="mt-1 text-xs text-[var(--pos-muted)]">{m.pos.clockModal.body}</p>
-          </div>
-        </div>
+    <PosModal
+      open
+      dismissible={false}
+      ariaLabel={m.pos.clockModal.title}
+      maxWidthClassName="max-w-md"
+      panelClassName="border-danger-border"
+    >
+      <PosModalHeader
+        icon={<AlertTriangle className="size-5" aria-hidden />}
+        tone="danger"
+        iconBoxSize="lg"
+        divided={false}
+        title={m.pos.clockModal.title}
+        subtitle={m.pos.clockModal.body}
+      />
 
-        {error ? (
-          <p className="mt-3 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-300">
-            {error}
-          </p>
-        ) : null}
+      {error ? (
+        <PosAlert tone="danger" className="mt-4">
+          {error}
+        </PosAlert>
+      ) : null}
 
-        <form onSubmit={handleSubmit} className="mt-4 space-y-3 text-xs">
-          <div>
-            <label className="mb-1 block text-[var(--pos-muted)]">{m.pos.clockModal.managerPinLabel}</label>
-            <input
-              type="password"
-              inputMode="numeric"
-              maxLength={6}
-              required
-              value={managerPin}
-              onChange={(e) => setManagerPin(e.target.value)}
-              className="h-11 w-full rounded-xl border border-[var(--pos-border-strong)] bg-[var(--pos-bg)] px-3 font-mono text-sm text-[var(--pos-ink)]"
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-[var(--pos-muted)]">{m.pos.clockModal.eoekLabel}</label>
-            <input
-              type="text"
-              maxLength={16}
-              required
-              value={eoek}
-              onChange={(e) => setEoek(e.target.value.toUpperCase())}
-              className="h-11 w-full rounded-xl border border-[var(--pos-border-strong)] bg-[var(--pos-bg)] px-3 font-mono text-sm uppercase text-[var(--pos-ink)]"
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-[var(--pos-muted)]">{m.pos.clockModal.manualTimeLabel}</label>
-            <input
-              type="datetime-local"
-              required
-              value={storeDateTime}
-              onChange={(e) => setStoreDateTime(e.target.value)}
-              className="h-11 w-full rounded-xl border border-[var(--pos-border-strong)] bg-[var(--pos-bg)] px-3 font-mono text-sm text-[var(--pos-ink)]"
-            />
-          </div>
+      <form onSubmit={handleSubmit} className="mt-4 space-y-3.5">
+        <PosInput
+          label={m.pos.clockModal.managerPinLabel}
+          type="password"
+          numericOnly
+          maxLength={6}
+          required
+          mono
+          autoComplete="one-time-code"
+          placeholder="6 digit PIN Manajer"
+          value={managerPin}
+          onChange={(e) => setManagerPin(e.target.value)}
+        />
 
-          <button
-            type="submit"
-            disabled={busy}
-            className="h-11 w-full rounded-xl bg-red-600 text-sm font-semibold text-white hover:bg-red-500 disabled:opacity-50"
-          >
-            {m.pos.clockModal.calibrateBtn}
-          </button>
-        </form>
-      </div>
-    </div>
+        <PosInput
+          label={m.pos.clockModal.eoekLabel}
+          labelRight={`${eoek.length}/16`}
+          type="text"
+          maxLength={16}
+          required
+          mono
+          placeholder="XXXX-XXXX-XXXX-XXXX"
+          value={eoek}
+          onChange={(e) => setEoek(e.target.value.toUpperCase())}
+          className="uppercase"
+        />
+
+        <PosInput
+          label={m.pos.clockModal.manualTimeLabel}
+          type="datetime-local"
+          required
+          mono
+          value={storeDateTime}
+          onChange={(e) => setStoreDateTime(e.target.value)}
+        />
+
+        <PosButton type="submit" variant="danger" size="lg" loading={busy} className="w-full">
+          {m.pos.clockModal.calibrateBtn}
+        </PosButton>
+      </form>
+    </PosModal>
   );
 }

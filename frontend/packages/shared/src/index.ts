@@ -178,3 +178,40 @@ export function calculateCashChange(
     isSufficient: diff >= 0,
   };
 }
+
+const LOCAL_DIRECT_HOSTS = new Set(["localhost", "127.0.0.1"]);
+
+/**
+ * Resolves the API base URL for browser and SSR requests.
+ * Returns "" (same-origin relative path) when proxied or accessed from a remote
+ * host (such as ngrok or a LAN IP) so Next.js dev rewrites forward `/api/*` cleanly.
+ */
+export function resolveApiBaseUrl(
+  options: {
+    configuredUrl?: string;
+    useProxy?: boolean;
+    fallbackUrl?: string;
+  } = {},
+): string {
+  const configured = options.configuredUrl?.trim();
+  if (configured && configured.length > 0) {
+    return configured.replace(/\/+$/, "");
+  }
+
+  if (options.useProxy) {
+    return "";
+  }
+
+  const browserLocation = (
+    globalThis as unknown as { location?: { hostname?: string } }
+  ).location;
+  if (typeof browserLocation?.hostname === "string" && browserLocation.hostname.length > 0) {
+    const hostname = browserLocation.hostname.toLowerCase();
+    const isLocalHost = LOCAL_DIRECT_HOSTS.has(hostname) || hostname.endsWith(".japra.local");
+    if (!isLocalHost) {
+      return "";
+    }
+  }
+
+  return (options.fallbackUrl ?? "http://localhost:8000").replace(/\/+$/, "");
+}

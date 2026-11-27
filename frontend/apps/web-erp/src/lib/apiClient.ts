@@ -3,11 +3,16 @@
  * Always includes Host-Only session cookies (`japra_erp_session` / `japra_admin_session`).
  */
 
+import { resolveApiBaseUrl } from "@japra/shared";
+
 const DEFAULT_API_BASE = "http://localhost:8000";
 
 export function getApiBaseUrl(): string {
-  const configured = process.env.NEXT_PUBLIC_API_URL?.trim();
-  return (configured && configured.length > 0 ? configured : DEFAULT_API_BASE).replace(/\/+$/, "");
+  return resolveApiBaseUrl({
+    configuredUrl: process.env.NEXT_PUBLIC_API_URL,
+    useProxy: process.env.NEXT_PUBLIC_API_PROXY === "true",
+    fallbackUrl: DEFAULT_API_BASE,
+  });
 }
 
 export interface ApiResponse<TData = Record<string, unknown>> {

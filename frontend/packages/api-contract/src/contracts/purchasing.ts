@@ -23,6 +23,7 @@ export interface PurchaseOrderLineDto {
   conversion_to_base: number;
   ordered_qty: number;
   received_qty: number;
+  damaged_qty?: number;
   remaining_qty: number;
   unit_price: number;
   tax_rate: number;
@@ -32,10 +33,17 @@ export interface PurchaseOrderLineDto {
 export interface PurchaseOrderDto {
   id: string;
   branch_id: string;
+  branch_code?: string | null;
   branch_name: string | null;
+  branch_address?: string | null;
+  branch_phone?: string | null;
   supplier_id: string;
   supplier_code: string | null;
   supplier_name: string | null;
+  supplier_email?: string | null;
+  supplier_phone?: string | null;
+  supplier_npwp?: string | null;
+  supplier_payment_terms_days?: number | null;
   po_number: string;
   status: string;
   total_amount: number;
@@ -43,8 +51,18 @@ export interface PurchaseOrderDto {
   notes: string | null;
   created_by: string;
   created_by_name: string | null;
+  created_by_role_label?: string | null;
+  creator_signature?: string | null;
+  creator_signed_at?: string | null;
   approved_by_name: string | null;
+  approved_by_role_label?: string | null;
+  approver_signature?: string | null;
+  approved_at?: string | null;
   submitted_at: string | null;
+  last_emailed_at?: string | null;
+  last_emailed_to?: string | null;
+  last_whatsapp_sent_at?: string | null;
+  last_whatsapp_sent_to?: string | null;
   created_at: string | null;
   lines: PurchaseOrderLineDto[];
 }
@@ -75,11 +93,16 @@ export interface GoodsReceivedNoteDto {
   notes: string | null;
   received_by_name: string | null;
   received_at: string | null;
+  reversed_by_name?: string | null;
+  reversed_at?: string | null;
+  reversal_reason?: string | null;
   lines: GrnLineDto[];
 }
 
 export interface SupplierBillLineDto {
   id: string;
+  purchase_order_line_id?: string | null;
+  product_id?: string | null;
   description: string;
   qty: number;
   unit_price: number;

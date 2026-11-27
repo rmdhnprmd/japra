@@ -9,6 +9,7 @@ import { RoleListSidebar } from "@/components/erp/roles/RoleListSidebar";
 import { RolePermissionInspector } from "@/components/erp/roles/RolePermissionInspector";
 import { ErpFeedbackAlerts } from "@/components/erp/shared/ErpFeedbackAlerts";
 import { ErpPageHeader } from "@/components/erp/shared/ErpPageHeader";
+import { ErpRouteGuard } from "@/components/erp/shared/ErpRouteGuard";
 import { useErpFeedback } from "@/components/erp/shared/useErpFeedback";
 import {
   deleteCustomRole,
@@ -16,7 +17,7 @@ import {
   updateCustomRole,
 } from "@/lib/workspace/workspaceClient";
 
-export default function RolesAndPermissionsPage() {
+function RolesAndPermissionsContent() {
   const feedback = useErpFeedback();
   const [data, setData] = useState<RolesIndexResponseDto | null>(null);
   const [selectedRoleId, setSelectedRoleId] = useState<string | null>(null);
@@ -32,7 +33,7 @@ export default function RolesAndPermissionsPage() {
       setData(res.data);
       setSelectedRoleId((prev) => prev ?? res.data.roles[0]?.id ?? null);
     } else {
-      handleApiError(res.data, "Gagal memuat katalog peran & izin.");
+      handleApiError(res.data, "Failed to load roles and permissions.");
     }
     setLoading(false);
   }, [handleApiError]);
@@ -46,7 +47,7 @@ export default function RolesAndPermissionsPage() {
         setData(res.data);
         setSelectedRoleId((prev) => prev ?? res.data.roles[0]?.id ?? null);
       } else {
-        handleApiError(res.data, "Gagal memuat katalog peran & izin.");
+        handleApiError(res.data, "Failed to load roles and permissions.");
       }
       setLoading(false);
     })();
@@ -70,10 +71,10 @@ export default function RolesAndPermissionsPage() {
     startTransition(async () => {
       const res = await updateCustomRole(role.id, { permission_codes: nextCodes });
       if (!res.ok) {
-        feedback.handleApiError(res.data, "Gagal memperbarui izin peran kustom.");
+        feedback.handleApiError(res.data, "Failed to update custom role permissions.");
         return;
       }
-      feedback.setNotice(`Izin peran ${role.name} diperbarui (context_version anggota dinaikkan).`);
+      feedback.setNotice(`Updated permissions for ${role.name} and refreshed member access.`);
       await loadData();
     });
   }
@@ -83,10 +84,10 @@ export default function RolesAndPermissionsPage() {
     startTransition(async () => {
       const res = await deleteCustomRole(role.id);
       if (!res.ok) {
-        feedback.handleApiError(res.data, "Gagal menghapus peran kustom.");
+        feedback.handleApiError(res.data, "Failed to delete custom role.");
         return;
       }
-      feedback.setNotice(`Peran kustom ${role.name} dihapus.`);
+      feedback.setNotice(`Deleted custom role ${role.name}.`);
       setSelectedRoleId(null);
       await loadData();
     });
@@ -103,7 +104,7 @@ export default function RolesAndPermissionsPage() {
       <ErpPageHeader
         eyebrow="Workspace · RBAC & SoD"
         title="Roles & Permissions"
-        description="Delapan peran cabang bawaan bersifat imutabel. Peran kustom wajib dibuat lewat duplikasi peran bawaan agar 9 penanda tugas SoD tetap utuh."
+        description="Eight built-in branch roles are immutable. Duplicate a built-in role to create a custom role while preserving all 9 SoD task markers."
         actions={
           <button
             type="button"
@@ -150,7 +151,7 @@ export default function RolesAndPermissionsPage() {
           onError={feedback.handleApiError}
           onCreated={async (createdRoleId) => {
             setDuplicateBaseCode(null);
-            feedback.setNotice("Peran kustom berhasil dibuat dengan pewarisan penanda tugas SoD.");
+            feedback.setNotice("Custom role created with inherited SoD task markers.");
             await loadData();
             if (createdRoleId) setSelectedRoleId(createdRoleId);
           }}
@@ -173,5 +174,16 @@ export default function RolesAndPermissionsPage() {
         />
       </div>
     </div>
+  );
+}
+
+export default function RolesAndPermissionsPage() {
+  return (
+    <ErpRouteGuard
+      requireTenantAdmin
+      deniedMessage="Only Tenant Admins and Co-Admins can access Roles & Permissions."
+    >
+      <RolesAndPermissionsContent />
+    </ErpRouteGuard>
   );
 }

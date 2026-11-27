@@ -47,7 +47,7 @@ Sistem menghindari pemakaian `localStorage` karena batas kapasitas penyimpanan y
 | Tabel Lokal | Struktur Data & Peran Sistem |
 |---|---|
 | **`catalog_items`** | Menyimpan master produk, harga jual, tarif pajak, dan kuantitas stok cabang berstempel sinkronisasi terakhir. |
-| **`offline_orders`** | Menyimpan transaksi kasir tunai dengan `client_generated_uuid` (UUIDv7), nomor struk sementara `OFF-{DeviceID}-{Timestamp}`, snapshot harga, dan `batch_idempotency_key`. Data diisolasi per shift (`offline_orders_shift_<shift_id>`). |
+| **`offline_orders`** | Menyimpan transaksi kasir tunai dengan `client_generated_uuid` (UUIDv7), nomor struk sementara `OFF-{BRANCH}-{DEVICE}-{SEQ}`, snapshot harga, dan `batch_idempotency_key`. Data diisolasi per shift (`offline_orders_shift_<shift_id>`). |
 | **`offline_shifts`** | Merekam pembukaan dan penutupan shift kasir beserta rekonsiliasi kas laci untuk dikirim secara FIFO saat online. |
 | **`manager_pin_verifiers`** | Menyimpan verifier PIN Manajer Cabang (6 digit PBKDF2 $\ge 600.000$ iterasi) terenkripsi kunci `AES-GCM 256-bit` perangkat (`extractable: false`). Terkunci otomatis setelah 5 kali gagal dan berlaku maksimal 7 hari. |
 | **`cashier_pin_verifiers`** | Menyimpan verifier PIN Kasir aktif cabang untuk mendukung pembukaan kunci layar offline dan pergantian giliran kasir (*Shift Handoff*). |

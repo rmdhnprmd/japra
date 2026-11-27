@@ -1,6 +1,6 @@
 # Tech Stack & Arsitektur Monorepo – JapraERP
 
-**Versi 1.0-rc30** · Dokumen ini menetapkan arsitektur teknis, pemilihan teknologi (*tech stack*), struktur *monorepo*, manajemen status antarmuka, jaminan transaksi **ACID & Idempotency**, keamanan berlapis, strategi pengujian, dan infrastruktur sistem untuk **JapraERP (ERP/POS SaaS Multi-Cabang & Multi-Bisnis)**. Dokumen ini berpasangan langsung dengan [`prd-ui-ux/00-index-dan-changelog.md`](../prd-ui-ux/00-index-dan-changelog.md).
+**Versi 1.0-rc31** · Dokumen ini menetapkan arsitektur teknis, pemilihan teknologi (*tech stack*), struktur *monorepo*, manajemen status antarmuka, jaminan transaksi **ACID & Idempotency**, keamanan berlapis, strategi pengujian, dan infrastruktur sistem untuk **JapraERP (ERP/POS SaaS Multi-Cabang & Multi-Bisnis)**. Dokumen ini berpasangan langsung dengan [`prd-ui-ux/00-index-dan-changelog.md`](../prd-ui-ux/00-index-dan-changelog.md) dan lembar pengesahan [`GATE-1-SIGNOFF-BRIEF.md`](../GATE-1-SIGNOFF-BRIEF.md).
 
 > [!NOTE]
 > Berkas ini berfungsi sebagai **indeks arsitektur utama**. Setiap modul teknis dipecah ke berkas terpisah agar mudah dipelajari dan efisien dalam konsumsi token LLM.

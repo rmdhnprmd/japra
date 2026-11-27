@@ -18,7 +18,10 @@ final class UpdateProductRequest extends FormRequest
     {
         return [
             'branch_id' => ['nullable', 'uuid'],
+            'category_id' => ['nullable', 'uuid'],
             'name' => ['sometimes', 'string', 'max:200'],
+            'short_description' => ['nullable', 'string', 'max:160'],
+            'image_data_url' => ['nullable', 'string', 'max:3200000'],
             'barcode' => ['nullable', 'string', 'max:100'],
             'base_uom' => ['sometimes', 'string', 'max:30'],
             'default_sell_price' => ['sometimes', 'numeric', 'min:0'],

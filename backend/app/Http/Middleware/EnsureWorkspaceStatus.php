@@ -33,6 +33,7 @@ class EnsureWorkspaceStatus
     /** @var list<string> */
     private const READ_ONLY_MUTATION_WHITELIST = [
         'api/auth/logout',
+        'api/notifications',
         'api/profile/security',
         'api/workspace/billing',
         'api/pos/import-backup',

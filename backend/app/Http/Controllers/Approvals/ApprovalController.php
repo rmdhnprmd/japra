@@ -17,6 +17,7 @@ use App\Models\Branch;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Approvals\ApprovalInboxQuery;
+use App\Services\Approvals\ApprovalSubjectDetailsResolver;
 use App\Services\Approvals\ApprovalWorkflowService;
 use App\Services\Sod\SodRuleEngine;
 use Illuminate\Http\JsonResponse;
@@ -35,6 +36,7 @@ class ApprovalController extends Controller
         private readonly ApprovalInboxQuery $inboxQuery,
         private readonly BulkApproveAction $bulkApproveAction,
         private readonly SodRuleEngine $sodEngine,
+        private readonly ApprovalSubjectDetailsResolver $subjectDetailsResolver,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -67,9 +69,10 @@ class ApprovalController extends Controller
 
         $counts = $this->inboxQuery->tabCounts($tenant, $actor, $isTa, $deputy, $isBm);
         $fetched = $this->inboxQuery->fetchTabItems($tenant, $actor, $isTa, $deputy, $tab, $requestedBranchId);
+        $detailsMap = $this->subjectDetailsResolver->resolveMany($tenant->id, $fetched['items']);
 
         $ruleCache = [];
-        $formatted = $fetched['items']->map(function (ApprovalItem $item) use ($request, $tenant, $actor, $isTa, $deputy, &$ruleCache): array {
+        $formatted = $fetched['items']->map(function (ApprovalItem $item) use ($request, $tenant, $actor, $isTa, $deputy, $detailsMap, &$ruleCache): array {
             if (! array_key_exists($item->subject_type, $ruleCache)) {
                 $rule = $this->workflow->resolveRule($tenant->id, $item->subject_type);
                 $ruleCache[$item->subject_type] = $rule !== null
@@ -77,7 +80,16 @@ class ApprovalController extends Controller
                     : ApprovalWorkflowService::DEFAULT_MANAGER_LIMIT;
             }
 
-            return $this->serializeItem($request, $item, $tenant, $actor, $isTa, $deputy !== null, $ruleCache[$item->subject_type]);
+            return $this->serializeItem(
+                $request,
+                $item,
+                $tenant,
+                $actor,
+                $isTa,
+                $deputy !== null,
+                $ruleCache[$item->subject_type],
+                $detailsMap[$item->id] ?? null,
+            );
         })->values()->all();
 
         return response()->json([
@@ -254,6 +266,7 @@ class ApprovalController extends Controller
     }
 
     /**
+     * @param  ?array<string, mixed>  $subjectDetails
      * @return array<string, mixed>
      */
     private function serializeItem(
@@ -264,7 +277,13 @@ class ApprovalController extends Controller
         bool $isTa,
         bool $isDeputy,
         float $managerLimit,
+        ?array $subjectDetails = null,
     ): array {
+        if ($subjectDetails === null) {
+            $resolved = $this->subjectDetailsResolver->resolveMany($tenant->id, collect([$item]));
+            $subjectDetails = $resolved[$item->id] ?? null;
+        }
+
         return (new ApprovalItemResource(
             resource: $item,
             tenant: $tenant,
@@ -272,6 +291,7 @@ class ApprovalController extends Controller
             isTa: $isTa,
             isDeputy: $isDeputy,
             bulkCheck: $this->workflow->evaluateBulkEligibility($item, $managerLimit),
+            subjectDetails: $subjectDetails,
         ))->resolve($request);
     }
 }

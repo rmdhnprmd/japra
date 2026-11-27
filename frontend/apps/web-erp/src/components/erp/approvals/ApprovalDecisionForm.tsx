@@ -61,15 +61,15 @@ export function ApprovalDecisionForm({
           : undefined,
       });
       if (!res.ok) {
-        onError(res.data, "Gagal menyetujui dokumen.");
+        onError(res.data, "Failed to approve the document.");
         return;
       }
 
       const devAuditorToken = res.data.item?.auditor_oversight?.dev_auditor_token ?? null;
       await onCompleted(
         res.data.escalated
-          ? "Nominal melampaui Batas Manajer terbaru — dokumen otomatis dieskalasi ke Tenant Admin."
-          : `Dokumen ${item.subject_reference ?? item.subject_type} berhasil disetujui.`,
+          ? "Amount exceeds the current Manager Limit — escalated automatically to the Tenant Admin."
+          : `Approved ${item.subject_reference ?? item.subject_type}.`,
         devAuditorToken,
       );
     });
@@ -79,7 +79,7 @@ export function ApprovalDecisionForm({
     onBeforeAction();
     if (!decisionNotes.trim()) {
       onValidationError(
-        "Tuliskan alasan/catatan terlebih dahulu sebelum menolak atau meminta revisi.",
+        "Enter a reason or note before rejecting or requesting changes.",
       );
       return;
     }
@@ -96,14 +96,14 @@ export function ApprovalDecisionForm({
             });
 
       if (!res.ok) {
-        onError(res.data, "Gagal memproses keputusan.");
+        onError(res.data, "Failed to process the decision.");
         return;
       }
 
       await onCompleted(
         mode === "REJECT"
-          ? `Dokumen ${item.subject_reference ?? item.subject_type} ditolak.`
-          : "Permintaan revisi dikirim ke pembuat dokumen.",
+          ? `Rejected ${item.subject_reference ?? item.subject_type}.`
+          : "Sent change request to the submitter.",
       );
     });
   }
@@ -111,13 +111,13 @@ export function ApprovalDecisionForm({
   return (
     <div className="space-y-3 rounded-xl border border-line p-4">
       <label className="block text-[11.5px] font-semibold text-ink">
-        Catatan Keputusan {item.requires_single_owner_override ? "(Wajib min. 10 karakter)" : ""}
+        Decision Notes {item.requires_single_owner_override ? "(Required, min. 10 characters)" : ""}
       </label>
       <textarea
         rows={2}
         value={decisionNotes}
         onChange={(e) => setDecisionNotes(e.target.value)}
-        placeholder="Tuliskan catatan persetujuan, alasan penolakan, atau instruksi revisi..."
+        placeholder="Add approval notes, rejection reason, or revision instructions..."
         className="w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs text-ink"
       />
 
@@ -125,17 +125,17 @@ export function ApprovalDecisionForm({
         <div>
           <label className="block text-[11.5px] font-semibold text-ink">
             {item.is_period_reopen
-              ? "PIN Online Tenant Admin (Buka Periode 48 Jam)"
+              ? "Tenant Admin Online PIN (48-Hour Period Reopen)"
               : requiresSoloPayrollPin
-                ? "PIN Online Tenant Admin (Owner Payroll — wajib untuk profil Light)"
-                : "PIN Online Tenant Admin (Single-Owner Override)"}
+                ? "Tenant Admin Online PIN (Owner Payroll — required for Light profile)"
+                : "Tenant Admin Online PIN (Single-Owner Override)"}
           </label>
           <input
             type="password"
             inputMode="numeric"
             value={onlinePin}
             onChange={(e) => setOnlinePin(e.target.value)}
-            placeholder="6-8 digit PIN Online TA"
+            placeholder="6–8 digit TA Online PIN"
             className="mt-1 w-full rounded-lg border border-line bg-surface-2 px-3 py-2 font-mono text-xs text-ink"
           />
         </div>
@@ -143,9 +143,9 @@ export function ApprovalDecisionForm({
 
       {item.auditor_oversight?.requires_auditor_oversight ? (
         <div className="rounded-lg border border-warning/40 bg-warning/10 p-2.5 text-[11.5px] text-ink">
-          <p className="font-semibold">Menunggu Tanda Tangan Auditor Eksternal (256-bit One-Time Link)</p>
+          <p className="font-semibold">Awaiting External Auditor Signature (256-bit One-Time Link)</p>
           <p className="mt-0.5 text-muted">
-            Sub-batch Owner Payroll dalam mode Solo-Admin Strict tidak bisa dicairkan sebelum Auditor menyetujui melalui tautan khusus 24 jam.
+            Under Solo-Admin Strict mode, an External Auditor must approve this Owner Payroll sub-batch via the 24-hour link before disbursement.
           </p>
         </div>
       ) : null}
@@ -158,7 +158,7 @@ export function ApprovalDecisionForm({
               checked={includeSettlement}
               onChange={(e) => setIncludeSettlement(e.target.checked)}
             />
-            <span>Sertakan Sub-Form Pencairan Kas/Bank (Executive Emergency Settlement)</span>
+            <span>Include Cash/Bank Disbursement Form (Executive Emergency Settlement)</span>
           </label>
           {includeSettlement ? (
             <div className="grid gap-2 sm:grid-cols-2">
@@ -166,7 +166,7 @@ export function ApprovalDecisionForm({
                 type="text"
                 value={settlementAccount}
                 onChange={(e) => setSettlementAccount(e.target.value)}
-                placeholder="Akun Kas/Bank Cabang"
+                placeholder="Branch Cash/Bank Account"
                 className="rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-xs text-ink"
               />
               <input
@@ -179,7 +179,7 @@ export function ApprovalDecisionForm({
                 type="text"
                 value={settlementRef}
                 onChange={(e) => setSettlementRef(e.target.value)}
-                placeholder="Nomor Referensi Transfer Bank"
+                placeholder="Bank Transfer Reference Number"
                 className="rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-xs text-ink sm:col-span-2"
               />
             </div>

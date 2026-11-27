@@ -25,6 +25,7 @@ import {
 import { useErpAsyncLoad } from "@/components/erp/shared/useErpAsyncLoad";
 import { useErpFeedback } from "@/components/erp/shared/useErpFeedback";
 import { useErpMutation } from "@/components/erp/shared/useErpMutation";
+import { isPosSupervisoryDeviceManager } from "@/lib/workspace/ddnsNav";
 import {
   fetchPosAnomalies,
   fetchPosDevices,
@@ -58,15 +59,22 @@ type PosTabKey = "devices" | "sync" | "anomalies" | "quarantine" | "orders";
 function parseInitialTab(
   rawTab: string | null,
   isHardSuspended: boolean,
+  canAccessDevicesTab: boolean,
+  canAccessAnomaliesTab: boolean,
+  preferOrdersDefault: boolean,
 ): PosTabKey {
   if (isHardSuspended) return "quarantine";
-  if (
-    rawTab === "sync" ||
-    rawTab === "anomalies" ||
-    rawTab === "quarantine" ||
-    rawTab === "orders"
-  ) {
+  if (rawTab === "sync" || rawTab === "quarantine" || rawTab === "orders") {
     return rawTab;
+  }
+  if (rawTab === "anomalies" && canAccessAnomaliesTab) {
+    return "anomalies";
+  }
+  if (rawTab === "devices" && canAccessDevicesTab) {
+    return "devices";
+  }
+  if (!canAccessDevicesTab || preferOrdersDefault) {
+    return "orders";
   }
   return "devices";
 }
@@ -78,6 +86,12 @@ export function PosWorkspace() {
   const searchParams = useSearchParams();
   const isHardSuspended =
     (context?.tenant?.status ?? "").toUpperCase() === "HARD_SUSPENDED";
+  const isTa = Boolean(context?.user.is_tenant_admin);
+  const isTrial = (context?.tenant?.status ?? "").toUpperCase() === "TRIAL";
+  const isDeviceSupervisor = isPosSupervisoryDeviceManager(context, selectedScope);
+  const canAccessDevicesTab = isTa || isDeviceSupervisor;
+  const canAccessAnomaliesTab = isTa || isDeviceSupervisor;
+  const preferOrdersDefault = isTa && !isDeviceSupervisor;
   const queryKey = searchParams.toString();
   const [tabOverride, setTabOverride] = useState<{
     query: string;
@@ -86,12 +100,24 @@ export function PosWorkspace() {
   const activeTab =
     tabOverride && tabOverride.query === queryKey
       ? tabOverride.tab
-      : parseInitialTab(searchParams.get("tab"), isHardSuspended);
+      : parseInitialTab(
+          searchParams.get("tab"),
+          isHardSuspended,
+          canAccessDevicesTab,
+          canAccessAnomaliesTab,
+          preferOrdersDefault,
+        );
+
+  const defaultTab: PosTabKey = isHardSuspended
+    ? "quarantine"
+    : !canAccessDevicesTab || preferOrdersDefault
+      ? "orders"
+      : "devices";
 
   function handleTabChange(nextTab: PosTabKey) {
     setTabOverride({ query: queryKey, tab: nextTab });
     const nextParams = new URLSearchParams(queryKey);
-    if (nextTab === "devices") {
+    if (nextTab === defaultTab) {
       nextParams.delete("tab");
     } else {
       nextParams.set("tab", nextTab);
@@ -175,7 +201,7 @@ export function PosWorkspace() {
       } else {
         handleApiError(
           devRes.data,
-          "Gagal memuat daftar terminal POS.",
+          "Failed to load POS terminals.",
         );
       }
       if (syncRes.ok) {
@@ -194,8 +220,6 @@ export function PosWorkspace() {
 
   const { loading, reload } = useErpAsyncLoad(loadAll);
 
-  const isTa = Boolean(context?.user.is_tenant_admin);
-  const isTrial = (context?.tenant?.status ?? "").toUpperCase() === "TRIAL";
   const canManageDevices = hasWorkspacePermission(context, "pos.manage_shifts");
   const canResolveSync = hasWorkspacePermission(
     context,
@@ -233,10 +257,10 @@ export function PosWorkspace() {
 
   async function handleLaunchPwa() {
     await runMutation(() => issuePosHandoffTicket(), {
-      errorFallback: "Gagal membuat tiket Handoff POS 60 detik.",
+      errorFallback: "Failed to create 60-second POS handoff ticket.",
       onSuccess: (res) => {
         const url = res.data.redirect_url;
-        setRevealedSecret(`Handoff 60 detik siap: ${url}`);
+        setRevealedSecret(`60-second handoff ready: ${url}`);
         if (typeof window !== "undefined") {
           window.open(url, "_blank", "noopener,noreferrer");
         }
@@ -249,7 +273,7 @@ export function PosWorkspace() {
       <ErpPageHeader
         eyebrow="Point of Sale · Offline Sync Engine"
         title="POS Console & Recovery Center"
-        description="Kelola pairing terminal DPoP, rotasi EOEK, Sync Resolution Center, Anomali Offline, dan pemulihan karantina .japra-pos-backup."
+        description="Manage DPoP terminal pairing, EOEK rotation, the Sync Resolution Center, offline anomalies, and .japra-pos-backup quarantine recovery."
       />
 
       <ErpFeedbackAlerts
@@ -260,14 +284,15 @@ export function PosWorkspace() {
       />
 
       <ErpTabBar<PosTabKey>
-        ariaLabel="Navigasi Modul POS"
+        ariaLabel="POS Module Navigation"
         activeKey={activeTab}
         onChange={handleTabChange}
         items={[
           {
             key: "devices",
-            label: "Perangkat & Handoff",
+            label: "Devices & Handoff",
             count: devices.length,
+            visible: canAccessDevicesTab,
           },
           {
             key: "sync",
@@ -277,18 +302,18 @@ export function PosWorkspace() {
           },
           {
             key: "anomalies",
-            label: "Anomali & QRIS",
+            label: "Anomalies & QRIS",
             count: openAnomalyCount,
-            visible: !isHardSuspended,
+            visible: !isHardSuspended && canAccessAnomaliesTab,
           },
           {
             key: "quarantine",
-            label: "Karantina & Opname",
+            label: "Quarantine & Opname",
             count: openQuarantineCount,
           },
           {
             key: "orders",
-            label: "Shift, Struk & Retur",
+            label: "Shifts, Receipts & Refunds",
             count: shifts.length,
             visible: !isHardSuspended,
           },
@@ -296,7 +321,7 @@ export function PosWorkspace() {
       />
 
       {loading ? (
-        <ErpStatusBox message="Memuat konsol Point of Sale dari Primary DB..." />
+        <ErpStatusBox message="Loading Point of Sale console from primary database..." />
       ) : activeTab === "devices" ? (
         <PosDevicesPanel
           devices={devices}
@@ -304,16 +329,17 @@ export function PosWorkspace() {
           isTrial={isTrial}
           isTa={isTa}
           canManageDevices={canManageDevices}
+          canLaunchCashierPwa={canManageDevices || (isTrial && isTa)}
           canForceDecommission={isTa}
           submitting={submitting}
           revealedSecretBanner={revealedSecret}
           onLaunchCashierPwa={handleLaunchPwa}
           onProvisionSandbox={async () => {
             await runMutation(() => provisionPosSandbox(branchParam), {
-              errorFallback: "Gagal menyiapkan SANDBOX-POS-01.",
+              errorFallback: "Failed to provision SANDBOX-POS-01.",
               onSuccess: async () => {
                 feedback.setNotice(
-                  "Terminal virtual SANDBOX-POS-01 aktif untuk pengujian kasir Trial.",
+                  "Virtual terminal SANDBOX-POS-01 is active for Trial cashier testing.",
                 );
                 await reload();
               },
@@ -323,13 +349,13 @@ export function PosWorkspace() {
             await runMutation(
               () => pairPosDevice({ branch_id: branchParam, ...payload }),
               {
-                errorFallback: "Gagal melakukan pairing terminal POS.",
+                errorFallback: "Failed to pair POS terminal.",
                 onSuccess: async (res) => {
                   setRevealedSecret(
-                    `EOEK 16-karakter (${res.data.data.device.device_name}): ${res.data.data.eoek} | Token: ${res.data.data.device_token}`,
+                    `16-char EOEK (${res.data.data.device.device_name}): ${res.data.data.eoek} | Token: ${res.data.data.device_token}`,
                   );
                   feedback.setNotice(
-                    "Terminal POS berhasil dipairing dan Lease Kuota 72j diterbitkan.",
+                    "POS terminal paired and 72h quota lease issued.",
                   );
                   await reload();
                 },
@@ -338,13 +364,13 @@ export function PosWorkspace() {
           }}
           onRotateEoek={async (deviceId) => {
             await runMutation(() => rotatePosDeviceEoek(deviceId), {
-              errorFallback: "Gagal merotasi EOEK perangkat.",
+              errorFallback: "Failed to rotate device EOEK.",
               onSuccess: async (res) => {
                 setRevealedSecret(
-                  `EOEK Baru (${res.data.data.device.device_name} v${res.data.data.device.eoek_version}): ${res.data.data.eoek}`,
+                  `New EOEK (${res.data.data.device.device_name} v${res.data.data.device.eoek_version}): ${res.data.data.eoek}`,
                 );
                 feedback.setNotice(
-                  "EOEK perangkat berhasil dirotasi & event disiarkan.",
+                  "Device EOEK rotated and update broadcast.",
                 );
                 await reload();
               },
@@ -354,9 +380,9 @@ export function PosWorkspace() {
             await runMutation(
               () => forceClosePosDeviceShift(deviceId, payload),
               {
-                errorFallback: "Gagal mengeksekusi Force Close Shift.",
+                errorFallback: "Failed to force-close shift.",
                 onSuccess: async () => {
-                  feedback.setNotice("Shift terminal berhasil ditutup paksa.");
+                  feedback.setNotice("Terminal shift force-closed.");
                   await reload();
                 },
               },
@@ -366,10 +392,10 @@ export function PosWorkspace() {
             await runMutation(
               () => forceDecommissionPosDevice(deviceId, payload),
               {
-                errorFallback: "Gagal melakukan Force Decommission.",
+                errorFallback: "Failed to force-decommission device.",
                 onSuccess: async (res) => {
                   feedback.setNotice(
-                    `Perangkat dinonaktifkan permanen. Stock Opname ad-hoc (${res.data.data.adhoc_opname_id.slice(0, 8)}) dibuat.`,
+                    `Device permanently decommissioned. Ad-hoc Stock Opname (${res.data.data.adhoc_opname_id.slice(0, 8)}) created.`,
                   );
                   await reload();
                 },
@@ -385,10 +411,10 @@ export function PosWorkspace() {
           submitting={submitting}
           onResolveFailedItem={async (itemId, payload) => {
             await runMutation(() => resolvePosSyncFailedItem(itemId, payload), {
-              errorFallback: "Gagal menyelesaikan struk gagal sync.",
+              errorFallback: "Failed to resolve failed sync receipt.",
               onSuccess: async () => {
                 feedback.setNotice(
-                  "Resolusi item sync offline berhasil diterapkan.",
+                  "Offline sync resolution applied.",
                 );
                 await reload();
               },
@@ -402,10 +428,10 @@ export function PosWorkspace() {
           submitting={submitting}
           onResolveAnomaly={async (auditId, payload) => {
             await runMutation(() => resolvePosAnomaly(auditId, payload), {
-              errorFallback: "Gagal menyelesaikan audit anomali POS.",
+              errorFallback: "Failed to resolve POS anomaly audit.",
               onSuccess: async () => {
                 feedback.setNotice(
-                  "Status audit anomali POS berhasil diperbarui.",
+                  "POS anomaly audit status updated.",
                 );
                 await reload();
               },
@@ -423,10 +449,10 @@ export function PosWorkspace() {
           submitting={submitting}
           onImportBackup={async (payload) => {
             await runMutation(() => importPosBackup(payload), {
-              errorFallback: "Gagal mendekripsi / mengimpor .japra-pos-backup.",
+              errorFallback: "Failed to decrypt or import .japra-pos-backup.",
               onSuccess: async (res) => {
                 feedback.setNotice(
-                  `Backup diimpor ke karantina: ${res.data.imported_items} item baru (${res.data.duplicate_skipped} duplikat dilewati).`,
+                  `Backup imported to quarantine: ${res.data.imported_items} new items (${res.data.duplicate_skipped} duplicates skipped).`,
                 );
                 await reload();
               },
@@ -436,12 +462,12 @@ export function PosWorkspace() {
             await runMutation(
               () => reconcilePosQuarantinedBatch(batchId, payload),
               {
-                errorFallback: "Gagal merekonsiliasi batch karantina.",
+                errorFallback: "Failed to reconcile quarantined batch.",
                 onSuccess: async (res) => {
                   feedback.setNotice(
                     res.data.approval_item_id
-                      ? "Rekonsiliasi dieskalasikan ke Approval Inbox Tenant Admin."
-                      : "Batch karantina berhasil direkonsiliasi.",
+                      ? "Reconciliation escalated to the Tenant Admin Approval Inbox."
+                      : "Quarantined batch reconciled.",
                   );
                   await reload();
                 },
@@ -451,10 +477,10 @@ export function PosWorkspace() {
           onResolveOpnameReview={async (reviewId, payload) => {
             await runMutation(() => resolvePosOpnameReview(reviewId, payload), {
               errorFallback:
-                "Gagal merekonsiliasi penjualan offline vs opname.",
+                "Failed to reconcile offline sales against opname.",
               onSuccess: async () => {
                 feedback.setNotice(
-                  "Tinjauan konflik stok opname berhasil diselesaikan.",
+                  "Stock opname conflict review resolved.",
                 );
                 await reload();
               },
@@ -470,10 +496,10 @@ export function PosWorkspace() {
           submitting={submitting}
           onSubmitRefund={async (payload) => {
             await runMutation(() => submitPosCrossShiftRefund(payload), {
-              errorFallback: "Gagal mengajukan retur lintas shift.",
+              errorFallback: "Failed to submit cross-shift refund.",
               onSuccess: async (res) => {
                 feedback.setNotice(
-                  `Retur ${res.data.data.refund_number} dikirim ke Approval Inbox Tier 2 Tenant Admin.`,
+                  `Refund ${res.data.data.refund_number} submitted to the Tier 2 Tenant Admin Approval Inbox.`,
                 );
                 await reload();
               },

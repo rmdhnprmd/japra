@@ -47,7 +47,7 @@ export function CreateBranchForm({
         address: branchAddress || undefined,
       });
       if (!res.ok) {
-        onError(res.data, "Gagal menambahkan cabang.");
+        onError(res.data, "Failed to add branch.");
         return;
       }
       setBranchCode("");
@@ -61,18 +61,18 @@ export function CreateBranchForm({
     <form onSubmit={handleSubmit} className="space-y-3 rounded-2xl border border-line bg-surface p-5">
       <h2 className="flex items-center gap-2 font-display text-sm font-semibold text-ink">
         <MapPin className="size-4 text-accent" aria-hidden />
-        <span>Tambah Cabang Baru</span>
+        <span>Add New Branch</span>
       </h2>
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
-          <label className="mb-1 block text-[11px] font-medium text-muted">Unit Bisnis</label>
+          <label className="mb-1 block text-[11px] font-medium text-muted">Business Unit</label>
           <select
             required
             value={effectiveUnitId}
             onChange={(e) => setBranchUnitId(e.target.value)}
             className="w-full rounded-lg border border-line-strong bg-bg px-3 py-2 text-xs text-ink"
           >
-            <option value="">Pilih Unit Bisnis...</option>
+            <option value="">Select a business unit...</option>
             {activeUnits.map((unit) => (
               <option key={unit.id} value={unit.id}>
                 {unit.name} ({unit.unit_type})
@@ -81,7 +81,7 @@ export function CreateBranchForm({
           </select>
         </div>
         <div>
-          <label className="mb-1 block text-[11px] font-medium text-muted">Kode Cabang</label>
+          <label className="mb-1 block text-[11px] font-medium text-muted">Branch Code</label>
           <input
             type="text"
             required
@@ -92,18 +92,18 @@ export function CreateBranchForm({
           />
         </div>
         <div>
-          <label className="mb-1 block text-[11px] font-medium text-muted">Nama Cabang</label>
+          <label className="mb-1 block text-[11px] font-medium text-muted">Branch Name</label>
           <input
             type="text"
             required
             value={branchName}
             onChange={(e) => setBranchName(e.target.value)}
-            placeholder="Cabang Kemang"
+            placeholder="Kemang Branch"
             className="w-full rounded-lg border border-line-strong bg-bg px-3 py-2 text-xs text-ink"
           />
         </div>
         <div>
-          <label className="mb-1 block text-[11px] font-medium text-muted">Zona Waktu</label>
+          <label className="mb-1 block text-[11px] font-medium text-muted">Timezone</label>
           <select
             value={branchTimezone}
             onChange={(e) => setBranchTimezone(e.target.value)}
@@ -117,19 +117,19 @@ export function CreateBranchForm({
           </select>
         </div>
         <div>
-          <label className="mb-1 block text-[11px] font-medium text-muted">Skema Pajak</label>
+          <label className="mb-1 block text-[11px] font-medium text-muted">Tax Scheme</label>
           <select
             value={branchTaxScheme}
             onChange={(e) => setBranchTaxScheme(e.target.value)}
             className="w-full rounded-lg border border-line-strong bg-bg px-3 py-2 text-xs text-ink"
           >
             <option value="PPN">PPN</option>
-            <option value="PB1">PB1 (Resto/Hospitality)</option>
-            <option value="NONE">Non-Pajak</option>
+            <option value="PB1">PB1 (Restaurant/Hospitality)</option>
+            <option value="NONE">Tax-Exempt</option>
           </select>
         </div>
         <div>
-          <label className="mb-1 block text-[11px] font-medium text-muted">Alamat (Opsional)</label>
+          <label className="mb-1 block text-[11px] font-medium text-muted">Address (Optional)</label>
           <input
             type="text"
             value={branchAddress}
@@ -145,7 +145,7 @@ export function CreateBranchForm({
         className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[var(--cta-bg)] px-4 text-xs font-semibold text-[var(--cta-ink)] disabled:opacity-50"
       >
         <Plus className="size-3.5" aria-hidden />
-        <span>Simpan Cabang</span>
+        <span>Save Branch</span>
       </button>
     </form>
   );

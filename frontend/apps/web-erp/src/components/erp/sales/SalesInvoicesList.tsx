@@ -131,7 +131,7 @@ export function SalesInvoicesList({
                 <input
                   value={transferRef}
                   onChange={(e) => setTransferRef(e.target.value)}
-                  placeholder="Transfer / Mutasi Ref"
+                  placeholder="Transfer / Bank Statement Ref"
                   className="rounded-lg border border-line-strong bg-surface px-2.5 py-1.5 text-xs text-ink"
                 />
                 <button

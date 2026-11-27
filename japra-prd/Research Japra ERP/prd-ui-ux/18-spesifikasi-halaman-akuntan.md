@@ -155,7 +155,7 @@ flowchart LR
 * **Jurnal Manual**: Mewajibkan nilai seimbang (*Debit == Credit*). Draf buatan Akuntan wajib disetujui Manajer Cabang ($\le$ Batas Manajer) atau Tenant Admin ($>$ Batas Manajer) sebelum terposting ke buku besar aktif.
 
 ### 5.5 Bagan Akun, Saldo Awal, Pelunasan Klaim Kasir, & Kepatuhan Pajak Cabang
-* **Bagan Akun (COA) & Saldo Awal (*Opening Balance*)**: Struktur akun induk ditetapkan terpusat oleh Tenant Admin; Akuntan mengelola sub-akun cabang dan menyusun **Saldo Awal Neraca/Stok/AR/AP** di `Finance > Opening Balances` (`POST /api/finance/opening-balances`, akun penyeimbang `3999 Opening Balance Equity`) sebelum dikunci bersama Tenant Admin.
+* **Bagan Akun (COA) & Saldo Awal (*Opening Balance*)**: Struktur akun induk ditetapkan terpusat oleh Tenant Admin; Akuntan mengelola sub-akun cabang (mengikat `branch_id` dengan kode unik per tenant via `uq_coa_tenant_code`, mis. `1101-BR01`) dan menyusun **Saldo Awal Neraca/Stok/AR/AP** di `Finance > Opening Balances` (`POST /api/finance/opening-balances`, akun penyeimbang `3999 Opening Balance Equity`) sebelum dikunci bersama Tenant Admin.
 * **Pelunasan Tunai Klaim Selisih Kasir**: Akuntan memverifikasi dan membukukan pembayaran tunai/transfer dari kasir atas klaim `OPEN` / `PARTIALLY_SETTLED` (`POST /api/finance/shortage-claims/{id}/cash-settlement`; jurnal `Debit: Kas/Bank Cabang`, `Credit: Piutang Karyawan`) lengkap dengan lampiran kuitansi.
 * **Pajak Cabang & Tindak Lanjut `TAX_RETROACTIVE_AMENDMENT_REQUIRED`**:
   * Merekapitulasi saldo PPN Kurang/Lebih Bayar, PB1 restoran, bukti potong PPh 21 karyawan, dan PPh 23 vendor untuk SPT Masa.

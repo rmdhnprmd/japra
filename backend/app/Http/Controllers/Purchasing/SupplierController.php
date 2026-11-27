@@ -135,4 +135,39 @@ final class SupplierController extends Controller
             'bank_change_submitted' => $result['bank_change_submitted'],
         ]);
     }
+
+    public function destroy(Request $request, string $supplierId): JsonResponse
+    {
+        [$actor, $tenant] = $this->resolveTenant($request);
+        $requestedBranchId = $request->query('branch_id')
+            ? (string) $request->query('branch_id')
+            : ($request->input('branch_id') ? (string) $request->input('branch_id') : null);
+
+        $auth = $this->accessGuard->authorize(
+            tenant: $tenant,
+            actor: $actor,
+            requiredPermissions: ['purchasing.create_po'],
+            requestedBranchId: $requestedBranchId,
+            isMutation: true,
+            requireBranch: true,
+        );
+
+        if (! $auth['ok']) {
+            return $this->respondFailure($auth, $request, $actor, 'supplier', $supplierId);
+        }
+
+        $supplier = Supplier::query()->where('tenant_id', $tenant->id)->find($supplierId);
+        if (! $supplier instanceof Supplier) {
+            return response()->json(['error' => 'SUPPLIER_NOT_FOUND', 'message' => 'Supplier not found.'], Response::HTTP_NOT_FOUND);
+        }
+
+        /** @var Branch $branch */
+        $branch = $auth['branch'];
+        $this->upsertSupplier->delete($tenant, $branch, $actor, $supplier, $request->ip());
+
+        return response()->json([
+            'status' => 'deleted',
+            'supplier_id' => $supplierId,
+        ]);
+    }
 }

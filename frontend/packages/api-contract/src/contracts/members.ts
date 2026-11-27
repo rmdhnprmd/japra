@@ -40,6 +40,9 @@ export interface MemberSummaryDto {
   is_mfa_enabled: boolean;
   has_export_permission: boolean;
   has_pos_pin: boolean;
+  avatar_data_url?: string | null;
+  requires_signature?: boolean;
+  has_signature?: boolean;
   force_change_credentials: boolean;
   context_version: number;
   branch: {

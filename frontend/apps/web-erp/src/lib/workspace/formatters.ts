@@ -8,5 +8,14 @@ export function formatIdr(value: number): string {
 
 export function formatDateTimeId(value: string | null | undefined, fallback = "—"): string {
   if (!value) return fallback;
-  return new Date(value).toLocaleString("id-ID");
+  return new Date(value).toLocaleString("en-US");
+}
+
+export function formatDateId(value: string | null | undefined, fallback = "—"): string {
+  if (!value) return fallback;
+  return new Date(value).toLocaleDateString("en-US", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
 }

@@ -17,6 +17,7 @@ use App\Services\Approvals\ApprovalTimelineRecorder;
 use App\Services\Approvals\ApprovalWorkflowService;
 use App\Services\Approvals\BusinessDaySlaCalculator;
 use App\Services\Approvals\SingleOwnerOverrideValidator;
+use App\Services\Notifications\NotificationDispatcher;
 use App\Services\Rbac\BranchRoleDirectoryService;
 use App\Services\Security\PinSecurityService;
 use App\Services\SecurityAuditLogger;
@@ -39,6 +40,7 @@ final class DecideApprovalAction
         private readonly ApprovalOutcomeDispatcher $outcomeDispatcher,
         private readonly PinSecurityService $pinSecurity,
         private readonly BranchRoleDirectoryService $roleDirectory,
+        private readonly NotificationDispatcher $notifications,
     ) {}
 
     /**
@@ -350,6 +352,8 @@ final class DecideApprovalAction
                 ],
                 ipAddress: $ipAddress,
             );
+
+            $this->notifications->notifyApprovalDecided($tenant->id, $item, $actor, $newStatus, $notes);
         });
 
         return ['ok' => true, 'item' => $item->fresh(['branch', 'maker', 'decider'])];
@@ -410,6 +414,8 @@ final class DecideApprovalAction
                 ],
                 ipAddress: $ipAddress,
             );
+
+            $this->notifications->notifyApprovalPending($tenant->id, $item, $actor, isInFlightEscalation: true);
         });
 
         return ['ok' => true, 'item' => $item->fresh(['branch', 'maker', 'decider']), 'escalated' => true];
@@ -492,6 +498,8 @@ final class DecideApprovalAction
                     ],
                     ipAddress: $ipAddress,
                 );
+
+                $this->notifications->notifyApprovalDecided($tenant->id, $item, $actor, 'APPROVED', $notes);
             });
         } catch (DomainBlockException $e) {
             return ['ok' => false, 'status' => $e->httpStatus, 'block' => $e->payload];

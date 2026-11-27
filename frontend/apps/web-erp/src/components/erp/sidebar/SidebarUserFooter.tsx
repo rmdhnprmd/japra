@@ -29,6 +29,7 @@ export function SidebarUserFooter({
   onSignOut,
 }: SidebarUserFooterProps) {
   const initials = getInitials(user.full_name);
+  const avatarUrl = user.avatar_data_url ?? null;
   const subtitle = `${roleLabel} · ${user.email ?? user.staff_id ?? user.username}`;
 
   if (collapsed) {
@@ -38,11 +39,16 @@ export function SidebarUserFooter({
           href="/profile/security"
           onClick={onCloseMobile}
           title={`${user.full_name} — Profile > Security`}
-          className={`flex size-8 items-center justify-center rounded-full bg-[var(--cta-bg)] font-mono text-[11px] font-semibold text-[var(--cta-ink)] ring-offset-2 transition hover:opacity-90 ${
+          className={`flex size-8 items-center justify-center overflow-hidden rounded-full bg-[var(--cta-bg)] font-mono text-[11px] font-semibold text-[var(--cta-ink)] ring-offset-2 transition hover:opacity-90 ${
             pathname === "/profile/security" ? "ring-2 ring-accent" : ""
           }`}
         >
-          {initials}
+          {avatarUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={avatarUrl} alt={user.full_name} className="size-full object-cover" />
+          ) : (
+            initials
+          )}
         </Link>
         <button
           type="button"
@@ -61,9 +67,18 @@ export function SidebarUserFooter({
     <div className="border-t border-line p-2.5">
       <div className="flex items-center justify-between gap-2 rounded-xl border border-line bg-surface-2/50 p-2">
         <div className="flex min-w-0 items-center gap-2.5">
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--cta-bg)] font-mono text-[11px] font-semibold text-[var(--cta-ink)]">
-            {initials}
-          </span>
+          {avatarUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={avatarUrl}
+              alt={user.full_name}
+              className="size-8 shrink-0 rounded-full border border-line object-cover"
+            />
+          ) : (
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--cta-bg)] font-mono text-[11px] font-semibold text-[var(--cta-ink)]">
+              {initials}
+            </span>
+          )}
           <div className="min-w-0">
             <p className="truncate text-xs font-semibold text-ink">{user.full_name}</p>
             <p className="truncate text-[10.5px] text-muted">{subtitle}</p>

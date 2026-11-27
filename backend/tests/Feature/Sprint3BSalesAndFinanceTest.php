@@ -729,6 +729,12 @@ it('enforces 0-Override 3 Pre-Lock Guards, 0-Accountant Lock, 48h Reopen + Onlin
         ])->assertStatus(201);
     $cashId = (string) $bankRes->json('data.id');
 
+    // Regression: GET /api/finance/periods?branch_id=... must succeed on pgsql_read even before any period exists
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson("https://app.japra.com/api/finance/periods?branch_id={$env['branch_a_id']}")
+        ->assertStatus(200)
+        ->assertJsonCount(0, 'data');
+
     $pRes = $this->withHeaders(['Host' => 'app.japra.com'])
         ->postJson('https://app.japra.com/api/finance/periods', ['period_year_month' => '2026-10'])
         ->assertStatus(201);

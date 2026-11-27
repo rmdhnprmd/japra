@@ -103,12 +103,11 @@ final class ManagePosDeviceAction
         }
 
         $eoek = strtoupper(Str::random(16));
-        $plainToken = 'pos_'.Str::random(48);
         $pubKey = trim((string) ($data['device_public_key'] ?? 'ECDSA-P256-PENDING'));
         $thumbprint = hash('sha256', $pubKey);
 
-        /** @var array{device: PosDevice, lease: array<string, mixed>} $res */
-        $res = DB::transaction(function () use ($tenant, $branch, $actor, $data, $existingActive, $fingerprint, $pubKey, $thumbprint, $eoek, $plainToken, $ipAddress): array {
+        /** @var array{device: PosDevice, lease: array<string, mixed>, token: string} $res */
+        $res = DB::transaction(function () use ($tenant, $branch, $actor, $data, $existingActive, $fingerprint, $pubKey, $thumbprint, $eoek, $ipAddress): array {
             $expiresAt = now()->addDays(PosDeviceAuthService::DEVICE_TOKEN_TTL_DAYS);
 
             if ($existingActive instanceof PosDevice) {
@@ -119,7 +118,6 @@ final class ManagePosDeviceAction
                     'public_key_thumbprint' => $thumbprint,
                     'status' => 'ACTIVE',
                     'token_expires_at' => $expiresAt,
-                    'device_token_hash' => hash('sha256', $plainToken),
                     'eoek_hash' => Hash::make($eoek),
                     'eoek_last4' => substr($eoek, -4),
                     'eoek_version' => (int) $existingActive->eoek_version + 1,
@@ -140,7 +138,6 @@ final class ManagePosDeviceAction
                     'is_sandbox' => false,
                     'status' => 'ACTIVE',
                     'token_expires_at' => $expiresAt,
-                    'device_token_hash' => hash('sha256', $plainToken),
                     'eoek_hash' => Hash::make($eoek),
                     'eoek_last4' => substr($eoek, -4),
                     'eoek_version' => 1,
@@ -149,6 +146,17 @@ final class ManagePosDeviceAction
                     'is_sample_data' => false,
                 ]);
             }
+
+            $sanctumToken = $actor->createToken(
+                "pos-device:{$device->id}",
+                ['pos:operate', "pos:device:{$device->id}"],
+                $expiresAt,
+            )->plainTextToken;
+
+            $device->forceFill([
+                'device_token_hash' => hash('sha256', $sanctumToken),
+                'active_cashier_user_id' => $actor->id,
+            ])->save();
 
             $lease = $this->deviceAuth->issueQuotaLease($device, $branch);
 
@@ -167,14 +175,14 @@ final class ManagePosDeviceAction
                 ipAddress: $ipAddress,
             );
 
-            return ['device' => $device->fresh('branch'), 'lease' => $lease];
+            return ['device' => $device->fresh('branch'), 'lease' => $lease, 'token' => $sanctumToken];
         });
 
         return [
             'ok' => true,
             'device' => $res['device'],
             'eoek' => $eoek,
-            'device_token' => $plainToken,
+            'device_token' => $res['token'],
             'quota_lease' => $res['lease'],
         ];
     }

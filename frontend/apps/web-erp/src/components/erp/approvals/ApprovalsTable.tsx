@@ -24,20 +24,20 @@ export function ApprovalsTable({
   return (
     <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
       {loading || !hasData ? (
-        <div className="p-6 text-xs text-muted">Memuat antrean persetujuan dari Primary DB...</div>
+        <div className="p-6 text-xs text-muted">Loading approval queue from Primary DB...</div>
       ) : items.length === 0 ? (
-        <div className="p-6 text-xs text-muted">Antrean pada tab ini bersih — tidak ada dokumen menunggu.</div>
+        <div className="p-6 text-xs text-muted">This queue is clear — no documents awaiting review.</div>
       ) : (
         <table className="w-full min-w-[820px] border-collapse text-left text-xs">
           <thead>
             <tr className="border-b border-line font-mono text-[10.5px] uppercase tracking-wider text-muted">
               <th className="w-10 px-3 py-3 text-center">Bulk</th>
-              <th className="px-3 py-3">Dokumen &amp; Cabang</th>
-              <th className="px-3 py-3">Pembuat</th>
-              <th className="px-3 py-3 text-right">Nominal</th>
+              <th className="px-3 py-3">Document &amp; Branch</th>
+              <th className="px-3 py-3">Submitter</th>
+              <th className="px-3 py-3 text-right">Amount</th>
               <th className="px-3 py-3">Status &amp; Rule</th>
-              <th className="px-3 py-3">Umur / SLA</th>
-              <th className="px-3 py-3 text-right">Detail</th>
+              <th className="px-3 py-3">Age / SLA</th>
+              <th className="px-3 py-3 text-right">Details</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-line">
@@ -49,10 +49,10 @@ export function ApprovalsTable({
                       type="checkbox"
                       checked={Boolean(selectedIds[item.id])}
                       onChange={(e) => onToggleSelect(item.id, e.target.checked)}
-                      aria-label={`Pilih ${item.subject_reference ?? item.subject_type}`}
+                      aria-label={`Select ${item.subject_reference ?? item.subject_type}`}
                     />
                   ) : (
-                    <span title={item.bulk_ineligible_reason ?? "Wajib tinjau individual"}>
+                    <span title={item.bulk_ineligible_reason ?? "Requires individual review"}>
                       <Lock className="mx-auto size-3.5 text-muted" aria-hidden />
                     </span>
                   )}
@@ -102,7 +102,7 @@ export function ApprovalsTable({
                 </td>
                 <td className="px-3 py-3 font-mono text-[11px]">
                   <p className={item.is_overdue ? "font-semibold text-danger" : "text-ink"}>
-                    {item.is_overdue ? "OVERDUE" : "On-time"} · {item.cumulative_age_hours}j
+                    {item.is_overdue ? "OVERDUE" : "On-time"} · {item.cumulative_age_hours}h
                   </p>
                   <p className="text-[10.5px] text-muted">SLA: {formatDateTimeId(item.sla_due_at)}</p>
                 </td>
@@ -112,7 +112,7 @@ export function ApprovalsTable({
                     onClick={() => onInspect(item)}
                     className="inline-flex min-h-8 items-center rounded-lg border border-line bg-surface-2 px-3 text-xs font-semibold text-ink hover:border-accent"
                   >
-                    Tinjau
+                    Review
                   </button>
                 </td>
               </tr>

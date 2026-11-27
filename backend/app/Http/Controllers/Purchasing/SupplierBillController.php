@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Purchasing;
 use App\Actions\Purchasing\ManageSupplierBillAction;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Purchasing\StoreSupplierBillRequest;
+use App\Http\Requests\Purchasing\UpdateSupplierBillRequest;
 use App\Models\Branch;
 use App\Models\SupplierBill;
 use App\Services\Rbac\OperationalAccessGuard;
@@ -38,10 +39,16 @@ final class SupplierBillController extends Controller
         }
 
         $branch = $auth['branch'];
+        $statusFilter = $request->query('status') ? strtoupper(trim((string) $request->query('status'))) : null;
+        if ($statusFilter === 'ALL') {
+            $statusFilter = null;
+        }
+
         $bills = SupplierBill::query()
             ->with(['branch:id,code,name', 'supplier:id,code,name', 'purchaseOrder:id,po_number', 'creator:id,full_name', 'lines'])
             ->where('tenant_id', $tenant->id)
             ->when($branch instanceof Branch, static fn ($q) => $q->where('branch_id', $branch->id))
+            ->when($statusFilter !== null, static fn ($q) => $q->where('status', $statusFilter))
             ->orderByDesc('created_at')
             ->limit(150)
             ->get();
@@ -69,6 +76,8 @@ final class SupplierBillController extends Controller
                 'created_at' => $b->created_at?->toIso8601String(),
                 'lines' => $b->lines->map(static fn ($l): array => [
                     'id' => $l->id,
+                    'purchase_order_line_id' => $l->purchase_order_line_id,
+                    'product_id' => $l->product_id,
                     'description' => $l->description,
                     'qty' => (float) $l->qty,
                     'unit_price' => (float) $l->unit_price,
@@ -115,6 +124,43 @@ final class SupplierBillController extends Controller
         return response()->json(['data' => $bill], Response::HTTP_CREATED);
     }
 
+    public function update(UpdateSupplierBillRequest $request, string $billId): JsonResponse
+    {
+        [$actor, $tenant] = $this->resolveTenant($request);
+        $bill = SupplierBill::query()->where('tenant_id', $tenant->id)->find($billId);
+        if (! $bill instanceof SupplierBill) {
+            return response()->json(['error' => 'BILL_NOT_FOUND', 'message' => 'Supplier bill not found.'], Response::HTTP_NOT_FOUND);
+        }
+
+        $data = $request->validated();
+        $resultingPoId = array_key_exists('purchase_order_id', $data)
+            ? $data['purchase_order_id']
+            : $bill->purchase_order_id;
+        $requiredPerms = empty($resultingPoId)
+            ? ['purchasing.create_po', 'finance.journal_create']
+            : ['purchasing.create_po'];
+
+        $auth = $this->accessGuard->authorize(
+            tenant: $tenant,
+            actor: $actor,
+            requiredPermissions: $requiredPerms,
+            requestedBranchId: $bill->branch_id,
+            isMutation: true,
+            requireBranch: true,
+        );
+
+        if (! $auth['ok']) {
+            return $this->respondFailure($auth, $request, $actor, 'supplier_bill', $bill->id);
+        }
+
+        $result = $this->manageBill->updateDraft($tenant, $actor, $bill, $data, $request->ip());
+        if (! $result['ok']) {
+            return $this->respondFailure($result, $request, $actor, 'supplier_bill', $bill->id);
+        }
+
+        return response()->json(['data' => $result['bill']]);
+    }
+
     public function submit(Request $request, string $billId): JsonResponse
     {
         [$actor, $tenant] = $this->resolveTenant($request);
@@ -141,6 +187,39 @@ final class SupplierBillController extends Controller
         }
 
         $result = $this->manageBill->submitForVerification($tenant, $actor, $bill, $request->ip());
+        if (! $result['ok']) {
+            return $this->respondFailure($result, $request, $actor, 'supplier_bill', $bill->id);
+        }
+
+        return response()->json(['data' => $result['bill']]);
+    }
+
+    public function cancel(Request $request, string $billId): JsonResponse
+    {
+        [$actor, $tenant] = $this->resolveTenant($request);
+        $bill = SupplierBill::query()->where('tenant_id', $tenant->id)->find($billId);
+        if (! $bill instanceof SupplierBill) {
+            return response()->json(['error' => 'BILL_NOT_FOUND', 'message' => 'Supplier bill not found.'], Response::HTTP_NOT_FOUND);
+        }
+
+        $requiredPerms = $bill->purchase_order_id === null
+            ? ['purchasing.create_po', 'finance.journal_create']
+            : ['purchasing.create_po'];
+
+        $auth = $this->accessGuard->authorize(
+            tenant: $tenant,
+            actor: $actor,
+            requiredPermissions: $requiredPerms,
+            requestedBranchId: $bill->branch_id,
+            isMutation: true,
+            requireBranch: true,
+        );
+
+        if (! $auth['ok']) {
+            return $this->respondFailure($auth, $request, $actor, 'supplier_bill', $bill->id);
+        }
+
+        $result = $this->manageBill->cancel($tenant, $actor, $bill, $request->ip());
         if (! $result['ok']) {
             return $this->respondFailure($result, $request, $actor, 'supplier_bill', $bill->id);
         }

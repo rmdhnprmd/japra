@@ -49,8 +49,9 @@ export function PayrollBatchDetailCard({
             </span>
           </div>
           <p className="mt-1 text-xs text-muted">
-            Periode {batch.period_year_month} · {batch.branch_name ?? "HO / All"} ·{" "}
-            {batch.recipient_count} penerima · Maker: {batch.created_by_name ?? "-"}
+            Period {batch.period_year_month} · {batch.branch_name ?? "HO / All"} ·{" "}
+            {batch.recipient_count} {batch.recipient_count === 1 ? "recipient" : "recipients"} · Created by:{" "}
+            {batch.created_by_name ?? "-"}
           </p>
         </div>
 
@@ -72,7 +73,7 @@ export function PayrollBatchDetailCard({
               onClick={() => onVerify(batch.id)}
               className="rounded-lg bg-accent px-3 py-1.5 font-semibold text-white disabled:opacity-50"
             >
-              Verify Akuntan → Approval
+              Accountant Verify → Approval
             </button>
           ) : null}
           {batch.status === "VERIFIED" || batch.status === "PENDING_APPROVAL" ? (
@@ -80,7 +81,7 @@ export function PayrollBatchDetailCard({
               href="/approvals"
               className="rounded-lg border border-line px-3 py-1.5 font-semibold text-ink hover:border-accent"
             >
-              Proses di Approval Inbox →
+              Review in Approval Inbox →
             </Link>
           ) : null}
           {canDoDisburse ? (
@@ -90,7 +91,7 @@ export function PayrollBatchDetailCard({
               onClick={() => onOpenDisburse(batch)}
               className="rounded-lg bg-positive px-3 py-1.5 font-semibold text-white disabled:opacity-50"
             >
-              Cairkan Gaji &amp; Post GL
+              Disburse Payroll &amp; Post GL
             </button>
           ) : null}
           {canDoRetry ? (
@@ -100,7 +101,7 @@ export function PayrollBatchDetailCard({
               onClick={() => onOpenRetry(batch)}
               className="rounded-lg bg-warning px-3 py-1.5 font-semibold text-white disabled:opacity-50"
             >
-              Retry Payout Gagal
+              Retry Failed Payouts
             </button>
           ) : null}
         </div>
@@ -108,7 +109,7 @@ export function PayrollBatchDetailCard({
 
       {batch.redacted ? (
         <div className="mt-3 rounded-xl border border-warning/40 bg-warning/10 p-3 text-xs text-ink">
-          Nominal gaji &amp; detail penerima sub-batch {batch.batch_scope} dirahasiakan sesuai pembatasan privasi HR/Akuntan/BM.
+          Salary amounts and recipient details for the {batch.batch_scope} sub-batch are hidden under HR, Accountant, and Branch Manager privacy controls.
         </div>
       ) : (
         <>
@@ -133,7 +134,7 @@ export function PayrollBatchDetailCard({
               </p>
             </div>
             <div>
-              <p className="text-muted">Potong Claim (PP 36)</p>
+              <p className="text-muted">Claim Deduction (PP 36/2021)</p>
               <p className="font-mono font-semibold text-warning">
                 {formatIdr(batch.total_shortage_deduction ?? 0)}
               </p>
@@ -148,9 +149,9 @@ export function PayrollBatchDetailCard({
 
           {batch.status === "AWAITING_AUDITOR_SIGN_OFF" ? (
             <div className="mt-3 rounded-xl border border-warning/40 bg-warning/10 p-3 text-xs text-ink">
-              Menunggu tanda tangan Auditor Eksternal (tautan 256-bit 24 jam dikirim ke Auditor terverifikasi). Pencairan diblokir hingga status menjadi APPROVED_FOR_DISBURSEMENT.
+              Awaiting External Auditor sign-off (24-hour 256-bit link sent to the verified auditor). Disbursement remains locked until status reaches APPROVED_FOR_DISBURSEMENT.
               {batch.auditor_challenge_expires_at
-                ? ` Kedaluwarsa: ${formatDateTimeId(batch.auditor_challenge_expires_at)}`
+                ? ` Expires: ${formatDateTimeId(batch.auditor_challenge_expires_at)}`
                 : ""}
             </div>
           ) : null}
@@ -160,11 +161,11 @@ export function PayrollBatchDetailCard({
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-line font-mono text-[10.5px] uppercase text-muted">
                   <tr>
-                    <th className="py-2 pr-3">Karyawan</th>
+                    <th className="py-2 pr-3">Employee</th>
                     <th className="py-2 pr-3">Gross</th>
                     <th className="py-2 pr-3">PPh 21</th>
                     <th className="py-2 pr-3">BPJS Emp/Er</th>
-                    <th className="py-2 pr-3">Pot. Claim (Carry)</th>
+                    <th className="py-2 pr-3">Claim Ded. (Carry)</th>
                     <th className="py-2">Take-Home</th>
                   </tr>
                 </thead>
@@ -190,7 +191,7 @@ export function PayrollBatchDetailCard({
                       <td className="py-2 pr-3 font-mono text-ink">
                         {formatIdr(item.shortage_claim_deduction)}
                         {item.shortage_claim_carry_forward > 0
-                          ? ` (Sisa: ${formatIdr(item.shortage_claim_carry_forward)})`
+                          ? ` (Carry: ${formatIdr(item.shortage_claim_carry_forward)})`
                           : ""}
                       </td>
                       <td className="py-2 font-mono font-semibold text-positive">

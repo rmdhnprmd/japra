@@ -3,20 +3,25 @@ import type {
   PosCrmCustomerDto,
   PosHeartbeatResultDto,
   PosOrderDto,
+  PosOrderType,
   PosPairDeviceResultDto,
   PosQrisIntentDto,
   PosRefundDto,
   PosReturnCondition,
   PosShiftDto,
 } from "@japra/api-contract";
-import { generateUuidV7 } from "@japra/shared";
+import { generateUuidV7, resolveApiBaseUrl } from "@japra/shared";
 import { buildDpopHeader } from "./crypto";
 
 const DEFAULT_API_BASE = "http://localhost:8000";
+const DEFAULT_REQUEST_TIMEOUT_MS = 8_000;
 
 export function getPosApiBaseUrl(): string {
-  const configured = process.env.NEXT_PUBLIC_API_URL?.trim();
-  return (configured && configured.length > 0 ? configured : DEFAULT_API_BASE).replace(/\/+$/, "");
+  return resolveApiBaseUrl({
+    configuredUrl: process.env.NEXT_PUBLIC_API_URL,
+    useProxy: process.env.NEXT_PUBLIC_API_PROXY === "true",
+    fallbackUrl: DEFAULT_API_BASE,
+  });
 }
 
 export interface PosCredentials {
@@ -60,10 +65,48 @@ export async function posApiRequest<T = Record<string, unknown>>(
     headers.set("Authorization", `Bearer ${creds.deviceToken}`);
   }
 
+  const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+  let timedOut = false;
+  const externalSignal = init.signal;
+  const onExternalAbort = () => controller?.abort();
+  if (externalSignal && controller) {
+    if (externalSignal.aborted) {
+      controller.abort();
+    } else {
+      externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+    }
+  }
+  const timeoutId =
+    controller && !cleanPath.startsWith("/api/pos/sync")
+      ? globalThis.setTimeout(() => {
+          timedOut = true;
+          controller.abort();
+        }, DEFAULT_REQUEST_TIMEOUT_MS)
+      : null;
+
   try {
-    const res = await fetch(url, { ...init, headers, credentials: "include", cache: "no-store" });
+    const res = await fetch(url, {
+      ...init,
+      headers,
+      credentials: "include",
+      cache: "no-store",
+      ...(controller ? { signal: controller.signal } : {}),
+    });
     const isJson = (res.headers.get("content-type") ?? "").includes("application/json");
     const parsed = isJson ? await res.json().catch(() => ({})) : {};
+    const isGatewayOrProxyDown =
+      res.status === 502 || res.status === 503 || res.status === 504 || (res.status === 500 && !isJson);
+    if (isGatewayOrProxyDown) {
+      return {
+        ok: false,
+        status: res.status,
+        networkError: true,
+        data: {
+          error: "NETWORK_ERROR",
+          message: "Server POS tidak dapat dijangkau.",
+        } as T,
+      };
+    }
     return { ok: res.ok, status: res.status, data: parsed as T };
   } catch (err) {
     return {
@@ -72,9 +115,20 @@ export async function posApiRequest<T = Record<string, unknown>>(
       networkError: true,
       data: {
         error: "NETWORK_ERROR",
-        message: err instanceof Error ? err.message : "Koneksi jaringan tidak tersedia.",
+        message: timedOut
+          ? "Server POS tidak merespons tepat waktu."
+          : err instanceof Error
+            ? err.message
+            : "Koneksi jaringan tidak tersedia.",
       } as T,
     };
+  } finally {
+    if (timeoutId !== null) {
+      globalThis.clearTimeout(timeoutId);
+    }
+    if (externalSignal && controller) {
+      externalSignal.removeEventListener("abort", onExternalAbort);
+    }
   }
 }
 
@@ -94,7 +148,11 @@ export function exchangePosHandoff(payload: {
     requires_device_pairing?: boolean;
     tenant?: { id: string; slug: string; status: string };
     actor?: { id: string; full_name: string; branch_id: string | null };
-  }>("/api/pos/auth/exchange-handoff", { method: "POST", body: JSON.stringify(payload) });
+  }>(
+    "/api/pos/auth/exchange-handoff",
+    { method: "POST", body: JSON.stringify(payload) },
+    payload.device_id ? { deviceId: payload.device_id, deviceToken: null } : undefined,
+  );
 }
 
 export function loginStaffToPos(payload: {
@@ -116,6 +174,17 @@ export function loginEmailToPos(payload: { email: string; password: string }) {
   });
 }
 
+export function verifyPosMfa(payload: {
+  code: string;
+  is_backup_code?: boolean;
+  trust_browser_30d?: boolean;
+}) {
+  return posApiRequest<Record<string, unknown>>("/api/auth/mfa/verify", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
 export function pairHardwareDevice(payload: {
   device_name: string;
   device_fingerprint: string;
@@ -123,14 +192,14 @@ export function pairHardwareDevice(payload: {
   manager_pin?: string;
   online_pin?: string;
 }) {
-  return posApiRequest<{ data: PosPairDeviceResultDto; error?: string; message?: string }>(
+  return posApiRequest<{ data: PosPairDeviceResultDto; error?: string; message?: string; user_message?: string }>(
     "/api/pos/devices/pair",
     { method: "POST", body: JSON.stringify(payload) },
   );
 }
 
 export function provisionSandboxDevice() {
-  return posApiRequest<{ data: { device: { id: string } }; error?: string; message?: string }>(
+  return posApiRequest<{ data: { device: { id: string } }; error?: string; message?: string; user_message?: string }>(
     "/api/pos/devices/sandbox",
     { method: "POST", body: JSON.stringify({}) },
   );
@@ -138,7 +207,14 @@ export function provisionSandboxDevice() {
 
 export function fetchPosBootstrap(creds: PosCredentials, deviceIdQuery?: string | null) {
   const qs = deviceIdQuery ? `?device_id=${encodeURIComponent(deviceIdQuery)}` : "";
-  return posApiRequest<{ data: PosBootstrapDto; error?: string; message?: string }>(
+  return posApiRequest<{
+    data?: PosBootstrapDto;
+    rule_code?: string;
+    code?: string;
+    user_message?: string;
+    error?: string;
+    message?: string;
+  }>(
     `/api/pos/bootstrap${qs}`,
     { method: "GET" },
     creds,
@@ -207,6 +283,8 @@ export function createQrisCheckoutIntent(
     pos_shift_id: string;
     client_generated_uuid: string;
     customer_id?: string | null;
+    order_type?: PosOrderType;
+    order_label?: string | null;
     discount_amount: number;
     lines: Array<{
       product_id: string;
@@ -215,6 +293,7 @@ export function createQrisCheckoutIntent(
       unit_price_snapshot: number;
       tax_rate_snapshot: number;
       discount_amount: number;
+      note?: string | null;
     }>;
   },
 ) {
@@ -316,4 +395,20 @@ export function lookupPosCrmCustomers(creds: PosCredentials, query: string) {
     { method: "GET" },
     creds,
   );
+}
+
+/** Extracts a user-facing error message from a POS API JSON response payload. */
+export function extractPosApiError(data: unknown, fallback: string): string {
+  if (!data || typeof data !== "object") return fallback;
+  const record = data as Record<string, unknown>;
+  const msg = record.user_message ?? record.message ?? record.error;
+  return typeof msg === "string" && msg.trim().length > 0 ? msg : fallback;
+}
+
+/** Extracts a machine-readable security rule/error code from a POS API JSON response payload. */
+export function extractPosApiRuleCode(data: unknown): string | undefined {
+  if (!data || typeof data !== "object") return undefined;
+  const record = data as Record<string, unknown>;
+  const code = record.rule_code ?? record.code;
+  return typeof code === "string" && code.trim().length > 0 ? code : undefined;
 }

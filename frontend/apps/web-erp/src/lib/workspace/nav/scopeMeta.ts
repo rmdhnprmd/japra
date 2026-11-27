@@ -168,7 +168,7 @@ export function resolveErpBreadcrumb(
   search = "",
 ): ErpBreadcrumb {
   if (pathname === "/profile/security" || pathname.startsWith("/profile/")) {
-    return { parentLabel: "Account", currentLabel: "Security & 2FA" };
+    return { parentLabel: "Account", currentLabel: "Settings & Security" };
   }
   if (pathname === "/hr/payroll" || pathname.startsWith("/hr/payroll/")) {
     return { parentLabel: "HR & Payroll", currentLabel: "Payroll Runs" };

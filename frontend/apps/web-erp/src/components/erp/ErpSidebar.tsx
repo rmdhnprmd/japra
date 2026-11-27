@@ -9,6 +9,7 @@ import {
   resolveSidebarStatusCard,
 } from "@/lib/workspace/ddnsNav";
 import type { SelectedScope } from "./WorkspaceContextProvider";
+import { ErpDrawer } from "./shared/ErpOverlay";
 import { SidebarNavGroups } from "./sidebar/SidebarNavGroups";
 import { SidebarScopeSwitcher } from "./sidebar/SidebarScopeSwitcher";
 import { SidebarTenantHeader } from "./sidebar/SidebarTenantHeader";
@@ -99,16 +100,16 @@ export function ErpSidebar({
         {renderAside(collapsed)}
       </div>
 
-      {mobileOpen ? (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
-          <div
-            className="fixed inset-0 bg-[var(--overlay-backdrop)] backdrop-blur-xs"
-            onClick={onCloseMobile}
-            aria-hidden
-          />
-          <div className="relative z-10 h-full">{renderAside(false, true)}</div>
-        </div>
-      ) : null}
+      <ErpDrawer
+        open={mobileOpen}
+        onClose={onCloseMobile}
+        side="left"
+        rootClassName="lg:hidden"
+        panelClassName="h-full"
+        ariaLabel="Navigation menu"
+      >
+        {renderAside(false, true)}
+      </ErpDrawer>
     </>
   );
 }

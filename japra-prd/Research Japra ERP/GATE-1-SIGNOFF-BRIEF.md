@@ -1,6 +1,6 @@
 # Gate 1 Sign-Off Brief: Validasi Akuntansi, Perpajakan, & Hukum (UU PDP / UU KUP)
 
-> **Baseline Spesifikasi**: `v1.0-rc30`  
+> **Baseline Spesifikasi**: `v1.0-rc31`  
 > **Rujukan Utama**: [PRD 09 §13.1](./prd-ui-ux/09-prasyarat-gate-v1-dan-lampiran.md) | [PRD 05](./prd-ui-ux/05-alur-inventory-purchasing-finance-payroll.md) | [PRD 08](./prd-ui-ux/08-standar-ui-ux-dan-metrik.md) | [Tech 04](./tech-stack/04-backend-database-orm.md) | [Tech 10](./tech-stack/10-skema-database-inti-dan-erd.md)  
 > **Status**: Menunggu Pengesahan Formal sebelum Pembekuan Skema Basis Data (*Database Schema Freeze*)
 
@@ -16,7 +16,7 @@ Tim pengembang JapraERP meminta pengesahan formal dari **Akuntan Eksternal / Kon
 
 Setiap butir di bawah merujuk pada rancangan jurnal, formula valuasi, dan kontrol buku besar di [PRD 05](./prd-ui-ux/05-alur-inventory-purchasing-finance-payroll.md) serta [Tech 10](./tech-stack/10-skema-database-inti-dan-erd.md).
 
-| No | Topik Validasi | Rancangan Sistem JapraERP (`v1.0-rc30`) | Rujukan Regulasi / PSAK | Status Review |
+| No | Topik Validasi | Rancangan Sistem JapraERP (`v1.0-rc31`) | Rujukan Regulasi / PSAK | Status Review |
 | :-: | :--- | :--- | :--- | :---: |
 | **A1** | **Pembukuan per Cabang & Konsolidasi SPT Badan** | Setiap transaksi cabang menjurnal ke `journal_entries` dengan `branch_id` wajib dan `DEFERRABLE` balance trigger (`Debit = Credit`). Laporan konsolidasi Tenant Admin bersifat *read-only* dan otomatis mengeliminasi akun dengan flag `is_interbranch_clearing = true` (`Due To / Due From`). | PSAK 201, SPT Badan (PT/CV) | `[ ] Setuju` `[ ] Revisi` |
 | **A2** | **Penomoran Struk & Faktur Offline** | Transaksi kasir offline menghasilkan nomor sementara berawalan `OFF-{BRANCH}-{DEVICE}-{SEQ}` beserta `client_generated_uuid` (UUIDv7). Saat sinkronisasi, server mempertahankan jejak `OFF-...` sekaligus menautkan nomor seri faktur fiskal per cabang. | UU KUP, DJP | `[ ] Setuju` `[ ] Revisi` |
@@ -39,7 +39,7 @@ Setiap butir di bawah merujuk pada rancangan jurnal, formula valuasi, dan kontro
 
 Setiap butir di bawah merujuk pada [PRD 08 §7.5–7.6](./prd-ui-ux/08-standar-ui-ux-dan-metrik.md) dan [Tech 04 §2 & §6](./tech-stack/04-backend-database-orm.md).
 
-| No | Topik Validasi | Rancangan Sistem JapraERP (`v1.0-rc30`) | Rujukan Regulasi | Status Review |
+| No | Topik Validasi | Rancangan Sistem JapraERP (`v1.0-rc31`) | Rujukan Regulasi | Status Review |
 | :-: | :--- | :--- | :--- | :---: |
 | **B1** | **Mekanisme Pseudonimisasi *Right to Erasure*** | Permintaan penghapusan data pribadi dijalankan oleh peran terisolasi `app_compliance_worker` (`app.allow_pii_redaction = 'true'`). Data PII pada `users`, `employees`, `customers`, `suppliers`, serta payload JSONB pada `activity_logs` dan `payout_batch_items` diganti dengan `pseudonym_id` (*keyed hash* **HMAC-SHA256** per tenant via Cloud KMS) untuk integritas relasi internal dan token acak **`Redacted-[UUIDv7]`** untuk tampilan antarmuka/ekspor. Kolom finansial dan audit inti tetap terkunci oleh trigger `enforce_immutable_audit_tables()`. | UU No. 27 Tahun 2022 (UU PDP) | `[ ] Setuju` `[ ] Revisi` |
 | **B2** | **Mandat Retensi Pembukuan 10 Tahun vs Penghapusan Data** | Dokumen pembukuan dan faktur fiskal (PDF) milik tenant berbayar dipaketkan ke arsip terenkripsi di *Cold Storage* (S3/R2 Glacier) selama **10 tahun** setelah status *Hard Suspended* (90 hari). Mandat ini ditetapkan sebagai *legal obligation override* yang mengecualikan penghapusan fisik bukti pembukuan pajak. Akun Trial tanpa transaksi fiskal resmi di-*hard-purge* penuh 30 hari setelah *Hard Suspended*. | UU KUP Pasal 28 ayat (11) vs UU PDP Pasal 43–44 | `[ ] Setuju` `[ ] Revisi` |

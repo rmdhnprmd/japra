@@ -15,6 +15,7 @@ interface PosDevicesPanelProps {
   isTrial: boolean;
   isTa: boolean;
   canManageDevices: boolean;
+  canLaunchCashierPwa: boolean;
   canForceDecommission: boolean;
   submitting: boolean;
   revealedSecretBanner: string | null;
@@ -48,6 +49,7 @@ export function PosDevicesPanel({
   isTrial,
   isTa,
   canManageDevices,
+  canLaunchCashierPwa,
   canForceDecommission,
   submitting,
   revealedSecretBanner,
@@ -91,15 +93,15 @@ export function PosDevicesPanel({
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface p-4">
         <div className="space-y-1">
           <p className="font-mono text-[11px] uppercase tracking-wider text-muted">
-            Quota Paket {meta?.subscription_tier ?? "TRIAL"}:{" "}
+            Plan Quota ({meta?.subscription_tier ?? "TRIAL"}):{" "}
             {meta?.max_pos_devices_per_branch !== null && meta?.max_pos_devices_per_branch !== undefined
-              ? `${meta.max_pos_devices_per_branch} perangkat / cabang`
+              ? `${meta.max_pos_devices_per_branch} devices / branch`
               : "Unlimited"}
             {" · "}
-            Xendit QRIS: {meta?.xendit_enabled ? "Aktif" : "Adapter / Sandbox"}
+            Xendit QRIS: {meta?.xendit_enabled ? "Active" : "Adapter / Sandbox"}
           </p>
           <p className="text-xs text-muted">
-            Buka aplikasi Kasir terisolasi (PWA Offline-First) melalui Handoff 60 detik atau kelola terminal cabang.
+            Launch the isolated offline-first Cashier PWA via a 60-second handoff or manage branch terminals.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -111,18 +113,20 @@ export function PosDevicesPanel({
               className="inline-flex items-center gap-1.5 rounded-lg border border-line-strong bg-bg px-3 py-2 text-xs font-medium text-ink transition hover:border-accent disabled:opacity-50"
             >
               <Laptop className="size-3.5" aria-hidden />
-              <span>Siapkan SANDBOX-POS-01</span>
+              <span>Provision SANDBOX-POS-01</span>
             </button>
           ) : null}
-          <button
-            type="button"
-            disabled={submitting}
-            onClick={() => void onLaunchCashierPwa()}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-4 py-2 text-xs font-semibold text-accent-ink transition hover:opacity-90 disabled:opacity-50"
-          >
-            <Play className="size-3.5" aria-hidden />
-            <span>Buka Terminal Kasir (PWA)</span>
-          </button>
+          {canLaunchCashierPwa ? (
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={() => void onLaunchCashierPwa()}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-4 py-2 text-xs font-semibold text-accent-ink transition hover:opacity-90 disabled:opacity-50"
+            >
+              <Play className="size-3.5" aria-hidden />
+              <span>Launch Cashier Terminal (PWA)</span>
+            </button>
+          ) : null}
         </div>
       </div>
 
@@ -136,14 +140,14 @@ export function PosDevicesPanel({
         <form onSubmit={handlePairSubmit} className="grid gap-3 rounded-2xl border border-line bg-surface p-4 md:grid-cols-5">
           <input
             required
-            placeholder="Nama terminal (mis. Kasir Depan 01)"
+            placeholder="Terminal name (e.g., Front Register 01)"
             value={deviceName}
             onChange={(e) => setDeviceName(e.target.value)}
             className="rounded-lg border border-line-strong bg-bg px-3 py-2 text-xs text-ink"
           />
           <input
             required
-            placeholder="Fingerprint perangkat"
+            placeholder="Device fingerprint"
             value={fingerprint}
             onChange={(e) => setFingerprint(e.target.value)}
             className="rounded-lg border border-line-strong bg-bg px-3 py-2 font-mono text-xs text-ink"
@@ -158,7 +162,7 @@ export function PosDevicesPanel({
           <input
             required
             type="password"
-            placeholder={isTa ? "Online PIN TA (6-8 digit)" : "PIN POS Manajer (6 digit)"}
+            placeholder={isTa ? "Tenant Admin Online PIN (6–8 digits)" : "Manager POS PIN (6 digits)"}
             value={pin}
             onChange={(e) => setPin(e.target.value)}
             className="rounded-lg border border-line-strong bg-bg px-3 py-2 font-mono text-xs text-ink"
@@ -168,14 +172,14 @@ export function PosDevicesPanel({
             disabled={submitting}
             className="rounded-lg bg-ink px-4 py-2 text-xs font-semibold text-bg transition hover:opacity-90 disabled:opacity-50"
           >
-            Pairing Perangkat Baru
+            Pair New Device
           </button>
         </form>
       ) : null}
 
       {devices.length === 0 ? (
         <div className="rounded-2xl border border-line bg-surface p-8 text-center text-xs text-muted">
-          Belum ada perangkat POS terdaftar pada cakupan cabang ini.
+          No POS devices registered in this branch scope yet.
         </div>
       ) : (
         <div className="space-y-3">
@@ -204,8 +208,8 @@ export function PosDevicesPanel({
                     </span>
                   </div>
                   <p className="font-mono text-[11px] text-muted tabular-nums">
-                    Antrean pending: {device.pending_queue_count ?? 0} · Sync terakhir: {formatDateTimeId(device.last_synced_at)}
-                    {device.open_shift ? ` · Shift OPEN: ${device.open_shift.shift_number} (${device.open_shift.cashier_name ?? "Kasir"})` : ""}
+                    Pending queue: {device.pending_queue_count ?? 0} · Last sync: {formatDateTimeId(device.last_synced_at)}
+                    {device.open_shift ? ` · OPEN Shift: ${device.open_shift.shift_number} (${device.open_shift.cashier_name ?? "Cashier"})` : ""}
                     {device.open_shift?.is_cover_shift ? " [COVER SHIFT]" : ""}
                   </p>
                 </div>
@@ -219,7 +223,7 @@ export function PosDevicesPanel({
                       className="inline-flex items-center gap-1 rounded-lg border border-line-strong px-2.5 py-1.5 text-[11px] font-medium text-ink hover:border-accent disabled:opacity-50"
                     >
                       <RefreshCw className="size-3" aria-hidden />
-                      <span>Rotasi EOEK</span>
+                      <span>Rotate EOEK</span>
                     </button>
                   ) : null}
                   {device.open_shift ? (
@@ -252,7 +256,7 @@ export function PosDevicesPanel({
                   <input
                     type="number"
                     min="0"
-                    placeholder="Uang fisik kas (Rp)"
+                    placeholder="Counted physical cash (Rp)"
                     value={actualCash}
                     onChange={(e) => setActualCash(e.target.value)}
                     className="rounded-lg border border-line-strong bg-surface px-3 py-1.5 font-mono text-xs text-ink"
@@ -262,11 +266,11 @@ export function PosDevicesPanel({
                     onChange={(e) => setVarianceRes(e.target.value as "EXPENSE_OR_OVERAGE" | "STAFF_RECEIVABLE")}
                     className="rounded-lg border border-line-strong bg-surface px-3 py-1.5 text-xs text-ink"
                   >
-                    <option value="EXPENSE_OR_OVERAGE">Selisih ke Beban/Pendapatan</option>
-                    <option value="STAFF_RECEIVABLE">Piutang Kasir (PP 36/2021)</option>
+                    <option value="EXPENSE_OR_OVERAGE">Post Variance to Expense / Overage</option>
+                    <option value="STAFF_RECEIVABLE">Cashier Receivable (PP 36/2021)</option>
                   </select>
                   <input
-                    placeholder="Catatan force close"
+                    placeholder="Force-close notes"
                     value={closeNotes}
                     onChange={(e) => setCloseNotes(e.target.value)}
                     className="rounded-lg border border-line-strong bg-surface px-3 py-1.5 text-xs text-ink"
@@ -284,7 +288,7 @@ export function PosDevicesPanel({
                     }}
                     className="rounded-lg bg-ink px-3 py-1.5 text-xs font-semibold text-bg disabled:opacity-50"
                   >
-                    Eksekusi Force Close
+                    Confirm Force Close
                   </button>
                 </div>
               ) : null}
@@ -293,12 +297,12 @@ export function PosDevicesPanel({
                 <div className="mt-3 space-y-2 rounded-xl border border-danger-border bg-danger-soft/40 p-3">
                   <p className="flex items-center gap-1.5 text-[11px] font-medium text-danger-ink">
                     <ShieldAlert className="size-3.5" aria-hidden />
-                    <span>Aksi High-Risk TA: Memerlukan 2FA aktif, di luar cooling PIN 24j, &amp; email Auditor terverifikasi.</span>
+                    <span>High-Risk Tenant Admin Action: Requires active 2FA, no active 24h PIN cooldown, and a verified External Auditor email.</span>
                   </p>
                   <div className="grid gap-2 md:grid-cols-4">
                     <input
                       type="password"
-                      placeholder="Online PIN TA"
+                      placeholder="Tenant Admin Online PIN"
                       value={decommPin}
                       onChange={(e) => setDecommPin(e.target.value)}
                       className="rounded-lg border border-line-strong bg-surface px-3 py-1.5 font-mono text-xs text-ink"
@@ -306,13 +310,13 @@ export function PosDevicesPanel({
                     <input
                       type="number"
                       min="0"
-                      placeholder="Estimasi kas hilang (Rp)"
+                      placeholder="Estimated lost cash (Rp)"
                       value={decommCash}
                       onChange={(e) => setDecommCash(e.target.value)}
                       className="rounded-lg border border-line-strong bg-surface px-3 py-1.5 font-mono text-xs text-ink"
                     />
                     <input
-                      placeholder="Alasan (tablet hilang/rusak total)"
+                      placeholder="Reason (e.g., tablet lost or damaged beyond repair)"
                       value={decommReason}
                       onChange={(e) => setDecommReason(e.target.value)}
                       className="rounded-lg border border-line-strong bg-surface px-3 py-1.5 text-xs text-ink"
@@ -330,7 +334,7 @@ export function PosDevicesPanel({
                       }}
                       className="rounded-lg bg-danger-ink px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
                     >
-                      Nonaktifkan Permanen
+                      Decommission Permanently
                     </button>
                   </div>
                 </div>

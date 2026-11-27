@@ -27,13 +27,13 @@ export function ActivityLogFilters({
       <div className="md:col-span-2">
         <label className="mb-1 flex items-center gap-1 font-mono text-[10.5px] uppercase tracking-wider text-muted">
           <FileSearch className="size-3" aria-hidden />
-          <span>Cari event / aktor / metadata</span>
+          <span>Search event, actor, or metadata</span>
         </label>
         <input
           type="search"
           value={search}
           onChange={(e) => onSearchChange(e.target.value)}
-          placeholder="Misal: SINGLE_OWNER_OVERRIDE, APPROVAL, nama aktor..."
+          placeholder="e.g., SINGLE_OWNER_OVERRIDE, APPROVAL, actor name..."
           className="w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs text-ink outline-none focus:border-accent"
         />
       </div>
@@ -48,7 +48,7 @@ export function ActivityLogFilters({
           onChange={(e) => onEventTypeChange(e.target.value)}
           className="w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs text-ink outline-none focus:border-accent"
         >
-          <option value="">Semua Event</option>
+          <option value="">All Events</option>
           {facets.event_types.map((ev) => (
             <option key={ev} value={ev}>
               {ev}
@@ -66,7 +66,7 @@ export function ActivityLogFilters({
           onChange={(e) => onRuleCodeChange(e.target.value)}
           className="w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs text-ink outline-none focus:border-accent"
         >
-          <option value="">Semua Rule Code</option>
+          <option value="">All Rule Codes</option>
           {facets.rule_codes.map((rc) => (
             <option key={rc} value={rc}>
               {rc}

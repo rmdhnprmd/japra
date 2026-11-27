@@ -54,7 +54,7 @@ export function DuplicateRoleForm({
       });
 
       if (!res.ok) {
-        onError(res.data, "Gagal menduplikasi peran kustom.");
+        onError(res.data, "Failed to duplicate custom role.");
         return;
       }
 
@@ -66,15 +66,15 @@ export function DuplicateRoleForm({
     <form onSubmit={handleSubmit} className="space-y-4 rounded-2xl border border-accent/50 bg-surface p-5">
       <div className="flex items-center justify-between">
         <h2 className="font-display text-base font-semibold text-ink">
-          Duplikasi Peran Bawaan ke Peran Kustom
+          Duplicate Built-in Role to Custom Role
         </h2>
         <button type="button" onClick={onClose} className="text-xs text-muted hover:text-ink">
-          Batal
+          Cancel
         </button>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
-          <label className="mb-1 block text-[11px] font-medium text-muted">Sumber Peran Bawaan</label>
+          <label className="mb-1 block text-[11px] font-medium text-muted">Source Built-in Role</label>
           <select
             value={baseRoleCode}
             onChange={(e) => {
@@ -97,13 +97,13 @@ export function DuplicateRoleForm({
           </select>
         </div>
         <div>
-          <label className="mb-1 block text-[11px] font-medium text-muted">Nama Peran Kustom</label>
+          <label className="mb-1 block text-[11px] font-medium text-muted">Custom Role Name</label>
           <input
             type="text"
             required
             value={customName}
             onChange={(e) => setCustomName(e.target.value)}
-            placeholder="Mis. Staf Gudang Senior"
+            placeholder="e.g., Senior Warehouse Staff"
             className="w-full rounded-lg border border-line-strong bg-bg px-3 py-2 text-xs text-ink"
           />
         </div>
@@ -111,7 +111,7 @@ export function DuplicateRoleForm({
 
       <div className="max-h-64 space-y-1.5 overflow-y-auto rounded-xl border border-line bg-bg/60 p-3">
         <p className="mb-2 font-mono text-[10.5px] uppercase text-muted">
-          Pilih Izin Cabang (Izin Tenant Admin/Billing otomatis dikecualikan)
+          Select Branch Permissions (Tenant Admin &amp; Billing permissions excluded)
         </p>
         <div className="grid gap-2 sm:grid-cols-2">
           {branchAssignablePermissions.map((perm) => (
@@ -146,7 +146,7 @@ export function DuplicateRoleForm({
         disabled={isPending || selectedPermCodes.length === 0}
         className="inline-flex min-h-9 items-center gap-2 rounded-lg bg-[var(--cta-bg)] px-4 text-xs font-semibold text-[var(--cta-ink)] disabled:opacity-50"
       >
-        <span>{isPending ? "Menyimpan..." : "Simpan Peran Kustom"}</span>
+        <span>{isPending ? "Saving..." : "Save Custom Role"}</span>
       </button>
     </form>
   );

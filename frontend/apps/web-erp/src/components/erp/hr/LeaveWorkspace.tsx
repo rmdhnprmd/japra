@@ -44,7 +44,7 @@ export function LeaveWorkspace() {
       ]);
       if (!isCurrent()) return;
       if (!lRes.ok || !lRes.data) {
-        handleApiError(lRes.data, "Gagal memuat pengajuan cuti.");
+        handleApiError(lRes.data, "Failed to load leave requests.");
         return;
       }
       setLeaves(lRes.data.data);
@@ -72,10 +72,10 @@ export function LeaveWorkspace() {
           reason: reason.trim(),
         }),
       {
-        errorFallback: "Gagal mengajukan permohonan cuti.",
+        errorFallback: "Failed to submit leave request.",
         onSuccess: async () => {
           setReason("");
-          feedback.setNotice("Pengajuan cuti berhasil dikirim.");
+          feedback.setNotice("Leave request submitted.");
           await reload();
         },
       },
@@ -84,9 +84,9 @@ export function LeaveWorkspace() {
 
   async function handleDecision(leaveId: string, decision: "APPROVE" | "REJECT") {
     await runMutation(() => decideHrLeave(leaveId, { decision }), {
-      errorFallback: "Gagal memproses keputusan cuti.",
+      errorFallback: "Failed to process leave decision.",
       onSuccess: async () => {
-        feedback.setNotice(decision === "APPROVE" ? "Pengajuan cuti disetujui." : "Pengajuan cuti ditolak.");
+        feedback.setNotice(decision === "APPROVE" ? "Leave request approved." : "Leave request rejected.");
         await reload();
       },
     });
@@ -97,7 +97,7 @@ export function LeaveWorkspace() {
       <ErpPageHeader
         eyebrow="HR & Leave Quota"
         title="Leave Requests & Quota Approval"
-        description="Pengajuan cuti tahunan/sakit/darurat dengan validasi sisa kuota tahunan dan blokir anti-self-approval."
+        description="Submit annual, sick, or emergency leave with automatic quota checks and self-approval blocks."
       />
       <HrSubNav />
       <ErpFeedbackAlerts
@@ -110,7 +110,7 @@ export function LeaveWorkspace() {
       {canManage && employees.length > 0 ? (
         <form onSubmit={handleSubmitLeave} className="grid gap-3 rounded-2xl border border-line bg-surface p-5 text-xs sm:grid-cols-6">
           <div>
-            <label className="block font-medium text-ink">Karyawan</label>
+            <label className="block font-medium text-ink">Employee</label>
             <select
               value={employeeId}
               onChange={(e) => setEmployeeId(e.target.value)}
@@ -118,27 +118,27 @@ export function LeaveWorkspace() {
             >
               {employees.map((emp) => (
                 <option key={emp.id} value={emp.id}>
-                  {emp.full_name} (Sisa {emp.annual_leave_remaining}h)
+                  {emp.full_name} ({emp.annual_leave_remaining}d left)
                 </option>
               ))}
             </select>
           </div>
           <div>
-            <label className="block font-medium text-ink">Jenis Cuti</label>
+            <label className="block font-medium text-ink">Leave Type</label>
             <select
               value={leaveType}
               onChange={(e) => setLeaveType(e.target.value as HrLeaveRequestDto["leave_type"])}
               className="mt-1 w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-ink"
             >
-              <option value="ANNUAL">ANNUAL</option>
-              <option value="SICK">SICK</option>
-              <option value="UNPAID">UNPAID</option>
-              <option value="MATERNITY">MATERNITY</option>
-              <option value="EMERGENCY">EMERGENCY</option>
+              <option value="ANNUAL">Annual</option>
+              <option value="SICK">Sick</option>
+              <option value="UNPAID">Unpaid</option>
+              <option value="MATERNITY">Maternity</option>
+              <option value="EMERGENCY">Emergency</option>
             </select>
           </div>
           <div>
-            <label className="block font-medium text-ink">Mulai</label>
+            <label className="block font-medium text-ink">Start Date</label>
             <input
               type="date"
               required
@@ -148,7 +148,7 @@ export function LeaveWorkspace() {
             />
           </div>
           <div>
-            <label className="block font-medium text-ink">Selesai</label>
+            <label className="block font-medium text-ink">End Date</label>
             <input
               type="date"
               required
@@ -158,14 +158,14 @@ export function LeaveWorkspace() {
             />
           </div>
           <div>
-            <label className="block font-medium text-ink">Alasan *</label>
+            <label className="block font-medium text-ink">Reason *</label>
             <input
               type="text"
               required
               minLength={3}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              placeholder="Keperluan keluarga / sakit"
+              placeholder="Family matter or illness"
               className="mt-1 w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-ink"
             />
           </div>
@@ -176,17 +176,17 @@ export function LeaveWorkspace() {
               className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-accent px-4 py-2 font-semibold text-white disabled:opacity-50"
             >
               <Plus className="size-3.5" aria-hidden />
-              <span>Ajukan</span>
+              <span>Submit</span>
             </button>
           </div>
         </form>
       ) : null}
 
       {loading ? (
-        <ErpStatusBox message="Memuat pengajuan cuti..." />
+        <ErpStatusBox message="Loading leave requests..." />
       ) : leaves.length === 0 ? (
         feedback.errorMessage || feedback.blockPayload ? null : (
-          <ErpStatusBox message="Belum ada pengajuan cuti pada cabang ini." />
+          <ErpStatusBox message="No leave requests for this branch yet." />
         )
       ) : (
         <div className="space-y-3">
@@ -197,10 +197,11 @@ export function LeaveWorkspace() {
             >
               <div>
                 <p className="font-semibold text-ink">
-                  {l.employee_name ?? l.employee_id} · {l.leave_type} ({l.total_days} hari)
+                  {l.employee_name ?? l.employee_id} · {l.leave_type} ({l.total_days}{" "}
+                  {l.total_days === 1 ? "day" : "days"})
                 </p>
                 <p className="mt-0.5 font-mono text-[11px] text-muted">
-                  {l.start_date} s/d {l.end_date} · Sisa kuota tahunan: {l.annual_leave_remaining}h ·{" "}
+                  {l.start_date} to {l.end_date} · Annual quota left: {l.annual_leave_remaining}d ·{" "}
                   <strong className="text-ink">{l.status}</strong>
                 </p>
                 <p className="mt-1 text-muted">{l.reason}</p>
@@ -214,7 +215,7 @@ export function LeaveWorkspace() {
                     className="inline-flex items-center gap-1 rounded-lg bg-positive px-3 py-1.5 font-semibold text-white"
                   >
                     <CheckCircle2 className="size-3.5" aria-hidden />
-                    <span>Setujui</span>
+                    <span>Approve</span>
                   </button>
                   <button
                     type="button"
@@ -223,7 +224,7 @@ export function LeaveWorkspace() {
                     className="inline-flex items-center gap-1 rounded-lg border border-danger px-3 py-1.5 font-semibold text-danger"
                   >
                     <XCircle className="size-3.5" aria-hidden />
-                    <span>Tolak</span>
+                    <span>Reject</span>
                   </button>
                 </div>
               ) : null}

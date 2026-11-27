@@ -123,6 +123,7 @@ final class ApSodRoutingService
             ->join('goods_received_notes as grn', 'grn.id', '=', 'goods_received_note_lines.goods_received_note_id')
             ->where('goods_received_note_lines.tenant_id', $bill->tenant_id)
             ->where('grn.purchase_order_id', $po->id)
+            ->where('grn.status', 'POSTED')
             ->select(['goods_received_note_lines.received_qty', 'goods_received_note_lines.line_total'])
             ->get();
 

@@ -14,10 +14,10 @@ export function CredentialSlipBanner({ slip, onDismiss }: CredentialSlipBannerPr
       <div className="flex items-center justify-between">
         <h2 className="flex items-center gap-2 font-display text-sm font-semibold text-ink">
           <Printer className="size-4 text-positive" aria-hidden />
-          <span>Credential Slip (Ditampilkan Sekali — Cetak / Simpan Sekarang)</span>
+          <span>Credential Slip (Shown Once — Print or Save Now)</span>
         </h2>
         <button type="button" onClick={onDismiss} className="text-muted hover:text-ink">
-          Tutup
+          Close
         </button>
       </div>
       <dl className="grid gap-2 rounded-xl border border-line bg-bg/80 p-3.5 font-mono text-[11.5px] sm:grid-cols-2">
@@ -26,7 +26,7 @@ export function CredentialSlipBanner({ slip, onDismiss }: CredentialSlipBannerPr
           <dd className="font-semibold text-ink">{slip.tenant_slug}</dd>
         </div>
         <div>
-          <dt className="text-muted">Cabang</dt>
+          <dt className="text-muted">Branch</dt>
           <dd className="text-ink">{slip.branch_name ?? "—"}</dd>
         </div>
         <div>
@@ -34,12 +34,12 @@ export function CredentialSlipBanner({ slip, onDismiss }: CredentialSlipBannerPr
           <dd className="font-semibold text-accent">{slip.staff_id}</dd>
         </div>
         <div>
-          <dt className="text-muted">Password Awal</dt>
+          <dt className="text-muted">Initial Password</dt>
           <dd className="font-semibold text-ink">{slip.initial_password}</dd>
         </div>
         {slip.initial_pos_pin ? (
           <div>
-            <dt className="text-muted">POS PIN 6-Digit</dt>
+            <dt className="text-muted">6-Digit POS PIN</dt>
             <dd className="font-semibold text-positive">{slip.initial_pos_pin}</dd>
           </div>
         ) : null}

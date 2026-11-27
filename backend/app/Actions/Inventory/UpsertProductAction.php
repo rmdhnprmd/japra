@@ -33,9 +33,13 @@ final class UpsertProductAction
                 'id' => Uuid::v7()->toRfc4122(),
                 'tenant_id' => $tenant->id,
                 'business_unit_id' => $data['business_unit_id'] ?? $branch->business_unit_id,
+                'category_id' => isset($data['category_id']) && $data['category_id'] !== '' ? (string) $data['category_id'] : null,
                 'sku' => strtoupper(trim((string) $data['sku'])),
-                'barcode' => isset($data['barcode']) ? trim((string) $data['barcode']) ?: null : null,
+                'barcode' => isset($data['barcode']) ? (trim((string) $data['barcode']) ?: null) : null,
                 'name' => trim((string) $data['name']),
+                'short_description' => isset($data['short_description']) ? (trim((string) $data['short_description']) ?: null) : null,
+                'image_data_url' => $data['image_data_url'] ?? null,
+                'image_updated_at' => $data['image_updated_at'] ?? null,
                 'base_uom' => trim((string) ($data['base_uom'] ?? 'Pcs')),
                 'default_sell_price' => number_format((float) ($data['default_sell_price'] ?? 0), 4, '.', ''),
                 'tax_rate' => number_format((float) ($data['tax_rate'] ?? 0.11), 4, '.', ''),
@@ -72,7 +76,7 @@ final class UpsertProductAction
                 ipAddress: $ipAddress,
             );
 
-            return $product->load(['uoms', 'branchStocks']);
+            return $product->load(['category:id,name,slug,icon_key', 'uoms', 'branchStocks.branch:id,code,name']);
         });
     }
 
@@ -83,10 +87,27 @@ final class UpsertProductAction
     {
         return DB::transaction(function () use ($tenant, $branch, $actor, $product, $data, $ipAddress): Product {
             $updates = [];
-            foreach (['name', 'barcode', 'base_uom'] as $field) {
-                if (array_key_exists($field, $data)) {
-                    $updates[$field] = $data[$field] !== null ? trim((string) $data[$field]) : null;
+            foreach (['name', 'base_uom'] as $field) {
+                if (array_key_exists($field, $data) && $data[$field] !== null) {
+                    $updates[$field] = trim((string) $data[$field]);
                 }
+            }
+            foreach (['barcode', 'short_description'] as $nullableTextField) {
+                if (array_key_exists($nullableTextField, $data)) {
+                    $trimmed = $data[$nullableTextField] !== null ? trim((string) $data[$nullableTextField]) : '';
+                    $updates[$nullableTextField] = $trimmed !== '' ? $trimmed : null;
+                }
+            }
+            if (array_key_exists('category_id', $data)) {
+                $updates['category_id'] = $data['category_id'] !== null && $data['category_id'] !== ''
+                    ? (string) $data['category_id']
+                    : null;
+            }
+            if (array_key_exists('image_data_url', $data)) {
+                $updates['image_data_url'] = $data['image_data_url'];
+            }
+            if (array_key_exists('image_updated_at', $data)) {
+                $updates['image_updated_at'] = $data['image_updated_at'];
             }
             if (array_key_exists('default_sell_price', $data)) {
                 $updates['default_sell_price'] = number_format((float) $data['default_sell_price'], 4, '.', '');
@@ -120,7 +141,8 @@ final class UpsertProductAction
                     $stockUpdates['min_reorder_level'] = number_format((float) $data['min_reorder_level'], 4, '.', '');
                 }
                 if (array_key_exists('rack_location', $data)) {
-                    $stockUpdates['rack_location'] = $data['rack_location'] !== null ? trim((string) $data['rack_location']) : null;
+                    $trimmedRack = $data['rack_location'] !== null ? trim((string) $data['rack_location']) : '';
+                    $stockUpdates['rack_location'] = $trimmedRack !== '' ? $trimmedRack : null;
                 }
                 if (array_key_exists('branch_sell_price_override', $data)) {
                     $stockUpdates['branch_sell_price_override'] = $data['branch_sell_price_override'] !== null
@@ -141,7 +163,7 @@ final class UpsertProductAction
                 ipAddress: $ipAddress,
             );
 
-            return $product->fresh(['uoms', 'branchStocks']);
+            return $product->fresh(['category:id,name,slug,icon_key', 'uoms', 'branchStocks.branch:id,code,name']);
         });
     }
 

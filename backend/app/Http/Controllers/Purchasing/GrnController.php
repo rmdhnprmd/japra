@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Purchasing;
 
 use App\Actions\Purchasing\RecordGrnAction;
+use App\Actions\Purchasing\ReverseGrnAction;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Purchasing\ReverseGrnRequest;
 use App\Http\Requests\Purchasing\StoreGrnRequest;
 use App\Models\Branch;
 use App\Models\GoodsReceivedNote;
@@ -19,6 +21,7 @@ final class GrnController extends Controller
     public function __construct(
         private readonly OperationalAccessGuard $accessGuard,
         private readonly RecordGrnAction $recordGrn,
+        private readonly ReverseGrnAction $reverseGrn,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -38,10 +41,16 @@ final class GrnController extends Controller
         }
 
         $branch = $auth['branch'];
+        $statusFilter = $request->query('status') ? strtoupper(trim((string) $request->query('status'))) : null;
+        if ($statusFilter === 'ALL') {
+            $statusFilter = null;
+        }
+
         $grns = GoodsReceivedNote::query()
-            ->with(['branch:id,code,name', 'purchaseOrder:id,po_number,status,supplier_id', 'purchaseOrder.supplier:id,name', 'receiver:id,full_name', 'lines.product:id,sku,name,base_uom'])
+            ->with(['branch:id,code,name', 'purchaseOrder:id,po_number,status,supplier_id', 'purchaseOrder.supplier:id,name', 'receiver:id,full_name', 'reverser:id,full_name', 'lines.product:id,sku,name,base_uom'])
             ->where('tenant_id', $tenant->id)
             ->when($branch instanceof Branch, static fn ($q) => $q->where('branch_id', $branch->id))
+            ->when($statusFilter !== null, static fn ($q) => $q->where('status', $statusFilter))
             ->orderByDesc('received_at')
             ->limit(150)
             ->get();
@@ -60,6 +69,9 @@ final class GrnController extends Controller
                 'notes' => $g->notes,
                 'received_by_name' => $g->receiver?->full_name,
                 'received_at' => $g->received_at?->toIso8601String(),
+                'reversed_by_name' => $g->reverser?->full_name,
+                'reversed_at' => $g->reversed_at?->toIso8601String(),
+                'reversal_reason' => $g->reversal_reason,
                 'lines' => $g->lines->map(static fn ($l): array => [
                     'id' => $l->id,
                     'purchase_order_line_id' => $l->purchase_order_line_id,
@@ -105,5 +117,47 @@ final class GrnController extends Controller
             'data' => $result['grn'],
             'cogs_variance_total' => $result['cogs_variance_total'],
         ], Response::HTTP_CREATED);
+    }
+
+    public function reverse(ReverseGrnRequest $request, string $grnId): JsonResponse
+    {
+        [$actor, $tenant] = $this->resolveTenant($request);
+        $grn = GoodsReceivedNote::query()->where('tenant_id', $tenant->id)->find($grnId);
+        if (! $grn instanceof GoodsReceivedNote) {
+            return response()->json(['error' => 'GRN_NOT_FOUND', 'message' => 'Goods Received Note not found.'], Response::HTTP_NOT_FOUND);
+        }
+
+        $auth = $this->accessGuard->authorize(
+            tenant: $tenant,
+            actor: $actor,
+            requiredPermissions: ['purchasing.receive_grn', 'inventory.receive_stock'],
+            requestedBranchId: $grn->branch_id,
+            isMutation: true,
+            requireBranch: true,
+        );
+
+        if (! $auth['ok']) {
+            return $this->respondFailure($auth, $request, $actor, 'goods_received_note', $grn->id);
+        }
+
+        /** @var Branch $branch */
+        $branch = $auth['branch'];
+        $result = $this->reverseGrn->execute(
+            $tenant,
+            $branch,
+            $actor,
+            $grn,
+            (string) $request->validated('reason'),
+            $request->ip(),
+        );
+
+        if (! $result['ok']) {
+            return $this->respondFailure($result, $request, $actor, 'goods_received_note', $grn->id);
+        }
+
+        return response()->json([
+            'data' => $result['grn'],
+            'reversal_journal_number' => $result['reversal_journal_number'],
+        ]);
     }
 }

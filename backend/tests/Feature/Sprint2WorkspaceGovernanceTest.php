@@ -229,6 +229,34 @@ it('enforces plan quotas, allowed unit types, and open-shift archive guards on U
         ->assertStatus(200)
         ->assertJsonPath('organization.ddns.can_branch_transfer', true);
 
+    // Single-branch Warehouse Staff must still receive can_branch_transfer = true without mutating visible branches
+    $whsRoleId = DB::connection('pgsql_super_admin')->table('roles')
+        ->where('tenant_id', $tenantId)
+        ->where('code', 'WAREHOUSE_STAFF')
+        ->value('id');
+    $whsUser = App\Models\User::on('pgsql_super_admin')->create([
+        'tenant_id' => $tenantId,
+        'branch_id' => $branchId,
+        'full_name' => 'Warehouse QA Check',
+        'staff_id' => 'WHS-QUOTA-01',
+        'username' => 'whs-quota-01',
+        'password_hash' => Hash::make('Password123!'),
+    ]);
+    DB::connection('pgsql_super_admin')->table('role_user')->insert([
+        'user_id' => $whsUser->id,
+        'role_id' => $whsRoleId,
+        'tenant_id' => $tenantId,
+    ]);
+    $this->actingAs($whsUser, 'web');
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/auth/me')
+        ->assertStatus(200)
+        ->assertJsonPath('organization.ddns.can_branch_transfer', true)
+        ->assertJsonCount(1, 'organization.business_units.0.branches');
+
+    $taUser = App\Models\User::on('pgsql_super_admin')->findOrFail($taUserId);
+    $this->actingAs($taUser, 'web');
+
     // Seed an OPEN pos_shift on branch 2 and verify archiving branch 2 is blocked
     $deviceId = RlsAndSodTestHarness::uuid7();
     DB::connection('pgsql_super_admin')->table('pos_devices')->insert([
@@ -535,14 +563,29 @@ it('enforces 5-step Member Registration, SoD conflicts, global email uniqueness,
     $deputyRes->assertStatus(201)
         ->assertJsonPath('deputy_assignment.grant_payroll_final', false);
 
-    // Log out TA and sign in as Deputy Branch Manager
+    // Tenant Admin updates member work email (enforces global 1 Email = 1 Tenant & logs MEMBER_EMAIL_UPDATED)
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->patchJson("https://app.japra.com/api/workspace/members/{$bmId}", [
+            'email' => 'owner@members-test.co.id',
+        ])
+        ->assertStatus(409)
+        ->assertJsonPath('rule_code', 'EMAIL_ALREADY_REGISTERED_GLOBALLY');
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->patchJson("https://app.japra.com/api/workspace/members/{$bmId}", [
+            'email' => '  Budi.Manager@members-test.co.id  ',
+        ])
+        ->assertStatus(200)
+        ->assertJsonPath('member.email', 'budi.manager@members-test.co.id');
+
+    // Log out TA and sign in as Deputy Branch Manager using the updated email
     $this->withHeaders(['Host' => 'app.japra.com'])
         ->postJson('https://app.japra.com/api/auth/logout')
         ->assertStatus(200);
 
     $this->withHeaders(['Host' => 'app.japra.com'])
         ->postJson('https://app.japra.com/api/auth/login/email', [
-            'email' => 'budi.bm@members-test.co.id',
+            'email' => 'budi.manager@members-test.co.id',
             'password' => 'Manager2026',
         ])
         ->assertStatus(200);

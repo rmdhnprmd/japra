@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Rbac;
 
+use App\Models\User;
+
 /**
  * Single Source of Truth for JapraERP canonical permissions, 9 SoD Task Markers,
  * and built-in role default permission matrices (PRD 02 §5.2, PRD 07 §6.10, PRD 14 §2).
@@ -284,5 +286,110 @@ final class PermissionCatalog
             default => [],
         };
     }
-}
 
+    /**
+     * Maps a built-in role code to a concise display prefix for operational documents.
+     */
+    public static function shortLabelForRoleCode(?string $roleCode): ?string
+    {
+        if ($roleCode === null || trim($roleCode) === '') {
+            return null;
+        }
+
+        return match (strtoupper(trim($roleCode))) {
+            'TENANT_ADMIN' => 'Owner',
+            'CO_ADMIN' => 'Co-Admin',
+            'BRANCH_MANAGER' => 'BM',
+            'PURCHASING' => 'Purchasing',
+            'ACCOUNTANT' => 'Accountant',
+            'WAREHOUSE_STAFF' => 'Warehouse',
+            'SALES_STAFF' => 'Sales',
+            'HR_PAYROLL' => 'HR',
+            'PROJECT_STAFF' => 'Project',
+            'CASHIER' => 'Cashier',
+            default => null,
+        };
+    }
+
+    /**
+     * Resolves a user's highest-priority short role label from assigned RBAC roles.
+     */
+    public static function primaryShortRoleLabelForUser(?User $user): ?string
+    {
+        if (! $user instanceof User) {
+            return null;
+        }
+
+        if (! $user->relationLoaded('roles') && ! $user->exists) {
+            return null;
+        }
+
+        $roles = $user->roles;
+        if ($roles->isEmpty()) {
+            return null;
+        }
+
+        $priority = [
+            'TENANT_ADMIN',
+            'CO_ADMIN',
+            'BRANCH_MANAGER',
+            'PURCHASING',
+            'ACCOUNTANT',
+            'WAREHOUSE_STAFF',
+            'SALES_STAFF',
+            'HR_PAYROLL',
+            'PROJECT_STAFF',
+            'CASHIER',
+        ];
+
+        $resolvedByCode = [];
+        $fallbackName = null;
+
+        foreach ($roles as $role) {
+            $code = strtoupper(trim((string) ($role->code ?? '')));
+            $baseCode = strtoupper(trim((string) ($role->base_built_in_code ?? '')));
+            $effectiveCode = self::shortLabelForRoleCode($code) !== null ? $code : $baseCode;
+            $short = self::shortLabelForRoleCode($effectiveCode);
+
+            if ($short !== null) {
+                $resolvedByCode[$effectiveCode] = $short;
+            } elseif ($fallbackName === null && trim((string) ($role->name ?? '')) !== '') {
+                $fallbackName = trim((string) $role->name);
+            }
+        }
+
+        foreach ($priority as $code) {
+            if (isset($resolvedByCode[$code])) {
+                return $resolvedByCode[$code];
+            }
+        }
+
+        return $fallbackName;
+    }
+
+    /**
+     * Formats a user's display name as "{Role} - {Name}", falling back cleanly when role or user is absent.
+     */
+    public static function formatUserDisplayWithRole(?User $user, string $fallbackName): string
+    {
+        $name = trim((string) ($user?->full_name ?? ''));
+        if ($name === '') {
+            return $fallbackName;
+        }
+
+        $roleLabel = self::primaryShortRoleLabelForUser($user);
+        if ($roleLabel === null || $roleLabel === '') {
+            return $name;
+        }
+
+        $quotedRole = preg_quote($roleLabel, '/');
+        $stripped = preg_replace('/^'.$quotedRole.'(?:\s*[-–—:]\s*|\s+)/iu', '', $name);
+        $cleanPerson = trim($stripped !== null ? $stripped : $name);
+
+        if (strcasecmp($name, $roleLabel) === 0 || $cleanPerson === '') {
+            return $roleLabel;
+        }
+
+        return $roleLabel.' - '.$cleanPerson;
+    }
+}

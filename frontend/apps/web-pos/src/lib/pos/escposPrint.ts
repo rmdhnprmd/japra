@@ -9,19 +9,29 @@ export interface ThermalReceiptModel {
   changeAmount?: number;
 }
 
+const ORDER_TYPE_RECEIPT_LABELS: Record<string, string> = {
+  DINE_IN: "Dine-in",
+  TAKEAWAY: "Takeaway",
+  DELIVERY: "Delivery",
+};
+
 export function buildEscPosPlainText(model: ThermalReceiptModel): string {
   const { order } = model;
+  const orderTypeLabel = order.order_type ? ORDER_TYPE_RECEIPT_LABELS[order.order_type] : null;
   const lines = [
     model.storeName.toUpperCase(),
     model.branchName,
     "--------------------------------",
     `No Struk : ${order.receipt_number}`,
     `Waktu    : ${order.transaction_timestamp ? new Date(order.transaction_timestamp).toLocaleString("id-ID") : "-"}`,
+    ...(orderTypeLabel ? [`Tipe     : ${orderTypeLabel}`] : []),
+    ...(order.order_label ? [`Label    : ${order.order_label}`] : []),
     `Metode   : ${order.payment_method}${order.is_offline_origin ? " [OFFLINE]" : ""}`,
     "--------------------------------",
-    ...order.lines.map(
-      (l) => `${l.product_name ?? l.sku ?? "Item"} (${l.qty} ${l.uom_name}) = ${formatIdr(l.line_total)}`,
-    ),
+    ...order.lines.flatMap((l) => {
+      const baseLine = `${l.product_name ?? l.sku ?? "Item"} (${l.qty} ${l.uom_name}) = ${formatIdr(l.line_total)}`;
+      return l.note ? [baseLine, `  * ${l.note}`] : [baseLine];
+    }),
     "--------------------------------",
     `Subtotal : ${formatIdr(order.subtotal_amount)}`,
     `Diskon   : -${formatIdr(order.discount_amount)}`,

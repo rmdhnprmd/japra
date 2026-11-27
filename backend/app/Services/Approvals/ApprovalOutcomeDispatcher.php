@@ -80,11 +80,21 @@ final class ApprovalOutcomeDispatcher
         }
 
         if ($outcome === 'APPROVED') {
-            $po->forceFill(['status' => 'APPROVED', 'approved_by' => $actor->id])->save();
+            $po->forceFill([
+                'status' => 'APPROVED',
+                'approved_by' => $actor->id,
+                'approver_signature' => $actor->signature_data_url,
+                'approved_at' => now(),
+            ])->save();
         } elseif ($outcome === 'REJECTED') {
             $po->forceFill(['status' => 'CANCELLED'])->save();
         } elseif ($outcome === 'REQUEST_CHANGES') {
-            $po->forceFill(['status' => 'DRAFT'])->save();
+            $po->forceFill([
+                'status' => 'DRAFT',
+                'approved_by' => null,
+                'approver_signature' => null,
+                'approved_at' => null,
+            ])->save();
         }
     }
 
@@ -126,7 +136,7 @@ final class ApprovalOutcomeDispatcher
 
     private function handleSupplierBankChange(ApprovalItem $item, string $outcome): void
     {
-        $supplier = Supplier::query()
+        $supplier = Supplier::withTrashed()
             ->where('tenant_id', $item->tenant_id)
             ->find($item->subject_id);
 

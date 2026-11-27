@@ -12,6 +12,7 @@ import { HrSubNav } from "@/components/erp/hr/HrSubNav";
 import { ResetCredentialsModal } from "@/components/erp/hr/ResetCredentialsModal";
 import { StaffFormModal } from "@/components/erp/hr/StaffFormModal";
 import { ErpFeedbackAlerts } from "@/components/erp/shared/ErpFeedbackAlerts";
+import { useOverlayTarget } from "@/components/erp/shared/ErpOverlay";
 import { ErpPageHeader } from "@/components/erp/shared/ErpPageHeader";
 import { ErpStatusBox } from "@/components/erp/shared/ErpStatusBox";
 import { hasWorkspacePermission, resolveBranchParam } from "@/components/erp/shared/erpPermissions";
@@ -34,9 +35,8 @@ export function StaffWorkspace() {
 
   const [employees, setEmployees] = useState<HrEmployeeDto[]>([]);
   const [salaryRestricted, setSalaryRestricted] = useState(false);
-  const [formOpen, setFormOpen] = useState(false);
-  const [editing, setEditing] = useState<HrEmployeeDto | null>(null);
-  const [resetTarget, setResetTarget] = useState<HrEmployeeDto | null>(null);
+  const staffModal = useOverlayTarget<{ editing: HrEmployeeDto | null }>();
+  const resetModal = useOverlayTarget<HrEmployeeDto>();
 
   const branchParam = resolveBranchParam(selectedScope);
   const isTa = Boolean(context?.user.is_tenant_admin);
@@ -51,7 +51,7 @@ export function StaffWorkspace() {
       const res = await fetchHrStaff(branchParam);
       if (!isCurrent()) return;
       if (!res.ok || !res.data) {
-        handleApiError(res.data, "Gagal memuat direktori staf HR.");
+        handleApiError(res.data, "Failed to load staff directory.");
         return;
       }
       setEmployees(res.data.data);
@@ -66,12 +66,11 @@ export function StaffWorkspace() {
     await runMutation(
       () => (editingId ? updateHrEmployee(editingId, payload) : createHrEmployee(payload)),
       {
-        errorFallback: "Gagal menyimpan profil staf.",
+        errorFallback: "Failed to save employee profile.",
         onSuccess: async () => {
-          setFormOpen(false);
-          setEditing(null);
+          staffModal.close();
           feedback.setNotice(
-            editingId ? "Profil karyawan berhasil diperbarui." : "Karyawan baru berhasil didaftarkan.",
+            editingId ? "Employee profile updated." : "New employee registered.",
           );
           await reload();
         },
@@ -81,11 +80,11 @@ export function StaffWorkspace() {
 
   async function handleResetCreds(employeeId: string, payload: ResetStaffCredentialsPayload) {
     await runMutation(() => resetStaffCredentials(employeeId, payload), {
-      errorFallback: "Gagal mereset kredensial staf non-email.",
+      errorFallback: "Failed to reset non-email staff credentials.",
       onSuccess: async (res) => {
-        setResetTarget(null);
+        resetModal.close();
         feedback.setNotice(
-          `Kredensial ${res.data?.full_name ?? "staf"} direset & ${res.data?.revoked_sessions_count ?? 0} sesi dicabut.`,
+          `Reset credentials for ${res.data?.full_name ?? "staff"} and revoked ${res.data?.revoked_sessions_count ?? 0} active sessions.`,
         );
         await reload();
       },
@@ -98,19 +97,16 @@ export function StaffWorkspace() {
         <ErpPageHeader
           eyebrow="HR & People Operations"
           title="Staff Directory, Compensation & Credential Reset"
-          description="Direktori staf cabang dengan redaksi gaji otomatis bagi Branch Manager, vault NIK/NPWP terenkripsi, dan reset kredensial staf non-email."
+          description="Manage branch staff profiles with automatic Branch Manager salary redaction, an encrypted NIK/NPWP vault, and non-email credential resets."
         />
         {canManageStaff ? (
           <button
             type="button"
-            onClick={() => {
-              setEditing(null);
-              setFormOpen(true);
-            }}
+            onClick={() => staffModal.openWith({ editing: null })}
             className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-4 py-2.5 text-xs font-semibold text-white"
           >
             <Plus className="size-4" aria-hidden />
-            <span>Tambah Karyawan</span>
+            <span>Add Employee</span>
           </button>
         ) : null}
       </div>
@@ -119,7 +115,7 @@ export function StaffWorkspace() {
 
       {salaryRestricted ? (
         <div className="rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-xs text-ink">
-          Mode Privasi Branch Manager / Deputy: Nominal gaji pokok, rekening bank, dan tunjangan kompensasi disembunyikan secara ketat. Anda tetap dapat mengelola data operasional &amp; reset kredensial staf kasir/lapangan non-email.
+          Branch Manager / Deputy Privacy Mode: Base salaries, bank accounts, and compensation allowances stay hidden. You can still manage operational profiles and reset non-email cashier or field staff credentials.
         </div>
       ) : null}
 
@@ -131,22 +127,22 @@ export function StaffWorkspace() {
       />
 
       {loading ? (
-        <ErpStatusBox message="Memuat direktori karyawan..." />
+        <ErpStatusBox message="Loading employee directory..." />
       ) : employees.length === 0 ? (
         feedback.errorMessage || feedback.blockPayload ? null : (
-          <ErpStatusBox message="Belum ada profil karyawan pada cabang ini." />
+          <ErpStatusBox message="No employee profiles in this branch yet." />
         )
       ) : (
         <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
           <table className="w-full text-left text-xs">
             <thead className="border-b border-line bg-surface-2/60 font-mono text-[10.5px] uppercase text-muted">
               <tr>
-                <th className="px-4 py-3">Karyawan</th>
-                <th className="px-4 py-3">Cabang &amp; Scope</th>
+                <th className="px-4 py-3">Employee</th>
+                <th className="px-4 py-3">Branch &amp; Scope</th>
                 <th className="px-4 py-3">PTKP &amp; Tax Vault</th>
-                {!salaryRestricted ? <th className="px-4 py-3">Gaji Pokok &amp; Bank</th> : null}
-                <th className="px-4 py-3">Cuti &amp; Claim</th>
-                <th className="px-4 py-3 text-right">Aksi</th>
+                {!salaryRestricted ? <th className="px-4 py-3">Base Salary &amp; Bank</th> : null}
+                <th className="px-4 py-3">Leave &amp; Claims</th>
+                <th className="px-4 py-3 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
@@ -189,11 +185,11 @@ export function StaffWorkspace() {
                   ) : null}
                   <td className="px-4 py-3 text-xs">
                     <p className="text-ink">
-                      Sisa cuti: <strong>{emp.annual_leave_remaining}</strong>/{emp.annual_leave_quota}h
+                      Leave left: <strong>{emp.annual_leave_remaining}</strong>/{emp.annual_leave_quota}d
                     </p>
                     {emp.open_shortage_claim_balance > 0 ? (
                       <p className="font-mono text-[10.5px] text-warning">
-                        Claim kasir: {formatIdr(emp.open_shortage_claim_balance)}
+                        Cashier claim: {formatIdr(emp.open_shortage_claim_balance)}
                       </p>
                     ) : null}
                   </td>
@@ -202,10 +198,7 @@ export function StaffWorkspace() {
                       {canManageStaff && (emp.salary_visible || salaryRestricted) ? (
                         <button
                           type="button"
-                          onClick={() => {
-                            setEditing(emp);
-                            setFormOpen(true);
-                          }}
+                          onClick={() => staffModal.openWith({ editing: emp })}
                           className="inline-flex items-center gap-1 rounded-lg border border-line px-2.5 py-1 text-[11px] font-medium text-ink hover:border-accent"
                         >
                           <Pencil className="size-3" aria-hidden />
@@ -215,11 +208,11 @@ export function StaffWorkspace() {
                       {emp.can_reset_credentials ? (
                         <button
                           type="button"
-                          onClick={() => setResetTarget(emp)}
+                          onClick={() => resetModal.openWith(emp)}
                           className="inline-flex items-center gap-1 rounded-lg border border-warning/50 px-2.5 py-1 text-[11px] font-medium text-warning"
                         >
                           <KeyRound className="size-3" aria-hidden />
-                          <span>Reset Kredensial</span>
+                          <span>Reset Credentials</span>
                         </button>
                       ) : null}
                     </div>
@@ -231,30 +224,30 @@ export function StaffWorkspace() {
         </div>
       )}
 
-      {formOpen ? (
-        <StaffFormModal
-          editing={editing}
-          branchId={branchParam}
-          canEditSalary={canEditSalary && (!editing || editing.salary_visible || isTa)}
-          isTa={isTa}
-          submitting={submitting}
-          onClose={() => {
-            setFormOpen(false);
-            setEditing(null);
-          }}
-          onSubmit={handleSaveEmployee}
-        />
-      ) : null}
+      <StaffFormModal
+        open={staffModal.open}
+        editing={staffModal.target?.editing ?? null}
+        branchId={branchParam}
+        canEditSalary={
+          canEditSalary &&
+          (!staffModal.target?.editing || staffModal.target.editing.salary_visible || isTa)
+        }
+        isTa={isTa}
+        submitting={submitting}
+        onClose={staffModal.close}
+        onExited={staffModal.clear}
+        onSubmit={handleSaveEmployee}
+      />
 
-      {resetTarget ? (
-        <ResetCredentialsModal
-          employee={resetTarget}
-          isTa={isTa}
-          submitting={submitting}
-          onClose={() => setResetTarget(null)}
-          onSubmit={handleResetCreds}
-        />
-      ) : null}
+      <ResetCredentialsModal
+        open={resetModal.open}
+        employee={resetModal.target}
+        isTa={isTa}
+        submitting={submitting}
+        onClose={resetModal.close}
+        onExited={resetModal.clear}
+        onSubmit={handleResetCreds}
+      />
     </div>
   );
 }

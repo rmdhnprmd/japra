@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Services\Auth\BuiltInRoles;
 use App\Services\Onboarding\OnboardingCatalogService;
 use App\Services\Onboarding\OnboardingWizardService;
+use App\Services\Security\PinSecurityService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -27,6 +28,7 @@ final class InviteOnboardingTeamAction
     public function __construct(
         private readonly OnboardingCatalogService $catalog,
         private readonly OnboardingWizardService $wizard,
+        private readonly PinSecurityService $pinSecurity,
     ) {}
 
     /**
@@ -152,6 +154,9 @@ final class InviteOnboardingTeamAction
             foreach ($preparedInvites as $invite) {
                 $newUserId = Uuid::v7()->toRfc4122();
                 $isAdminRole = in_array('CO_ADMIN', $invite['roles'], true);
+                $pinAttrs = $invite['pos_pin'] !== null
+                    ? $this->pinSecurity->makePosPinAttributes($invite['pos_pin'])
+                    : [];
 
                 $staff = User::create([
                     'id' => $newUserId,
@@ -162,7 +167,11 @@ final class InviteOnboardingTeamAction
                     'staff_id' => $invite['staff_id'],
                     'username' => $invite['staff_id'] !== null ? strtolower($invite['staff_id']) : null,
                     'password_hash' => Hash::make($invite['password']),
-                    'pos_pin_hash' => $invite['pos_pin'] !== null ? Hash::make($invite['pos_pin']) : null,
+                    'pos_pin_hash' => $pinAttrs['pos_pin_hash'] ?? null,
+                    'pos_pin_pbkdf2_hash' => $pinAttrs['pos_pin_pbkdf2_hash'] ?? null,
+                    'pos_pin_pbkdf2_salt' => $pinAttrs['pos_pin_pbkdf2_salt'] ?? null,
+                    'pos_pin_pbkdf2_iterations' => $pinAttrs['pos_pin_pbkdf2_iterations'] ?? 600000,
+                    'pos_pin_rotated_at' => $pinAttrs['pos_pin_rotated_at'] ?? null,
                     'force_change_credentials' => true,
                     'status' => 'ACTIVE',
                 ]);

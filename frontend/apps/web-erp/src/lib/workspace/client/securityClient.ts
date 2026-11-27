@@ -1,6 +1,22 @@
 import type { MfaSetupPayloadDto } from "@japra/api-contract";
-import type { ApiResponse } from "@/lib/apiClient";
-import { postJson } from "./helpers";
+import { apiRequest, type ApiResponse } from "@/lib/apiClient";
+import { patchJson, postJson } from "./helpers";
+
+export interface UpdateProfileNamePayload {
+  full_name: string;
+}
+
+export interface UpdateProfileNameResponse {
+  status: string;
+  full_name: string;
+}
+
+export interface ProfileAvatarResponse {
+  status: string;
+  has_avatar: boolean;
+  avatar_data_url: string | null;
+  avatar_updated_at: string | null;
+}
 
 export interface UpdateProfilePasswordPayload {
   current_password: string;
@@ -17,6 +33,24 @@ export interface UpdateProfileOnlinePinPayload {
   current_pin?: string;
   current_password?: string;
   new_online_pin: string;
+}
+
+export async function updateProfileName(
+  payload: UpdateProfileNamePayload,
+): Promise<ApiResponse<UpdateProfileNameResponse>> {
+  return patchJson<UpdateProfileNameResponse>("/api/profile/security/name", payload);
+}
+
+export async function updateProfileAvatar(
+  avatarDataUrl: string,
+): Promise<ApiResponse<ProfileAvatarResponse>> {
+  return postJson<ProfileAvatarResponse>("/api/profile/security/avatar", {
+    avatar_data_url: avatarDataUrl,
+  });
+}
+
+export async function deleteProfileAvatar(): Promise<ApiResponse<ProfileAvatarResponse>> {
+  return apiRequest<ProfileAvatarResponse>("/api/profile/security/avatar", { method: "DELETE" });
 }
 
 export async function updateProfilePassword(
@@ -43,4 +77,16 @@ export async function setupProfileMfa(): Promise<ApiResponse<MfaSetupPayloadDto>
 
 export async function enableProfileMfa(code: string): Promise<ApiResponse<Record<string, unknown>>> {
   return postJson("/api/profile/security/mfa/enable", { code });
+}
+
+export async function updateProfileSignature(
+  signatureDataUrl: string,
+): Promise<ApiResponse<Record<string, unknown>>> {
+  return postJson("/api/profile/security/signature", {
+    signature_data_url: signatureDataUrl,
+  });
+}
+
+export async function deleteProfileSignature(): Promise<ApiResponse<Record<string, unknown>>> {
+  return apiRequest("/api/profile/security/signature", { method: "DELETE" });
 }

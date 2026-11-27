@@ -29,6 +29,17 @@ export function ThermalReceiptView({
       <div>
         Tgl: {order.transaction_timestamp ? new Date(order.transaction_timestamp).toLocaleString("id-ID") : "-"}
       </div>
+      {order.order_type && order.order_type !== "DIRECT" ? (
+        <div>
+          Tipe:{" "}
+          {order.order_type === "DINE_IN"
+            ? "Dine-in"
+            : order.order_type === "TAKEAWAY"
+              ? "Takeaway"
+              : "Delivery"}
+        </div>
+      ) : null}
+      {order.order_label ? <div>Label: {order.order_label}</div> : null}
       <div>
         Bayar: {order.payment_method}
         {order.is_offline_origin ? " [OFFLINE]" : ""}
@@ -43,6 +54,11 @@ export function ThermalReceiptView({
             </span>
             <span>{formatIdr(l.line_total)}</span>
           </div>
+          {l.note ? (
+            <div style={{ fontSize: "10px", fontStyle: "italic", paddingLeft: "6px" }}>
+              * {l.note}
+            </div>
+          ) : null}
         </div>
       ))}
       <div>--------------------------------</div>

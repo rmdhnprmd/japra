@@ -53,7 +53,7 @@ export function SidebarTenantHeader({
     : branchName ?? "Assigned Branch";
 
   return (
-    <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-3">
+    <div className="flex items-center justify-between gap-2 px-3 py-3">
       <Link
         href="/dashboard"
         onClick={onCloseMobile}
@@ -84,7 +84,7 @@ export function SidebarTenantHeader({
           </div>
           <p className="mt-0.5 truncate text-[10.5px] leading-tight text-muted">
             {isTenantAdmin
-              ? `${subscriptionTier} · ${unitCount} Unit${unitCount === 1 ? "" : "s"} · ${branchCount} Cabang`
+              ? `${subscriptionTier} · ${unitCount} Unit${unitCount === 1 ? "" : "s"} · ${branchCount} Branch${branchCount === 1 ? "" : "es"}`
               : branchSubtitle}
           </p>
         </div>

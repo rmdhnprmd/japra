@@ -22,9 +22,13 @@ class Product extends Model
         'id',
         'tenant_id',
         'business_unit_id',
+        'category_id',
         'sku',
         'barcode',
         'name',
+        'short_description',
+        'image_data_url',
+        'image_updated_at',
         'base_uom',
         'default_sell_price',
         'tax_rate',
@@ -43,12 +47,18 @@ class Product extends Model
         return [
             'is_stock_tracked' => 'boolean',
             'is_sample_data' => 'boolean',
+            'image_updated_at' => 'datetime',
         ];
     }
 
     public function businessUnit(): BelongsTo
     {
         return $this->belongsTo(BusinessUnit::class, 'business_unit_id');
+    }
+
+    public function category(): BelongsTo
+    {
+        return $this->belongsTo(ProductCategory::class, 'category_id');
     }
 
     public function uoms(): HasMany

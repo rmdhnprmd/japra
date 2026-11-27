@@ -6,7 +6,7 @@ export const HERO = {
     soft: "Multi-branch operations without friction.",
   },
   subheadline:
-    "Replace nightly spreadsheet reconciliations with one unified platform. Cashiers serve customers instantly—even offline—while warehouse stock, accounting, and branch approvals run automatically.",
+    "Replace nightly spreadsheet reconciliations with one platform. Cashiers serve customers instantly—even offline—while warehouse stock, accounting, and branch approvals run automatically.",
   latencyNote: "Sub-10ms cart response · 72-hour offline continuity",
   primaryCta: { label: "Book a Business Demo", href: "#cta" },
   secondaryCta: { label: "See How It Works", href: "#architecture" },

@@ -2,6 +2,7 @@
 
 import { X } from "lucide-react";
 import { useState, useTransition } from "react";
+import { ErpModal } from "@/components/erp/shared/ErpOverlay";
 import { submitApprovalRequest } from "@/lib/workspace/workspaceClient";
 
 const SUBJECT_TYPES = [
@@ -18,6 +19,7 @@ const SUBJECT_TYPES = [
 ];
 
 interface SubmitApprovalModalProps {
+  open: boolean;
   selectedBranchId: string;
   onClose: () => void;
   onBeforeSubmit: () => void;
@@ -26,12 +28,38 @@ interface SubmitApprovalModalProps {
 }
 
 export function SubmitApprovalModal({
+  open,
   selectedBranchId,
   onClose,
   onBeforeSubmit,
   onError,
   onSubmitted,
 }: SubmitApprovalModalProps) {
+  return (
+    <ErpModal
+      open={open}
+      onClose={onClose}
+      panelClassName="w-full max-w-md"
+      ariaLabel="Submit Document for Approval"
+    >
+      <SubmitApprovalModalContent
+        selectedBranchId={selectedBranchId}
+        onClose={onClose}
+        onBeforeSubmit={onBeforeSubmit}
+        onError={onError}
+        onSubmitted={onSubmitted}
+      />
+    </ErpModal>
+  );
+}
+
+function SubmitApprovalModalContent({
+  selectedBranchId,
+  onClose,
+  onBeforeSubmit,
+  onError,
+  onSubmitted,
+}: Omit<SubmitApprovalModalProps, "open">) {
   const [isPending, startTransition] = useTransition();
   const [submitType, setSubmitType] = useState("PURCHASE_ORDER");
   const [submitRef, setSubmitRef] = useState("");
@@ -53,7 +81,7 @@ export function SubmitApprovalModal({
         is_period_reopen: submitType === "PERIOD_REOPEN",
       });
       if (!res.ok) {
-        onError(res.data, "Gagal mengajukan dokumen persetujuan.");
+        onError(res.data, "Failed to submit the document for approval.");
         return;
       }
       await onSubmitted();
@@ -61,25 +89,25 @@ export function SubmitApprovalModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay-backdrop)] p-4">
-      <form
-        onSubmit={handleSubmit}
-        className="w-full max-w-md space-y-4 rounded-2xl border border-line bg-surface p-5 shadow-2xl"
-      >
-        <div className="flex items-center justify-between">
-          <h2 className="font-display text-base font-semibold text-ink">Ajukan Dokumen Persetujuan</h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-1 text-muted hover:bg-surface-2"
-          >
-            <X className="size-4" />
-          </button>
-        </div>
+    <form
+      onSubmit={handleSubmit}
+      className="w-full space-y-4 rounded-2xl border border-line bg-surface p-5 shadow-2xl"
+    >
+      <div className="flex items-center justify-between">
+        <h2 className="font-display text-base font-semibold text-ink">Submit Document for Approval</h2>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close modal"
+          className="rounded-lg p-1 text-muted transition-colors hover:bg-surface-2 hover:text-ink"
+        >
+          <X className="size-4" />
+        </button>
+      </div>
 
         <div className="space-y-3 text-xs">
           <div>
-            <label className="block font-medium text-ink">Jenis Transaksi</label>
+            <label className="block font-medium text-ink">Transaction Type</label>
             <select
               value={submitType}
               onChange={(e) => setSubmitType(e.target.value)}
@@ -94,7 +122,7 @@ export function SubmitApprovalModal({
           </div>
 
           <div>
-            <label className="block font-medium text-ink">Nomor Referensi (opsional)</label>
+            <label className="block font-medium text-ink">Reference Number (optional)</label>
             <input
               type="text"
               value={submitRef}
@@ -105,7 +133,7 @@ export function SubmitApprovalModal({
           </div>
 
           <div>
-            <label className="block font-medium text-ink">Nominal (IDR)</label>
+            <label className="block font-medium text-ink">Amount (IDR)</label>
             <input
               type="number"
               min={0}
@@ -117,13 +145,13 @@ export function SubmitApprovalModal({
           </div>
 
           <div>
-            <label className="block font-medium text-ink">Ringkasan Dokumen</label>
+            <label className="block font-medium text-ink">Document Summary</label>
             <textarea
               rows={2}
               required
               value={submitSummary}
               onChange={(e) => setSubmitSummary(e.target.value)}
-              placeholder="Pembelian stok operasional cabang..."
+              placeholder="Branch operational stock purchase..."
               className="mt-1 w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs text-ink"
             />
           </div>
@@ -133,19 +161,18 @@ export function SubmitApprovalModal({
           <button
             type="button"
             onClick={onClose}
-            className="min-h-9 rounded-lg border border-line px-3.5 text-xs font-medium text-ink"
+            className="min-h-9 rounded-lg border border-line px-3.5 text-xs font-medium text-ink transition-colors hover:bg-surface-2"
           >
-            Batal
+            Cancel
           </button>
           <button
             type="submit"
             disabled={isPending}
             className="min-h-9 rounded-lg bg-accent px-4 text-xs font-semibold text-accent-ink hover:opacity-90 disabled:opacity-50"
           >
-            {isPending ? "Mengirim..." : "Kirim ke Inbox"}
+            {isPending ? "Submitting..." : "Submit to Inbox"}
           </button>
         </div>
-      </form>
-    </div>
+    </form>
   );
 }

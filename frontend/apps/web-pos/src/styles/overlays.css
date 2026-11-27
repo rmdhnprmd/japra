@@ -1,0 +1,93 @@
+/* ---------- POS Overlay, Modal & Drawer Motion ---------- */
+
+@layer components {
+  .pos-overlay-root[data-state="closed"] {
+    pointer-events: none;
+  }
+
+  .pos-overlay-root[data-state="open"] {
+    pointer-events: auto;
+  }
+
+  .pos-overlay-backdrop {
+    will-change: opacity;
+  }
+
+  .pos-overlay-backdrop[data-state="closed"] {
+    opacity: 0;
+    transition: opacity 150ms cubic-bezier(0.4, 0, 1, 1);
+  }
+
+  .pos-overlay-backdrop[data-state="open"] {
+    opacity: 1;
+    transition: opacity 200ms var(--ease-out);
+  }
+
+  .pos-modal-panel {
+    will-change: transform, opacity;
+  }
+
+  .pos-modal-panel[data-state="closed"] {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.97);
+    transition:
+      opacity 140ms cubic-bezier(0.4, 0, 1, 1),
+      transform 150ms cubic-bezier(0.4, 0, 1, 1);
+  }
+
+  .pos-modal-panel[data-state="open"] {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    transition:
+      opacity 200ms var(--ease-out),
+      transform 220ms var(--ease-out);
+  }
+
+  .pos-drawer-left {
+    will-change: transform, opacity;
+  }
+
+  .pos-drawer-left[data-state="closed"] {
+    opacity: 0.94;
+    transform: translate3d(-100%, 0, 0);
+    transition:
+      opacity 160ms cubic-bezier(0.4, 0, 1, 1),
+      transform 180ms cubic-bezier(0.4, 0, 1, 1);
+  }
+
+  .pos-drawer-left[data-state="open"] {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+    transition:
+      opacity 200ms var(--ease-out),
+      transform 240ms var(--ease-out);
+  }
+
+  .pos-drawer-bottom {
+    will-change: transform, opacity;
+  }
+
+  .pos-drawer-bottom[data-state="closed"] {
+    opacity: 0.94;
+    transform: translate3d(0, 100%, 0);
+    transition:
+      opacity 160ms cubic-bezier(0.4, 0, 1, 1),
+      transform 180ms cubic-bezier(0.4, 0, 1, 1);
+  }
+
+  .pos-drawer-bottom[data-state="open"] {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+    transition:
+      opacity 200ms var(--ease-out),
+      transform 240ms var(--ease-out);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .pos-modal-panel,
+    .pos-drawer-left,
+    .pos-drawer-bottom {
+      transform: none !important;
+    }
+  }
+}

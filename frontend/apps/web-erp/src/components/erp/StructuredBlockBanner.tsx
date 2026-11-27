@@ -58,7 +58,7 @@ export function StructuredBlockBanner({ payload, onDismiss }: StructuredBlockBan
             onClick={onDismiss}
             className="rounded px-2 py-1 text-[11px] font-medium opacity-75 transition hover:bg-[var(--banner-chip-bg)] hover:opacity-100"
           >
-            Tutup
+            Dismiss
           </button>
         ) : null}
       </div>

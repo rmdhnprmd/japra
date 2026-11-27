@@ -42,17 +42,23 @@ final class PosBackupEnvelopeService
             ];
         }
 
-        // Encrypted envelope format
+        // Encrypted envelope format (mandatory AES-256-GCM + RSA-OAEP-256 + ECDSA P-256 signature)
         if (isset($decoded['wrapped_dek'], $decoded['iv'], $decoded['ciphertext'])) {
-            if (! empty($decoded['signature'])) {
-                $signedBody = (string) ($decoded['wrapped_dek'].'.'.$decoded['iv'].'.'.$decoded['ciphertext']);
-                if (! $this->deviceAuth->verifyEcdsaSignature($device->device_public_key, $signedBody, (string) $decoded['signature'])) {
-                    return [
-                        'ok' => false,
-                        'error' => 'INVALID_BACKUP_SIGNATURE',
-                        'message' => 'ECDSA P-256 signature verification failed for .japra-pos-backup file.',
-                    ];
-                }
+            if (empty($decoded['signature']) || ! is_string($decoded['signature'])) {
+                return [
+                    'ok' => false,
+                    'error' => 'MISSING_BACKUP_SIGNATURE',
+                    'message' => 'ECDSA P-256 device signature is required for .japra-pos-backup recovery.',
+                ];
+            }
+
+            $signedBody = (string) ($decoded['wrapped_dek'].'.'.$decoded['iv'].'.'.$decoded['ciphertext']);
+            if (! $this->deviceAuth->verifyEcdsaSignature($device->device_public_key, $signedBody, $decoded['signature'])) {
+                return [
+                    'ok' => false,
+                    'error' => 'INVALID_BACKUP_SIGNATURE',
+                    'message' => 'ECDSA P-256 signature verification failed for .japra-pos-backup file.',
+                ];
             }
 
             $wrappedDek = base64_decode((string) $decoded['wrapped_dek'], true);
@@ -99,15 +105,11 @@ final class PosBackupEnvelopeService
             return ['ok' => true, 'payload' => $inner, 'envelope_verified' => true];
         }
 
-        if (! isset($decoded['orders']) || ! is_array($decoded['orders'])) {
-            return [
-                'ok' => false,
-                'error' => 'INVALID_BACKUP_SCHEMA',
-                'message' => 'Backup payload must contain an orders array or encrypted envelope.',
-            ];
-        }
-
-        return ['ok' => true, 'payload' => $decoded, 'envelope_verified' => false];
+        return [
+            'ok' => false,
+            'error' => 'UNENCRYPTED_BACKUP_REJECTED',
+            'message' => 'Plaintext .japra-pos-backup payloads are not accepted. Export a signed encrypted backup from the POS device.',
+        ];
     }
 
     /**

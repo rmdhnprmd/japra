@@ -7,6 +7,7 @@ import { InventorySubNav } from "@/components/erp/inventory/InventorySubNav";
 import { OpnameWorkspace } from "@/components/erp/inventory/OpnameWorkspace";
 import { ErpFeedbackAlerts } from "@/components/erp/shared/ErpFeedbackAlerts";
 import { ErpPageHeader } from "@/components/erp/shared/ErpPageHeader";
+import { ErpRouteGuard } from "@/components/erp/shared/ErpRouteGuard";
 import { useErpFeedback } from "@/components/erp/shared/useErpFeedback";
 import {
   fetchInventoryProducts,
@@ -16,7 +17,7 @@ import {
   submitStockOpname,
 } from "@/lib/workspace/workspaceClient";
 
-export default function InventoryOpnamesPage() {
+function InventoryOpnamesContent() {
   const { context, selectedScope } = useWorkspaceContext();
   const feedback = useErpFeedback();
   const [opnames, setOpnames] = useState<StockOpnameDto[]>([]);
@@ -120,5 +121,13 @@ export default function InventoryOpnamesPage() {
         />
       )}
     </div>
+  );
+}
+
+export default function InventoryOpnamesPage() {
+  return (
+    <ErpRouteGuard requireOperationSubItem={{ operationKey: "inventory", subKey: "inventory-opnames" }}>
+      <InventoryOpnamesContent />
+    </ErpRouteGuard>
   );
 }

@@ -7,29 +7,29 @@ interface ControlsSummaryStripProps {
 export function ControlsSummaryStrip({ data }: ControlsSummaryStripProps) {
   const cards = [
     {
-      label: "Profil SoD",
+      label: "SoD Profile",
       value: data.tenant.sod_profile,
-      sub: `Entitas ${data.tenant.entity_type}`,
+      sub: `${data.tenant.entity_type} entity`,
     },
     {
-      label: "Konflik Multi-Peran",
+      label: "Multi-Role Conflicts",
       value: data.summary.active_role_conflicts,
-      sub: "Deteksi otomatis 9 Task Markers",
+      sub: "Auto-detected across 9 task markers",
     },
     {
-      label: "Eskalasi Pending",
+      label: "Pending Escalations",
       value: data.summary.pending_escalations,
       sub: `Overdue SLA: ${data.summary.overdue_approvals}`,
     },
     {
-      label: "Override (7 Hari)",
+      label: "Overrides (7 Days)",
       value: data.summary.single_owner_overrides_7d,
-      sub: "Log SINGLE_OWNER_OVERRIDE",
+      sub: "SINGLE_OWNER_OVERRIDE logs",
     },
     {
-      label: "Anomali Audit (7 Hari)",
+      label: "Audit Anomalies (7 Days)",
       value: data.summary.anomaly_events_7d,
-      sub: "PIN dicabut & selisih offline",
+      sub: "Revoked PINs & offline discrepancies",
     },
   ];
 

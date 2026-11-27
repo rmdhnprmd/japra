@@ -56,7 +56,7 @@ export function ApprovalRulesTable({
       });
 
       if (!res.ok) {
-        onError(res.data, "Gagal memperbarui aturan persetujuan.");
+        onError(res.data, "Failed to update approval rule.");
         return;
       }
 
@@ -70,8 +70,8 @@ export function ApprovalRulesTable({
       const direction = String(res.data.direction ?? "UPDATED");
       await onSaved(
         direction === "TIGHTENED" && escalated > 0
-          ? `Batas ${rule.transaction_type} diperketat. ${escalated} item pending di atas batas baru otomatis dieskalasi ke Tenant Admin.`
-          : `Aturan persetujuan ${rule.transaction_type} berhasil diperbarui (${direction}).`,
+          ? `Tightened ${rule.transaction_type} limits. Escalated ${escalated} pending ${escalated === 1 ? "item" : "items"} above the new limit to Tenant Admin.`
+          : `Updated ${rule.transaction_type} approval rule (${direction}).`,
       );
     });
   }
@@ -82,12 +82,12 @@ export function ApprovalRulesTable({
         <div>
           <h2 className="flex items-center gap-2 font-display text-base font-semibold text-ink">
             <SlidersHorizontal className="size-4 text-accent" aria-hidden />
-            <span>Approval Rules (Batas Manajer, Hard Cap &amp; SLA Hari Kerja)</span>
+            <span>Approval Rules (Manager Limit, Hard Cap &amp; Business-Day SLA)</span>
           </h2>
           <p className="mt-0.5 text-xs text-muted">
-            Memperketat batas langsung aktif tanpa PIN dan otomatis mengeskalasi dokumen pending
-            yang melampaui batas baru. Melonggarkan batas wajib 2FA + Auditor Email terverifikasi +
-            PIN Online TA.
+            Tightening limits takes effect immediately without a PIN and escalates pending documents
+            above the new threshold. Loosening limits requires 2FA, a verified Auditor Email, and
+            the Tenant Admin Online PIN.
           </p>
         </div>
       </div>
@@ -96,13 +96,13 @@ export function ApprovalRulesTable({
         <table className="w-full min-w-[780px] border-collapse text-left text-xs">
           <thead>
             <tr className="border-b border-line font-mono text-[10.5px] uppercase tracking-wider text-muted">
-              <th className="py-2.5 pr-3">Jenis Transaksi</th>
-              <th className="px-3 py-2.5">Batas Manajer (IDR)</th>
+              <th className="py-2.5 pr-3">Transaction Type</th>
+              <th className="px-3 py-2.5">Manager Limit (IDR)</th>
               <th className="px-3 py-2.5">Hard Cap (IDR)</th>
-              <th className="px-3 py-2.5">SLA Cabang (HK)</th>
-              <th className="px-3 py-2.5">SLA TA (HK)</th>
-              <th className="px-3 py-2.5">PIN Online (jika longgar)</th>
-              <th className="py-2.5 pl-3 text-right">Aksi</th>
+              <th className="px-3 py-2.5">Branch SLA (BD)</th>
+              <th className="px-3 py-2.5">TA SLA (BD)</th>
+              <th className="px-3 py-2.5">Online PIN (if loosened)</th>
+              <th className="py-2.5 pl-3 text-right">Action</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-line">

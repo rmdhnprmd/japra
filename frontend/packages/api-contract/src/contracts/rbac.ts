@@ -29,6 +29,7 @@ export interface RoleSummaryDto {
   name: string;
   is_built_in: boolean;
   base_built_in_code: string | null;
+  requires_signature?: boolean;
   member_count?: number;
   permissions?: PermissionCatalogItemDto[];
 }

@@ -9,6 +9,7 @@ use App\Enums\SecurityAuditEventType;
 use App\Models\Employee;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Notifications\NotificationDispatcher;
 use App\Services\Security\PasswordPolicy;
 use App\Services\Security\PinSecurityService;
 use App\Services\SecurityAuditLogger;
@@ -31,6 +32,7 @@ final class ResetStaffCredentialsAction
         private readonly MemberGuardService $memberGuards,
         private readonly SodRuleEngine $sodEngine,
         private readonly SecurityAuditLogger $auditLogger,
+        private readonly NotificationDispatcher $notifications,
     ) {}
 
     /**
@@ -192,6 +194,24 @@ final class ResetStaffCredentialsAction
                 ],
                 ipAddress: $ipAddress,
             );
+
+            $adminIds = $this->notifications->tenantAdminUserIds($tenant->id, $actor->id);
+            $this->notifications->notifyUsers($tenant->id, $adminIds, [
+                'category' => 'SECURITY',
+                'severity' => 'WARNING',
+                'title' => "Reset Kredensial Staf: {$targetUser->full_name}",
+                'body' => "{$actor->full_name} mereset kredensial staf {$targetUser->full_name} ({$targetUser->staff_id}). Staf wajib mengganti sandi/PIN saat masuk.",
+                'branch_id' => $employee->branch_id,
+                'action_url' => '/hr/staff',
+                'target_type' => 'user',
+                'target_id' => $targetUser->id,
+                'metadata' => [
+                    'scope' => NotificationDispatcher::SCOPE_ROLE,
+                    'audit_event_type' => SecurityAuditEventType::STAFF_CREDENTIAL_RESET_BY_BM->value,
+                    'employee_id' => $employee->id,
+                    'staff_id' => $targetUser->staff_id,
+                ],
+            ]);
         });
 
         return [

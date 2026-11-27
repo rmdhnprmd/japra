@@ -3,6 +3,7 @@ import { Funnel_Display, JetBrains_Mono } from "next/font/google";
 import { PublicPointerEffects } from "@/components/landing/pointer/PublicPointerEffects";
 import { AgentationDev } from "@/components/landing/primitives/AgentationDev";
 import { PageTransitionProvider } from "@/components/landing/transition/PageTransitionProvider";
+import { ErpToaster } from "@/components/shared/ErpToaster";
 import { getSiteUrl } from "@/lib/site-url";
 import "./globals.css";
 
@@ -132,6 +133,7 @@ export default function RootLayout({
       </head>
       <body className="min-h-svh overflow-x-clip">
         {children}
+        <ErpToaster />
         <PageTransitionProvider />
         <PublicPointerEffects />
         {process.env.NODE_ENV === "development" && <AgentationDev />}

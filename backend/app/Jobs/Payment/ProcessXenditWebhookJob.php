@@ -245,6 +245,9 @@ final class ProcessXenditWebhookJob implements ShouldQueue
                             'tax_rate_snapshot' => (float) $rawLine['tax_rate_snapshot'],
                             'discount_amount' => (float) ($rawLine['discount_amount'] ?? 0),
                             'line_total' => (float) $rawLine['line_total'],
+                            'note' => isset($rawLine['note']) && is_string($rawLine['note']) && trim($rawLine['note']) !== ''
+                                ? mb_substr(trim($rawLine['note']), 0, 160)
+                                : null,
                         ];
                     }
                 }

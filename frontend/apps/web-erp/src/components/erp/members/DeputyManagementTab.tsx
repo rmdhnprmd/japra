@@ -38,11 +38,11 @@ export function DeputyManagementTab({
       startTransition(async () => {
         const res = await createDeputyAssignment(payload);
         if (!res.ok) {
-          onError(res.data, "Gagal menunjuk Deputy Approver.");
+          onError(res.data, "Failed to assign deputy approver.");
           resolve(false);
           return;
         }
-        await onSuccess("Deputy Approver berhasil ditunjuk.");
+        await onSuccess("Deputy approver assigned.");
         resolve(true);
       });
     });
@@ -53,10 +53,10 @@ export function DeputyManagementTab({
     startTransition(async () => {
       const res = await revokeDeputyAssignment(deputyId);
       if (!res.ok) {
-        onError(res.data, "Gagal mencabut delegasi Deputy.");
+        onError(res.data, "Failed to revoke deputy delegation.");
         return;
       }
-      await onSuccess("Delegasi Deputy Approver dicabut.");
+      await onSuccess("Deputy approver delegation revoked.");
     });
   }
 

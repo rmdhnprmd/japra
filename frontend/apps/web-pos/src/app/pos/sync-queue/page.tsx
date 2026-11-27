@@ -1,125 +1,108 @@
 "use client";
 
 import { PosAppShell } from "@/components/pos/PosAppShell";
+import { PosSessionGate } from "@/components/pos/shell/PosSessionGate";
+import { EmergencyBackupForm } from "@/components/pos/sync/EmergencyBackupForm";
+import { PendingSyncOrdersCard } from "@/components/pos/sync/PendingSyncOrdersCard";
+import { PosButton, PosPageHeader, PosStatCard } from "@/components/pos/ui";
 import { usePosMessages } from "@/components/pos/usePosLocale";
 import { usePosSession } from "@/lib/pos/PosSessionContext";
-import { formatIdr } from "@japra/shared";
-import { Download, RefreshCw } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { notify } from "@japra/ui/toast";
+import { Clock, Layers, Receipt, RefreshCw } from "lucide-react";
 
 export default function PosSyncQueuePage() {
   const pos = usePosSession();
   const m = usePosMessages();
-  const [eoek, setEoek] = useState("");
-  const [exportErr, setExportErr] = useState<string | null>(null);
-  const [exportOk, setExportOk] = useState<string | null>(null);
 
-  async function handleExport(e: FormEvent) {
-    e.preventDefault();
-    setExportErr(null);
-    setExportOk(null);
-    const res = await pos.exportBackup(eoek.trim());
-    if (!res.ok) {
-      setExportErr(res.message ?? "Gagal membuat file cadangan terenkripsi.");
+  const hoursRounded = Math.round(pos.guard.hoursSinceLastSync);
+
+  async function handleSyncNow() {
+    const outcome = await pos.triggerSyncNow();
+    if (outcome.offline) {
+      notify.error("Server tidak terjangkau. Transaksi tetap aman di penyimpanan lokal.", {
+        id: "pos-sync-now",
+      });
       return;
     }
-    setExportOk("File .japra-pos-backup terenkripsi & ditandatangani ECDSA berhasil diunduh.");
-    setEoek("");
+    if (outcome.failedReason) {
+      notify.error(outcome.failedReason, { id: "pos-sync-now" });
+      return;
+    }
+    if (outcome.stillProcessing) {
+      notify.info("Batch sudah diterima server dan sedang diproses. Status diperbarui otomatis.", {
+        id: "pos-sync-now",
+      });
+      return;
+    }
+    if (outcome.syncedCount > 0) {
+      notify.success(`Sinkronisasi selesai (${outcome.syncedCount} item terkonfirmasi server).`, {
+        id: "pos-sync-now",
+      });
+      return;
+    }
+    notify.info("Tidak ada antrean tertunda untuk disinkronkan.", { id: "pos-sync-now" });
   }
 
   return (
     <PosAppShell>
-      <div className="mx-auto max-w-4xl space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-lg font-semibold text-[var(--pos-ink)]">{m.pos.syncQueue.title}</h1>
-          <button
-            type="button"
-            disabled={!pos.isOnline || pos.isSyncing}
-            onClick={() => void pos.triggerSyncNow()}
-            className="flex h-10 items-center gap-2 rounded-xl bg-[var(--pos-accent)] px-4 text-xs font-semibold text-[var(--pos-accent-ink)] disabled:opacity-40"
-          >
-            <RefreshCw className="size-3.5" aria-hidden />
-            <span>{m.pos.syncQueue.syncNow}</span>
-          </button>
-        </div>
+      <PosSessionGate>
+        <div className="mx-auto max-w-4xl space-y-5">
+          <PosPageHeader
+            title={m.pos.syncQueue.title}
+            description="Pantau antrean transaksi lokal IndexedDB, kirim ke server ERP, atau ekspor cadangan terenkripsi."
+            actions={
+              <PosButton
+                variant="primary"
+                size="md"
+                loading={pos.isSyncing}
+                disabled={!pos.isOnline}
+                leftIcon={<RefreshCw className="size-4" aria-hidden />}
+                onClick={() => void handleSyncNow()}
+              >
+                {m.pos.syncQueue.syncNow}
+              </PosButton>
+            }
+          />
 
-        <div className="grid gap-3 sm:grid-cols-3">
-          <div className="rounded-2xl border border-[var(--pos-border)] bg-[var(--pos-surface)] p-4">
-            <p className="text-xs text-[var(--pos-muted)]">{m.pos.syncQueue.pendingReceipts}</p>
-            <p className="mt-1 font-mono text-2xl font-bold text-[var(--pos-ink)] tabular-nums">
-              {pos.pendingOrders.length}
-            </p>
-          </div>
-          <div className="rounded-2xl border border-[var(--pos-border)] bg-[var(--pos-surface)] p-4">
-            <p className="text-xs text-[var(--pos-muted)]">Kuota Durasi Offline</p>
-            <p className="mt-1 font-mono text-2xl font-bold text-[var(--pos-ink)] tabular-nums">
-              {Math.round(pos.guard.hoursSinceLastSync)}j / {pos.guard.maxHours}j
-            </p>
-          </div>
-          <div className="rounded-2xl border border-[var(--pos-border)] bg-[var(--pos-surface)] p-4">
-            <p className="text-xs text-[var(--pos-muted)]">Shift Offline Tertutup</p>
-            <p className="mt-1 font-mono text-2xl font-bold text-[var(--pos-ink)] tabular-nums">
-              {pos.guard.shiftsUsed} / {pos.guard.maxShifts}
-            </p>
-          </div>
-        </div>
-
-        {pos.pendingOrders.length > 0 ? (
-          <div className="divide-y divide-[var(--pos-border)] rounded-2xl border border-[var(--pos-border)] bg-[var(--pos-surface)]">
-            {pos.pendingOrders.map((o) => (
-              <div key={o.client_generated_uuid} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs">
-                <div>
-                  <p className="font-mono font-semibold text-[var(--pos-ink)]">{o.receipt_number}</p>
-                  <p className="font-mono text-[11px] text-[var(--pos-muted)]">
-                    Attempt #{o.sync_attempts} {o.last_error ? `· ${o.last_error}` : ""}
-                  </p>
-                </div>
-                <span className="font-mono font-semibold text-[var(--pos-accent)] tabular-nums">
-                  {formatIdr(o.total_amount)}
-                </span>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="rounded-2xl border border-[var(--pos-border)] bg-[var(--pos-surface)] p-6 text-center text-xs text-[var(--pos-muted)]">
-            Semua struk lokal telah tersinkron dan dibersihkan secara aman setelah ACK server.
-          </div>
-        )}
-
-        <form onSubmit={handleExport} className="space-y-3 rounded-2xl border border-[var(--pos-border)] bg-[var(--pos-surface)] p-5 text-xs">
-          <div>
-            <h2 className="text-sm font-semibold text-[var(--pos-ink)]">{m.pos.syncQueue.exportBackupTitle}</h2>
-            <p className="mt-1 text-[var(--pos-muted)]">{m.pos.syncQueue.exportBackupDesc}</p>
-          </div>
-
-          {exportErr ? (
-            <p className="rounded-xl border border-red-500/40 bg-red-500/10 px-3 py-2 text-red-300">{exportErr}</p>
-          ) : null}
-          {exportOk ? (
-            <p className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-emerald-300">
-              {exportOk}
-            </p>
-          ) : null}
-
-          <div className="flex flex-wrap gap-2">
-            <input
-              required
-              maxLength={16}
-              placeholder={m.pos.syncQueue.eoekInputPlaceholder}
-              value={eoek}
-              onChange={(e) => setEoek(e.target.value.toUpperCase())}
-              className="h-11 min-w-60 flex-1 rounded-xl border border-[var(--pos-border-strong)] bg-[var(--pos-bg)] px-3 font-mono text-sm uppercase text-[var(--pos-ink)]"
+          <div className="grid gap-3 sm:grid-cols-3">
+            <PosStatCard
+              label={m.pos.syncQueue.pendingReceipts}
+              value={pos.pendingQueueCount}
+              tone={pos.pendingQueueCount > 0 ? "warning" : "positive"}
+              sublabel={
+                pos.pendingQueueCount === 0
+                  ? "Seluruh struk & shift tersinkron"
+                  : pos.pendingShifts.length > 0
+                    ? `${pos.pendingOrders.length} struk · ${pos.pendingShifts.length} shift menunggu ACK`
+                    : "Menunggu ACK server"
+              }
+              icon={<Receipt className="size-4" aria-hidden />}
             />
-            <button
-              type="submit"
-              className="flex h-11 items-center gap-2 rounded-xl bg-[var(--pos-surface-2)] px-4 font-semibold text-[var(--pos-ink)] hover:border-[var(--pos-accent)]"
-            >
-              <Download className="size-4" aria-hidden />
-              <span>{m.pos.syncQueue.exportBtn}</span>
-            </button>
+
+            <PosStatCard
+              label="Durasi Offline Berjalan"
+              value={`${hoursRounded}j / ${pos.guard.maxHours}j`}
+              tone={pos.guard.quotaNearExpiry || pos.guard.leaseExpired ? "warning" : "default"}
+              sublabel="Batas kuota lease perangkat"
+              icon={<Clock className="size-4" aria-hidden />}
+            />
+
+            <PosStatCard
+              label="Shift Offline Tertutup"
+              value={`${pos.guard.shiftsUsed} / ${pos.guard.maxShifts}`}
+              sublabel="Direset saat sinkronisasi berhasil"
+              icon={<Layers className="size-4" aria-hidden />}
+            />
           </div>
-        </form>
-      </div>
+
+          <PendingSyncOrdersCard orders={pos.pendingOrders} />
+
+          <EmergencyBackupForm
+            eoekLast4={pos.bootstrap?.device.eoek_last4}
+            onExportBackup={pos.exportBackup}
+          />
+        </div>
+      </PosSessionGate>
     </PosAppShell>
   );
 }

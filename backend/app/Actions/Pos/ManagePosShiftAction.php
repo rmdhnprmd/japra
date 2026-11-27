@@ -140,6 +140,8 @@ final class ManagePosShiftAction
             return $shift->fresh(['cashier:id,full_name,staff_id', 'device:id,device_name']);
         });
 
+        $shift?->setAttribute('cashier_name', $shift->cashier?->full_name);
+
         return ['ok' => true, 'shift' => $shift];
     }
 
@@ -340,9 +342,12 @@ final class ManagePosShiftAction
             );
         });
 
+        $freshShift = $shift->fresh(['cashier:id,full_name,staff_id', 'device:id,device_name']);
+        $freshShift?->setAttribute('cashier_name', $freshShift->cashier?->full_name);
+
         return [
             'ok' => true,
-            'shift' => $shift->fresh(['cashier:id,full_name,staff_id', 'device:id,device_name']),
+            'shift' => $freshShift,
             'approval_item_id' => $approvalItemId,
         ];
     }
@@ -408,6 +413,90 @@ final class ManagePosShiftAction
             ->sum('amount') ?? 0);
 
         return round((float) $shift->opening_cash_float + $cashSales + $cashIn - $cashOut - $cashVoids, 4);
+    }
+
+    /**
+     * Finalizes an offline-closed POS shift after its batch orders and voids have been ingested,
+     * recalculating expected closing cash server-side and posting variance GL/shortage claims.
+     *
+     * @param  array<string, mixed>  $shiftData
+     */
+    public function finalizeOfflineClose(
+        Tenant $tenant,
+        Branch $branch,
+        PosDevice $device,
+        PosShift $shift,
+        User $actor,
+        array $shiftData,
+    ): void {
+        if ($shift->status !== 'OPEN') {
+            return;
+        }
+
+        $expectedCash = $this->computeExpectedClosingCash($tenant->id, $shift);
+        $actualCash = isset($shiftData['actual_closing_cash']) && is_numeric($shiftData['actual_closing_cash'])
+            ? round((float) $shiftData['actual_closing_cash'], 4)
+            : $expectedCash;
+        $variance = round($actualCash - $expectedCash, 4);
+        $rawRes = isset($shiftData['variance_resolution']) ? strtoupper((string) $shiftData['variance_resolution']) : 'EXPENSE_OR_OVERAGE';
+        $resolution = in_array($rawRes, ['EXPENSE_OR_OVERAGE', 'STAFF_RECEIVABLE'], true)
+            ? $rawRes
+            : 'EXPENSE_OR_OVERAGE';
+
+        $hasVariance = abs($variance) >= 1.0;
+        $requiresTaEscalation = $hasVariance && $shift->is_cover_shift && ! $actor->isTenantAdmin();
+        $finalStatus = $requiresTaEscalation ? 'EXCEPTION_RAISED' : 'CLOSED';
+        $journalId = null;
+        $claimId = null;
+        $approvalItemId = null;
+
+        if ($hasVariance && $requiresTaEscalation) {
+            $sub = $this->approvalWorkflow->submit($tenant, $actor, $branch, [
+                'subject_type' => 'POS_COVER_SHIFT_VARIANCE',
+                'subject_id' => $shift->id,
+                'subject_reference' => $shift->shift_number ?? substr($shift->id, 0, 8),
+                'subject_summary' => sprintf(
+                    'Offline Cover Shift %s cash variance Rp %s (requested: %s)',
+                    $shift->shift_number ?? '',
+                    number_format($variance, 0, ',', '.'),
+                    $resolution,
+                ),
+                'amount' => abs($variance),
+                'action_payload' => [
+                    'variance' => $variance,
+                    'variance_resolution' => $resolution,
+                    'expected_closing_cash' => $expectedCash,
+                    'actual_closing_cash' => $actualCash,
+                ],
+            ]);
+
+            if ($sub['ok']) {
+                /** @var ApprovalItem $item */
+                $item = $sub['item'];
+                $item->forceFill(['tier_level' => 2, 'status' => 'ESCALATED'])->save();
+                $approvalItemId = $item->id;
+            }
+        } elseif ($hasVariance) {
+            $applied = $this->applyVarianceAccounting($tenant->id, $shift, $actor->id, $variance, $resolution);
+            $journalId = $applied['journal_id'];
+            $claimId = $applied['claim_id'];
+        }
+
+        $shift->forceFill([
+            'status' => $finalStatus,
+            'expected_closing_cash' => number_format($expectedCash, 4, '.', ''),
+            'actual_closing_cash' => number_format($actualCash, 4, '.', ''),
+            'closing_cash_variance' => number_format($variance, 4, '.', ''),
+            'variance_resolution' => $hasVariance ? $resolution : null,
+            'variance_journal_entry_id' => $journalId,
+            'shortage_claim_id' => $claimId,
+            'approval_item_id' => $approvalItemId,
+            'closed_at' => Carbon::parse((string) ($shiftData['closed_at'] ?? now())),
+            'closed_by' => $actor->id,
+            'offline_closed' => true,
+        ])->save();
+
+        $device->forceFill(['last_shift_status' => $finalStatus])->save();
     }
 
     /**

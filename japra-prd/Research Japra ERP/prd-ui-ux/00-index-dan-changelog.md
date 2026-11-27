@@ -1,6 +1,6 @@
 # PRD UI/UX – ERP/POS SaaS Multi-Cabang
 
-**Versi 1.0-rc30** · Status Prasyarat: Gate 3 Terpenuhi; Seluruh 38 Dokumen (24 Modul PRD + Changelog + 12 Modul Tech Stack) Lengkap, Konsisten, & Siap Kunci Gate 1 (Gate 1, 2, 4, 5 Menunggu Validasi Akhir).  
+**Versi 1.0-rc31** · Status Prasyarat: Gate 3 Terpenuhi; Seluruh 39 Dokumen (Indeks + 24 Modul PRD + Changelog + 12 Modul Tech Stack + Gate 1 Sign-Off Brief) Lengkap, Konsisten, & Siap Pengesahan Gate 1 (Gate 1, 2, 4, 5 Menunggu Validasi Akhir).  
 Dokumen ini mengatur arsitektur antarmuka dan pengalaman pengguna (*UI/UX*) untuk sistem ERP/POS SaaS multi-cabang. Sistem mempertahankan seluruh gaya visual, *design system*, komponen, dan tata letak yang sudah ada.
 
 ---
@@ -28,6 +28,10 @@ Urutan dan penomoran gerbang rilis ini merujuk langsung ke **Bab 13.1** ([`09-pr
 
 > [!NOTE]
 > Riwayat pembaruan versi sebelumnya (0.8, 0.9.x, hingga rc1–rc26) tersimpan lengkap di [**`CHANGELOG.md`**](./CHANGELOG.md).
+
+#### Ringkasan Versi 1.0-rc31 (Pelengkapan DDL Gate 1 & Harmonisasi Inkonsistensi Lintas Dokumen)
+* **Pelengkapan DDL Kanonik (`Tech 10`–`11`)**: Menambahkan DDL tabel global/platform (`plans`, `platform_users`, `platform_personal_access_tokens`, `demo_requests`, `public_site_contents`, `platform_audit_logs`), master pihak (`suppliers`, `customers`, `employees`) beserta FK pada header transaksi, tabel detail baris (`branch_transfer_lines`, `purchase_order_lines`, `goods_received_note_lines`, `supplier_bill_lines`, `sales_quotation_lines`, `sales_order_lines`, `sales_invoice_lines`, `credit_note_lines`, `payroll_batch_items`), `personal_access_tokens`, `pos_refunds`, kolom pengayaan `approval_items`, serta DDL `channel_sku_mappings` dan `sales_channel_orders` ([`Tech 10`](../tech-stack/10-skema-database-inti-dan-erd.md), [`Tech 11`](../tech-stack/11-integrasi-sales-channels-observability-dan-katalog-api.md)).
+* **Penyelarasan Spesifikasi & Indeks 39 Dokumen**: Menyamakan format struk offline `OFF-{BRANCH}-{DEVICE}-{SEQ}` ([`Tech 03`](../tech-stack/03-frontend-dan-state-management.md)), mengklarifikasi `ON DELETE CASCADE` (`tenant_id`) vs `ON DELETE SET NULL` pada FK opsional (`users.branch_id`, `employees.branch_id`, `payment_transactions.branch_id`, `activity_logs.branch_id`) ([`Tech 04`](../tech-stack/04-backend-database-orm.md), [`Tech 07`](../tech-stack/07-testing-dan-qa.md)), menyelaraskan `branch_product_stocks.branch_sell_price_override` ([`PRD 05`](./05-alur-inventory-purchasing-finance-payroll.md)), memperjelas keunikan `uq_coa_tenant_code` untuk sub-akun cabang ([`PRD 18`](./18-spesifikasi-halaman-akuntan.md)), menyelaraskan rincian varian sidebar `PRD 20`–`24` dengan papan [`assets/new_japra.pen`](../../assets/new_japra.pen), serta mendaftarkan [`GATE-1-SIGNOFF-BRIEF.md`](../GATE-1-SIGNOFF-BRIEF.md) ke indeks utama.
 
 #### Ringkasan Versi 1.0-rc30 (Penutupan Celah P1 Akuntansi Gate 1 & Pelengkapan 7 Dokumen P2)
 * **Akuntansi Gate 1 & Operasional P1 (`PRD 02`, `04`–`06`, `16`, `18`)**: Melengkapi jurnal detail *Branch Transfer* (3 opsi selisih kurang + *Over-Received* + harga transfer *Moving Average* 0% markup + eliminasi konsolidasi *Due To/Due From*), iuran BPJS porsi perusahaan & PPh 21 *Gross-Up*, pelunasan tunai klaim selisih kasir (`cash-settlement`), saldo awal (*Opening Balance* `3999`) & impor migrasi CSV/XLSX, Multi-UoM & pajak PB1/Service Charge, alur *Refund* lintas shift POS, tab `SPT Pembetulan` (`TAX_RETROACTIVE_AMENDMENT_REQUIRED`), prorata & PPN tagihan SaaS, *Transfer Ownership*, dan rute `Profile > Security`.
@@ -128,10 +132,11 @@ Dokumen PRD ini tersusun dalam 24 modul modular untuk memudahkan navigasi teknis
 
 ---
 
-### Dokumen Pendamping Arsitektur & Tech Stack
+### Dokumen Pendamping Arsitektur, Tech Stack, & Pengesahan Gate 1
 
-Spesifikasi teknis implementasi backend, frontend, skema basis data, dan infrastruktur tersimpan di folder [`../tech-stack/`](../tech-stack/):
+Spesifikasi teknis implementasi backend, frontend, skema basis data, infrastruktur, serta lembar pengesahan formal tersimpan di:
 
+* [**Gate 1 Sign-Off Brief (Validasi Akuntansi, Pajak, & UU PDP)**](../GATE-1-SIGNOFF-BRIEF.md)
 * [**00. Indeks & Arsitektur Monorepo**](../tech-stack/00-Tech%20Stack%20%26%20Arsitektur%20Monorepo%20%E2%80%93%20JapraERP.md)
 * [**01. Ringkasan Eksekutif Tech Stack**](../tech-stack/01-ringkasan-tech-stack.md)
 * [**02. Struktur Monorepo & Kontrak API (PHP ↔ TS)**](../tech-stack/02-struktur-monorepo-dan-kontrak-api.md)

@@ -1,95 +1,168 @@
 "use client";
 
+import { usePosSession } from "@/lib/pos/PosSessionContext";
+import { cn } from "@japra/ui";
+import { LogOut, Unlock } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { PinKeypadGrid } from "./PinKeypadGrid";
+import { getActorInitials } from "./shell/posFormatters";
+import { PosAlert, PosButton, PosModal } from "./ui";
 import { usePosMessages } from "./usePosLocale";
-import { Lock, LogOut } from "lucide-react";
-import { useState, type FormEvent } from "react";
 
-interface IdleLockOverlayProps {
-  cashierName: string;
-  hasLocalVerifier: boolean;
-  onUnlock: (pin: string) => Promise<{ ok: boolean; error?: string }>;
-  onSwitchCashier: () => Promise<void>;
-}
+const PIN_SLOTS = [0, 1, 2, 3, 4, 5];
 
-export function IdleLockOverlay({
-  cashierName,
-  hasLocalVerifier,
-  onUnlock,
-  onSwitchCashier,
-}: IdleLockOverlayProps) {
+export function IdleLockOverlay() {
+  const pos = usePosSession();
   const m = usePosMessages();
   const [pin, setPin] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [shake, setShake] = useState(false);
 
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault();
-    setBusy(true);
+  const actorName = pos.bootstrap?.actor.full_name ?? "Kasir POS";
+  const staffId = pos.bootstrap?.actor.staff_id ?? (pos.bootstrap?.actor.roles.join(", ") || "-");
+
+  const submitPin = useCallback(
+    async (pinValue: string) => {
+      if (pinValue.length !== 6 || busy) return;
+      setBusy(true);
+      setError(null);
+      const res = await pos.unlockTerminal(pinValue);
+      setBusy(false);
+      if (!res.ok) {
+        setError(res.error ?? "PIN POS 6-digit tidak valid.");
+        setShake(true);
+        window.setTimeout(() => {
+          setShake(false);
+          setPin("");
+        }, 360);
+      }
+    },
+    [busy, pos],
+  );
+
+  const appendDigit = useCallback(
+    (digit: string) => {
+      if (busy) return;
+      setPin((prev) => {
+        if (prev.length >= 6) return prev;
+        const next = `${prev}${digit}`;
+        if (next.length === 6) {
+          void submitPin(next);
+        }
+        return next;
+      });
+    },
+    [busy, submitPin],
+  );
+
+  const handleBackspace = useCallback(() => {
+    if (busy) return;
     setError(null);
-    const res = await onUnlock(pin);
-    setBusy(false);
-    if (!res.ok) {
-      setError(res.error ?? "PIN POS tidak sesuai.");
-      setPin("");
+    setPin((prev) => prev.slice(0, -1));
+  }, [busy]);
+
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (/^[0-9]$/.test(e.key)) {
+        e.preventDefault();
+        appendDigit(e.key);
+      } else if (e.key === "Backspace") {
+        e.preventDefault();
+        handleBackspace();
+      } else if (e.key === "Enter" && pin.length === 6) {
+        e.preventDefault();
+        void submitPin(pin);
+      }
     }
-  }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [appendDigit, handleBackspace, pin, submitPin]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-sm rounded-2xl border border-[var(--pos-border-strong)] bg-[var(--pos-surface)] p-6 shadow-2xl">
-        <div className="flex items-center gap-3">
-          <div className="flex size-11 items-center justify-center rounded-xl bg-[var(--pos-surface-2)] text-[var(--pos-accent)]">
-            <Lock className="size-5" aria-hidden />
-          </div>
-          <div>
-            <h2 className="text-base font-semibold text-[var(--pos-ink)]">{m.pos.lockModal.title}</h2>
-            <p className="text-xs text-[var(--pos-muted)]">{cashierName}</p>
-          </div>
+    <PosModal
+      open
+      dismissible={false}
+      ariaLabel={m.pos.lockModal.title}
+      maxWidthClassName="max-w-sm"
+    >
+      <div className="space-y-4 text-center">
+        <div className="mx-auto flex size-14 items-center justify-center rounded-full bg-contrast font-display text-base font-extrabold text-contrast-ink shadow-sm">
+          {getActorInitials(actorName)}
         </div>
 
-        <p className="mt-3 text-xs text-[var(--pos-muted)]">{m.pos.lockModal.subtitle}</p>
-        {!hasLocalVerifier ? (
-          <p className="mt-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-300">
-            Verifier PBKDF2 offline belum tersedia di perangkat ini; memerlukan koneksi online atau Ganti Kasir.
-          </p>
+        <div>
+          <h2 className="font-display text-lg font-bold text-ink">{m.pos.lockModal.title}</h2>
+          <p className="mt-0.5 text-xs font-semibold text-ink">{actorName}</p>
+          <p className="font-mono text-[11px] text-muted">{staffId}</p>
+        </div>
+
+        {!pos.isOnline && !pos.actorHasPinVerifier ? (
+          <PosAlert tone="warning" className="text-left">
+            Verifier PIN lokal belum tersimpan. Hubungkan internet untuk membuka kunci terminal.
+          </PosAlert>
         ) : null}
 
         {error ? (
-          <p className="mt-3 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-300">
+          <PosAlert tone="danger" className="text-left">
             {error}
-          </p>
+          </PosAlert>
         ) : null}
 
-        <form onSubmit={handleSubmit} className="mt-4 space-y-3">
-          <input
-            type="password"
-            inputMode="numeric"
-            maxLength={6}
-            required
-            autoFocus
-            placeholder={m.pos.lockModal.pinPlaceholder}
-            value={pin}
-            onChange={(e) => setPin(e.target.value)}
-            className="h-12 w-full rounded-xl border border-[var(--pos-border-strong)] bg-[var(--pos-bg)] px-4 text-center font-mono text-lg tracking-[0.4em] text-[var(--pos-ink)]"
-          />
-          <button
-            type="submit"
-            disabled={busy || pin.trim().length !== 6}
-            className="h-11 w-full rounded-xl bg-[var(--pos-accent)] text-sm font-semibold text-[var(--pos-accent-ink)] disabled:opacity-50"
+        <div
+          aria-label={`Masukkan PIN POS, ${pin.length} dari 6 digit terisi`}
+          className={cn("flex justify-center gap-2.5 py-2", shake && "pos-pin-shake")}
+        >
+          {PIN_SLOTS.map((slot) => {
+            const filled = slot < pin.length;
+            return (
+              <span
+                key={slot}
+                className={cn(
+                  "flex size-4 items-center justify-center rounded-full border transition duration-150",
+                  filled
+                    ? "scale-110 border-accent bg-accent"
+                    : "border-line-strong bg-surface-2",
+                )}
+              />
+            );
+          })}
+        </div>
+
+        <PinKeypadGrid
+          disabled={busy || (!pos.isOnline && !pos.actorHasPinVerifier)}
+          onDigit={appendDigit}
+          onBackspace={handleBackspace}
+          onClear={() => {
+            setError(null);
+            setPin("");
+          }}
+        />
+
+        <div className="space-y-2 pt-1">
+          <PosButton
+            variant="contrast"
+            size="lg"
+            loading={busy}
+            disabled={pin.length < 6 || (!pos.isOnline && !pos.actorHasPinVerifier)}
+            leftIcon={<Unlock className="size-4" aria-hidden />}
+            onClick={() => void submitPin(pin)}
+            className="w-full"
           >
             {m.pos.lockModal.unlockBtn}
-          </button>
-        </form>
+          </PosButton>
 
-        <button
-          type="button"
-          onClick={() => void onSwitchCashier()}
-          className="mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-[var(--pos-border)] text-xs font-medium text-[var(--pos-muted)] hover:text-[var(--pos-ink)]"
-        >
-          <LogOut className="size-4" aria-hidden />
-          <span>{m.pos.lockModal.switchUserBtn}</span>
-        </button>
+          <PosButton
+            variant="ghost"
+            size="sm"
+            leftIcon={<LogOut className="size-3.5" aria-hidden />}
+            onClick={() => void pos.switchCashier()}
+            className="w-full"
+          >
+            {m.pos.lockModal.switchUserBtn}
+          </PosButton>
+        </div>
       </div>
-    </div>
+    </PosModal>
   );
 }

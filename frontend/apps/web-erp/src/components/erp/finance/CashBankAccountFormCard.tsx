@@ -42,7 +42,7 @@ export function CashBankAccountFormCard({
       <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
         <input
           required
-          placeholder="Account Name (e.g. BCA Cabang)"
+          placeholder="Account Name (e.g., BCA Branch Account)"
           value={accName}
           onChange={(e) => setAccName(e.target.value)}
           className="rounded-lg border border-line-strong bg-bg px-3 py-2 text-xs text-ink"

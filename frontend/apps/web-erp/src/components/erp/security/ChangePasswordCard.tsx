@@ -30,12 +30,12 @@ export function ChangePasswordCard({
         new_password: newPassword,
       });
       if (!res.ok) {
-        onError(res.data, "Gagal mengubah kata sandi.");
+        onError(res.data, "Failed to update password.");
         return;
       }
       setCurPassword("");
       setNewPassword("");
-      await onSuccess("Kata sandi akun berhasil diperbarui.");
+      await onSuccess("Updated account password.");
     });
   }
 
@@ -43,15 +43,15 @@ export function ChangePasswordCard({
     <form onSubmit={handleSubmit} className="space-y-3 rounded-2xl border border-line bg-surface p-5">
       <h2 className="flex items-center gap-2 font-display text-sm font-semibold text-ink">
         <Lock className="size-4 text-accent" aria-hidden />
-        <span>Ubah Kata Sandi</span>
+        <span>Change Password</span>
       </h2>
       <p className="text-xs text-muted">
         {isTenantAdmin
-          ? "Admin/Co-Admin wajib minimal 10 karakter (huruf besar, huruf kecil, angka, dan simbol)."
-          : "Staf cabang wajib minimal 8 karakter alfanumerik (huruf dan angka)."}
+          ? "Admin and Co-Admin passwords require at least 10 characters, including uppercase, lowercase, a number, and a symbol."
+          : "Branch staff passwords require at least 8 alphanumeric characters (letters and numbers)."}
       </p>
       <div>
-        <label className="mb-1 block text-[11px] text-muted">Kata Sandi Saat Ini</label>
+        <label className="mb-1 block text-[11px] text-muted">Current Password</label>
         <input
           type="password"
           required
@@ -61,7 +61,7 @@ export function ChangePasswordCard({
         />
       </div>
       <div>
-        <label className="mb-1 block text-[11px] text-muted">Kata Sandi Baru</label>
+        <label className="mb-1 block text-[11px] text-muted">New Password</label>
         <input
           type="password"
           required
@@ -75,7 +75,7 @@ export function ChangePasswordCard({
         disabled={isPending}
         className="inline-flex min-h-9 items-center rounded-lg bg-[var(--cta-bg)] px-4 text-xs font-semibold text-[var(--cta-ink)] disabled:opacity-50"
       >
-        Simpan Kata Sandi
+        Save Password
       </button>
     </form>
   );

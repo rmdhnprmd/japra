@@ -7,6 +7,7 @@ namespace App\Services\Pos;
 use App\Enums\SecurityAuditEventType;
 use App\Models\AccountingPeriod;
 use App\Models\Branch;
+use App\Models\BranchProductStock;
 use App\Models\JournalEntry;
 use App\Models\PosOrder;
 use App\Models\PosOrderLine;
@@ -163,6 +164,115 @@ final class PosStockAndLedgerHelper
     }
 
     /**
+     * Resolves authoritative branch catalog unit price for a product and UoM.
+     */
+    public function resolveCatalogUnitPrice(Branch $branch, Product $product, string $uomName, float $conversion): float
+    {
+        $branchOverride = BranchProductStock::query()
+            ->where('tenant_id', $branch->tenant_id)
+            ->where('branch_id', $branch->id)
+            ->where('product_id', $product->id)
+            ->value('branch_sell_price_override');
+
+        $baseSellPrice = $branchOverride !== null
+            ? (float) $branchOverride
+            : (float) $product->default_sell_price;
+
+        if (strcasecmp($uomName, $product->base_uom) !== 0) {
+            $uomRow = $product->uoms->first(
+                static fn (ProductUom $u): bool => strcasecmp($u->uom_name, $uomName) === 0,
+            );
+            if ($uomRow !== null && $uomRow->sell_price_override !== null) {
+                return round((float) $uomRow->sell_price_override, 4);
+            }
+            if ($conversion > 0.0 && abs($conversion - 1.0) > 0.0001) {
+                return round($baseSellPrice * $conversion, 4);
+            }
+        }
+
+        return round($baseSellPrice, 4);
+    }
+
+    /**
+     * Resolves authoritative tax rate (decimal 0..1) from product and branch tax scheme.
+     */
+    public function resolveEffectiveTaxRate(Branch $branch, Product $product): float
+    {
+        $branchTaxRate = match ($branch->tax_scheme) {
+            'PB1' => 0.10,
+            'PPN' => 0.11,
+            default => 0.0,
+        };
+        if ($branch->tax_scheme === 'NONE') {
+            return 0.0;
+        }
+
+        $rawRate = (float) $product->tax_rate;
+        $normalized = $rawRate > 1.0 ? round($rawRate / 100.0, 4) : $rawRate;
+
+        return $normalized > 0.0 ? $normalized : $branchTaxRate;
+    }
+
+    /**
+     * Computes authoritative subtotal, discounts, service charge, tax, and grand total matching `@japra/shared`.
+     *
+     * @param  list<array{qty: float, unit_price: float, tax_rate: float, discount_amount: float}>  $lines
+     * @return array{subtotal_amount: float, line_discount_total: float, cart_discount_total: float, discount_amount: float, service_charge_amount: float, tax_amount: float, total_amount: float}
+     */
+    public function computeOrderTotals(Branch $branch, array $lines, float $cartDiscountAmount = 0.0): array
+    {
+        $grossSubtotal = 0.0;
+        $lineDiscountTotal = 0.0;
+        $weightedTax = 0.0;
+
+        foreach ($lines as $line) {
+            $lineGross = round((float) $line['qty'] * (float) $line['unit_price']);
+            $lineDisc = min($lineGross, max(0.0, round((float) ($line['discount_amount'] ?? 0))));
+            $lineNet = max(0.0, $lineGross - $lineDisc);
+            $rawRate = (float) ($line['tax_rate'] ?? 0.0);
+            $rate = $rawRate > 1.0 ? $rawRate / 100.0 : max(0.0, $rawRate);
+
+            $grossSubtotal += $lineGross;
+            $lineDiscountTotal += $lineDisc;
+            $weightedTax += $lineNet * $rate;
+        }
+
+        $afterLineDisc = max(0.0, $grossSubtotal - $lineDiscountTotal);
+        $cartDiscountTotal = min($afterLineDisc, max(0.0, round($cartDiscountAmount)));
+        $netBaseAmount = max(0.0, $afterLineDisc - $cartDiscountTotal);
+
+        $branchTaxRate = match ($branch->tax_scheme) {
+            'PB1' => 0.10,
+            'PPN' => 0.11,
+            default => 0.0,
+        };
+        $effectiveTaxRate = $afterLineDisc > 0.0 ? ($weightedTax / $afterLineDisc) : $branchTaxRate;
+        $serviceRate = max(0.0, (float) ($branch->service_charge_rate ?? 0.0));
+
+        if ($branch->is_tax_inclusive) {
+            $divisor = (1.0 + $serviceRate) * (1.0 + $effectiveTaxRate);
+            $netBase = $divisor > 0.0 ? ($netBaseAmount / $divisor) : $netBaseAmount;
+            $serviceChargeAmount = round($netBase * $serviceRate);
+            $taxAmount = max(0.0, $netBaseAmount - round($netBase) - $serviceChargeAmount);
+            $totalAmount = $netBaseAmount;
+        } else {
+            $serviceChargeAmount = round($netBaseAmount * $serviceRate);
+            $taxAmount = round(($netBaseAmount + $serviceChargeAmount) * $effectiveTaxRate);
+            $totalAmount = $netBaseAmount + $serviceChargeAmount + $taxAmount;
+        }
+
+        return [
+            'subtotal_amount' => round($grossSubtotal, 4),
+            'line_discount_total' => round($lineDiscountTotal, 4),
+            'cart_discount_total' => round($cartDiscountTotal, 4),
+            'discount_amount' => round($lineDiscountTotal + $cartDiscountTotal, 4),
+            'service_charge_amount' => round($serviceChargeAmount, 4),
+            'tax_amount' => round($taxAmount, 4),
+            'total_amount' => round($totalAmount, 4),
+        ];
+    }
+
+    /**
      * Inserts immutable `pos_orders`, `pos_order_lines`, stock deductions (allowing negative stock),
      * concurrent Stock Opname review triggers, and balanced GL JournalEntry.
      *
@@ -174,7 +284,8 @@ final class PosStockAndLedgerHelper
      *   unit_price_snapshot: float,
      *   tax_rate_snapshot: float,
      *   discount_amount: float,
-     *   line_total: float
+     *   line_total: float,
+     *   note?: ?string
      * }>  $resolvedLines
      * @param  array<string, mixed>  $orderMeta
      * @return array{order: PosOrder, journal: JournalEntry, negative_stock_skus: list<string>, concurrent_opname_count: int}
@@ -199,7 +310,13 @@ final class PosStockAndLedgerHelper
         $serviceCharge = round((float) ($orderMeta['service_charge_amount'] ?? 0), 4);
         $totalAmount = round((float) $orderMeta['total_amount'], 4);
         $feeAmount = round((float) ($orderMeta['fee_amount'] ?? 0), 4);
-        $paymentMethod = strtoupper((string) ($orderMeta['payment_method'] ?? 'CASH'));
+        $rawMethod = strtoupper(trim((string) ($orderMeta['payment_method'] ?? 'CASH')));
+        $paymentMethod = match ($rawMethod) {
+            'CASH', 'QRIS', 'CARD', 'DEBIT_CARD', 'TRANSFER', 'EWALLET', 'SPLIT' => $rawMethod,
+            'DEBIT' => 'DEBIT_CARD',
+            'BANK_TRANSFER' => 'TRANSFER',
+            default => 'CASH',
+        };
 
         $resolvedPeriod = $this->resolvePostingDate($tenantId, $branch->id, $txTime);
         $postingDate = $resolvedPeriod['posting_date'];
@@ -252,6 +369,9 @@ final class PosStockAndLedgerHelper
                 'cogs_unit_cost' => number_format($unitCost, 4, '.', ''),
                 'discount_amount' => number_format((float) ($line['discount_amount'] ?? 0), 4, '.', ''),
                 'line_total' => number_format((float) $line['line_total'], 4, '.', ''),
+                'note' => isset($line['note']) && is_string($line['note']) && trim($line['note']) !== ''
+                    ? mb_substr(trim($line['note']), 0, 160)
+                    : null,
                 'is_sample_data' => false,
             ];
         }

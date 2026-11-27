@@ -31,6 +31,9 @@ class GoodsReceivedNote extends Model
         'notes',
         'received_by',
         'received_at',
+        'reversed_by',
+        'reversed_at',
+        'reversal_reason',
         'is_sample_data',
     ];
 
@@ -44,6 +47,7 @@ class GoodsReceivedNote extends Model
     {
         return [
             'received_at' => 'datetime',
+            'reversed_at' => 'datetime',
             'is_sample_data' => 'boolean',
         ];
     }
@@ -61,6 +65,11 @@ class GoodsReceivedNote extends Model
     public function receiver(): BelongsTo
     {
         return $this->belongsTo(User::class, 'received_by');
+    }
+
+    public function reverser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'reversed_by');
     }
 
     public function lines(): HasMany

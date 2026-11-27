@@ -40,7 +40,7 @@ export function MoveMemberPanel({
       });
 
       if (!res.ok) {
-        onError(res.data, "Mutasi cabang ditolak.");
+        onError(res.data, "Branch transfer rejected.");
         return;
       }
 
@@ -52,16 +52,16 @@ export function MoveMemberPanel({
     <form onSubmit={handleSubmit} className="space-y-4 rounded-2xl border border-accent/60 bg-surface p-5">
       <div className="flex items-center justify-between">
         <h2 className="font-display text-base font-semibold text-ink">
-          Mutasi Cabang: {preview.member.full_name}
+          Transfer Branch: {preview.member.full_name}
         </h2>
         <button type="button" onClick={onClose} className="text-xs text-muted hover:text-ink">
-          Batal
+          Cancel
         </button>
       </div>
 
       {!preview.can_move ? (
         <div className="space-y-2 rounded-xl border border-danger-border bg-danger-soft p-4 text-xs text-danger-ink">
-          <p className="font-semibold">Pre-Check Guard Memblokir Mutasi:</p>
+          <p className="font-semibold">Pre-Check Guard Blocked Transfer:</p>
           {preview.blockers.map((b, i) => (
             <p key={i}>
               <span className="font-mono font-semibold">{b.code}</span> — {b.message}
@@ -72,24 +72,24 @@ export function MoveMemberPanel({
         <>
           <div className="rounded-xl border border-line bg-bg/60 p-3.5 text-xs text-muted">
             <p>
-              Cabang asal: <strong className="text-ink">{preview.member.origin_branch_name ?? "HQ"}</strong>
+              Origin branch: <strong className="text-ink">{preview.member.origin_branch_name ?? "HQ"}</strong>
             </p>
             <p className="mt-1">
-              Pengalihan draf/antrean tertunda ({preview.reassignment_preview.pending_submissions_count} item) →{" "}
-              <span className="font-mono text-ink">{preview.reassignment_preview.reassigned_to}</span>. Sesi
-              pengguna lama akan dicabut otomatis (`context_version++`).
+              Pending drafts and submissions ({preview.reassignment_preview.pending_submissions_count} items) transfer to{" "}
+              <span className="font-mono text-ink">{preview.reassignment_preview.reassigned_to}</span>. Previous
+              user sessions revoke automatically.
             </p>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-[11px] text-muted">Cabang Tujuan</label>
+              <label className="mb-1 block text-[11px] text-muted">Destination Branch</label>
               <select
                 required
                 value={destBranchId}
                 onChange={(e) => setDestBranchId(e.target.value)}
                 className="w-full rounded-lg border border-line-strong bg-bg px-3 py-2 text-xs text-ink"
               >
-                <option value="">Pilih cabang tujuan...</option>
+                <option value="">Select destination branch...</option>
                 {branches
                   .filter((b) => b.id !== preview.member.origin_branch_id)
                   .map((b) => (
@@ -100,7 +100,7 @@ export function MoveMemberPanel({
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-[11px] text-muted">Konfirmasi PIN Online Tenant Admin</label>
+              <label className="mb-1 block text-[11px] text-muted">Confirm Tenant Admin Online PIN</label>
               <input
                 type="password"
                 required
@@ -108,7 +108,7 @@ export function MoveMemberPanel({
                 maxLength={8}
                 value={onlinePin}
                 onChange={(e) => setOnlinePin(e.target.value.replace(/\D/g, ""))}
-                placeholder="PIN 6-digit"
+                placeholder="6-digit PIN"
                 className="w-full rounded-lg border border-line-strong bg-bg px-3 py-2 font-mono text-xs text-ink"
               />
             </div>
@@ -119,7 +119,7 @@ export function MoveMemberPanel({
             className="inline-flex min-h-9 items-center gap-2 rounded-lg bg-[var(--cta-bg)] px-4 text-xs font-semibold text-[var(--cta-ink)] disabled:opacity-50"
           >
             <ArrowRightLeft className="size-3.5" aria-hidden />
-            <span>Eksekusi Mutasi Cabang</span>
+            <span>Confirm Branch Transfer</span>
           </button>
         </>
       )}

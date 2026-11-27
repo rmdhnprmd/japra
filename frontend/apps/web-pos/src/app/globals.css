@@ -1,50 +1,8 @@
 @import "tailwindcss";
+@source "../../../../packages/ui/src";
 
-:root {
-  --pos-bg: #0b0f14;
-  --pos-surface: #131922;
-  --pos-surface-2: #1b2330;
-  --pos-border: #263244;
-  --pos-border-strong: #36475f;
-  --pos-ink: #f4f6f8;
-  --pos-muted: #9aa6b8;
-  --pos-accent: #10b981;
-  --pos-accent-ink: #052e16;
-  --pos-amber: #f59e0b;
-  --pos-danger: #ef4444;
-}
+@custom-variant dark (&:where(.dark, .dark *));
 
-body {
-  background-color: var(--pos-bg);
-  color: var(--pos-ink);
-  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
-}
-
-.tabular-nums {
-  font-variant-numeric: tabular-nums;
-}
-
-@media print {
-  @page {
-    size: 58mm auto;
-    margin: 2mm;
-  }
-
-  body {
-    background: #ffffff !important;
-    color: #000000 !important;
-  }
-
-  .no-print {
-    display: none !important;
-  }
-
-  .print-only-sheet {
-    display: block !important;
-    width: 54mm;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    font-size: 11px;
-    line-height: 1.35;
-    color: #000000;
-  }
-}
+@import "../styles/tokens.css";
+@import "../styles/base.css";
+@import "../styles/overlays.css";

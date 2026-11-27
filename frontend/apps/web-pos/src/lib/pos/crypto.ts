@@ -2,6 +2,11 @@ import type { PosPinVerifierDto } from "@japra/api-contract";
 import { getSecurityState, setSecurityState } from "./indexedDb";
 
 const DPOP_KEYPAIR_STATE_KEY = "dpop_ecdsa_p256_keypair";
+let dpopClockOffsetMs = 0;
+
+export function setDpopClockOffsetMs(offsetMs: number): void {
+  dpopClockOffsetMs = Number.isFinite(offsetMs) ? offsetMs : 0;
+}
 
 function bytesToBase64(bytes: Uint8Array): string {
   let binary = "";
@@ -83,7 +88,7 @@ export async function buildDpopHeader(
   const { keyPair } = await ensureDeviceEcdsaKeypair();
   if (!keyPair?.privateKey) return null;
 
-  const ts = Math.floor(Date.now() / 1000);
+  const ts = Math.floor((Date.now() + dpopClockOffsetMs) / 1000);
   const cleanPath = path.startsWith("/") ? path : `/${path}`;
   const canonical = `${method.toUpperCase()}|${cleanPath}|${deviceId}|${ts}`;
   const sigBuf = await crypto.subtle.sign(

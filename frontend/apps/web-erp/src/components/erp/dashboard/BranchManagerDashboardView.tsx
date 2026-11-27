@@ -13,7 +13,7 @@ export function BranchManagerDashboardView({ summary }: BranchManagerDashboardVi
     <>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <div className="rounded-2xl border border-line bg-surface p-4">
-          <p className="font-mono text-[10.5px] uppercase tracking-wider text-muted">Penjualan Hari Ini</p>
+          <p className="font-mono text-[10.5px] uppercase tracking-wider text-muted">Today&apos;s Sales</p>
           <p className="mt-2 font-display text-xl font-semibold text-ink">
             {formatIdr(summary.kpis.today_sales_gross)}
           </p>
@@ -24,28 +24,28 @@ export function BranchManagerDashboardView({ summary }: BranchManagerDashboardVi
           href="/approvals"
           className="rounded-2xl border border-line bg-surface p-4 transition hover:border-accent/60"
         >
-          <p className="font-mono text-[10.5px] uppercase tracking-wider text-muted">Approval Cabang Pending</p>
+          <p className="font-mono text-[10.5px] uppercase tracking-wider text-muted">Pending Branch Approvals</p>
           <p className="mt-2 font-display text-2xl font-semibold text-ink">
             {summary.kpis.branch_pending_approvals}
           </p>
-          <p className="mt-1 font-mono text-[11px] text-muted">Primary DB · Nol Payroll PII</p>
+          <p className="mt-1 font-mono text-[11px] text-muted">Primary DB · Zero Payroll PII</p>
         </Link>
 
         <div className="rounded-2xl border border-line bg-surface p-4">
-          <p className="font-mono text-[10.5px] uppercase tracking-wider text-muted">Stok Kritis</p>
+          <p className="font-mono text-[10.5px] uppercase tracking-wider text-muted">Critical Stock</p>
           <p className="mt-2 font-display text-2xl font-semibold text-ink">{summary.kpis.critical_stock_count}</p>
-          <p className="mt-1 font-mono text-[11px] text-muted">Di bawah titik reorder</p>
+          <p className="mt-1 font-mono text-[11px] text-muted">Below reorder point</p>
         </div>
 
         <div className="rounded-2xl border border-line bg-surface p-4">
-          <p className="font-mono text-[10.5px] uppercase tracking-wider text-muted">Selisih Kas Shift Terakhir</p>
+          <p className="font-mono text-[10.5px] uppercase tracking-wider text-muted">Last Shift Cash Variance</p>
           <p className="mt-2 font-display text-xl font-semibold text-ink">
             {summary.kpis.last_shift_cash_variance !== null
               ? formatIdr(summary.kpis.last_shift_cash_variance)
-              : "Belum ada shift"}
+              : "No shifts yet"}
           </p>
           <p className="mt-1 font-mono text-[11px] text-muted">
-            Failed sync POS: {summary.kpis.pos_failed_sync_count}
+            Failed POS syncs: {summary.kpis.pos_failed_sync_count}
           </p>
         </div>
 
@@ -56,14 +56,14 @@ export function BranchManagerDashboardView({ summary }: BranchManagerDashboardVi
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <p className="font-mono text-[10.5px] uppercase tracking-wider text-muted">
-                Operasional Staf Cabang (Nol Data Gaji)
+                Branch Staff Operations (No Salary Data)
               </p>
               <p className="mt-1 font-display text-lg font-semibold text-ink">
-                {summary.kpis.active_staff_count ?? 0} staf aktif ·{" "}
-                {summary.kpis.pending_leave_requests_count ?? 0} cuti menunggu
+                {summary.kpis.active_staff_count ?? 0} active staff ·{" "}
+                {summary.kpis.pending_leave_requests_count ?? 0} pending leave requests
               </p>
             </div>
-            <span className="font-mono text-[11px] text-accent">Buka HR Operasional →</span>
+            <span className="font-mono text-[11px] text-accent">Open Operational HR →</span>
           </div>
         </Link>
 
@@ -74,20 +74,20 @@ export function BranchManagerDashboardView({ summary }: BranchManagerDashboardVi
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <p className="font-mono text-[10.5px] uppercase tracking-wider text-muted">
-                POS Hub &amp; Cover Shift Manajer
+                POS Hub &amp; Manager Shift Cover
               </p>
               <p className="mt-1 font-display text-lg font-semibold text-ink">
-                Sync gagal: {summary.kpis.pos_failed_sync_count} · Terminal &amp; Anomali
+                Failed syncs: {summary.kpis.pos_failed_sync_count} · Terminals &amp; Anomalies
               </p>
             </div>
-            <span className="font-mono text-[11px] text-accent">Kelola POS Cabang →</span>
+            <span className="font-mono text-[11px] text-accent">Manage Branch POS →</span>
           </div>
         </Link>
       </div>
 
       {summary.critical_stock_items.length > 0 ? (
         <section className="rounded-2xl border border-line bg-surface p-5">
-          <h2 className="font-display text-sm font-semibold text-ink">Daftar Stok Kritis Cabang</h2>
+          <h2 className="font-display text-sm font-semibold text-ink">Branch Critical Stock</h2>
           <div className="mt-3 divide-y divide-line text-xs">
             {summary.critical_stock_items.map((item) => (
               <div key={item.product_id} className="flex items-center justify-between py-2">

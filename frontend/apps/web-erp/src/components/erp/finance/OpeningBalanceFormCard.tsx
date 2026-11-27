@@ -15,7 +15,7 @@ export function OpeningBalanceFormCard({
   onSubmit,
 }: OpeningBalanceFormCardProps) {
   const [postingDate, setPostingDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [obDescription, setObDescription] = useState("Saldo Awal Cabang");
+  const [obDescription, setObDescription] = useState("Branch Opening Balance");
   const [obCoaCode, setObCoaCode] = useState("1101");
   const [obDebit, setObDebit] = useState("10000000");
   const [obCredit, setObCredit] = useState("0");
@@ -94,7 +94,7 @@ export function OpeningBalanceFormCard({
           rows={2}
           value={csvContent}
           onChange={(e) => setCsvContent(e.target.value)}
-          placeholder={"Optional CSV: code,debit,credit,memo\n1101,5000000,0,Kas Awal"}
+          placeholder={"Optional CSV: code,debit,credit,memo\n1101,5000000,0,Opening Cash"}
           className="rounded-lg border border-line-strong bg-bg px-3 py-2 font-mono text-[11px] text-ink sm:col-span-2"
         />
       </div>

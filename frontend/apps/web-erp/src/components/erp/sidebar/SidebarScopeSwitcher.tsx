@@ -46,7 +46,7 @@ export function SidebarScopeSwitcher({
   }
 
   return (
-    <div className="border-b border-line px-3 py-2.5">
+    <div className="px-3 py-2.5">
       {showContextSelector ? (
         <>
           <label htmlFor="erp-context-switcher" className="sr-only">

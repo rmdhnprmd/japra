@@ -5,16 +5,16 @@ export const ABOUT = {
   title: "Building the operating system for multi-branch business.",
   introLead: "builds JapraERP—the unified ERP and POS platform for growing multi-branch networks.",
   vision:
-    "To become the primary operating system for multi-branch retail, distribution, and manufacturing networks across Southeast Asia.",
+    "Become the operating system for multi-branch retail, distribution, and manufacturing across Southeast Asia.",
   missions: [
-    "Deliver enterprise-grade operations software without the cost or burden of on-premise servers.",
+    "Deliver enterprise operations software without the cost or burden of on-premise servers.",
     "Maintain financial transparency and tax compliance through verified double-entry bookkeeping.",
-    "Protect every company's data privacy through full encryption and strict tenant isolation.",
+    "Protect every company's privacy with full encryption and strict tenant isolation.",
   ],
   milestones: [
     {
       code: "FOUNDATION",
-      body: "Designed a unified system core connecting storefront checkout and double-entry accounting in one flow.",
+      body: "Built one core connecting storefront checkout and double-entry accounting.",
     },
     {
       code: "ARCHITECTURE",

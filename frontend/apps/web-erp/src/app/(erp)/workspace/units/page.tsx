@@ -4,6 +4,7 @@ import type { UnitsIndexResponseDto } from "@japra/api-contract";
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { ErpFeedbackAlerts } from "@/components/erp/shared/ErpFeedbackAlerts";
 import { ErpPageHeader } from "@/components/erp/shared/ErpPageHeader";
+import { ErpRouteGuard } from "@/components/erp/shared/ErpRouteGuard";
 import { useErpFeedback } from "@/components/erp/shared/useErpFeedback";
 import { CreateBranchForm } from "@/components/erp/units/CreateBranchForm";
 import { CreateUnitForm } from "@/components/erp/units/CreateUnitForm";
@@ -16,7 +17,7 @@ import {
   updateBusinessUnit,
 } from "@/lib/workspace/workspaceClient";
 
-export default function UnitsAndBranchesPage() {
+function UnitsAndBranchesContent() {
   const { refreshContext } = useWorkspaceContext();
   const feedback = useErpFeedback();
   const [data, setData] = useState<UnitsIndexResponseDto | null>(null);
@@ -30,7 +31,7 @@ export default function UnitsAndBranchesPage() {
     if (res.ok) {
       setData(res.data);
     } else {
-      handleApiError(res.data, "Gagal memuat data unit & cabang.");
+      handleApiError(res.data, "Failed to load business units and branches.");
     }
     setLoading(false);
   }, [handleApiError]);
@@ -43,7 +44,7 @@ export default function UnitsAndBranchesPage() {
       if (res.ok) {
         setData(res.data);
       } else {
-        handleApiError(res.data, "Gagal memuat data unit & cabang.");
+        handleApiError(res.data, "Failed to load business units and branches.");
       }
       setLoading(false);
     })();
@@ -57,11 +58,11 @@ export default function UnitsAndBranchesPage() {
     startTransition(async () => {
       const res = await updateBusinessUnit(unitId, { status: nextStatus });
       if (!res.ok) {
-        feedback.handleApiError(res.data, "Gagal mengubah status unit bisnis.");
+        feedback.handleApiError(res.data, "Failed to update business unit status.");
         return;
       }
       feedback.setNotice(
-        nextStatus === "ARCHIVED" ? "Unit bisnis diarsipkan." : "Unit bisnis diaktifkan kembali.",
+        nextStatus === "ARCHIVED" ? "Business unit archived." : "Business unit reactivated.",
       );
       await Promise.all([loadData(), refreshContext()]);
     });
@@ -72,10 +73,10 @@ export default function UnitsAndBranchesPage() {
     startTransition(async () => {
       const res = await updateBranch(branchId, { status: nextStatus });
       if (!res.ok) {
-        feedback.handleApiError(res.data, "Gagal mengubah status cabang.");
+        feedback.handleApiError(res.data, "Failed to update branch status.");
         return;
       }
-      feedback.setNotice(nextStatus === "ARCHIVED" ? "Cabang diarsipkan." : "Cabang diaktifkan kembali.");
+      feedback.setNotice(nextStatus === "ARCHIVED" ? "Branch archived." : "Branch reactivated.");
       await Promise.all([loadData(), refreshContext()]);
     });
   }
@@ -87,7 +88,7 @@ export default function UnitsAndBranchesPage() {
       <ErpPageHeader
         eyebrow="Workspace · Organization"
         title="Units & Branches"
-        description="Kelola unit bisnis, cabang fisik, zona waktu operasional (WIB/WITA/WIT), dan kuota paket langganan."
+        description="Manage business units, physical branches, operational timezones (WIB/WITA/WIT), and subscription quotas."
       />
 
       <ErpFeedbackAlerts
@@ -105,7 +106,7 @@ export default function UnitsAndBranchesPage() {
           onBeforeSubmit={feedback.clearFeedback}
           onError={feedback.handleApiError}
           onCreated={async () => {
-            feedback.setNotice("Unit bisnis baru berhasil dibuat.");
+            feedback.setNotice("Created business unit.");
             await Promise.all([loadData(), refreshContext()]);
           }}
         />
@@ -114,7 +115,7 @@ export default function UnitsAndBranchesPage() {
           onBeforeSubmit={feedback.clearFeedback}
           onError={feedback.handleApiError}
           onCreated={async () => {
-            feedback.setNotice("Cabang baru berhasil ditambahkan.");
+            feedback.setNotice("Added branch.");
             await Promise.all([loadData(), refreshContext()]);
           }}
         />
@@ -128,5 +129,16 @@ export default function UnitsAndBranchesPage() {
         onToggleBranchStatus={handleToggleBranchStatus}
       />
     </div>
+  );
+}
+
+export default function UnitsAndBranchesPage() {
+  return (
+    <ErpRouteGuard
+      requireTenantAdmin
+      deniedMessage="Only Tenant Admins and Co-Admins can access Units & Branches."
+    >
+      <UnitsAndBranchesContent />
+    </ErpRouteGuard>
   );
 }

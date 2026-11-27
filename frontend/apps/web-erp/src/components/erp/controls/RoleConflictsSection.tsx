@@ -10,11 +10,11 @@ export function RoleConflictsSection({ conflicts }: RoleConflictsSectionProps) {
     <section className="space-y-3 rounded-2xl border border-line bg-surface p-5">
       <h2 className="flex items-center gap-2 font-display text-base font-semibold text-ink">
         <ShieldAlert className="size-4 text-warning" aria-hidden />
-        <span>Peringatan Kombinasi Multi-Peran Aktif</span>
+        <span>Active Multi-Role Conflict Alerts</span>
       </h2>
       {conflicts.length === 0 ? (
         <p className="text-xs text-muted">
-          Tidak ada kombinasi multi-peran berisiko terdeteksi pada anggota aktif saat ini.
+          No conflicting role combinations detected among active members.
         </p>
       ) : (
         <div className="space-y-2.5">

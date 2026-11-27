@@ -31,7 +31,7 @@ export function ApprovalRuleRow({
       <td className="py-3 pr-3">
         <p className="font-mono text-xs font-semibold text-ink">{rule.transaction_type}</p>
         <p className="text-[11px] text-muted">
-          Saat ini: {formatIdr(rule.manager_limit)} / {formatIdr(rule.hard_cap)}
+          Current: {formatIdr(rule.manager_limit)} / {formatIdr(rule.hard_cap)}
         </p>
       </td>
       <td className="px-3 py-3">
@@ -78,7 +78,7 @@ export function ApprovalRuleRow({
         <input
           type="password"
           inputMode="numeric"
-          placeholder="PIN jika naik"
+          placeholder="PIN if raised"
           value={draft.onlinePin}
           onChange={(e) => onChange({ onlinePin: e.target.value })}
           className="w-28 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 font-mono text-xs text-ink"
@@ -91,7 +91,7 @@ export function ApprovalRuleRow({
           onClick={onSave}
           className="inline-flex min-h-8 items-center rounded-lg bg-accent px-3 text-xs font-semibold text-accent-ink hover:opacity-90 disabled:opacity-50"
         >
-          Simpan
+          Save
         </button>
       </td>
     </tr>

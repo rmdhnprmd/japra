@@ -1,3 +1,23 @@
+export type ProductCategoryIconKey =
+  | "food"
+  | "drink"
+  | "coffee"
+  | "bakery"
+  | "grocery"
+  | "retail"
+  | "service"
+  | "general";
+
+export interface ProductCategoryDto {
+  id: string;
+  name: string;
+  slug: string;
+  icon_key: ProductCategoryIconKey;
+  sort_order: number;
+  products_count?: number;
+  is_sample_data?: boolean;
+}
+
 export interface ProductUomDto {
   id: string;
   uom_name: string;
@@ -25,9 +45,14 @@ export interface BranchProductStockDto {
 export interface ProductDto {
   id: string;
   business_unit_id: string;
+  category_id: string | null;
+  category_name: string | null;
+  category_icon_key: ProductCategoryIconKey | null;
   sku: string;
   barcode: string | null;
   name: string;
+  short_description: string | null;
+  image_data_url: string | null;
   base_uom: string;
   default_sell_price: number;
   tax_rate: number;
@@ -95,6 +120,14 @@ export interface BranchTransferLineDto {
   dispatched_qty: number;
   received_qty: number;
   unit_cost_snapshot: number;
+}
+
+export interface BranchTransferDestinationDto {
+  id: string;
+  code: string;
+  name: string;
+  unit_name: string;
+  unit_type: string | null;
 }
 
 export interface BranchTransferDto {

@@ -17,3 +17,4 @@ export * from "./client/salesClient";
 export * from "./client/financeClient";
 export * from "./client/hrClient";
 export * from "./client/posClient";
+export * from "./client/notificationsClient";

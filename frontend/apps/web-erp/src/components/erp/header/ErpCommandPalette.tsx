@@ -5,6 +5,7 @@ import { CornerDownLeft, GitBranch, Search, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { SelectedScope } from "@/components/erp/WorkspaceContextProvider";
+import { ErpModal } from "@/components/erp/shared/ErpOverlay";
 import { buildDdnsNavigation } from "@/lib/workspace/ddnsNav";
 
 interface CommandEntry {
@@ -17,6 +18,7 @@ interface CommandEntry {
 }
 
 interface ErpCommandPaletteProps {
+  open: boolean;
   context: WorkspaceContextDto;
   selectedScope: SelectedScope;
   onSelectScope: (scope: SelectedScope) => void;
@@ -57,13 +59,22 @@ function buildCommandEntries(
     }
   }
 
-  entries.push({
-    id: "route:profile-security",
-    kind: "route",
-    title: "Security & 2FA",
-    subtitle: "Account › Profile",
-    href: "/profile/security",
-  });
+  entries.push(
+    {
+      id: "route:profile-settings",
+      kind: "route",
+      title: "Profile & Display Name",
+      subtitle: "Account › Settings",
+      href: "/profile/security?tab=profile",
+    },
+    {
+      id: "route:profile-security",
+      kind: "route",
+      title: "Security & 2FA",
+      subtitle: "Account › Profile",
+      href: "/profile/security",
+    },
+  );
 
   const isTrialTa =
     context.user.is_tenant_admin && (context.tenant?.status ?? "").toUpperCase() === "TRIAL";
@@ -94,11 +105,36 @@ function buildCommandEntries(
 }
 
 export function ErpCommandPalette({
+  open,
   context,
   selectedScope,
   onSelectScope,
   onClose,
 }: ErpCommandPaletteProps) {
+  return (
+    <ErpModal
+      open={open}
+      onClose={onClose}
+      variant="command"
+      ariaLabel="Quick navigation command palette"
+      panelClassName="w-full max-w-lg"
+    >
+      <ErpCommandPaletteContent
+        context={context}
+        selectedScope={selectedScope}
+        onSelectScope={onSelectScope}
+        onClose={onClose}
+      />
+    </ErpModal>
+  );
+}
+
+function ErpCommandPaletteContent({
+  context,
+  selectedScope,
+  onSelectScope,
+  onClose,
+}: Omit<ErpCommandPaletteProps, "open">) {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
@@ -121,7 +157,7 @@ export function ErpCommandPalette({
   }, [allEntries, query]);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => inputRef.current?.focus(), 10);
+    const timer = window.setTimeout(() => inputRef.current?.focus({ preventScroll: true }), 10);
     return () => window.clearTimeout(timer);
   }, []);
 
@@ -156,28 +192,24 @@ export function ErpCommandPalette({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-[var(--overlay-backdrop)] px-4 pt-20 backdrop-blur-xs"
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-      aria-label="Quick navigation command palette"
+      className="w-full overflow-hidden rounded-2xl border border-line-strong bg-surface shadow-[var(--shadow-glass)]"
+      onKeyDown={handleKeyDown}
     >
-      <div
-        className="w-full max-w-lg overflow-hidden rounded-2xl border border-line-strong bg-surface shadow-[var(--shadow-glass)]"
-        onClick={(e) => e.stopPropagation()}
-        onKeyDown={handleKeyDown}
-      >
         <div className="flex items-center gap-2.5 border-b border-line px-4 py-3">
           <Search className="size-4 shrink-0 text-muted" aria-hidden />
           <input
             ref={inputRef}
+            id="erp-command-palette-search"
+            name="command_search"
+            aria-label="Search pages, modules, or branches"
             type="text"
+            autoComplete="off"
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
               setActiveIndex(0);
             }}
-            placeholder="Cari halaman, modul, atau pindah cabang..."
+            placeholder="Search pages, modules, or branches..."
             className="w-full bg-transparent text-sm text-ink placeholder:text-muted focus:outline-none"
           />
           <button
@@ -193,7 +225,7 @@ export function ErpCommandPalette({
         <ul className="max-h-80 overflow-y-auto p-2">
           {filtered.length === 0 ? (
             <li className="px-3 py-6 text-center text-xs text-muted">
-              Tidak ada menu atau cabang yang cocok dengan &ldquo;{query}&rdquo;.
+              No pages or branches match &ldquo;{query}&rdquo;.
             </li>
           ) : (
             filtered.map((entry, idx) => {
@@ -232,10 +264,9 @@ export function ErpCommandPalette({
         </ul>
 
         <div className="flex items-center justify-between border-t border-line bg-surface-2/60 px-4 py-2 font-mono text-[10px] text-muted">
-          <span>↑↓ Navigasi · ↵ Buka</span>
-          <span>ESC Tutup</span>
+          <span>↑↓ Navigate · ↵ Open</span>
+          <span>ESC Close</span>
         </div>
       </div>
-    </div>
   );
 }

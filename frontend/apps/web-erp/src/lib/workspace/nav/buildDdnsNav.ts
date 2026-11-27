@@ -9,6 +9,7 @@ import {
   WORKSPACE_NAV_ITEMS,
   type AddonNavDef,
   type NavPermissionContext,
+  type OperationNavDef,
 } from "./config";
 import type { DdnsNavGroup, DdnsNavItem, DdnsNavSubItem } from "./types";
 
@@ -138,7 +139,7 @@ function buildApprovalsNavItem(
       href: "/approvals?tab=payroll_final",
       locked: payrollLocked,
       lockedReason: payrollLocked
-        ? "Submenu Payroll final terkunci secara bawaan untuk Deputy Approver (PRD 02 §5.2)."
+        ? "Payroll final is locked by default for Deputy Approvers."
         : undefined,
     });
   }
@@ -159,72 +160,163 @@ function buildApprovalsNavItem(
   };
 }
 
+function resolveNavFlags(
+  ctx: WorkspaceContextDto,
+  selectedBranchId: string | "ALL",
+) {
+  const { user, tenant, organization } = ctx;
+  const isTa = user.is_tenant_admin;
+  const tier = (tenant?.subscription_tier ?? "TRIAL").toUpperCase();
+  const status = (tenant?.status ?? "ACTIVE").toUpperCase();
+  const isTrial = status === "TRIAL" || tier === "TRIAL";
+  const isBasic = tier === "BASIC";
+  const isActingAsBm =
+    isTa &&
+    user.acting_as_bm_branch_id !== null &&
+    selectedBranchId === user.acting_as_bm_branch_id;
+  const isBranchManager = user.roles.some(
+    (r) => r.toUpperCase() === "BRANCH_MANAGER",
+  );
+  const perms = new Set(user.permissions);
+  const hasAnyPerm: PermissionChecker = (...codes) =>
+    codes.some((c) => perms.has(c));
+  const moduleScopeId =
+    !isTa && user.branch_id ? user.branch_id : selectedBranchId;
+  const activeModules = resolveActiveModules(organization, moduleScopeId);
+  const hasInventoryModule = resolveHasInventoryModule(
+    organization,
+    moduleScopeId,
+    activeModules,
+  );
+
+  return {
+    isTa,
+    status,
+    isTrial,
+    isBasic,
+    isActingAsBm,
+    isBranchManager,
+    isBmOrActing: isActingAsBm || (!isTa && isBranchManager),
+    hasAnyPerm,
+    activeModules,
+    hasInventoryModule,
+  };
+}
+
+function filterOperationSubItems(
+  def: OperationNavDef,
+  ctx: WorkspaceContextDto,
+  flags: ReturnType<typeof resolveNavFlags>,
+): DdnsNavSubItem[] {
+  const navCtx: NavPermissionContext = {
+    isTa: flags.isTa,
+    isBranchManager: flags.isBmOrActing,
+    hasInventoryModule: flags.hasInventoryModule,
+    hasAnyPerm: flags.hasAnyPerm,
+  };
+
+  return (def.children ?? [])
+    .filter((sub) => {
+      if (sub.requiresInventoryModule && !flags.hasInventoryModule) {
+        return false;
+      }
+      // PRD 02 §5.4.1 & §5.6.2: Branch Transfer is hidden on Trial
+      if (
+        sub.requiresBranchTransfer &&
+        (flags.isTrial || !ctx.organization.ddns.can_branch_transfer)
+      ) {
+        return false;
+      }
+      if (
+        sub.key === "hr-payroll" &&
+        !flags.isTa &&
+        flags.hasAnyPerm("hr.manage_staff") &&
+        ctx.organization.ddns.branch_has_hr_or_accountant === false
+      ) {
+        return true;
+      }
+      if (sub.customPredicate) {
+        return sub.customPredicate(navCtx);
+      }
+      return flags.isTa || flags.hasAnyPerm(...sub.permCodes);
+    })
+    .map((sub) => ({ key: sub.key, label: sub.label, href: sub.href }));
+}
+
+export function resolveOperationChildren(
+  ctx: WorkspaceContextDto | null,
+  selectedBranchId: string | "ALL",
+  operationKey: string,
+): DdnsNavSubItem[] {
+  if (!ctx) return [];
+  const def = OPERATION_NAV_DEFS.find((item) => item.key === operationKey);
+  if (!def) return [];
+  const flags = resolveNavFlags(ctx, selectedBranchId);
+  if (def.requiresInventoryModule && !flags.hasInventoryModule) return [];
+  if (!flags.isTa && !flags.hasAnyPerm(...def.permCodes)) return [];
+  return filterOperationSubItems(def, ctx, flags);
+}
+
+export function hasAddonAccess(
+  ctx: WorkspaceContextDto | null,
+  selectedBranchId: string | "ALL",
+  moduleKey: string,
+): boolean {
+  if (!ctx) return false;
+  if ((ctx.tenant?.status ?? "").toUpperCase() === "HARD_SUSPENDED") {
+    return moduleKey === "POS" && ctx.user.is_tenant_admin;
+  }
+  const addon = ADDON_NAV_DEFS.find((a) => a.moduleKey === moduleKey);
+  if (!addon) return false;
+  const flags = resolveNavFlags(ctx, selectedBranchId);
+  const isLockedByPlan = flags.isBasic && !addon.allowedOnBasic;
+  if (isLockedByPlan) return false;
+  return (
+    flags.activeModules.has(addon.moduleKey) &&
+    (flags.isTa || flags.hasAnyPerm(...addon.permCodes))
+  );
+}
+
+export function isPosSupervisoryDeviceManager(
+  ctx: WorkspaceContextDto | null,
+  selectedBranchId: string | "ALL",
+): boolean {
+  if (!ctx) return false;
+  const flags = resolveNavFlags(ctx, selectedBranchId);
+  return flags.isBmOrActing || (!flags.isTa && flags.hasAnyPerm("pos.manage_shifts"));
+}
+
 function buildOperationsItems(
   ctx: WorkspaceContextDto,
-  isTa: boolean,
-  isTrial: boolean,
-  isActingAsBm: boolean,
-  isBranchManager: boolean,
-  hasInventoryModule: boolean,
-  hasAnyPerm: PermissionChecker,
+  flags: ReturnType<typeof resolveNavFlags>,
 ): DdnsNavItem[] {
-  const { organization } = ctx;
   const items: DdnsNavItem[] = [];
-  const navCtx: NavPermissionContext = {
-    isTa,
-    isBranchManager: isBranchManager || isActingAsBm,
-    hasInventoryModule,
-    hasAnyPerm,
-  };
 
   const approvalsItem = buildApprovalsNavItem(
     ctx,
-    isTa,
-    isActingAsBm,
-    isBranchManager,
-    hasAnyPerm,
+    flags.isTa,
+    flags.isActingAsBm,
+    flags.isBranchManager,
+    flags.hasAnyPerm,
   );
   if (approvalsItem) {
     items.push(approvalsItem);
   }
 
   for (const def of OPERATION_NAV_DEFS) {
-    if (def.requiresInventoryModule && !hasInventoryModule) continue;
-    if (!isTa && !hasAnyPerm(...def.permCodes)) continue;
+    if (def.requiresInventoryModule && !flags.hasInventoryModule) continue;
+    if (!flags.isTa && !flags.hasAnyPerm(...def.permCodes)) continue;
 
     const children = def.children
-      ?.filter((sub) => {
-        if (sub.requiresInventoryModule && !hasInventoryModule) {
-          return false;
-        }
-        // PRD 02 §5.4.1 & §5.6.2: Branch Transfer is hidden on Trial
-        if (
-          sub.requiresBranchTransfer &&
-          (isTrial || !organization.ddns.can_branch_transfer)
-        ) {
-          return false;
-        }
-        if (
-          sub.key === "hr-payroll" &&
-          !isTa &&
-          hasAnyPerm("hr.manage_staff") &&
-          organization.ddns.branch_has_hr_or_accountant === false
-        ) {
-          return true;
-        }
-        if (sub.customPredicate) {
-          return sub.customPredicate(navCtx);
-        }
-        return isTa || hasAnyPerm(...sub.permCodes);
-      })
-      .map((sub) => ({ key: sub.key, label: sub.label, href: sub.href }));
+      ? filterOperationSubItems(def, ctx, flags)
+      : undefined;
 
     if (def.children && (!children || children.length === 0)) {
       continue;
     }
 
     const href =
-      children && children.length > 0 && !isTa ? children[0].href : def.href;
+      children && children.length > 0 && !flags.isTa ? children[0].href : def.href;
 
     items.push({
       key: def.key,
@@ -256,7 +348,7 @@ function toActiveAddonItem(
     return {
       key: addon.navKey,
       label: addon.label,
-      href: "/pos",
+      href: isBmOrActing ? "/pos" : (children[0]?.href ?? "/pos"),
       icon: addon.icon,
       implemented: true,
       children,
@@ -293,7 +385,7 @@ function buildAddonItems(
         icon: addon.icon,
         badge: "Upgrade",
         locked: true,
-        lockedReason: `Modul ${addon.label} terkunci pada paket Basic. Tingkatkan ke paket Business untuk mengaktifkan.`,
+        lockedReason: `${addon.label} is locked on the Basic plan. Upgrade to Business to unlock it.`,
       });
       continue;
     }
@@ -331,22 +423,11 @@ export function buildDdnsNavigation(
   ctx: WorkspaceContextDto,
   selectedBranchId: string | "ALL",
 ): DdnsNavGroup[] {
-  const { user, tenant, organization } = ctx;
-  const isTa = user.is_tenant_admin;
-  const tier = (tenant?.subscription_tier ?? "TRIAL").toUpperCase();
-  const status = (tenant?.status ?? "ACTIVE").toUpperCase();
-  const isTrial = status === "TRIAL" || tier === "TRIAL";
-  const isBasic = tier === "BASIC";
-  const isActingAsBm =
-    isTa &&
-    user.acting_as_bm_branch_id !== null &&
-    selectedBranchId === user.acting_as_bm_branch_id;
-  const isBranchManager = user.roles.some(
-    (r) => r.toUpperCase() === "BRANCH_MANAGER",
-  );
+  const { user } = ctx;
+  const flags = resolveNavFlags(ctx, selectedBranchId);
   const normalizedRoles = user.roles.map((r) => r.toUpperCase());
   const isPureCashier =
-    !isTa &&
+    !flags.isTa &&
     ctx.deputy === null &&
     normalizedRoles.length === 1 &&
     normalizedRoles[0] === "CASHIER";
@@ -357,7 +438,7 @@ export function buildDdnsNavigation(
   }
 
   // Hard Suspended Tenant Admin is strictly locked to the recovery routes (PRD 16 §1.2)
-  if (status === "HARD_SUSPENDED" && isTa) {
+  if (flags.status === "HARD_SUSPENDED" && flags.isTa) {
     return [
       {
         key: "WORKSPACE",
@@ -368,36 +449,15 @@ export function buildDdnsNavigation(
     ];
   }
 
-  const perms = new Set(user.permissions);
-  const hasAnyPerm: PermissionChecker = (...codes) =>
-    codes.some((c) => perms.has(c));
-  // Non-TA branch/deputy users keep their assigned branch's operational module scope
-  const moduleScopeId =
-    !isTa && user.branch_id ? user.branch_id : selectedBranchId;
-  const activeModules = resolveActiveModules(organization, moduleScopeId);
-  const hasInventoryModule = resolveHasInventoryModule(
-    organization,
-    moduleScopeId,
-    activeModules,
-  );
-
-  const operationsItems = buildOperationsItems(
-    ctx,
-    isTa,
-    isTrial,
-    isActingAsBm,
-    isBranchManager,
-    hasInventoryModule,
-    hasAnyPerm,
-  );
+  const operationsItems = buildOperationsItems(ctx, flags);
   const addonItems = buildAddonItems(
-    isTa,
-    isBasic,
-    isActingAsBm || (!isTa && isBranchManager),
-    activeModules,
-    hasAnyPerm,
+    flags.isTa,
+    flags.isBasic,
+    flags.isBmOrActing,
+    flags.activeModules,
+    flags.hasAnyPerm,
   );
-  const showViewOnlyBadge = isTa && !isActingAsBm;
+  const showViewOnlyBadge = flags.isTa && !flags.isActingAsBm;
 
   const groups: DdnsNavGroup[] = [];
 
@@ -421,7 +481,7 @@ export function buildDdnsNavigation(
   }
 
   // Workspace & System groups are 100% exclusive to Tenant Admin / Co-Admin (never shown to Deputy or branch roles)
-  if (isTa) {
+  if (flags.isTa) {
     groups.push({
       key: "WORKSPACE",
       label: "WORKSPACE",

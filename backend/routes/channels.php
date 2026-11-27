@@ -17,3 +17,7 @@ Broadcast::channel('tenant.{tenantId}.pos-device.{deviceId}', static function (U
         ->where('status', 'ACTIVE')
         ->exists();
 });
+
+Broadcast::channel('tenant.{tenantId}.user.{userId}', static function (User $user, string $tenantId, string $userId): bool {
+    return $user->tenant_id === $tenantId && $user->id === $userId;
+});

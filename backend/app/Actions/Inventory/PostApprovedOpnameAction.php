@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\Accounting\LedgerPostingService;
 use App\Services\Accounting\SystemCoaCatalog;
 use App\Services\Inventory\MovingAverageValuationService;
+use App\Services\Notifications\NotificationDispatcher;
 
 /**
  * Posts inventory adjustments (OPNAME_ADJ) and balanced GL journal when a Stock Opname is approved.
@@ -19,6 +20,7 @@ final class PostApprovedOpnameAction
     public function __construct(
         private readonly MovingAverageValuationService $valuation,
         private readonly LedgerPostingService $ledger,
+        private readonly NotificationDispatcher $notifications,
     ) {}
 
     public function execute(StockOpname $opname, User $approver): void
@@ -49,6 +51,19 @@ final class PostApprovedOpnameAction
             'status' => 'APPROVED',
             'approved_by' => $approver->id,
         ])->save();
+
+        $this->notifications->notifyBranchMembers($opname->tenant_id, $opname->branch_id, [
+            'category' => 'INVENTORY',
+            'severity' => 'INFO',
+            'title' => "Stock Opname Disetujui: {$opname->opname_number}",
+            'body' => "Penyesuaian stok hasil opname {$opname->opname_number} telah dibukukan di cabang oleh {$approver->full_name}.",
+            'action_url' => null,
+            'target_type' => 'stock_opname',
+            'target_id' => $opname->id,
+            'metadata' => [
+                'opname_number' => $opname->opname_number,
+            ],
+        ], excludeUserId: $approver->id);
 
         $absDelta = round(abs($netValueDelta), 4);
         if ($absDelta < 0.0001) {

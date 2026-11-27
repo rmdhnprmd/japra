@@ -72,15 +72,15 @@ export function PosQuarantineAndOpnamePanel({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="font-display text-sm font-semibold text-ink">
-                Impor Berkas Pemulihan Darurat (.japra-pos-backup)
+                Import Emergency Recovery File (.japra-pos-backup)
               </h2>
               <p className="text-xs text-muted">
-                Mendekripsi amplop AES-256-GCM + RSA-OAEP &amp; memverifikasi tanda tangan ECDSA P-256 perangkat (akses dibuka saat Hard Suspended).
+                Decrypt AES-256-GCM + RSA-OAEP envelopes and verify device ECDSA P-256 signatures (remains accessible during Hard Suspension).
               </p>
             </div>
             <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-line-strong bg-bg px-3 py-1.5 text-xs font-medium text-ink hover:border-accent">
               <Upload className="size-3.5" aria-hidden />
-              <span>Pilih File .japra-pos-backup</span>
+              <span>Choose .japra-pos-backup File</span>
               <input type="file" accept=".japra-pos-backup,.json" onChange={(e) => void handleFileSelect(e)} className="hidden" />
             </label>
           </div>
@@ -99,7 +99,7 @@ export function PosQuarantineAndOpnamePanel({
               ))}
             </select>
             <input
-              placeholder="Catatan impor pemulihan (opsional)"
+              placeholder="Recovery import notes (optional)"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               className="rounded-lg border border-line-strong bg-bg px-3 py-2 text-xs text-ink"
@@ -109,7 +109,7 @@ export function PosQuarantineAndOpnamePanel({
           <textarea
             rows={4}
             required
-            placeholder='Tempel isi JSON amplop .japra-pos-backup terenkripsi di sini...'
+            placeholder='Paste encrypted .japra-pos-backup JSON envelope here...'
             value={backupContent}
             onChange={(e) => setBackupContent(e.target.value)}
             className="w-full rounded-lg border border-line-strong bg-bg px-3 py-2 font-mono text-[11px] text-ink"
@@ -120,18 +120,18 @@ export function PosQuarantineAndOpnamePanel({
             disabled={submitting || !backupContent.trim()}
             className="rounded-lg bg-accent px-4 py-2 text-xs font-semibold text-accent-ink disabled:opacity-50"
           >
-            Dekripsi &amp; Impor ke Karantina
+            Decrypt &amp; Import to Quarantine
           </button>
         </form>
       ) : null}
 
       <section className="space-y-3">
         <h2 className="font-display text-sm font-semibold text-ink">
-          Batch Transaksi Karantina ({batches.length})
+          Quarantined Transaction Batches ({batches.length})
         </h2>
         {batches.length === 0 ? (
           <div className="rounded-2xl border border-line bg-surface p-6 text-center text-xs text-muted">
-            Tidak ada batch karantina perangkat hilang atau transaksi basi (&gt;30 hari).
+            No quarantined batches from lost devices or stale offline transactions (&gt;30 days).
           </div>
         ) : (
           <div className="space-y-3">
@@ -151,7 +151,8 @@ export function PosQuarantineAndOpnamePanel({
                       </span>
                     </div>
                     <p className="font-mono text-[11px] text-muted tabular-nums">
-                      {b.device?.device_name ?? "Terminal"} · {b.receipt_count} struk · Total {formatIdr(b.total_amount)} ·{" "}
+                      {b.device?.device_name ?? "Terminal"} · {b.receipt_count}{" "}
+                      {b.receipt_count === 1 ? "receipt" : "receipts"} · Total {formatIdr(b.total_amount)} ·{" "}
                       {formatDateTimeId(b.created_at)}
                     </p>
                   </div>
@@ -166,7 +167,7 @@ export function PosQuarantineAndOpnamePanel({
                         }
                         className="rounded-lg bg-ink px-3 py-1.5 text-[11px] font-semibold text-bg disabled:opacity-50"
                       >
-                        Commit ke Ledger Aktif
+                        Commit to Active Ledger
                       </button>
                       <button
                         type="button"
@@ -176,7 +177,7 @@ export function PosQuarantineAndOpnamePanel({
                         }
                         className="rounded-lg border border-line-strong px-3 py-1.5 text-[11px] font-medium text-ink"
                       >
-                        Commit dgn Penyesuaian
+                        Commit with Adjustment
                       </button>
                       <button
                         type="button"
@@ -186,7 +187,7 @@ export function PosQuarantineAndOpnamePanel({
                         }
                         className="rounded-lg border border-danger-border px-3 py-1.5 text-[11px] font-medium text-danger-ink"
                       >
-                        Tolak &amp; Write-Off
+                        Reject &amp; Write Off
                       </button>
                     </div>
                   ) : null}
@@ -199,11 +200,11 @@ export function PosQuarantineAndOpnamePanel({
 
       <section className="space-y-3">
         <h2 className="font-display text-sm font-semibold text-ink">
-          Konflik Penjualan Offline Saat Stock Opname ({opnameReviews.length})
+          Offline Sales vs. Stock Opname Conflicts ({opnameReviews.length})
         </h2>
         {opnameReviews.length === 0 ? (
           <div className="rounded-2xl border border-line bg-surface p-6 text-center text-xs text-muted">
-            Tidak ada bentrokan penjualan offline terhadap sesi Stock Opname.
+            No offline sales conflict with Stock Opname sessions.
           </div>
         ) : (
           <div className="space-y-3">
@@ -211,10 +212,10 @@ export function PosQuarantineAndOpnamePanel({
               <div key={rev.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface p-4">
                 <div className="space-y-1">
                   <p className="text-xs font-semibold text-ink">
-                    {rev.opname?.opname_number ?? "OPNAME"} · {rev.product?.name ?? "Produk"} ({rev.product?.sku ?? ""})
+                    {rev.opname?.opname_number ?? "OPNAME"} · {rev.product?.name ?? "Product"} ({rev.product?.sku ?? ""})
                   </p>
                   <p className="font-mono text-[11px] text-muted tabular-nums">
-                    Struk: {rev.order?.receipt_number ?? "—"} · Selisih Qty: {rev.offline_qty_delta} {rev.product?.base_uom ?? ""} ·{" "}
+                    Receipt: {rev.order?.receipt_number ?? "—"} · Qty Delta: {rev.offline_qty_delta} {rev.product?.base_uom ?? ""} ·{" "}
                     Status: {rev.status}
                   </p>
                 </div>
@@ -227,7 +228,7 @@ export function PosQuarantineAndOpnamePanel({
                       onClick={() => void onResolveOpnameReview(rev.id, { decision: "ACCEPTED_NET_ZERO" })}
                       className="rounded-lg border border-line-strong px-3 py-1.5 text-[11px] font-medium text-ink"
                     >
-                      Terima (Net Zero)
+                      Accept (Net Zero)
                     </button>
                     <button
                       type="button"
@@ -235,7 +236,7 @@ export function PosQuarantineAndOpnamePanel({
                       onClick={() => void onResolveOpnameReview(rev.id, { decision: "ADJUSTMENT_POSTED" })}
                       className="rounded-lg bg-accent px-3 py-1.5 text-[11px] font-semibold text-accent-ink"
                     >
-                      Posting Jurnal Shrinkage
+                      Post Shrinkage Journal
                     </button>
                   </div>
                 ) : null}

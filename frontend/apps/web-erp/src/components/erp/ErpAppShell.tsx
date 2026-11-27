@@ -65,7 +65,7 @@ export function ErpAppShell({ children }: { children: React.ReactNode }) {
       <div className="flex min-h-svh items-center justify-center bg-bg text-ink">
         <div className="flex flex-col items-center gap-3 rounded-2xl border border-line bg-surface px-8 py-6">
           <Loader2 className="size-6 animate-spin text-accent" aria-hidden />
-          <p className="text-sm font-medium text-ink">Memuat JapraERP Workspace...</p>
+          <p className="text-sm font-medium text-ink">Loading JapraERP Workspace...</p>
           <p className="font-mono text-[11px] text-muted">Verifying tenant RLS &amp; RBAC context</p>
         </div>
       </div>
@@ -83,7 +83,7 @@ export function ErpAppShell({ children }: { children: React.ReactNode }) {
               className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[var(--cta-bg)] px-4 text-xs font-semibold text-[var(--cta-ink)]"
             >
               <LogIn className="size-3.5" aria-hidden />
-              <span>Masuk Ulang</span>
+              <span>Sign In Again</span>
             </Link>
             <button
               type="button"
@@ -91,7 +91,7 @@ export function ErpAppShell({ children }: { children: React.ReactNode }) {
               className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-line-strong px-4 text-xs font-medium text-ink"
             >
               <RefreshCw className="size-3.5" aria-hidden />
-              <span>Coba Muat Ulang</span>
+              <span>Retry</span>
             </button>
           </div>
         </div>
@@ -104,9 +104,9 @@ export function ErpAppShell({ children }: { children: React.ReactNode }) {
       <div className="flex min-h-svh items-center justify-center bg-bg p-6 text-ink">
         <div className="w-full max-w-md space-y-4 rounded-2xl border border-line bg-surface p-6 text-center">
           <AlertTriangle className="mx-auto size-7 text-warning" aria-hidden />
-          <h1 className="font-display text-lg font-semibold text-ink">Sesi Workspace Tidak Ditemukan</h1>
+          <h1 className="font-display text-lg font-semibold text-ink">Workspace Session Unavailable</h1>
           <p className="text-xs text-muted">
-            {errorMessage ?? "Silakan masuk menggunakan akun JapraERP Anda untuk mengakses portal workspace."}
+            {errorMessage ?? "Sign in with your JapraERP account to open the workspace."}
           </p>
           <div className="flex justify-center gap-2.5 pt-2">
             <Link
@@ -114,7 +114,7 @@ export function ErpAppShell({ children }: { children: React.ReactNode }) {
               className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[var(--cta-bg)] px-4 text-xs font-semibold text-[var(--cta-ink)]"
             >
               <LogIn className="size-3.5" aria-hidden />
-              <span>Buka Halaman Login</span>
+              <span>Sign In</span>
             </Link>
             <button
               type="button"
@@ -122,7 +122,7 @@ export function ErpAppShell({ children }: { children: React.ReactNode }) {
               className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-line-strong px-4 text-xs font-medium text-ink"
             >
               <RefreshCw className="size-3.5" aria-hidden />
-              <span>Muat Ulang</span>
+              <span>Reload</span>
             </button>
           </div>
         </div>
@@ -160,14 +160,13 @@ export function ErpAppShell({ children }: { children: React.ReactNode }) {
           <div className="mx-auto w-full max-w-7xl">{children}</div>
         </main>
       </div>
-      {commandOpen ? (
-        <ErpCommandPalette
-          context={context}
-          selectedScope={selectedScope}
-          onSelectScope={setSelectedScope}
-          onClose={() => setCommandOpen(false)}
-        />
-      ) : null}
+      <ErpCommandPalette
+        open={commandOpen}
+        context={context}
+        selectedScope={selectedScope}
+        onSelectScope={setSelectedScope}
+        onClose={() => setCommandOpen(false)}
+      />
     </div>
   );
 }

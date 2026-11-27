@@ -114,22 +114,53 @@ export async function calibrateOfflineClock(params: {
   };
 }
 
+export interface OfflineVoidQuotaStatus {
+  usedCount: number;
+  maxItems: number;
+  remainingItems: number;
+  usedAmount: number;
+  maxAmount: number;
+  remainingAmount: number;
+}
+
+export function getOfflineVoidQuotaStatus(
+  shiftOrders: readonly OfflineOrderRecord[],
+  leaseState: PosStoredLeaseState,
+): OfflineVoidQuotaStatus {
+  const maxItems =
+    leaseState.lease?.void_max_items_per_shift ??
+    leaseState.lease?.max_offline_void_items ??
+    OFFLINE_VOID_MAX_ITEMS;
+  const maxAmount =
+    leaseState.lease?.void_max_amount_per_shift ??
+    leaseState.lease?.max_offline_void_amount ??
+    OFFLINE_VOID_MAX_AMOUNT;
+
+  const voided = shiftOrders.filter((o) => Boolean(o.offline_voided_at));
+  const usedCount = voided.length;
+  const usedAmount = voided.reduce((sum, o) => sum + o.total_amount, 0);
+
+  return {
+    usedCount,
+    maxItems,
+    remainingItems: Math.max(0, maxItems - usedCount),
+    usedAmount,
+    maxAmount,
+    remainingAmount: Math.max(0, maxAmount - usedAmount),
+  };
+}
+
 export function canOfflineVoidOrder(
   shiftOrders: readonly OfflineOrderRecord[],
   targetAmount: number,
   leaseState: PosStoredLeaseState,
 ): { allowed: true } | { allowed: false; reason: string } {
-  const maxItems = leaseState.lease?.max_offline_void_items ?? OFFLINE_VOID_MAX_ITEMS;
-  const maxAmount = leaseState.lease?.max_offline_void_amount ?? OFFLINE_VOID_MAX_AMOUNT;
+  const quota = getOfflineVoidQuotaStatus(shiftOrders, leaseState);
 
-  const voided = shiftOrders.filter((o) => Boolean(o.offline_voided_at));
-  const usedCount = voided.length;
-  const usedTotal = voided.reduce((sum, o) => sum + o.total_amount, 0);
-
-  if (usedCount + 1 > maxItems || usedTotal + targetAmount > maxAmount) {
+  if (quota.usedCount + 1 > quota.maxItems || quota.usedAmount + targetAmount > quota.maxAmount) {
     return {
       allowed: false,
-      reason: `Batas Void Offline terlampaui (maks ${maxItems} struk / Rp ${maxAmount.toLocaleString("id-ID")} per shift).`,
+      reason: `Batas Void Offline terlampaui (maks ${quota.maxItems} struk / Rp ${quota.maxAmount.toLocaleString("id-ID")} per shift).`,
     };
   }
   return { allowed: true };
@@ -143,8 +174,14 @@ export function checkOfflineDiscountAllowed(
   leaseState: PosStoredLeaseState,
 ): { allowed: true } | { allowed: false; reason: string } {
   if (isOnline || proposedDiscount <= 0) return { allowed: true };
-  const maxPct = leaseState.lease?.max_offline_discount_pct ?? OFFLINE_DISCOUNT_MAX_PCT;
-  const maxShiftAmt = leaseState.lease?.max_offline_discount_amount ?? OFFLINE_DISCOUNT_MAX_AMOUNT;
+  const maxPct =
+    leaseState.lease?.discount_max_pct ??
+    leaseState.lease?.max_offline_discount_pct ??
+    OFFLINE_DISCOUNT_MAX_PCT;
+  const maxShiftAmt =
+    leaseState.lease?.discount_max_amount_per_shift ??
+    leaseState.lease?.max_offline_discount_amount ??
+    OFFLINE_DISCOUNT_MAX_AMOUNT;
 
   const pct = grossSubtotal > 0 ? (proposedDiscount / grossSubtotal) * 100 : 0;
   if (pct > maxPct) {

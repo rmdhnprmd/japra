@@ -16,13 +16,13 @@ export function ExecutiveDashboardView({ summary }: ExecutiveDashboardViewProps)
         <div className="rounded-2xl border border-line bg-surface p-4">
           <p className="flex items-center gap-1.5 font-mono text-[10.5px] uppercase tracking-wider text-muted">
             <TrendingUp className="size-3.5 text-accent" aria-hidden />
-            <span>Penjualan 30 Hari</span>
+            <span>30-Day Sales</span>
           </p>
           <p className="mt-2 font-display text-xl font-semibold text-ink">
             {formatIdr(summary.kpis.consolidated_sales_30d_gross)}
           </p>
           <p className="mt-1 font-mono text-[11px] text-muted">
-            Netto pajak: {formatIdr(summary.kpis.consolidated_sales_30d_net)}
+            Net of tax: {formatIdr(summary.kpis.consolidated_sales_30d_net)}
           </p>
         </div>
 
@@ -32,7 +32,7 @@ export function ExecutiveDashboardView({ summary }: ExecutiveDashboardViewProps)
         >
           <p className="flex items-center gap-1.5 font-mono text-[10.5px] uppercase tracking-wider text-muted">
             <Inbox className="size-3.5 text-accent" aria-hidden />
-            <span>Antrean Eskalasi</span>
+            <span>Escalation Queue</span>
           </p>
           <p
             className={`mt-2 font-display text-2xl font-semibold ${
@@ -49,13 +49,13 @@ export function ExecutiveDashboardView({ summary }: ExecutiveDashboardViewProps)
         <div className="rounded-2xl border border-line bg-surface p-4">
           <p className="flex items-center gap-1.5 font-mono text-[10.5px] uppercase tracking-wider text-muted">
             <Wallet className="size-3.5 text-positive" aria-hidden />
-            <span>Kas &amp; Bank Aktif</span>
+            <span>Active Cash &amp; Bank</span>
           </p>
           <p className="mt-2 font-display text-xl font-semibold text-ink">
             {formatIdr(summary.kpis.total_cash_bank_balance)}
           </p>
           <p className="mt-1 font-mono text-[11px] text-muted">
-            {summary.cash_by_branch.length} cabang aktif
+            {summary.cash_by_branch.length} active {summary.cash_by_branch.length === 1 ? "branch" : "branches"}
           </p>
         </div>
 
@@ -65,22 +65,22 @@ export function ExecutiveDashboardView({ summary }: ExecutiveDashboardViewProps)
         >
           <p className="flex items-center gap-1.5 font-mono text-[10.5px] uppercase tracking-wider text-muted">
             <ShieldAlert className="size-3.5 text-warning" aria-hidden />
-            <span>Peringatan SoD</span>
+            <span>SoD Warnings</span>
           </p>
           <p className="mt-2 font-display text-2xl font-semibold text-ink">
             {summary.kpis.active_sod_warnings_count}
           </p>
           <p className="mt-1 font-mono text-[11px] text-muted">
-            Override 7h: {summary.kpis.single_owner_overrides_7d}
+            7d overrides: {summary.kpis.single_owner_overrides_7d}
           </p>
         </Link>
 
         <div className="rounded-2xl border border-line bg-surface p-4">
-          <p className="font-mono text-[10.5px] uppercase tracking-wider text-muted">Cabang Lewat SLA</p>
+          <p className="font-mono text-[10.5px] uppercase tracking-wider text-muted">Overdue SLA Branches</p>
           <p className="mt-2 font-display text-2xl font-semibold text-ink">
             {summary.kpis.overdue_branches_count}
           </p>
-          <p className="mt-1 font-mono text-[11px] text-muted">SLA kepatuhan lintas cabang</p>
+          <p className="mt-1 font-mono text-[11px] text-muted">Cross-branch SLA compliance</p>
         </div>
       </div>
 
@@ -90,7 +90,7 @@ export function ExecutiveDashboardView({ summary }: ExecutiveDashboardViewProps)
             href="/hr/staff"
             className="rounded-2xl border border-line bg-surface p-4 transition hover:border-accent/60"
           >
-            <p className="font-mono text-[10.5px] uppercase tracking-wider text-muted">Karyawan Aktif</p>
+            <p className="font-mono text-[10.5px] uppercase tracking-wider text-muted">Active Employees</p>
             <p className="mt-1.5 font-display text-2xl font-semibold text-ink">
               {summary.kpis.active_employees_count}
             </p>
@@ -99,7 +99,7 @@ export function ExecutiveDashboardView({ summary }: ExecutiveDashboardViewProps)
             href="/hr/payroll"
             className="rounded-2xl border border-line bg-surface p-4 transition hover:border-accent/60"
           >
-            <p className="font-mono text-[10.5px] uppercase tracking-wider text-muted">Batch Payroll Aktif</p>
+            <p className="font-mono text-[10.5px] uppercase tracking-wider text-muted">Active Payroll Batches</p>
             <p className="mt-1.5 font-display text-2xl font-semibold text-ink">
               {summary.kpis.pending_payroll_batches_count ?? 0}
             </p>
@@ -109,7 +109,7 @@ export function ExecutiveDashboardView({ summary }: ExecutiveDashboardViewProps)
             className="rounded-2xl border border-line bg-surface p-4 transition hover:border-accent/60"
           >
             <p className="font-mono text-[10.5px] uppercase tracking-wider text-muted">
-              Menunggu Auditor Eksternal
+              Awaiting External Auditor
             </p>
             <p className="mt-1.5 font-display text-2xl font-semibold text-ink">
               {summary.kpis.awaiting_auditor_oversight_count ?? 0}
@@ -120,10 +120,10 @@ export function ExecutiveDashboardView({ summary }: ExecutiveDashboardViewProps)
 
       <div className="grid gap-5 lg:grid-cols-2">
         <section className="rounded-2xl border border-line bg-surface p-5">
-          <h2 className="font-display text-sm font-semibold text-ink">Kas &amp; Bank per Cabang</h2>
+          <h2 className="font-display text-sm font-semibold text-ink">Cash &amp; Bank by Branch</h2>
           <div className="mt-3 divide-y divide-line text-xs">
             {summary.cash_by_branch.length === 0 ? (
-              <p className="py-2 text-muted">Belum ada akun kas/bank cabang.</p>
+              <p className="py-2 text-muted">No branch cash or bank accounts yet.</p>
             ) : (
               summary.cash_by_branch.map((row) => (
                 <div key={row.branch_id} className="flex items-center justify-between py-2.5">
@@ -139,14 +139,14 @@ export function ExecutiveDashboardView({ summary }: ExecutiveDashboardViewProps)
         </section>
 
         <section className="rounded-2xl border border-line bg-surface p-5">
-          <h2 className="font-display text-sm font-semibold text-ink">Kepatuhan SLA Persetujuan Cabang</h2>
+          <h2 className="font-display text-sm font-semibold text-ink">Branch Approval SLA Compliance</h2>
           <div className="mt-3 divide-y divide-line text-xs">
             {summary.sla_compliance_matrix.map((row) => (
               <div key={row.branch_id} className="flex items-center justify-between py-2.5">
                 <div>
                   <p className="font-medium text-ink">{row.branch_name}</p>
                   <p className="font-mono text-[10.5px] text-muted">
-                    {row.total_items} item · {row.overdue_items} overdue
+                    {row.total_items} items · {row.overdue_items} overdue
                   </p>
                 </div>
                 <span

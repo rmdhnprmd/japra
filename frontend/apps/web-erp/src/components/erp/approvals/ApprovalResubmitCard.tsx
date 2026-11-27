@@ -28,17 +28,17 @@ export function ApprovalResubmitCard({
     onBeforeAction();
     startTransition(async () => {
       const res = await resubmitApprovalItem(item.id, {
-        resubmit_notes: resubmitNotes.trim() || "Dokumen telah direvisi",
+        resubmit_notes: resubmitNotes.trim() || "Document revised",
       });
       if (!res.ok) {
-        onError(res.data, "Gagal mengajukan ulang dokumen.");
+        onError(res.data, "Failed to resubmit the document.");
         return;
       }
       const nextItem = res.data.item;
       await onCompleted(
         nextItem?.rule_code === "APPROVAL_RESUBMIT_LIMIT_ESCALATED"
-          ? "Pengajuan ulang ke-2 otomatis dieskalasi ke Tenant Admin (APPROVAL_RESUBMIT_LIMIT_ESCALATED)."
-          : "Dokumen berhasil diajukan ulang ke antrean persetujuan.",
+          ? "Second resubmission escalated automatically to the Tenant Admin (APPROVAL_RESUBMIT_LIMIT_ESCALATED)."
+          : "Document resubmitted to the approval queue.",
       );
     });
   }
@@ -46,11 +46,11 @@ export function ApprovalResubmitCard({
   return (
     <div className="space-y-2.5 rounded-xl border border-accent/40 bg-surface-2 p-4">
       <p className="font-semibold text-ink">
-        Ajukan Ulang Dokumen (Resubmit ke-{item.resubmit_count + 1})
+        Resubmit Document (Attempt #{item.resubmit_count + 1})
       </p>
       {item.resubmit_count >= 1 ? (
         <p className="text-[11px] text-warning">
-          Perhatian: Pengajuan ulang ke-2 akan otomatis dieskalasikan ke Tenant Admin
+          Note: A second resubmission escalates automatically to the Tenant Admin
           (APPROVAL_RESUBMIT_LIMIT_ESCALATED).
         </p>
       ) : null}
@@ -58,7 +58,7 @@ export function ApprovalResubmitCard({
         type="text"
         value={resubmitNotes}
         onChange={(e) => setResubmitNotes(e.target.value)}
-        placeholder="Ringkasan perbaikan dokumen..."
+        placeholder="Summary of document revisions..."
         className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink"
       />
       <button
@@ -68,7 +68,7 @@ export function ApprovalResubmitCard({
         className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-accent px-3.5 text-xs font-semibold text-accent-ink"
       >
         <Send className="size-3.5" aria-hidden />
-        <span>Resubmit Sekarang</span>
+        <span>Resubmit Now</span>
       </button>
     </div>
   );

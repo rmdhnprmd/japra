@@ -215,7 +215,7 @@ Sistem menggunakan **PgBouncer** dengan mode *transaction pooling* untuk melayan
 | **Valuasi HPP** | Moving Average per Cabang (`avg_unit_cost NUMERIC(19, 4)`) | Sesuai standar PSAK 202. Menjaga stabilitas saldo nilai persediaan saat terjadi penjualan POS offline bertanggal lampau. |
 | **Data Pribadi Fiskal** | `tax_compliance_vault` & `pseudonym_id` | Menampung NIK/NPWP selama 10 tahun (UU KUP). Join data internal memakai HMAC-SHA256 ber-KMS tanpa mengekspos PII mentah. |
 | **Penanda Data Contoh** | `is_sample_data BOOLEAN NOT NULL DEFAULT FALSE` | Menandai baris *Sample Data* masa Trial pada tabel operasional/imutabel agar pembersihan 1-klik tetap mematuhi trigger `enforce_immutable_audit_tables()`. |
-| **Penghapusan Bertingkat** | `ON DELETE CASCADE` pada seluruh FK tenant & branch | Menjamin prosedur penghapusan akun tenant kadaluarsa (*Tiered Hard Purge*) selesai tuntas tanpa pelanggaran constraint. |
+| **Penghapusan Bertingkat** | `ON DELETE CASCADE` pada seluruh FK `tenant_id` (dan `ON DELETE SET NULL` untuk FK opsional seperti `users.branch_id`, `users.acting_as_bm_branch_id`, `employees.branch_id`, `payment_transactions.branch_id`, `activity_logs.branch_id`, & `employee_shortage_claims.last_payroll_batch_id`) | Menjamin prosedur penghapusan akun tenant kadaluarsa (*Tiered Hard Purge*) selesai tuntas tanpa pelanggaran constraint, sekaligus menjaga integritas akun/audit ketika sebuah cabang diarsipkan atau dihapus. |
 
 ---
 

@@ -6,6 +6,7 @@ namespace App\Http\Resources\Workspace;
 
 use App\Models\Permission;
 use App\Models\Role;
+use App\Services\Rbac\DigitalSignaturePolicy;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -31,6 +32,7 @@ class RoleResource extends JsonResource
     {
         $role = $this->resource;
         $catalogIndexed = $this->catalogIndexed;
+        $signaturePolicy = app(DigitalSignaturePolicy::class);
 
         return [
             'id' => $role->id,
@@ -38,6 +40,7 @@ class RoleResource extends JsonResource
             'name' => $role->name,
             'is_built_in' => (bool) $role->is_built_in,
             'base_built_in_code' => $role->base_built_in_code,
+            'requires_signature' => $signaturePolicy->roleRequiresSignature($role),
             'member_count' => (int) ($role->users_count ?? 0),
             'permissions' => $role->permissions->map(static function (Permission $perm) use ($catalogIndexed): array {
                 $base = [

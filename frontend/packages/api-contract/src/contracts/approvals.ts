@@ -18,6 +18,69 @@ export type ApprovalTabKey =
   | "history"
   | "my_submissions";
 
+export interface ApprovalBankSnapshotDto {
+  bank_code: string | null;
+  bank_account_number: string | null;
+  bank_account_holder: string | null;
+}
+
+export interface ApprovalPoLineDetailDto {
+  sku: string | null;
+  product_name: string | null;
+  uom_name: string;
+  ordered_qty: number;
+  unit_price: number;
+  tax_rate: number;
+  line_total: number;
+}
+
+export interface ApprovalBillLineDetailDto {
+  description: string;
+  qty: number;
+  unit_price: number;
+  tax_rate: number;
+  line_total: number;
+}
+
+export type ApprovalSubjectDetailsDto =
+  | {
+      kind: "SUPPLIER_BANK_CHANGE";
+      supplier_code: string | null;
+      supplier_name: string | null;
+      previous_bank: ApprovalBankSnapshotDto | null;
+      proposed_bank: ApprovalBankSnapshotDto | null;
+    }
+  | {
+      kind: "PO";
+      po_number: string;
+      supplier_code: string | null;
+      supplier_name: string | null;
+      expected_delivery_date: string | null;
+      notes: string | null;
+      lines: ApprovalPoLineDetailDto[];
+    }
+  | {
+      kind: "SUPPLIER_BILL";
+      bill_number: string;
+      supplier_name: string | null;
+      po_number: string | null;
+      vendor_invoice_no: string | null;
+      tax_invoice_no: string | null;
+      due_date: string | null;
+      notes: string | null;
+      sod_path: string | null;
+      three_way_match: {
+        matched: boolean;
+        is_po_linked: boolean;
+        po_subtotal: number;
+        grn_received_subtotal: number;
+        bill_subtotal: number;
+        bill_tax: number;
+        mismatch_reason: string | null;
+      } | null;
+      lines: ApprovalBillLineDetailDto[];
+    };
+
 export interface ApprovalItemDto {
   id: string;
   branch_id: string;
@@ -60,6 +123,7 @@ export interface ApprovalItemDto {
   is_maker: boolean;
   can_approve: boolean;
   can_resubmit: boolean;
+  subject_details?: ApprovalSubjectDetailsDto | null;
   timeline: ApprovalTimelineEntryDto[];
 }
 

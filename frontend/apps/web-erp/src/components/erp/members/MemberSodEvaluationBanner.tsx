@@ -27,7 +27,7 @@ export function MemberSodEvaluationBanner({
           <CheckCircle2 className="size-4" aria-hidden />
         )}
         <span>
-          3. Evaluasi SoD ({evaluation.sod_profile}): {evaluation.status}
+          3. SoD Evaluation ({evaluation.sod_profile}): {evaluation.status}
         </span>
       </p>
       {evaluation.conflicts.length > 0 ? (
@@ -37,7 +37,7 @@ export function MemberSodEvaluationBanner({
           ))}
         </ul>
       ) : (
-        <p className="mt-1">Kombinasi peran aman tanpa bentrokan maker-checker.</p>
+        <p className="mt-1">Role combination passes all maker-checker checks.</p>
       )}
     </div>
   );

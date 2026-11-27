@@ -19,12 +19,13 @@ use App\Http\Controllers\Hr\LeaveController;
 use App\Http\Controllers\Hr\PayrollController;
 use App\Http\Controllers\Hr\ShiftController;
 use App\Http\Controllers\Hr\StaffController;
-use App\Http\Controllers\Public\AuditorOversightController;
 use App\Http\Controllers\Inventory\BranchTransferController;
 use App\Http\Controllers\Inventory\DeliveryOrderController;
+use App\Http\Controllers\Inventory\ProductCategoryController;
 use App\Http\Controllers\Inventory\ProductController;
 use App\Http\Controllers\Inventory\StockMovementController;
 use App\Http\Controllers\Inventory\StockOpnameController;
+use App\Http\Controllers\Notifications\NotificationController;
 use App\Http\Controllers\Onboarding\OnboardingController;
 use App\Http\Controllers\Platform\PlatformComplianceController;
 use App\Http\Controllers\Pos\PosDeviceController;
@@ -34,6 +35,8 @@ use App\Http\Controllers\Pos\PosShiftController;
 use App\Http\Controllers\Pos\PosSyncController;
 use App\Http\Controllers\Pos\PosTerminalController;
 use App\Http\Controllers\Profile\ProfileSecurityController;
+use App\Http\Controllers\Public\AuditorOversightController;
+use App\Http\Controllers\Public\PublicPurchaseOrderPdfController;
 use App\Http\Controllers\Webhooks\XenditWebhookController;
 use App\Http\Controllers\Purchasing\GrnController;
 use App\Http\Controllers\Purchasing\PurchaseOrderController;
@@ -67,6 +70,11 @@ Route::prefix('public/auditor-oversight')->group(function (): void {
     Route::post('/{token}/decide', [AuditorOversightController::class, 'decide'])
         ->middleware(['throttle:tier0-public']);
 });
+
+// Public Signed Purchase Order PDF for Supplier WhatsApp Sharing (HMAC-SHA256 temporary signed URL)
+Route::get('/public/purchasing/orders/{poId}/pdf', [PublicPurchaseOrderPdfController::class, 'show'])
+    ->name('public.purchasing.orders.pdf')
+    ->middleware(['throttle:tier0-public-read']);
 
 // Global Non-RLS Xendit Payment Webhook (X-CALLBACK-TOKEN verified)
 Route::post('/webhooks/xendit', [XenditWebhookController::class, 'receive']);
@@ -152,6 +160,15 @@ Route::prefix('dashboard')
         Route::get('/summary', [DashboardController::class, 'summary']);
     });
 
+// In-App Notification Center (User-scoped, Primary Read #[RequiresPrimaryRead])
+Route::prefix('notifications')
+    ->middleware(['auth:sanctum,web', 'tenant.scope', 'workspace.status'])
+    ->group(function (): void {
+        Route::get('/', [NotificationController::class, 'index']);
+        Route::post('/read-all', [NotificationController::class, 'markAllRead']);
+        Route::post('/{notificationId}/read', [NotificationController::class, 'markRead']);
+    });
+
 // Sprint 2B: Multi-Tier Approval Inbox (Primary Read #[RequiresPrimaryRead] + SoD & Deputy COI Enforcement)
 Route::prefix('approvals')
     ->middleware(['auth:sanctum,web', 'tenant.scope', 'workspace.status'])
@@ -169,6 +186,11 @@ Route::prefix('approvals')
 Route::prefix('inventory')
     ->middleware(['auth:sanctum,web', 'tenant.scope', 'workspace.status'])
     ->group(function (): void {
+        Route::get('/product-categories', [ProductCategoryController::class, 'index']);
+        Route::post('/product-categories', [ProductCategoryController::class, 'store']);
+        Route::patch('/product-categories/{categoryId}', [ProductCategoryController::class, 'update']);
+        Route::delete('/product-categories/{categoryId}', [ProductCategoryController::class, 'destroy']);
+
         Route::get('/products', [ProductController::class, 'index']);
         Route::post('/products', [ProductController::class, 'store'])->middleware('idempotent');
         Route::patch('/products/{productId}', [ProductController::class, 'update']);
@@ -198,18 +220,26 @@ Route::prefix('purchasing')
         Route::get('/suppliers', [SupplierController::class, 'index']);
         Route::post('/suppliers', [SupplierController::class, 'store'])->middleware('idempotent');
         Route::patch('/suppliers/{supplierId}', [SupplierController::class, 'update']);
+        Route::delete('/suppliers/{supplierId}', [SupplierController::class, 'destroy']);
 
         Route::get('/orders', [PurchaseOrderController::class, 'index']);
         Route::post('/orders', [PurchaseOrderController::class, 'store'])->middleware('idempotent');
         Route::patch('/orders/{poId}', [PurchaseOrderController::class, 'update']);
+        Route::get('/orders/{poId}/pdf', [PurchaseOrderController::class, 'downloadPdf']);
         Route::post('/orders/{poId}/submit', [PurchaseOrderController::class, 'submit']);
+        Route::post('/orders/{poId}/cancel', [PurchaseOrderController::class, 'cancel']);
+        Route::post('/orders/{poId}/send-email', [PurchaseOrderController::class, 'sendEmail']);
+        Route::post('/orders/{poId}/whatsapp-link', [PurchaseOrderController::class, 'createWhatsappLink']);
 
         Route::get('/grn', [GrnController::class, 'index']);
         Route::post('/grn', [GrnController::class, 'store'])->middleware('idempotent');
+        Route::post('/grn/{grnId}/reverse', [GrnController::class, 'reverse']);
 
         Route::get('/bills', [SupplierBillController::class, 'index']);
         Route::post('/bills', [SupplierBillController::class, 'store'])->middleware('idempotent');
+        Route::patch('/bills/{billId}', [SupplierBillController::class, 'update']);
         Route::post('/bills/{billId}/submit', [SupplierBillController::class, 'submit']);
+        Route::post('/bills/{billId}/cancel', [SupplierBillController::class, 'cancel']);
     });
 
 // Sprint 3B: B2B Sales (Customers, Quotations, Sales Orders, Invoices & AR Verification, Credit Notes)
@@ -320,9 +350,14 @@ Route::prefix('hr')
 Route::prefix('profile/security')
     ->middleware(['auth:sanctum,web', 'tenant.scope', 'workspace.status'])
     ->group(function (): void {
+        Route::patch('/name', [ProfileSecurityController::class, 'updateName']);
+        Route::post('/avatar', [ProfileSecurityController::class, 'updateAvatar']);
+        Route::delete('/avatar', [ProfileSecurityController::class, 'deleteAvatar']);
         Route::post('/password', [ProfileSecurityController::class, 'updatePassword']);
         Route::post('/pos-pin', [ProfileSecurityController::class, 'updatePosPin']);
         Route::post('/online-pin', [ProfileSecurityController::class, 'updateOnlinePin']);
+        Route::post('/signature', [ProfileSecurityController::class, 'updateSignature']);
+        Route::delete('/signature', [ProfileSecurityController::class, 'deleteSignature']);
         Route::post('/mfa/setup', [ProfileSecurityController::class, 'setupMfa']);
         Route::post('/mfa/enable', [ProfileSecurityController::class, 'enableMfa']);
     });

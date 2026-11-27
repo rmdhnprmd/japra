@@ -55,6 +55,10 @@ class PosShift extends Model
     protected function casts(): array
     {
         return [
+            'opening_cash_float' => 'float',
+            'expected_closing_cash' => 'float',
+            'actual_closing_cash' => 'float',
+            'closing_cash_variance' => 'float',
             'is_cover_shift' => 'boolean',
             'offline_closed' => 'boolean',
             'is_sample_data' => 'boolean',

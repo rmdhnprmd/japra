@@ -8,6 +8,7 @@ use App\Models\BusinessUnit;
 use App\Models\DeputyAssignment;
 use App\Models\User;
 use App\Services\Rbac\BranchRoleDirectoryService;
+use App\Services\Rbac\DigitalSignaturePolicy;
 use App\Services\TenantContext;
 use App\Services\Workspace\WorkspaceQuotaService;
 
@@ -20,6 +21,7 @@ final class BuildAuthMePayloadAction
     public function __construct(
         private readonly WorkspaceQuotaService $quotaService,
         private readonly BranchRoleDirectoryService $roleDirectory,
+        private readonly DigitalSignaturePolicy $signaturePolicy,
     ) {}
 
     /**
@@ -52,19 +54,6 @@ final class BuildAuthMePayloadAction
             ->orderBy('created_at')
             ->get();
 
-        // Filter organization view for single-branch non-TA, non-Deputy staff
-        $visibleUnits = ($isTenantAdmin || $activeDeputy !== null)
-            ? $units
-            : $units->map(static function (BusinessUnit $unit) use ($user): ?BusinessUnit {
-                $filtered = $unit->branches->where('id', $user->branch_id)->values();
-                if ($filtered->isEmpty()) {
-                    return null;
-                }
-                $unit->setRelation('branches', $filtered);
-
-                return $unit;
-            })->filter()->values();
-
         $allActiveBranches = $units->flatMap(static fn (BusinessUnit $unit) => $unit->branches);
         $unionActiveModules = $allActiveBranches
             ->flatMap(static fn ($branch): array => is_array($branch->active_modules) ? $branch->active_modules : [])
@@ -82,6 +71,20 @@ final class BuildAuthMePayloadAction
             && (bool) ($quotas['can_inter_unit_requisition'] ?? false)
             && $activeInventoryUnitsCount >= 2;
         $canBranchTransfer = $hasUnitWithMultipleBranches || $canInterUnitRequisition;
+
+        // Filter organization view for single-branch non-TA, non-Deputy staff without mutating $units
+        $visibleUnits = ($isTenantAdmin || $activeDeputy !== null)
+            ? $units
+            : $units->map(static function (BusinessUnit $unit) use ($user): ?BusinessUnit {
+                $filtered = $unit->branches->where('id', $user->branch_id)->values();
+                if ($filtered->isEmpty()) {
+                    return null;
+                }
+                $scopedUnit = clone $unit;
+                $scopedUnit->setRelation('branches', $filtered);
+
+                return $scopedUnit;
+            })->filter()->values();
 
         $trialDaysLeft = null;
         if ($tenant !== null && $tenant->status === 'TRIAL' && $tenant->trial_ends_at !== null) {
@@ -102,6 +105,13 @@ final class BuildAuthMePayloadAction
                 'has_export_permission' => $user->has_export_permission,
                 'has_online_pin' => ! empty($user->online_pin_hash),
                 'has_pos_pin' => ! empty($user->pos_pin_hash),
+                'has_avatar' => ! empty($user->avatar_data_url),
+                'avatar_data_url' => $user->avatar_data_url,
+                'avatar_updated_at' => $user->avatar_updated_at?->toIso8601String(),
+                'requires_signature' => $this->signaturePolicy->userRequiresSignature($user, $activeDeputy !== null, $permissionCodes),
+                'has_signature' => ! empty($user->signature_data_url),
+                'signature_data_url' => $user->signature_data_url,
+                'signature_updated_at' => $user->signature_updated_at?->toIso8601String(),
                 'force_change_credentials' => $user->force_change_credentials,
                 'acting_as_bm_branch_id' => $user->acting_as_bm_branch_id,
                 'context_version' => $user->context_version,

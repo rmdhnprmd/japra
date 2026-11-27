@@ -7,6 +7,7 @@ namespace App\Http\Resources\Workspace;
 use App\Models\DeputyAssignment;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\Rbac\DigitalSignaturePolicy;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -34,6 +35,7 @@ class MemberResource extends JsonResource
     public function toArray(Request $request): array
     {
         $member = $this->resource;
+        $signaturePolicy = app(DigitalSignaturePolicy::class);
 
         return [
             'id' => $member->id,
@@ -46,6 +48,9 @@ class MemberResource extends JsonResource
             'is_mfa_enabled' => $member->is_mfa_enabled,
             'has_export_permission' => $member->has_export_permission,
             'has_pos_pin' => ! empty($member->pos_pin_hash),
+            'avatar_data_url' => $member->avatar_data_url,
+            'requires_signature' => $signaturePolicy->userRequiresSignature($member, $this->activeDeputy !== null),
+            'has_signature' => ! empty($member->signature_data_url),
             'force_change_credentials' => $member->force_change_credentials,
             'context_version' => $member->context_version,
             'branch' => $member->branch ? [

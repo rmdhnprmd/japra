@@ -95,7 +95,7 @@ Alur standar: Draf disiapkan oleh Staf Gudang Asal (`Create`) → Disetujui dan 
 #### 5. Multi-Satuan (Multi-UoM), Harga per Cabang, & Pajak (PPN / PB1 / Service Charge)
 
 1. **Konversi Multi-Satuan (*Multi-UoM*)**: Setiap SKU menetapkan satu satuan dasar kartu stok (`base_uom`, mis. `Pcs` atau `Kg`) untuk valuasi HPP *Moving Average*, dan tabel rasio konversi (`product_uoms`, mis. `1 Karton = 12 Pcs`, `1 Sak = 50 Kg`) untuk pembelian (PO/GRN) dan penjualan (SO/POS). Setiap mutasi otomatis mengonversi kuantitas ke `base_uom` saat menulis `stock_movements`.
-2. **Penetapan Harga & Override Cabang**: Harga jual standar ditetapkan di tingkat Unit Bisnis (`products.default_sell_price`), dengan opsi *override* per cabang (`branch_product_prices`) yang hanya dapat diubah oleh Tenant Admin atau Manajer Cabang sesuai izin.
+2. **Penetapan Harga & Override Cabang**: Harga jual standar ditetapkan di tingkat Unit Bisnis (`products.default_sell_price`), dengan opsi *override* per cabang (`branch_product_stocks.branch_sell_price_override`) yang hanya dapat diubah oleh Tenant Admin atau Manajer Cabang sesuai izin.
 3. **Pajak PPN, PB1 Restoran, & Service Charge**:
    * Pengaturan tenant (`Settings > Tax & Currency`) menentukan status *tax-inclusive* vs *tax-exclusive* serta skema pajak cabang: **PPN (11%/12% untuk PKP)** atau **PB1 (10% Pajak Daerah F&B)**.
    * Cabang F&B dapat mengaktifkan **Service Charge** (mis. 5%) yang dibukukan terpisah ke `Liabilitas Service Charge` (bila dibagikan ke staf) atau `Pendapatan Jasa` dan diikutsertakan dalam Dasar Pengenaan Pajak (DPP) PB1 sesuai ketentuan pajak daerah.

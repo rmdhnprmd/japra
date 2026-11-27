@@ -30,7 +30,7 @@ export function CreateUnitForm({
     startTransition(async () => {
       const res = await createBusinessUnit({ name: unitName, unit_type: unitType });
       if (!res.ok) {
-        onError(res.data, "Gagal menambahkan unit bisnis.");
+        onError(res.data, "Failed to add business unit.");
         return;
       }
       setUnitName("");
@@ -42,22 +42,22 @@ export function CreateUnitForm({
     <form onSubmit={handleSubmit} className="space-y-3 rounded-2xl border border-line bg-surface p-5">
       <h2 className="flex items-center gap-2 font-display text-sm font-semibold text-ink">
         <Building2 className="size-4 text-accent" aria-hidden />
-        <span>Tambah Unit Bisnis</span>
+        <span>Add Business Unit</span>
       </h2>
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
-          <label className="mb-1 block text-[11px] font-medium text-muted">Nama Unit Bisnis</label>
+          <label className="mb-1 block text-[11px] font-medium text-muted">Business Unit Name</label>
           <input
             type="text"
             required
             value={unitName}
             onChange={(e) => setUnitName(e.target.value)}
-            placeholder="Mis. Retail Jakarta"
+            placeholder="e.g., Jakarta Retail"
             className="w-full rounded-lg border border-line-strong bg-bg px-3 py-2 text-xs text-ink"
           />
         </div>
         <div>
-          <label className="mb-1 block text-[11px] font-medium text-muted">Jenis Unit Usaha</label>
+          <label className="mb-1 block text-[11px] font-medium text-muted">Business Unit Type</label>
           <select
             value={unitType}
             onChange={(e) => setUnitType(e.target.value as BusinessUnitType)}
@@ -78,7 +78,7 @@ export function CreateUnitForm({
         className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[var(--cta-bg)] px-4 text-xs font-semibold text-[var(--cta-ink)] disabled:opacity-50"
       >
         <Plus className="size-3.5" aria-hidden />
-        <span>Simpan Unit Bisnis</span>
+        <span>Save Business Unit</span>
       </button>
     </form>
   );

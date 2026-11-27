@@ -23,7 +23,7 @@ Pengujian berjalan di atas container PostgreSQL terisolasi (paket awal repositor
 * **Arsitektur & Skema Basis Data (`arch()` & Migration Audit)**:
   * Memastikan seluruh model operasional menggunakan trait `BelongsToTenant`.
   * Memastikan seluruh kalkulasi moneter menggunakan tipe numerik presisi (`NUMERIC(19,4)`), bukan `float`.
-  * Memvalidasi bahwa seluruh *Foreign Key* anak mendeklarasikan `ON DELETE CASCADE` (atau `ON DELETE SET NULL` pada kolom referensi opsional seperti `payment_transactions.branch_id` dan `employee_shortage_claims.last_payroll_batch_id`), tanpa konstrain `RESTRICT` agar eksekusi *Tiered Hard Purge* berjalan atomik.
+  * Memvalidasi bahwa seluruh *Foreign Key* berlingkup `tenant_id` mendeklarasikan `ON DELETE CASCADE` (sedangkan referensi opsional/audit seperti `users.branch_id`, `users.acting_as_bm_branch_id`, `employees.branch_id`, `payment_transactions.branch_id`, `activity_logs.branch_id`, dan `employee_shortage_claims.last_payroll_batch_id` memakai `ON DELETE SET NULL`), serta menjaga eksekusi *Tiered Hard Purge* bebas dari kebuntuan constraint `RESTRICT`.
   * Memverifikasi trigger `enforce_immutable_audit_tables()` menolak mutasi status pada tabel `pos_orders`.
 * **Isolasi RLS Multi-Tenant & Ketahanan Audit**:
   * Menjalankan kueri langsung via koneksi `app_runtime` tanpa menyetel `SET LOCAL app.current_tenant_id` dan memverifikasi hasil tepat **0 baris data**.

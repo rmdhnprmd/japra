@@ -55,27 +55,27 @@ export function AssignDeputyForm({
     >
       <h2 className="flex items-center gap-2 font-display text-sm font-semibold text-ink">
         <Users className="size-4 text-accent" aria-hidden />
-        <span>Tunjuk Deputy Approver Sementara (PRD 16 §2.3)</span>
+        <span>Assign Temporary Deputy Approver</span>
       </h2>
       <div>
-        <label className="mb-1 block text-[11px] text-muted">Pilih Pejabat Cabang</label>
+        <label className="mb-1 block text-[11px] text-muted">Select Branch Officer</label>
         <select
           required
           value={deputyUserId}
           onChange={(e) => setDeputyUserId(e.target.value)}
           className="w-full rounded-lg border border-line-strong bg-bg px-3 py-2 text-xs text-ink"
         >
-          <option value="">Pilih anggota...</option>
+          <option value="">Select member...</option>
           {eligibleDeputies.map((m) => (
             <option key={m.id} value={m.id}>
-              {m.full_name} — {m.branch?.name ?? "Cabang"} ({m.roles.map((r) => r.name).join(", ")})
+              {m.full_name} — {m.branch?.name ?? "Branch"} ({m.roles.map((r) => r.name).join(", ")})
             </option>
           ))}
         </select>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
-          <label className="mb-1 block text-[11px] text-muted">Mulai</label>
+          <label className="mb-1 block text-[11px] text-muted">Starts At</label>
           <input
             type="datetime-local"
             required
@@ -85,7 +85,7 @@ export function AssignDeputyForm({
           />
         </div>
         <div>
-          <label className="mb-1 block text-[11px] text-muted">Selesai</label>
+          <label className="mb-1 block text-[11px] text-muted">Ends At</label>
           <input
             type="datetime-local"
             required
@@ -104,8 +104,8 @@ export function AssignDeputyForm({
             className="mt-0.5"
           />
           <span>
-            <strong className="text-ink">Grant access to Payroll Final Approval</strong> (terkunci
-            bawaan; gaji Deputy &amp; eksekutif tetap tersembunyi).
+            <strong className="text-ink">Grant Payroll Final Approval</strong> (locked by default;
+            deputy and executive salaries stay hidden).
           </span>
         </label>
         <label className="flex items-start gap-2">
@@ -124,7 +124,7 @@ export function AssignDeputyForm({
         </label>
       </div>
       <div>
-        <label className="mb-1 block text-[11px] text-muted">Konfirmasi PIN Online TA</label>
+        <label className="mb-1 block text-[11px] text-muted">Confirm Tenant Admin Online PIN</label>
         <input
           type="password"
           required
@@ -132,7 +132,7 @@ export function AssignDeputyForm({
           maxLength={8}
           value={deputyPin}
           onChange={(e) => setDeputyPin(e.target.value.replace(/\D/g, ""))}
-          placeholder="PIN 6-digit"
+          placeholder="6-digit PIN"
           className="w-full rounded-lg border border-line-strong bg-bg px-3 py-2 font-mono text-xs text-ink"
         />
       </div>
@@ -141,7 +141,7 @@ export function AssignDeputyForm({
         disabled={isPending || !deputyUserId || deputyPin.length < 6}
         className="inline-flex min-h-9 items-center gap-2 rounded-lg bg-[var(--cta-bg)] px-4 text-xs font-semibold text-[var(--cta-ink)] disabled:opacity-50"
       >
-        <span>Tetapkan Deputy Approver</span>
+        <span>Assign Deputy Approver</span>
       </button>
     </form>
   );

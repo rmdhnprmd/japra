@@ -10,6 +10,7 @@ use App\Http\Requests\Workspace\StoreDeputyRequest;
 use App\Http\Resources\Workspace\DeputyAssignmentResource;
 use App\Models\DeputyAssignment;
 use App\Models\User;
+use App\Services\Notifications\NotificationDispatcher;
 use App\Services\Security\PinSecurityService;
 use App\Services\SecurityAuditLogger;
 use Illuminate\Http\JsonResponse;
@@ -26,6 +27,7 @@ class DeputyController extends Controller
     public function __construct(
         private readonly PinSecurityService $pinSecurity,
         private readonly SecurityAuditLogger $auditLogger,
+        private readonly NotificationDispatcher $notifications,
     ) {}
 
     #[RequiresPrimaryRead]
@@ -116,6 +118,24 @@ class DeputyController extends Controller
             ipAddress: $request->ip(),
         );
 
+        $this->notifications->notifyUsers($tenant->id, [$deputyUser->id], [
+            'category' => 'SECURITY',
+            'severity' => 'INFO',
+            'title' => 'Penunjukan Deputy Approver',
+            'body' => "{$actor->full_name} menunjuk Anda sebagai Deputy Approver sampai {$endsAt->format('d M Y')}.",
+            'branch_id' => $deputyUser->branch_id,
+            'action_url' => '/approvals',
+            'target_type' => 'deputy_assignment',
+            'target_id' => $assignment->id,
+            'metadata' => [
+                'scope' => NotificationDispatcher::SCOPE_PERSONAL,
+                'starts_at' => $startsAt->toIso8601String(),
+                'ends_at' => $endsAt->toIso8601String(),
+                'grant_payroll_final' => $assignment->grant_payroll_final,
+                'grant_bank_settlement' => $assignment->grant_bank_settlement,
+            ],
+        ]);
+
         return response()->json([
             'deputy_assignment' => [
                 'id' => $assignment->id,
@@ -153,6 +173,19 @@ class DeputyController extends Controller
             auditMetadata: ['deputy_user_id' => $assignment->deputy_user_id],
             ipAddress: $request->ip(),
         );
+
+        $this->notifications->notifyUsers($actor->tenant_id, [$assignment->deputy_user_id], [
+            'category' => 'SECURITY',
+            'severity' => 'WARNING',
+            'title' => 'Delegasi Deputy Dicabut',
+            'body' => "{$actor->full_name} mencabut penunjukan Deputy Approver Anda.",
+            'action_url' => '/dashboard',
+            'target_type' => 'deputy_assignment',
+            'target_id' => $assignment->id,
+            'metadata' => [
+                'scope' => NotificationDispatcher::SCOPE_PERSONAL,
+            ],
+        ]);
 
         return response()->json([
             'status' => 'revoked',

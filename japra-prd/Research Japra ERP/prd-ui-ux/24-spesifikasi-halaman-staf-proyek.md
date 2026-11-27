@@ -37,10 +37,17 @@ app.japra.com (Sidebar Staf Manajemen Proyek — Single-Branch Scope, 280px)
         └── Timesheets       [Input Jam Billable/Non-Billable & Rekap] (/projects/timesheets)
 ```
 
-### Matriks Varian Sidebar (Gate 3)
-1. **Trial / Business / Enterprise (Unit Jasa & Agensi)**: Menampilkan `Dashboard` dan `Projects & Timesheets` (`Projects`, `Timesheets`).
-2. **State Suspended (Read-only)**: Kartu oranye suspensi; tombol tambah proyek, input timesheet, dan ajukan billing dikunci (`SUBSCRIPTION_READ_ONLY_BRANCH`).
-3. **Rail (`64px`), Flyout (`240px`), & Mobile Drawer (`320px`)**: Pola responsif standar dengan menu profil pribadi (`Profile > Security`).
+### Matriks Varian Sidebar (10 Varian pada Gate 3 — `new_japra.pen`)
+1. **`Variant 1: TRIAL`**: Menampilkan `Dashboard` dan `Projects & Timesheets` (`Projects`, `Timesheets`) dengan kartu kuning Trial 14 hari.
+2. **`Variant 2: BASIC TIER` (*Locked Guard*)**: Modul `Projects & Timesheets` 100% disembunyikan (*HIDDEN*). Akun peran tunggal wajib dialihkan sebelum *downgrade*; akses URL langsung memicu halaman penolakan `MODULE_NOT_IN_PLAN` (atau modal `409 BRANCH_CONTEXT_CHANGED` bila peran dicabut saat sesi aktif).
+3. **`Variant 3: BUSINESS TIER`**: Membuka `Dashboard` dan `Projects & Timesheets` penuh untuk unit Jasa/Agensi.
+4. **`Variant 4: ENTERPRISE / CUSTOM`**: Portofolio manajemen proyek dan *deliverables* klien untuk skala kontrak korporat.
+5. **`Variant 5: SUSPENDED`**: Kartu oranye suspensi; tombol tambah proyek, input timesheet, dan ajukan billing dikunci (`SUBSCRIPTION_READ_ONLY_BRANCH`).
+6. **`Variant 6: SERVICES UNIT`**: Menekankan pencatatan jam layanan profesional dan penagihan termin jasa.
+7. **`Variant 7: CREATIVE AGENCY`**: Menyesuaikan alur *deliverables*, revisi milestone klien, dan penagihan proyek agensi.
+8. **`Variant 8: RAIL (64px)`**: Mode rel ikon vertikal `64px`.
+9. **`Variant 9: FLYOUT (240px)`**: Panel submenu melayang `240px` saat kursor menyentuh ikon pada mode rail.
+10. **`Variant 10: MOBILE DRAWER (320px)`**: Laci navigasi responsif `320px` dengan menu profil pribadi (`Profile > Security`).
 
 ---
 

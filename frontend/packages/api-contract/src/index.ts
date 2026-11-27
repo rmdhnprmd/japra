@@ -131,3 +131,4 @@ export * from "./contracts/sales";
 export * from "./contracts/finance";
 export * from "./contracts/hr";
 export * from "./contracts/pos";
+export * from "./contracts/notifications";

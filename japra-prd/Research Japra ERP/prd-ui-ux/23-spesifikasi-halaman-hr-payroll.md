@@ -36,12 +36,17 @@ app.japra.com (Sidebar Staf HR & Payroll — Single-Branch Scope, 280px)
     └── Projects             [Timesheets Summary (View Jam Kerja)] (Unit Jasa/Agensi, Business+)
 ```
 
-### Matriks Varian Sidebar (Gate 3)
-1. **Basic Tier**: Menampilkan `Dashboard` dan `HR & Payroll` lengkap; `Projects & Timesheets` disembunyikan bersih.
-2. **Trial / Business / Enterprise (Dagang/Mfg)**: Menampilkan `Dashboard` dan `HR & Payroll` lengkap.
-3. **Business / Enterprise (Jasa/Agensi)**: Menambahkan sub-item `Timesheets Summary` (baca-saja) untuk menarik jam lembur/kerja proyek ke draf gaji.
-4. **State Suspended (Read-only)**: Kartu oranye suspensi; tombol tambah karyawan, simpan absensi, dan buat draf payroll dikunci (`SUBSCRIPTION_READ_ONLY_BRANCH`).
-5. **Rail (`64px`), Flyout (`240px`), & Mobile Drawer (`320px`)**: Pola responsif standar dengan menu profil pribadi (`Profile > Security`).
+### Matriks Varian Sidebar (10 Varian pada Gate 3 — `new_japra.pen`)
+1. **`Variant 1: TRIAL`**: Menampilkan `Dashboard`, `HR & Payroll` lengkap, serta pratinjau `Timesheets Summary` untuk evaluasi 14 hari.
+2. **`Variant 2: BASIC TIER`**: Menampilkan `Dashboard` dan `HR & Payroll` lengkap; `Projects & Timesheets` disembunyikan bersih.
+3. **`Variant 3: BUSINESS TIER`**: Menampilkan `Dashboard` dan `HR & Payroll` lengkap pada unit Dagang sesuai kuota cabang.
+4. **`Variant 4: ENTERPRISE TIER`**: Tata letak SDM skala korporat dengan rekap absensi dan batch payroll reguler multi-shift.
+5. **`Variant 5: SUSPENDED`**: Kartu oranye suspensi; tombol tambah karyawan, simpan absensi, dan buat draf payroll dikunci (`SUBSCRIPTION_READ_ONLY_BRANCH`).
+6. **`Variant 6: SERVICES UNIT`**: Menambahkan sub-item `Projects > Timesheets Summary (View Jam Kerja)` untuk menarik jam kerja proyek ke draf gaji.
+7. **`Variant 7: MANUFACTURING PLANT`**: Menyesuaikan jadwal shift pabrik dan rekap lembur operator produksi pada unit Manufaktur.
+8. **`Variant 8: RAIL (64px)`**: Mode rel ikon vertikal `64px`.
+9. **`Variant 9: FLYOUT (240px)`**: Panel submenu melayang `240px` saat kursor menyentuh ikon pada mode rail.
+10. **`Variant 10: MOBILE DRAWER (320px)`**: Laci navigasi responsif `320px` dengan menu profil pribadi (`Profile > Security`).
 
 ---
 

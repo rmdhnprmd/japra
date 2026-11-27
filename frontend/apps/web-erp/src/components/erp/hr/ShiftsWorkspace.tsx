@@ -24,7 +24,7 @@ export function ShiftsWorkspace() {
   const [employees, setEmployees] = useState<HrEmployeeDto[]>([]);
   const [employeeId, setEmployeeId] = useState("");
   const [shiftDate, setShiftDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [shiftName, setShiftName] = useState("Shift Pagi");
+  const [shiftName, setShiftName] = useState("Morning Shift");
   const [startTime, setStartTime] = useState("08:00");
   const [endTime, setEndTime] = useState("17:00");
 
@@ -39,7 +39,7 @@ export function ShiftsWorkspace() {
       ]);
       if (!isCurrent()) return;
       if (!sRes.ok || !sRes.data) {
-        handleApiError(sRes.data, "Gagal memuat jadwal shift kerja.");
+        handleApiError(sRes.data, "Failed to load work shifts.");
         return;
       }
       setShifts(sRes.data.data);
@@ -71,9 +71,9 @@ export function ShiftsWorkspace() {
           ],
         }),
       {
-        errorFallback: "Gagal menyimpan jadwal shift.",
+        errorFallback: "Failed to save shift schedule.",
         onSuccess: async () => {
-          feedback.setNotice("Jadwal shift staf berhasil disimpan.");
+          feedback.setNotice("Staff shift schedule saved.");
           await reload();
         },
       },
@@ -85,7 +85,7 @@ export function ShiftsWorkspace() {
       <ErpPageHeader
         eyebrow="HR & Scheduling"
         title="Weekly Branch Work Shifts"
-        description="Penjadwalan shift operasional per cabang untuk staf toko, gudang, dan layanan."
+        description="Schedule branch shifts for store, warehouse, and service staff."
       />
       <HrSubNav />
       <ErpFeedbackAlerts
@@ -98,7 +98,7 @@ export function ShiftsWorkspace() {
       {canManage && employees.length > 0 ? (
         <form onSubmit={handleSaveShift} className="grid gap-3 rounded-2xl border border-line bg-surface p-5 text-xs sm:grid-cols-6">
           <div>
-            <label className="block font-medium text-ink">Karyawan</label>
+            <label className="block font-medium text-ink">Employee</label>
             <select
               value={employeeId}
               onChange={(e) => setEmployeeId(e.target.value)}
@@ -112,7 +112,7 @@ export function ShiftsWorkspace() {
             </select>
           </div>
           <div>
-            <label className="block font-medium text-ink">Tanggal</label>
+            <label className="block font-medium text-ink">Date</label>
             <input
               type="date"
               required
@@ -122,7 +122,7 @@ export function ShiftsWorkspace() {
             />
           </div>
           <div>
-            <label className="block font-medium text-ink">Nama Shift</label>
+            <label className="block font-medium text-ink">Shift Name</label>
             <input
               type="text"
               required
@@ -132,7 +132,7 @@ export function ShiftsWorkspace() {
             />
           </div>
           <div>
-            <label className="block font-medium text-ink">Mulai</label>
+            <label className="block font-medium text-ink">Start</label>
             <input
               type="time"
               required
@@ -142,7 +142,7 @@ export function ShiftsWorkspace() {
             />
           </div>
           <div>
-            <label className="block font-medium text-ink">Selesai</label>
+            <label className="block font-medium text-ink">End</label>
             <input
               type="time"
               required
@@ -158,28 +158,28 @@ export function ShiftsWorkspace() {
               className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-accent px-4 py-2 font-semibold text-white disabled:opacity-50"
             >
               <Plus className="size-3.5" aria-hidden />
-              <span>Tetapkan</span>
+              <span>Assign</span>
             </button>
           </div>
         </form>
       ) : null}
 
       {loading ? (
-        <ErpStatusBox message="Memuat jadwal shift..." />
+        <ErpStatusBox message="Loading shift schedules..." />
       ) : shifts.length === 0 ? (
         feedback.errorMessage || feedback.blockPayload ? null : (
-          <ErpStatusBox message="Belum ada jadwal shift pada cabang ini." />
+          <ErpStatusBox message="No shifts scheduled for this branch yet." />
         )
       ) : (
         <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
           <table className="w-full text-left text-xs">
             <thead className="border-b border-line bg-surface-2/60 font-mono text-[10.5px] uppercase text-muted">
               <tr>
-                <th className="px-4 py-3">Tanggal</th>
-                <th className="px-4 py-3">Karyawan</th>
+                <th className="px-4 py-3">Date</th>
+                <th className="px-4 py-3">Employee</th>
                 <th className="px-4 py-3">Shift</th>
-                <th className="px-4 py-3">Jam Kerja</th>
-                <th className="px-4 py-3">Dibuat Oleh</th>
+                <th className="px-4 py-3">Hours</th>
+                <th className="px-4 py-3">Created By</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line">

@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Services\Accounting\LedgerPostingService;
 use App\Services\Accounting\SystemCoaCatalog;
 use App\Services\Inventory\MovingAverageValuationService;
+use App\Services\Notifications\NotificationDispatcher;
 use App\Services\SecurityAuditLogger;
 use App\Services\Sod\SodRuleEngine;
 use Illuminate\Support\Facades\DB;
@@ -31,6 +32,7 @@ final class ReceiveBranchTransferAction
         private readonly LedgerPostingService $ledger,
         private readonly SodRuleEngine $sodEngine,
         private readonly SecurityAuditLogger $auditLogger,
+        private readonly NotificationDispatcher $notifications,
     ) {}
 
     /**
@@ -176,6 +178,40 @@ final class ReceiveBranchTransferAction
                     ],
                     ipAddress: $ipAddress,
                 );
+
+                $this->notifications->notifyBranchMembers($tenant->id, $transfer->destination_branch_id, [
+                    'category' => 'INVENTORY',
+                    'severity' => $hasShortage ? 'WARNING' : 'SUCCESS',
+                    'title' => $hasShortage
+                        ? "Transfer Diterima Dengan Selisih Kurang: {$transfer->transfer_number}"
+                        : "Transfer Stok Diterima: {$transfer->transfer_number}",
+                    'body' => $hasShortage
+                        ? "{$actor->full_name} mencatat penerimaan {$transfer->transfer_number} dengan selisih kurang ({$finalStatus})."
+                        : "{$actor->full_name} menyelesaikan penerimaan stok {$transfer->transfer_number} di cabang.",
+                    'action_url' => null,
+                    'target_type' => 'branch_transfer',
+                    'target_id' => $transfer->id,
+                    'metadata' => [
+                        'transfer_number' => $transfer->transfer_number,
+                        'status' => $finalStatus,
+                    ],
+                ], excludeUserId: $actor->id);
+
+                if ($finalStatus === 'SHORTAGE_ESCALATED') {
+                    $this->notifications->notifyRoles($tenant->id, ['BRANCH_MANAGER'], [
+                        'category' => 'INVENTORY',
+                        'severity' => 'WARNING',
+                        'title' => "Eskalasi Selisih Transfer: {$transfer->transfer_number}",
+                        'body' => "Penerimaan {$transfer->transfer_number} mengalami selisih kurang dan membutuhkan tindak lanjut.",
+                        'action_url' => '/inventory/transfers',
+                        'target_type' => 'branch_transfer',
+                        'target_id' => $transfer->id,
+                        'metadata' => [
+                            'transfer_number' => $transfer->transfer_number,
+                            'status' => $finalStatus,
+                        ],
+                    ], branchId: $transfer->origin_branch_id, excludeUserId: $actor->id, includeTenantAdmins: true);
+                }
             });
         } catch (DomainBlockException $e) {
             return ['ok' => false, 'status' => $e->httpStatus, 'block' => $e->payload];

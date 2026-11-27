@@ -44,7 +44,16 @@ final class ApController extends Controller
 
         $branch = $auth['branch'];
         $bills = SupplierBill::query()
-            ->with(['branch:id,code,name', 'supplier:id,code,name', 'purchaseOrder:id,po_number', 'creator:id,full_name', 'verifier:id,full_name', 'approver:id,full_name', 'payer:id,full_name', 'lines'])
+            ->with([
+                'branch:id,code,name',
+                'supplier:id,code,name,bank_code,bank_account_number,bank_account_holder',
+                'purchaseOrder:id,po_number',
+                'creator:id,full_name',
+                'verifier:id,full_name',
+                'approver:id,full_name',
+                'payer:id,full_name',
+                'lines',
+            ])
             ->where('tenant_id', $tenant->id)
             ->when($branch instanceof Branch, static fn ($q) => $q->where('branch_id', $branch->id))
             ->orderByDesc('created_at')
@@ -70,6 +79,9 @@ final class ApController extends Controller
                     'branch_name' => $bill->branch?->name,
                     'supplier_id' => $bill->supplier_id,
                     'supplier_name' => $bill->supplier?->name,
+                    'supplier_bank_code' => $bill->supplier?->bank_code,
+                    'supplier_bank_account_number' => $bill->supplier?->bank_account_number,
+                    'supplier_bank_account_holder' => $bill->supplier?->bank_account_holder,
                     'purchase_order_id' => $bill->purchase_order_id,
                     'po_number' => $bill->purchaseOrder?->po_number,
                     'bill_number' => $bill->bill_number,
@@ -78,7 +90,9 @@ final class ApController extends Controller
                     'status' => $bill->status,
                     'total_amount' => (float) $bill->total_amount,
                     'paid_amount' => (float) $bill->paid_amount,
-                    'remaining_balance' => max(0.0, round((float) $bill->total_amount - (float) $bill->paid_amount, 4)),
+                    'remaining_balance' => $bill->status === 'CANCELLED'
+                        ? 0.0
+                        : max(0.0, round((float) $bill->total_amount - (float) $bill->paid_amount, 4)),
                     'due_date' => $bill->due_date?->toDateString(),
                     'created_by' => $bill->created_by,
                     'created_by_name' => $bill->creator?->full_name,

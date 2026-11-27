@@ -103,7 +103,7 @@ export function CashBankWorkspace() {
   return (
     <div className="space-y-6">
       <ErpPageHeader
-        eyebrow="Treasury & Mutasi Bank"
+        eyebrow="Treasury & Bank Statements"
         title="Cash, Bank & Reconciliations"
         description="Manage branch Cash registers and Bank accounts, import statement lines, and reconcile variances."
       />

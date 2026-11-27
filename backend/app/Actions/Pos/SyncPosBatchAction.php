@@ -15,6 +15,8 @@ use App\Models\PosSyncInbox;
 use App\Models\QuarantinedOfflineBatch;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Notifications\NotificationDispatcher;
+use App\Services\Pos\IngestPosOrderService;
 use App\Services\SecurityAuditLogger;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -32,7 +34,9 @@ final class SyncPosBatchAction
 {
     public function __construct(
         private readonly PosTerminalSessionAction $terminalSession,
+        private readonly IngestPosOrderService $ingester,
         private readonly SecurityAuditLogger $auditLogger,
+        private readonly NotificationDispatcher $notifications,
     ) {}
 
     /**
@@ -105,6 +109,20 @@ final class SyncPosBatchAction
                 auditMetadata: ['quarantine_batch_id' => $qBatch->id, 'receipt_count' => count($acknowledged)],
                 ipAddress: $ipAddress,
             );
+
+            $this->notifications->notifyRoles($tenant->id, ['BRANCH_MANAGER'], [
+                'category' => 'POS_SYNC',
+                'severity' => 'DANGER',
+                'title' => "Batch POS Terkarantina: {$device->device_name}",
+                'body' => count($acknowledged)." struk dari perangkat nonaktif {$device->device_name} masuk karantina dan butuh peninjauan.",
+                'action_url' => '/pos',
+                'target_type' => 'quarantined_offline_batch',
+                'target_id' => $qBatch->id,
+                'metadata' => [
+                    'device_id' => $device->id,
+                    'receipt_count' => count($acknowledged),
+                ],
+            ], branchId: $device->branch_id, includeTenantAdmins: true);
 
             $block = new StructuredBlockPayload(
                 ruleCode: RuleCode::POS_DEVICE_DECOMMISSIONED,
@@ -191,7 +209,11 @@ final class SyncPosBatchAction
             ],
         ]);
 
-        ProcessPosSyncBatchJob::dispatch($tenant->id, $inbox->id);
+        if (app()->isLocal() && config('queue.default') === 'database') {
+            ProcessPosSyncBatchJob::dispatchAfterResponse($tenant->id, $inbox->id);
+        } else {
+            ProcessPosSyncBatchJob::dispatch($tenant->id, $inbox->id);
+        }
 
         return [
             'http_status' => Response::HTTP_ACCEPTED,
@@ -219,6 +241,25 @@ final class SyncPosBatchAction
 
         if (! $inbox instanceof PosSyncInbox) {
             return null;
+        }
+
+        // Self-heal stale RECEIVED batches in local database-queue dev environments when no pos-sync worker is running.
+        if (
+            $inbox->status === 'RECEIVED'
+            && app()->isLocal()
+            && config('queue.default') === 'database'
+            && $inbox->received_at !== null
+            && $inbox->received_at->lte(now()->subSeconds(5))
+        ) {
+            $lockedInbox = PosSyncInbox::query()
+                ->where('tenant_id', $tenant->id)
+                ->lockForUpdate()
+                ->find($inbox->id);
+
+            if ($lockedInbox instanceof PosSyncInbox && $lockedInbox->status === 'RECEIVED') {
+                $this->ingester->processInboxBatch($lockedInbox);
+                $inbox = $lockedInbox->fresh() ?? $lockedInbox;
+            }
         }
 
         $failedItems = PosSyncFailedItem::query()

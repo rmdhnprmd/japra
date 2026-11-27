@@ -26,7 +26,7 @@ use Symfony\Component\Uid\Uuid;
  * Records Physical Goods Received Notes (GRN) against APPROVED / PARTIALLY_RECEIVED POs (PRD 19 §3, PRD 21 §3):
  * - Enforces PO status guard (422 if not APPROVED/PARTIALLY_RECEIVED)
  * - Enforces Anti-Self-GRN SoD guard (403 SOD_SELF_APPROVAL if receiver == PO creator)
- * - Enforces Over-Received Guard (422 if received + damaged > open PO qty)
+ * - Enforces Over-Received Guard (422 if accepted good qty > open PO qty; damaged_qty is RTV & stays open)
  * - Triggers PSAK 202 Moving Average valuation + balanced GL (Inventory + COGS Variance vs GRN Clearing)
  */
 final class RecordGrnAction
@@ -99,17 +99,17 @@ final class RecordGrnAction
             }
 
             $goodQty = round((float) $row['received_qty'], 4);
-            $damagedQty = round((float) ($row['damaged_qty'] ?? 0), 4);
             $remaining = round((float) $poLine->ordered_qty - (float) $poLine->received_qty, 4);
 
-            if (($goodQty + $damagedQty) > ($remaining + 0.0001)) {
+            // Only accepted good quantity updates PO received_qty & stock; damaged_qty is RTV and remains open for replacement.
+            if ($goodQty > ($remaining + 0.0001)) {
                 return [
                     'ok' => false,
                     'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
                     'error' => 'GRN_OVER_RECEIVED_BLOCKED',
                     'message' => sprintf(
-                        'Over-received quantity blocked: received + damaged (%.4f) exceeds remaining PO quantity (%.4f).',
-                        $goodQty + $damagedQty,
+                        'Over-received quantity blocked: accepted good quantity (%.4f) exceeds remaining open PO quantity (%.4f).',
+                        $goodQty,
                         $remaining,
                     ),
                 ];

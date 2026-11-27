@@ -21,7 +21,7 @@ export function BankReconciliationFormCard({
   const [recAccountId, setRecAccountId] = useState("");
   const [statementDate, setStatementDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [endingBalance, setEndingBalance] = useState("");
-  const [lineDesc, setLineDesc] = useState("Biaya Admin Bank");
+  const [lineDesc, setLineDesc] = useState("Bank Admin Fee");
   const [lineAmount, setLineAmount] = useState("25000");
   const [lineDir, setLineDir] = useState<"DEBIT" | "CREDIT">("DEBIT");
 

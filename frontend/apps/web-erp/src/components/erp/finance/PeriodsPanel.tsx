@@ -7,6 +7,7 @@ import { formatDateTimeId } from "@/lib/workspace/formatters";
 interface PeriodsPanelProps {
   periods: AccountingPeriodDto[];
   canLock: boolean;
+  canEnsure?: boolean;
   submitting: boolean;
   onEnsurePeriod: (yearMonth: string) => Promise<void>;
   onLockPeriod: (periodId: string) => Promise<void>;
@@ -17,6 +18,7 @@ interface PeriodsPanelProps {
 export function PeriodsPanel({
   periods,
   canLock,
+  canEnsure = true,
   submitting,
   onEnsurePeriod,
   onLockPeriod,
@@ -34,15 +36,22 @@ export function PeriodsPanel({
 
   return (
     <div className="space-y-4">
-      <form onSubmit={handleEnsure} className="flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-surface p-4">
-        <span className="text-xs font-semibold text-ink">Accounting Period (YYYY-MM):</span>
-        <input required pattern="\d{4}-\d{2}" value={newYm} onChange={(e) => setNewYm(e.target.value)} className="w-32 rounded-lg border border-line-strong bg-bg px-3 py-1.5 font-mono text-xs text-ink" />
-        <button type="submit" disabled={submitting} className="rounded-lg border border-line-strong bg-surface-2 px-3 py-1.5 text-xs font-semibold text-ink">
-          Open / Ensure Period
-        </button>
-      </form>
+      {canEnsure ? (
+        <form onSubmit={handleEnsure} className="flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-surface p-4">
+          <span className="text-xs font-semibold text-ink">Accounting Period (YYYY-MM):</span>
+          <input required pattern="\d{4}-\d{2}" value={newYm} onChange={(e) => setNewYm(e.target.value)} className="w-32 rounded-lg border border-line-strong bg-bg px-3 py-1.5 font-mono text-xs text-ink" />
+          <button type="submit" disabled={submitting} className="rounded-lg border border-line-strong bg-surface-2 px-3 py-1.5 text-xs font-semibold text-ink">
+            Open / Ensure Period
+          </button>
+        </form>
+      ) : null}
 
       <div className="space-y-2.5">
+        {periods.length === 0 ? (
+          <div className="rounded-2xl border border-line bg-surface p-8 text-center text-xs text-muted">
+            No accounting periods recorded in this scope. Use the &ldquo;Open / Ensure Period&rdquo; form above to open one.
+          </div>
+        ) : null}
         {periods.map((p) => (
           <div key={p.id} className="rounded-2xl border border-line bg-surface p-4 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">

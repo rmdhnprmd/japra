@@ -50,6 +50,40 @@ CREATE TABLE sales_channel_connections (
     CONSTRAINT uq_channel_provider_shop UNIQUE (provider, external_shop_id)
 );
 
+CREATE TABLE channel_sku_mappings (
+    id UUID PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    connection_id UUID NOT NULL REFERENCES sales_channel_connections(id) ON DELETE CASCADE,
+    external_sku_id VARCHAR(120) NOT NULL,
+    external_variant_id VARCHAR(120) NULL,
+    product_id UUID NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+    product_uom_id UUID NULL REFERENCES product_uoms(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uq_channel_sku_mapping UNIQUE (tenant_id, connection_id, external_sku_id, external_variant_id)
+);
+
+CREATE TABLE sales_channel_orders (
+    id UUID PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    branch_id UUID NOT NULL REFERENCES branches(id) ON DELETE CASCADE,
+    connection_id UUID NOT NULL REFERENCES sales_channel_connections(id) ON DELETE CASCADE,
+    external_order_id VARCHAR(120) NOT NULL,
+    status VARCHAR(30) NOT NULL DEFAULT 'ORDER_SYNCED'
+        CHECK (status IN ('ORDER_SYNCED', 'UNMAPPED_SKU_HOLD', 'OUT_OF_STOCK_CONFLICT', 'SHIPPED', 'PAYOUT_SETTLED', 'DISPUTED', 'CANCELLED')),
+    gross_amount NUMERIC(19, 4) NOT NULL DEFAULT 0.0000,
+    marketplace_fee_amount NUMERIC(19, 4) NOT NULL DEFAULT 0.0000,
+    net_settlement_amount NUMERIC(19, 4) NOT NULL DEFAULT 0.0000,
+    settlement_id VARCHAR(120) NULL,
+    tracking_number VARCHAR(120) NULL,
+    payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+    settled_at TIMESTAMPTZ NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uq_sales_channel_orders_ext UNIQUE (tenant_id, connection_id, external_order_id),
+    CONSTRAINT uq_sales_channel_orders_settlement UNIQUE (tenant_id, connection_id, settlement_id)
+);
+
 CREATE TABLE channel_webhook_events (
     id UUID PRIMARY KEY,
     provider VARCHAR(30) NOT NULL,

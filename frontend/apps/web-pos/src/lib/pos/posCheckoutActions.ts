@@ -1,4 +1,10 @@
-import type { PosBootstrapDto, PosCatalogProductDto, PosOrderDto } from "@japra/api-contract";
+import type {
+  PosBootstrapDto,
+  PosCatalogProductDto,
+  PosOrderDto,
+  PosOrderType,
+  ProductCategoryIconKey,
+} from "@japra/api-contract";
 import { calculatePosCartTotals, generateUuidV7, roundRupiah } from "@japra/shared";
 import { encryptAndSignBackupEnvelope, sha256Hex, verifyPinPbkdf2Offline } from "./crypto";
 import {
@@ -12,6 +18,7 @@ import {
 import { canOfflineVoidOrder, checkOfflineDiscountAllowed, type EvaluatedLeaseGuard } from "./leaseGuard";
 import {
   closePosShiftOnline,
+  extractPosApiError,
   openPosShiftOnline,
   recordCashMovementOnline,
   voidSameShiftOrderOnline,
@@ -28,9 +35,29 @@ export interface CartLine {
   unit_price: number;
   tax_rate: number;
   discount_amount: number;
+  note?: string | null;
+  image_data_url?: string | null;
+  category_icon_key?: ProductCategoryIconKey | null;
   uoms: PosCatalogProductDto["uoms"];
   base_uom: string;
   base_sell_price: number;
+}
+
+export function computeExpectedShiftClosingCash(
+  shift: OfflineShiftRecord,
+  shiftOrders: readonly OfflineOrderRecord[],
+): number {
+  const openingFloat = Number(shift.opening_cash_float) || 0;
+  const cashSales = shiftOrders
+    .filter((o) => !o.is_voided && o.payment_method === "CASH")
+    .reduce((sum, o) => sum + (Number(o.total_amount) || 0), 0);
+  const cashIn = shift.cash_movements
+    .filter((m) => m.event_type === "CASH_IN")
+    .reduce((sum, m) => sum + (Number(m.amount) || 0), 0);
+  const cashOut = shift.cash_movements
+    .filter((m) => m.event_type === "CASH_OUT")
+    .reduce((sum, m) => sum + (Number(m.amount) || 0), 0);
+  return roundRupiah(openingFloat + cashSales + cashIn - cashOut);
 }
 
 export async function recordLocalOrderSale(params: {
@@ -39,6 +66,8 @@ export async function recordLocalOrderSale(params: {
   lines: readonly CartLine[];
   cartDiscountAmount: number;
   paymentMethod: PosOrderDto["payment_method"];
+  orderType?: PosOrderType;
+  orderLabel?: string | null;
   customerId?: string | null;
   abortedQrisIntentId?: string | null;
   isOnline: boolean;
@@ -83,6 +112,7 @@ export async function recordLocalOrderSale(params: {
     branch_id: params.bootstrap.branch.id,
     branch_name: params.bootstrap.branch.name,
     pos_shift_id: params.shift.id,
+    pos_shift_client_uuid: params.shift.client_generated_uuid,
     shift_number: params.shift.shift_number,
     shift_status: "OPEN",
     device_id: params.bootstrap.device.id,
@@ -91,6 +121,8 @@ export async function recordLocalOrderSale(params: {
     client_generated_uuid: clientUuid,
     receipt_number: receiptNumber,
     payment_method: params.paymentMethod,
+    order_type: params.orderType ?? "DIRECT",
+    order_label: params.orderLabel?.trim() || null,
     subtotal_amount: totals.netSubtotal,
     discount_amount: roundRupiah(totals.lineDiscountTotal + totals.cartDiscountTotal),
     tax_amount: totals.taxAmount,
@@ -111,8 +143,11 @@ export async function recordLocalOrderSale(params: {
       qty: l.qty,
       unit_price_snapshot: l.unit_price,
       tax_rate_snapshot: l.tax_rate > 1 ? l.tax_rate / 100 : l.tax_rate,
+      discount_amount: l.discount_amount,
       line_total: Math.max(0, roundRupiah(l.qty * l.unit_price - l.discount_amount)),
+      note: l.note?.trim() || null,
     })),
+    sale_synced: false,
     sync_status: "PENDING_SYNC",
     sync_attempts: 0,
   };
@@ -129,8 +164,9 @@ export async function performShiftOpen(params: {
   coverShiftReason: string;
   isOnline: boolean;
   effectiveNowIso: string;
-}): Promise<{ ok: true; shift: OfflineShiftRecord } | { ok: false; message: string }> {
+}): Promise<{ ok: true; shift: OfflineShiftRecord; offlineFallback?: boolean } | { ok: false; message: string }> {
   const clientUuid = generateUuidV7();
+  let offlineFallback = false;
 
   if (params.isOnline) {
     const res = await openPosShiftOnline(params.creds, {
@@ -144,6 +180,8 @@ export async function performShiftOpen(params: {
       const s = res.data.data;
       const rec: OfflineShiftRecord = {
         ...s,
+        opening_cash_float: Number(s.opening_cash_float ?? params.openingFloat) || 0,
+        cashier_name: s.cashier_name ?? params.bootstrap.actor.full_name,
         client_generated_uuid: s.client_generated_uuid ?? clientUuid,
         cash_movements: [],
         sync_status: "SYNCED_COMMITTED",
@@ -152,8 +190,9 @@ export async function performShiftOpen(params: {
       return { ok: true, shift: rec };
     }
     if (!res.networkError) {
-      return { ok: false, message: res.data.message ?? res.data.error ?? "Gagal membuka shift." };
+      return { ok: false, message: extractPosApiError(res.data, "Gagal membuka shift.") };
     }
+    offlineFallback = true;
   }
 
   const expiresAt = params.isCoverShift
@@ -179,7 +218,7 @@ export async function performShiftOpen(params: {
     sync_status: "PENDING_SYNC",
   };
   await idbPut("offline_shifts", offlineShift);
-  return { ok: true, shift: offlineShift };
+  return { ok: true, shift: offlineShift, offlineFallback };
 }
 
 export async function performCashMovement(params: {
@@ -188,10 +227,14 @@ export async function performCashMovement(params: {
   eventType: "CASH_IN" | "CASH_OUT";
   amount: number;
   notes: string;
+  actorId?: string | null;
   isOnline: boolean;
   effectiveNowIso: string;
-}): Promise<{ ok: true; shift: OfflineShiftRecord } | { ok: false; message: string }> {
+}): Promise<{ ok: true; shift: OfflineShiftRecord; offlineFallback?: boolean; needsSync: boolean } | { ok: false; message: string }> {
   const movementId = generateUuidV7();
+  let offlineFallback = false;
+  let syncedOnline = false;
+
   if (params.isOnline && params.shift.sync_status === "SYNCED_COMMITTED") {
     const res = await recordCashMovementOnline(params.creds, params.shift.id, {
       client_generated_uuid: movementId,
@@ -199,8 +242,15 @@ export async function performCashMovement(params: {
       amount: params.amount,
       notes: params.notes,
     });
-    if (!res.ok && !res.networkError) {
-      return { ok: false, message: "Gagal mencatat kas laci." };
+    if (res.ok) {
+      syncedOnline = true;
+    } else if (res.networkError) {
+      offlineFallback = true;
+    } else if (res.status === 404 && params.shift.id === params.shift.client_generated_uuid) {
+      // Shift was opened offline and has not yet reconciled its server UUID: queue safely via sync batch.
+      syncedOnline = false;
+    } else {
+      return { ok: false, message: extractPosApiError(res.data, "Gagal mencatat kas laci.") };
     }
   }
 
@@ -213,24 +263,33 @@ export async function performCashMovement(params: {
         event_type: params.eventType,
         amount: params.amount,
         notes: params.notes,
+        actor_id: params.actorId ?? params.shift.cashier_user_id,
         created_at: params.effectiveNowIso,
+        synced: syncedOnline,
       },
     ],
+    sync_status: syncedOnline ? params.shift.sync_status : "PENDING_SYNC",
   };
   await idbPut("offline_shifts", nextShift);
-  return { ok: true, shift: nextShift };
+  return { ok: true, shift: nextShift, offlineFallback, needsSync: !syncedOnline };
 }
 
 export async function performShiftClose(params: {
   creds: PosCredentials;
   shift: OfflineShiftRecord;
+  shiftOrders: readonly OfflineOrderRecord[];
   actualCash: number;
   varianceResolution: "EXPENSE_OR_OVERAGE" | "STAFF_RECEIVABLE";
   notes: string;
   isOnline: boolean;
   effectiveNowIso: string;
-}): Promise<{ ok: true; closedShift: OfflineShiftRecord; wasOffline: boolean } | { ok: false; message: string }> {
-  if (params.isOnline && params.shift.sync_status === "SYNCED_COMMITTED") {
+}): Promise<{ ok: true; closedShift: OfflineShiftRecord; wasOffline: boolean; offlineFallback?: boolean } | { ok: false; message: string }> {
+  let offlineFallback = false;
+  const hasUnsyncedMovements = params.shift.cash_movements.some((m) => m.synced === false);
+  const canCloseDirectlyOnline =
+    params.isOnline && params.shift.sync_status === "SYNCED_COMMITTED" && !hasUnsyncedMovements;
+
+  if (canCloseDirectlyOnline) {
     const res = await closePosShiftOnline(params.creds, params.shift.id, {
       actual_closing_cash: params.actualCash,
       variance_resolution: params.varianceResolution,
@@ -245,21 +304,28 @@ export async function performShiftClose(params: {
       await idbPut("offline_shifts", closed);
       return { ok: true, closedShift: closed, wasOffline: false };
     }
-    if (!res.networkError) {
+    if (res.networkError) {
+      offlineFallback = true;
+    } else if (res.status === 404 && params.shift.id === params.shift.client_generated_uuid) {
+      // Shift UUID not reconciled with server yet — fall back cleanly to offline close & batch sync.
+    } else {
       return { ok: false, message: res.data.user_message ?? res.data.message ?? "Gagal menutup register." };
     }
   }
 
+  const expectedClosingCash = computeExpectedShiftClosingCash(params.shift, params.shiftOrders);
   const closedOffline: OfflineShiftRecord = {
     ...params.shift,
     status: "CLOSED",
+    expected_closing_cash: expectedClosingCash,
+    expected_closing_cash_local: expectedClosingCash,
     actual_closing_cash: params.actualCash,
     variance_resolution: params.varianceResolution,
     closed_at: params.effectiveNowIso,
     sync_status: "PENDING_SYNC",
   };
   await idbPut("offline_shifts", closedOffline);
-  return { ok: true, closedShift: closedOffline, wasOffline: true };
+  return { ok: true, closedShift: closedOffline, wasOffline: true, offlineFallback };
 }
 
 export async function performSameShiftVoid(params: {
@@ -267,23 +333,39 @@ export async function performSameShiftVoid(params: {
   order: OfflineOrderRecord;
   managerPin: string;
   reason: string;
+  actorUserId?: string | null;
   isOnline: boolean;
   verifiers: readonly StoredPinVerifierRecord[];
   shiftOrders: readonly OfflineOrderRecord[];
   leaseState: PosStoredLeaseState;
   effectiveNowIso: string;
-}): Promise<{ ok: true } | { ok: false; message: string }> {
-  if (params.isOnline && params.order.sync_status === "SYNCED_COMMITTED") {
+}): Promise<{ ok: true; offlineFallback?: boolean; needsSync: boolean } | { ok: false; message: string }> {
+  let offlineFallback = false;
+  if (
+    params.isOnline &&
+    params.order.sync_status === "SYNCED_COMMITTED" &&
+    params.order.offline_void_sync_status !== "PENDING_SYNC"
+  ) {
     const res = await voidSameShiftOrderOnline(params.creds, params.order.id, {
       manager_pin: params.managerPin,
       reason: params.reason,
       client_generated_uuid: generateUuidV7(),
     });
-    if (!res.ok && !res.networkError) {
+    if (res.ok) {
+      await idbPut<OfflineOrderRecord>("offline_orders", {
+        ...params.order,
+        is_voided: true,
+        void_reason: params.reason,
+        sale_synced: true,
+        offline_void_sync_status: "SYNCED_COMMITTED",
+        sync_status: "SYNCED_COMMITTED",
+      });
+      return { ok: true, needsSync: false };
+    }
+    if (!res.networkError) {
       return { ok: false, message: res.data.user_message ?? res.data.message ?? "Gagal melakukan void." };
     }
-    await idbPut("offline_orders", { ...params.order, is_voided: true, void_reason: params.reason });
-    return { ok: true };
+    offlineFallback = true;
   }
 
   const quota = canOfflineVoidOrder(params.shiftOrders, params.order.total_amount, params.leaseState);
@@ -292,6 +374,12 @@ export async function performSameShiftVoid(params: {
   }
 
   const managers = params.verifiers.filter((v) => v.pin_role === "MANAGER" && !v.is_revoked);
+  if (managers.length === 0) {
+    return {
+      ok: false,
+      message: "Verifier PIN Manajer belum tersimpan di perangkat ini. Hubungkan ke server terlebih dahulu.",
+    };
+  }
   let matched: StoredPinVerifierRecord | null = null;
   for (const m of managers) {
     if (await verifyPinPbkdf2Offline(params.managerPin, m)) {
@@ -303,16 +391,24 @@ export async function performSameShiftVoid(params: {
     return { ok: false, message: "PIN Manajer tidak valid atau telah dicabut." };
   }
 
-  await idbPut("offline_orders", {
+  const saleAlreadyCommitted =
+    params.order.sync_status === "SYNCED_COMMITTED" || Boolean(params.order.sale_synced);
+
+  await idbPut<OfflineOrderRecord>("offline_orders", {
     ...params.order,
     is_voided: true,
     void_reason: params.reason,
+    sale_synced: saleAlreadyCommitted,
+    offline_void_uuid: params.order.offline_void_uuid ?? generateUuidV7(),
     offline_voided_at: params.effectiveNowIso,
     offline_void_reason: params.reason,
     offline_void_authorizer_id: matched.user_id,
+    offline_void_authorizer_pin_version: matched.pin_verifiers_version,
+    offline_void_requested_by_user_id: params.actorUserId ?? params.order.cashier_user_id ?? null,
+    offline_void_sync_status: "PENDING_SYNC",
     sync_status: "PENDING_SYNC",
   });
-  return { ok: true };
+  return { ok: true, offlineFallback, needsSync: true };
 }
 
 export async function buildEncryptedBackupFile(params: {

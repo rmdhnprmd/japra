@@ -47,18 +47,20 @@ Drawer geser kiri (`320px`) memuat 6 rute operasional kasir tanpa polusi badge `
 5. **`Sync Queue & Backup` (`/pos/sync-queue`)**: Antrean `offline_orders` di Dexie, status `RECEIVED`/`COMMITTED`/`FAILED_PENDING`, pemicu sinkronisasi manual, serta ekspor darurat `.japra-pos-backup` (memerlukan EOEK bila offline $> 7$ hari).
 6. **`Switch Cashier / Lock` (Aksi Drawer)**: Kunci layar instan ke overlay PIN 6 digit atau ganti giliran kasir (*Offline Shift Handoff*).
 
-### 1.2 Matriks Varian Layar POS (Gate 3)
+### 1.2 Matriks Varian Shell & State Layar POS (Gate 3)
+
+Pada berkas desain master [`new_japra.pen`](../../assets/new_japra.pen), papan navigasi kasir disusun dalam **8 kolom varian utama** (*POS Top Bar & Layout Shell*, *Basic Tier Drawer*, *Business/Enterprise Drawer*, *Offline Mode (72h Limit)*, *Suspended (Read-Only)*, *Trial Sandbox Role Preview*, *Manager Cover Shift*, dan *Logout Guard & Shift Handoff*) yang dipetakan ke 9 state perilaku antarmuka berikut:
 
 | No | Varian / State | Kondisi Aktif | Perilaku Antarmuka |
 | :-: | :--- | :--- | :--- |
-| **1** | **Desktop / Tablet Landscape ($\ge 1024$px)** | Mode standar kasir | Split 60/40 (katalog + keranjang selalu terlihat); target sentuh tombol minimal `44×44px`. |
+| **1** | **Desktop / Tablet Landscape ($\ge 1024$px)** | Mode standar kasir (`POS Top Bar & Layout Shell`) | Split 60/40 (katalog + keranjang selalu terlihat); target sentuh tombol minimal `44×44px`. |
 | **2** | **Tablet Portrait (`768px–1023px`)** | Layar tablet vertikal | Katalog penuh dengan *bottom sheet* keranjang yang dapat ditarik ke atas. |
-| **3** | **Online Normal** | Jaringan stabil | Lencana hijau `Online`; pembayaran Tunai, QRIS Dinamis, dan poin CRM aktif penuh. |
-| **4** | **Offline ($\le 72$ Jam)** | Internet putus | Lencana kuning `Offline (N antre)`; QRIS & CRM nonaktif (*"Requires internet connection"*); Tunai, Hold Bill, cetak ESC/POS, dan Void dalam kuota lease berjalan normal. |
+| **3** | **Online Normal (`Basic` vs `Business+` Drawer)** | Jaringan stabil | Lencana hijau `Online`; drawer `Basic` menyembunyikan poin CRM, sedangkan `Business/Enterprise` mengaktifkan CRM & voucher kasir. |
+| **4** | **Offline ($\le 72$ Jam)** | Internet putus (`Offline Mode`) | Lencana kuning `Offline (N antre)`; QRIS & CRM nonaktif (*"Requires internet connection"*); Tunai, Hold Bill, cetak ESC/POS, dan Void dalam kuota lease berjalan normal. |
 | **5** | **Zero Void/Discount Quota** | Kuota lease habis ($\le 72$ jam) | Banner kuning persisten; penjualan tunai tetap berjalan, tombol Void & Diskon Manual terkunci. |
-| **6** | **72-Hour Sales Lock** | Offline $> 72$ jam / kuota 0 | Banner merah persisten; tombol `Buat Transaksi Baru` mati; `Close Register` dan ekspor backup tetap aktif hingga hari ke-7. |
-| **7** | **Idle Lock Screen (15 Menit)** | 15 menit tanpa input | Overlay PIN Unlock tanpa menghapus isi `usePosCartStore`; tombol cepat `Ganti Kasir / Cover Shift`. |
-| **8** | **Cover Shift / Sandbox** | Manajer ($\le 12$ jam) atau TA Trial | Banner penanda `Cover Shift (HH:MM tersisa)` atau `SANDBOX-POS-01` plus tombol kembali ke ERP. |
+| **6** | **72-Hour Sales Lock / Suspended** | Offline $> 72$ jam atau `Suspended (Read-Only)` | Banner merah/oranye persisten; tombol `Buat Transaksi Baru` mati; `Close Register` dan ekspor backup tetap aktif hingga hari ke-7. |
+| **7** | **Idle Lock Screen (15 Menit) & Shift Handoff** | 15 menit tanpa input / pergantian kasir (`Logout Guard & Shift Handoff`) | Overlay PIN Unlock tanpa menghapus isi `usePosCartStore`; tombol cepat `Ganti Kasir / Cover Shift`. |
+| **8** | **Cover Shift / Trial Sandbox** | Manajer ($\le 12$ jam) atau TA Trial (`Trial Sandbox Role Preview` / `Manager Cover Shift`) | Banner penanda `Cover Shift (HH:MM tersisa)` atau `SANDBOX-POS-01` plus tombol kembali ke ERP. |
 | **9** | **Hard Lock (`DECOMMISSIONED` / `CLOCK_TAMPERED`)** | Perangkat dicabut / jam mundur $> 300$ detik | Layar terkunci penuh; kasus jam reset 1970 membuka modal kalibrasi darurat (PIN Manajer + EOEK 16 karakter). |
 
 ---

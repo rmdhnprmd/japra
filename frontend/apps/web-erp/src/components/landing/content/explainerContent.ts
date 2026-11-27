@@ -1,6 +1,6 @@
 /** §3.4 Problem vs Solution — Operational contrast showcase. */
 export const EXPLAINER = {
-  title: "From scattered spreadsheets to one unified ledger.",
+  title: "From scattered spreadsheets to one ledger.",
   runOnLine: "Now it runs on JapraERP.",
   modes: {
     after: {
@@ -39,7 +39,7 @@ export const EXPLAINER = {
     demo: { label: "Book Demo", href: "#cta" },
   },
   bottomLead:
-    "Zero overnight batch imports, built to connect every branch and ledger in real time.",
+    "No overnight batch imports—every branch writes straight to the ledger in real time.",
   modulesCallout: {
     title: "Unified Stack",
     subtitle: "Connected to your full branch and finance workflow",

@@ -32,6 +32,7 @@ class PosOrderLine extends Model
         'cogs_unit_cost',
         'discount_amount',
         'line_total',
+        'note',
         'is_sample_data',
     ];
 

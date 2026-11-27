@@ -21,70 +21,72 @@ interface QuickModuleCard {
   tone?: "accent" | "positive";
   tenantAdminOnly?: boolean;
   requiresApprovalsAccess?: boolean;
+  requiresPosAccess?: boolean;
 }
 
 const QUICK_MODULES: QuickModuleCard[] = [
   {
     href: "/pos",
     title: "Point of Sale",
-    description: "Pairing terminal DPoP, EOEK 16-karakter, Sync Resolution Center, & pemulihan backup.",
-    cta: "Buka POS Hub",
+    description: "Pair DPoP terminals, manage 16-character EOEKs, resolve sync issues, and restore backups.",
+    cta: "Open POS Hub",
     icon: MonitorSmartphone,
     tone: "accent",
+    requiresPosAccess: true,
   },
   {
     href: "/approvals",
     title: "Approval Inbox",
-    description: "Antrean persetujuan Primary DB, Bulk Approve 5 kriteria, eskalasi SoD, & timeline audit.",
-    cta: "Buka inbox",
+    description: "Primary DB approval queue, 5-criteria Bulk Approve, SoD escalations, and audit timeline.",
+    cta: "Open inbox",
     icon: Inbox,
     requiresApprovalsAccess: true,
   },
   {
     href: "/workspace/controls",
     title: "Controls & SoD",
-    description: "Batas Manajer, Hard Cap, penurunan profil CV, & rotasi Auditor Email 72 jam.",
-    cta: "Kelola kontrol",
+    description: "Manager Limit, Hard Cap, CV profile downgrade, and 72-hour Auditor Email rotation.",
+    cta: "Manage controls",
     icon: SlidersHorizontal,
     tenantAdminOnly: true,
   },
   {
     href: "/workspace/activity-log",
     title: "Activity Log",
-    description: "Jejak audit append-only keyset pagination & ekspor CSV streaming.",
-    cta: "Lihat log",
+    description: "Append-only audit trail with keyset pagination and streaming CSV export.",
+    cta: "View logs",
     icon: FileSearch,
     tenantAdminOnly: true,
   },
   {
     href: "/workspace/members",
     title: "Members & Deputies",
-    description: "Registrasi staf 5 langkah, mutasi cabang, & delegasi Deputy Approver.",
-    cta: "Kelola tim",
+    description: "5-step staff onboarding, branch transfers, and Deputy Approver delegation.",
+    cta: "Manage team",
     icon: Users,
     tenantAdminOnly: true,
   },
   {
     href: "/workspace/units",
     title: "Units & Branches",
-    description: "Unit bisnis, cabang, timezone WIB/WITA/WIT, dan validasi kuota paket.",
-    cta: "Buka modul",
+    description: "Business units, branches, WIB/WITA/WIT timezones, and plan quota limits.",
+    cta: "Open module",
     icon: Building2,
     tenantAdminOnly: true,
   },
   {
     href: "/workspace/roles",
     title: "Roles & Permissions",
-    description: "Peran bawaan imutabel, 9 Task Markers SoD, dan duplikasi peran kustom.",
-    cta: "Buka modul",
+    description: "Immutable built-in roles, 9 SoD Task Markers, and custom role templates.",
+    cta: "Open module",
     icon: KeyRound,
     tenantAdminOnly: true,
   },
   {
     href: "/profile/security",
     title: "Profile > Security",
-    description: "Ubah kata sandi, rotasi PIN POS 6-digit, reset PIN Online TA (cooling 24j), & 2FA.",
-    cta: "Kelola keamanan",
+    description: "Update password, rotate 6-digit POS PIN, reset TA Online PIN (24h cooldown), and manage 2FA.",
+    cta: "Manage security",
     icon: ShieldCheck,
     tone: "positive",
   },
@@ -93,22 +95,38 @@ const QUICK_MODULES: QuickModuleCard[] = [
 interface QuickModulesGridProps {
   isTenantAdmin: boolean;
   canAccessApprovals?: boolean;
+  canAccessPos?: boolean;
+  canManagePosDevices?: boolean;
+  posHref?: string;
 }
 
 export function QuickModulesGrid({
   isTenantAdmin,
   canAccessApprovals = true,
+  canAccessPos = false,
+  canManagePosDevices = false,
+  posHref = "/pos",
 }: QuickModulesGridProps) {
   const visibleModules = QUICK_MODULES.filter((mod) => {
     if (mod.tenantAdminOnly && !isTenantAdmin) return false;
     if (mod.requiresApprovalsAccess && !canAccessApprovals) return false;
+    if (mod.requiresPosAccess && !canAccessPos) return false;
     return true;
+  }).map((mod) => {
+    if (!mod.requiresPosAccess) return mod;
+    return {
+      ...mod,
+      href: posHref,
+      description: canManagePosDevices
+        ? mod.description
+        : "Closing & Z-Reports, Sync Resolution Center, and quarantined batch reconciliation.",
+    };
   });
 
   return (
     <section className="space-y-3">
       <h2 className="font-display text-base font-semibold text-ink">
-        Akses Cepat Modul Governance &amp; Approvals
+        Quick Access: Governance &amp; Approvals
       </h2>
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         {visibleModules.map((mod) => {

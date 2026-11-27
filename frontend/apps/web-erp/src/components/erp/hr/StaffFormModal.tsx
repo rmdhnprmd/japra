@@ -2,14 +2,17 @@
 
 import type { HrEmployeeDto, UpsertEmployeePayload } from "@japra/api-contract";
 import { useState, type FormEvent } from "react";
+import { ErpModal } from "@/components/erp/shared/ErpOverlay";
 
 interface StaffFormModalProps {
+  open: boolean;
   editing: HrEmployeeDto | null;
   branchId?: string;
   canEditSalary: boolean;
   isTa: boolean;
   submitting: boolean;
   onClose: () => void;
+  onExited?: () => void;
   onSubmit: (payload: UpsertEmployeePayload, editingId?: string) => Promise<void>;
 }
 
@@ -29,6 +32,39 @@ const PTKP_OPTIONS = [
 ] as const;
 
 export function StaffFormModal({
+  open,
+  editing,
+  branchId,
+  canEditSalary,
+  isTa,
+  submitting,
+  onClose,
+  onExited,
+  onSubmit,
+}: StaffFormModalProps) {
+  return (
+    <ErpModal
+      open={open}
+      onClose={onClose}
+      onExited={onExited}
+      panelClassName="w-full max-w-2xl"
+      ariaLabel={editing ? `Edit Staff · ${editing.full_name}` : "Add Employee Profile"}
+    >
+      <StaffFormModalContent
+        key={editing?.id ?? "new"}
+        editing={editing}
+        branchId={branchId}
+        canEditSalary={canEditSalary}
+        isTa={isTa}
+        submitting={submitting}
+        onClose={onClose}
+        onSubmit={onSubmit}
+      />
+    </ErpModal>
+  );
+}
+
+function StaffFormModalContent({
   editing,
   branchId,
   canEditSalary,
@@ -36,7 +72,7 @@ export function StaffFormModal({
   submitting,
   onClose,
   onSubmit,
-}: StaffFormModalProps) {
+}: Omit<StaffFormModalProps, "open" | "onExited">) {
   const [employeeCode, setEmployeeCode] = useState(editing?.employee_code ?? "");
   const [fullName, setFullName] = useState(editing?.full_name ?? "");
   const [contactEmail, setContactEmail] = useState(editing?.contact_email ?? "");
@@ -99,21 +135,20 @@ export function StaffFormModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-line bg-surface p-6 shadow-xl">
+    <div className="max-h-[90vh] w-full overflow-y-auto rounded-2xl border border-line bg-surface p-6 shadow-xl">
         <div className="flex items-center justify-between border-b border-line pb-3">
           <h2 className="font-display text-base font-semibold text-ink">
-            {editing ? `Edit Staf · ${editing.full_name}` : "Tambah Profil Karyawan"}
+            {editing ? `Edit Staff · ${editing.full_name}` : "Add Employee Profile"}
           </h2>
           <button type="button" onClick={onClose} className="text-xs text-muted hover:text-ink">
-            Tutup
+            Close
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="mt-4 space-y-4 text-xs">
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <label className="block font-medium text-ink">Kode Karyawan (opsional auto)</label>
+              <label className="block font-medium text-ink">Employee Code (auto-generated if blank)</label>
               <input
                 type="text"
                 value={employeeCode}
@@ -124,7 +159,7 @@ export function StaffFormModal({
               />
             </div>
             <div>
-              <label className="block font-medium text-ink">Nama Lengkap *</label>
+              <label className="block font-medium text-ink">Full Name *</label>
               <input
                 type="text"
                 required
@@ -134,27 +169,27 @@ export function StaffFormModal({
               />
             </div>
             <div>
-              <label className="block font-medium text-ink">Jabatan</label>
+              <label className="block font-medium text-ink">Job Title</label>
               <input
                 type="text"
                 value={positionTitle}
                 onChange={(e) => setPositionTitle(e.target.value)}
-                placeholder="Kasir / Supervisor / Akuntan"
+                placeholder="Cashier, Supervisor, or Accountant"
                 className="mt-1 w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-ink"
               />
             </div>
             <div>
-              <label className="block font-medium text-ink">Departemen</label>
+              <label className="block font-medium text-ink">Department</label>
               <input
                 type="text"
                 value={department}
                 onChange={(e) => setDepartment(e.target.value)}
-                placeholder="Operasional / Gudang / Keuangan"
+                placeholder="Operations, Warehouse, or Finance"
                 className="mt-1 w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-ink"
               />
             </div>
             <div>
-              <label className="block font-medium text-ink">Tipe Kontrak</label>
+              <label className="block font-medium text-ink">Employment Type</label>
               <select
                 value={employmentType}
                 onChange={(e) =>
@@ -162,14 +197,14 @@ export function StaffFormModal({
                 }
                 className="mt-1 w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-ink"
               >
-                <option value="PERMANENT">PERMANENT (Tetap)</option>
-                <option value="CONTRACT">CONTRACT (PKWT)</option>
-                <option value="PROBATION">PROBATION</option>
-                <option value="PART_TIME">PART_TIME</option>
+                <option value="PERMANENT">Permanent</option>
+                <option value="CONTRACT">Contract</option>
+                <option value="PROBATION">Probation</option>
+                <option value="PART_TIME">Part-Time</option>
               </select>
             </div>
             <div>
-              <label className="block font-medium text-ink">Kuota Cuti Tahunan (hari)</label>
+              <label className="block font-medium text-ink">Annual Leave Quota (Days)</label>
               <input
                 type="number"
                 min={0}
@@ -180,7 +215,7 @@ export function StaffFormModal({
               />
             </div>
             <div>
-              <label className="block font-medium text-ink">Email Kontak</label>
+              <label className="block font-medium text-ink">Contact Email</label>
               <input
                 type="email"
                 value={contactEmail}
@@ -189,7 +224,7 @@ export function StaffFormModal({
               />
             </div>
             <div>
-              <label className="block font-medium text-ink">Telepon / WhatsApp</label>
+              <label className="block font-medium text-ink">Phone / WhatsApp</label>
               <input
                 type="text"
                 value={phoneNumber}
@@ -199,15 +234,15 @@ export function StaffFormModal({
             </div>
             {editing ? (
               <div>
-                <label className="block font-medium text-ink">Status Kepegawaian</label>
+                <label className="block font-medium text-ink">Employment Status</label>
                 <select
                   value={status}
                   onChange={(e) => setStatus(e.target.value as "ACTIVE" | "INACTIVE" | "TERMINATED")}
                   className="mt-1 w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-ink"
                 >
-                  <option value="ACTIVE">ACTIVE</option>
-                  <option value="INACTIVE">INACTIVE</option>
-                  <option value="TERMINATED">TERMINATED</option>
+                  <option value="ACTIVE">Active</option>
+                  <option value="INACTIVE">Inactive</option>
+                  <option value="TERMINATED">Terminated</option>
                 </select>
               </div>
             ) : null}
@@ -216,11 +251,11 @@ export function StaffFormModal({
           {canEditSalary ? (
             <div className="space-y-3 rounded-xl border border-line bg-surface-2/60 p-4">
               <p className="font-mono text-[10.5px] font-semibold uppercase tracking-wider text-muted">
-                Kompensasi, Bank &amp; Vault Pajak Terenkripsi (Disembunyikan dari Branch Manager)
+                Compensation, Bank, &amp; Encrypted Tax Vault (Hidden from Branch Managers)
               </p>
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="block font-medium text-ink">Gaji Pokok Bulanan (IDR)</label>
+                  <label className="block font-medium text-ink">Monthly Base Salary (IDR)</label>
                   <input
                     type="number"
                     min={0}
@@ -231,7 +266,7 @@ export function StaffFormModal({
                   />
                 </div>
                 <div>
-                  <label className="block font-medium text-ink">Status PTKP</label>
+                  <label className="block font-medium text-ink">PTKP Status</label>
                   <select
                     value={ptkpStatus}
                     onChange={(e) => setPtkpStatus(e.target.value)}
@@ -245,7 +280,7 @@ export function StaffFormModal({
                   </select>
                 </div>
                 <div>
-                  <label className="block font-medium text-ink">Kode Bank</label>
+                  <label className="block font-medium text-ink">Bank Code</label>
                   <input
                     type="text"
                     value={bankCode}
@@ -255,7 +290,7 @@ export function StaffFormModal({
                   />
                 </div>
                 <div>
-                  <label className="block font-medium text-ink">Nomor Rekening</label>
+                  <label className="block font-medium text-ink">Bank Account Number</label>
                   <input
                     type="text"
                     value={bankAccountNumber}
@@ -264,7 +299,7 @@ export function StaffFormModal({
                   />
                 </div>
                 <div>
-                  <label className="block font-medium text-ink">Nama Pemilik Rekening</label>
+                  <label className="block font-medium text-ink">Account Holder Name</label>
                   <input
                     type="text"
                     value={bankAccountHolder}
@@ -274,25 +309,25 @@ export function StaffFormModal({
                 </div>
                 <div>
                   <label className="block font-medium text-ink">
-                    NIK Baru {editing?.nik_masked ? `(${editing.nik_masked})` : "(Terenkripsi)"}
+                    New NIK {editing?.nik_masked ? `(${editing.nik_masked})` : "(Encrypted)"}
                   </label>
                   <input
                     type="text"
                     value={nik}
                     onChange={(e) => setNik(e.target.value)}
-                    placeholder="Kosongkan jika tidak mengubah"
+                    placeholder="Leave blank to keep unchanged"
                     className="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2 font-mono text-ink"
                   />
                 </div>
                 <div>
                   <label className="block font-medium text-ink">
-                    NPWP Baru {editing?.npwp_masked ? `(${editing.npwp_masked})` : "(Terenkripsi)"}
+                    New NPWP {editing?.npwp_masked ? `(${editing.npwp_masked})` : "(Encrypted)"}
                   </label>
                   <input
                     type="text"
                     value={npwp}
                     onChange={(e) => setNpwp(e.target.value)}
-                    placeholder="Kosongkan jika tidak mengubah"
+                    placeholder="Leave blank to keep unchanged"
                     className="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2 font-mono text-ink"
                   />
                 </div>
@@ -304,13 +339,13 @@ export function StaffFormModal({
                     checked={isExecutive}
                     onChange={(e) => setIsExecutive(e.target.checked)}
                   />
-                  <span>Tandai sebagai Eksekutif (Auto-split ke Sub-Batch EXECUTIVE_OFFICER)</span>
+                  <span>Mark as Executive (auto-split into EXECUTIVE_OFFICER sub-batch)</span>
                 </label>
               ) : null}
             </div>
           ) : (
             <p className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-[11.5px] text-ink">
-              Akses data gaji pokok, NIK/NPWP, dan rekening bank diblokir untuk peran Anda.
+              Base salary, NIK/NPWP, and bank account data are restricted for your role.
             </p>
           )}
 
@@ -320,18 +355,17 @@ export function StaffFormModal({
               onClick={onClose}
               className="rounded-lg border border-line px-4 py-2 font-medium text-ink"
             >
-              Batal
+              Cancel
             </button>
             <button
               type="submit"
               disabled={submitting}
               className="rounded-lg bg-accent px-4 py-2 font-semibold text-white disabled:opacity-50"
             >
-              {submitting ? "Menyimpan..." : editing ? "Simpan Perubahan" : "Simpan Karyawan"}
+              {submitting ? "Saving..." : editing ? "Save Changes" : "Add Employee"}
             </button>
           </div>
         </form>
       </div>
-    </div>
   );
 }

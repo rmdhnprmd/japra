@@ -17,6 +17,13 @@ export interface WorkspaceContextDto {
     has_export_permission: boolean;
     has_online_pin: boolean;
     has_pos_pin: boolean;
+    has_avatar?: boolean;
+    avatar_data_url?: string | null;
+    avatar_updated_at?: string | null;
+    requires_signature?: boolean;
+    has_signature?: boolean;
+    signature_data_url?: string | null;
+    signature_updated_at?: string | null;
     force_change_credentials: boolean;
     acting_as_bm_branch_id: string | null;
     context_version: number;

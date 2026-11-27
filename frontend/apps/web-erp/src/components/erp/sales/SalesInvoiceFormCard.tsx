@@ -84,7 +84,7 @@ export function SalesInvoiceFormCard({
           className="rounded-lg border border-line-strong bg-bg px-3 py-2 text-xs text-ink"
         />
         <input
-          placeholder="Faktur Pajak / Tax Inv No."
+          placeholder="Tax Invoice (Faktur Pajak) No."
           value={taxInvoiceNo}
           onChange={(e) => setTaxInvoiceNo(e.target.value)}
           className="rounded-lg border border-line-strong bg-bg px-3 py-2 text-xs text-ink"

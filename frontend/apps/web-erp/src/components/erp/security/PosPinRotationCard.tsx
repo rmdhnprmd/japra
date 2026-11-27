@@ -28,12 +28,12 @@ export function PosPinRotationCard({
         new_pos_pin: newPosPin,
       });
       if (!res.ok) {
-        onError(res.data, "Gagal merotasi PIN POS.");
+        onError(res.data, "Failed to rotate POS PIN.");
         return;
       }
       setPosPinPassword("");
       setNewPosPin("");
-      await onSuccess("PIN POS 6-digit berhasil dirotasi (pin_verifiers_version dinaikkan).");
+      await onSuccess("Rotated 6-digit POS PIN and updated the verifier version.");
     });
   }
 
@@ -41,14 +41,14 @@ export function PosPinRotationCard({
     <form onSubmit={handleSubmit} className="space-y-3 rounded-2xl border border-line bg-surface p-5">
       <h2 className="flex items-center gap-2 font-display text-sm font-semibold text-ink">
         <Smartphone className="size-4 text-accent" aria-hidden />
-        <span>Rotasi PIN POS 6-Digit</span>
+        <span>Rotate 6-Digit POS PIN</span>
       </h2>
       <p className="text-xs text-muted">
-        Digunakan untuk pairing perangkat kasir, otorisasi void/diskon offline Manajer Cabang, dan laci kasir.
-        Setiap rotasi menaikkan `pin_verifiers_version`.
+        Use this PIN to pair cashier devices, authorize offline Branch Manager voids and discounts,
+        and open cash drawers. Rotating the PIN updates the verifier version.
       </p>
       <div>
-        <label className="mb-1 block text-[11px] text-muted">Konfirmasi Kata Sandi Akun</label>
+        <label className="mb-1 block text-[11px] text-muted">Confirm Account Password</label>
         <input
           type="password"
           required
@@ -58,7 +58,7 @@ export function PosPinRotationCard({
         />
       </div>
       <div>
-        <label className="mb-1 block text-[11px] text-muted">PIN POS 6-Digit Baru</label>
+        <label className="mb-1 block text-[11px] text-muted">New 6-Digit POS PIN</label>
         <input
           type="password"
           required
@@ -66,7 +66,7 @@ export function PosPinRotationCard({
           maxLength={6}
           value={newPosPin}
           onChange={(e) => setNewPosPin(e.target.value.replace(/\D/g, ""))}
-          placeholder="Contoh: 482910"
+          placeholder="e.g. 482910"
           className="w-full rounded-lg border border-line-strong bg-bg px-3 py-2 font-mono text-xs text-ink"
         />
       </div>
@@ -75,7 +75,7 @@ export function PosPinRotationCard({
         disabled={isPending || newPosPin.length !== 6}
         className="inline-flex min-h-9 items-center rounded-lg border border-line-strong bg-bg px-4 text-xs font-semibold text-ink hover:border-accent disabled:opacity-50"
       >
-        Rotasi PIN POS
+        Rotate POS PIN
       </button>
     </form>
   );

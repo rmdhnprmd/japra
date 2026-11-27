@@ -14,6 +14,7 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Accounting\PeriodLockGuardService;
 use App\Services\Approvals\ApprovalWorkflowService;
+use App\Services\Notifications\NotificationDispatcher;
 use App\Services\Rbac\BranchRoleDirectoryService;
 use App\Services\SecurityAuditLogger;
 use Illuminate\Support\Facades\DB;
@@ -31,6 +32,7 @@ final class ManageAccountingPeriodAction
         private readonly BranchRoleDirectoryService $roleDirectory,
         private readonly ApprovalWorkflowService $approvalWorkflow,
         private readonly SecurityAuditLogger $auditLogger,
+        private readonly NotificationDispatcher $notifications,
     ) {}
 
     public function ensurePeriod(string $tenantId, string $branchId, string $yearMonth): AccountingPeriod
@@ -132,6 +134,20 @@ final class ManageAccountingPeriodAction
                 auditMetadata: ['period_year_month' => $period->period_year_month],
                 ipAddress: $ipAddress,
             );
+
+            $this->notifications->notifyBranchMembers($tenant->id, $branch->id, [
+                'category' => 'SYSTEM',
+                'severity' => 'INFO',
+                'title' => "Periode Akuntansi Dikunci: {$period->period_year_month}",
+                'body' => "Periode {$period->period_year_month} cabang {$branch->name} dikunci oleh {$actor->full_name}. Transaksi periode ini tidak lagi dapat diubah.",
+                'action_url' => '/dashboard',
+                'target_type' => 'accounting_period',
+                'target_id' => $period->id,
+                'metadata' => [
+                    'period_year_month' => $period->period_year_month,
+                    'branch_name' => $branch->name,
+                ],
+            ], excludeUserId: $actor->id);
         });
 
         return ['ok' => true, 'period' => $period->fresh('branch')];
@@ -345,6 +361,23 @@ final class ManageAccountingPeriodAction
             'reopen_count' => (int) $period->reopen_count + 1,
             'reopen_window_ends_at' => now()->addHours(48),
         ])->save();
+
+        if ($period->branch_id !== null && $period->branch_id !== '') {
+            $branchName = $period->branch?->name ?? 'Cabang';
+            $this->notifications->notifyBranchMembers($period->tenant_id, $period->branch_id, [
+                'category' => 'SYSTEM',
+                'severity' => 'WARNING',
+                'title' => "Periode Dibuka Kembali (48 Jam): {$period->period_year_month}",
+                'body' => "Periode {$period->period_year_month} ({$branchName}) dibuka sementara selama 48 jam oleh {$taActor->full_name}.",
+                'action_url' => '/dashboard',
+                'target_type' => 'accounting_period',
+                'target_id' => $period->id,
+                'metadata' => [
+                    'period_year_month' => $period->period_year_month,
+                    'branch_name' => $branchName,
+                ],
+            ], excludeUserId: $taActor->id);
+        }
     }
 }
 

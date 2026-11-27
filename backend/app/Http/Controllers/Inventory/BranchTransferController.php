@@ -63,7 +63,24 @@ final class BranchTransferController extends Controller
             ->limit(100)
             ->get();
 
+        $destinationBranches = Branch::query()
+            ->with('businessUnit:id,name,unit_type')
+            ->where('tenant_id', $tenant->id)
+            ->where('status', 'ACTIVE')
+            ->orderBy('name')
+            ->get()
+            ->map(static fn (Branch $b): array => [
+                'id' => $b->id,
+                'code' => $b->code,
+                'name' => $b->name,
+                'unit_name' => $b->businessUnit?->name ?? 'Unit',
+                'unit_type' => $b->businessUnit?->unit_type,
+            ])
+            ->values()
+            ->all();
+
         return response()->json([
+            'destination_branches' => $destinationBranches,
             'data' => $transfers->map(static fn (BranchTransfer $t): array => [
                 'id' => $t->id,
                 'transfer_number' => $t->transfer_number,

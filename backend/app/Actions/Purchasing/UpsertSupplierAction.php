@@ -110,6 +110,14 @@ final class UpsertSupplierAction
                 'subject_reference' => $supplier->code,
                 'subject_summary' => sprintf('Bank account update for supplier %s (%s)', $supplier->name, $pendingPayload['bank_code']),
                 'amount' => 0,
+                'action_payload' => [
+                    'previous_bank' => [
+                        'bank_code' => $supplier->bank_code,
+                        'bank_account_number' => $supplier->bank_account_number,
+                        'bank_account_holder' => $supplier->bank_account_holder,
+                    ],
+                    'proposed_bank' => $pendingPayload,
+                ],
             ], $ipAddress);
 
             if (! $approval['ok']) {
@@ -136,5 +144,30 @@ final class UpsertSupplierAction
         );
 
         return ['ok' => true, 'supplier' => $supplier->fresh(), 'bank_change_submitted' => $bankChangeSubmitted];
+    }
+
+    /**
+     * Soft-deletes a supplier while preserving historical PO/GRN/Bill references.
+     */
+    public function delete(Tenant $tenant, Branch $branch, User $actor, Supplier $supplier, ?string $ipAddress = null): void
+    {
+        DB::transaction(function () use ($tenant, $branch, $actor, $supplier, $ipAddress): void {
+            $code = $supplier->code;
+            $name = $supplier->name;
+            $supplierId = $supplier->id;
+
+            $supplier->delete();
+
+            $this->auditLogger->logTenantEvent(
+                tenantId: $tenant->id,
+                branchId: $branch->id,
+                actorId: $actor->id,
+                eventType: 'SUPPLIER_DELETED',
+                targetType: 'supplier',
+                targetId: $supplierId,
+                auditMetadata: ['code' => $code, 'name' => $name],
+                ipAddress: $ipAddress,
+            );
+        });
     }
 }

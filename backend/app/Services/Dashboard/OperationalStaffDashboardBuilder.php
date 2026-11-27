@@ -99,12 +99,17 @@ final class OperationalStaffDashboardBuilder
             $apDueSoon = (int) DB::table('supplier_bills')
                 ->where('tenant_id', $tenant->id)
                 ->when($branchId !== null, static fn ($q) => $q->where('branch_id', $branchId))
-                ->whereIn('status', ['PENDING_VERIFICATION', 'APPROVED', 'PARTIALLY_PAID'])
-                ->where('due_date', '<=', now()->addDays(7)->toDateString())
+                ->where(static function ($q): void {
+                    $q->where('status', 'PENDING_VERIFICATION')
+                        ->orWhere(static function ($dueQ): void {
+                            $dueQ->whereIn('status', ['APPROVED', 'PARTIALLY_PAID'])
+                                ->where('due_date', '<=', now()->addDays(7)->toDateString());
+                        });
+                })
                 ->count();
             $tasks[] = [
                 'module' => 'FINANCE',
-                'title' => 'Supplier Bills Due / Verify <= 7 Days',
+                'title' => 'Supplier Bills to Verify / Due <= 7 Days',
                 'count' => $apDueSoon,
                 'href' => '/finance/ap',
             ];

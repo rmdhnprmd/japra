@@ -26,7 +26,7 @@ export function AuditorVerifyCodeForm({
   return (
     <form onSubmit={handleSubmit} className="space-y-2 border-t border-line pt-3">
       <label className="block text-[11.5px] font-medium text-ink">
-        Verifikasi Kode 6 Digit{" "}
+        Verify 6-Digit Code{" "}
         {devCodeHint ? <span className="font-mono text-accent">(Dev code: {devCodeHint})</span> : null}
       </label>
       <div className="flex gap-2">
@@ -45,7 +45,7 @@ export function AuditorVerifyCodeForm({
           disabled={isPending}
           className="inline-flex min-h-9 items-center rounded-lg border border-positive/40 bg-tint-mint px-3 text-xs font-semibold text-[var(--tint-ink-mint)] hover:opacity-90"
         >
-          Verifikasi Sekarang
+          Verify Now
         </button>
       </div>
     </form>

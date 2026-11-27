@@ -119,12 +119,13 @@ final class PosDeviceAuthService
         }
 
         $dpopHeader = trim((string) $request->header('X-POS-DPoP', ''));
-        if ($dpopHeader !== '' && ! $this->verifyDpopHeader($device, $request, $dpopHeader)) {
+        $isSandboxPlaceholderKey = $device->is_sandbox && $device->device_public_key === 'SANDBOX-ECDSA-P256-KEY';
+        if (! $isSandboxPlaceholderKey && ($dpopHeader === '' || ! $this->verifyDpopHeader($device, $request, $dpopHeader))) {
             return [
                 'ok' => false,
                 'status' => Response::HTTP_FORBIDDEN,
                 'error' => 'INVALID_POS_DPOP_SIGNATURE',
-                'message' => 'Device proof-of-possession (ECDSA P-256 DPoP) signature verification failed.',
+                'message' => 'Device proof-of-possession (ECDSA P-256 DPoP) signature verification failed or header is missing.',
             ];
         }
 

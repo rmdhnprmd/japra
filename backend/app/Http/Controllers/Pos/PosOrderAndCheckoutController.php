@@ -67,41 +67,53 @@ final class PosOrderAndCheckoutController extends Controller
             ->get();
 
         return response()->json([
-            'data' => $orders->map(static fn (PosOrder $o): array => [
-                'id' => $o->id,
-                'branch_id' => $o->branch_id,
-                'branch_name' => $o->branch?->name,
-                'pos_shift_id' => $o->pos_shift_id,
-                'shift_number' => $o->shift?->shift_number,
-                'shift_status' => $o->shift?->status,
-                'device_id' => $o->device_id,
-                'cashier_user_id' => $o->cashier_user_id,
-                'cashier_name' => $o->cashier?->full_name,
-                'client_generated_uuid' => $o->client_generated_uuid,
-                'receipt_number' => $o->receipt_number,
-                'payment_method' => $o->payment_method,
-                'subtotal_amount' => (float) $o->subtotal_amount,
-                'discount_amount' => (float) $o->discount_amount,
-                'tax_amount' => (float) $o->tax_amount,
-                'service_charge_amount' => (float) $o->service_charge_amount,
-                'total_amount' => (float) $o->total_amount,
-                'transaction_timestamp' => $o->transaction_timestamp?->toIso8601String(),
-                'is_offline_origin' => (bool) $o->is_offline_origin,
-                'is_voided' => $o->voidRecord !== null,
-                'void_reason' => $o->voidRecord?->reason,
-                'refund_count' => $o->refunds->count(),
-                'lines' => $o->lines->map(static fn ($l): array => [
-                    'id' => $l->id,
-                    'product_id' => $l->product_id,
-                    'sku' => $l->product?->sku,
-                    'product_name' => $l->product?->name,
-                    'uom_name' => $l->uom_name,
-                    'qty' => (float) $l->qty,
-                    'unit_price_snapshot' => (float) $l->unit_price_snapshot,
-                    'tax_rate_snapshot' => (float) $l->tax_rate_snapshot,
-                    'line_total' => (float) $l->line_total,
-                ])->values()->all(),
-            ])->values()->all(),
+            'data' => $orders->map(static function (PosOrder $o): array {
+                $snap = is_array($o->snapshot) ? $o->snapshot : [];
+                $rawType = strtoupper(trim((string) ($snap['order_type'] ?? 'DIRECT')));
+                $orderType = in_array($rawType, ['DIRECT', 'DINE_IN', 'TAKEAWAY', 'DELIVERY'], true) ? $rawType : 'DIRECT';
+                $orderLabel = isset($snap['order_label']) && is_string($snap['order_label']) && trim($snap['order_label']) !== ''
+                    ? trim($snap['order_label'])
+                    : null;
+
+                return [
+                    'id' => $o->id,
+                    'branch_id' => $o->branch_id,
+                    'branch_name' => $o->branch?->name,
+                    'pos_shift_id' => $o->pos_shift_id,
+                    'shift_number' => $o->shift?->shift_number,
+                    'shift_status' => $o->shift?->status,
+                    'device_id' => $o->device_id,
+                    'cashier_user_id' => $o->cashier_user_id,
+                    'cashier_name' => $o->cashier?->full_name,
+                    'client_generated_uuid' => $o->client_generated_uuid,
+                    'receipt_number' => $o->receipt_number,
+                    'payment_method' => $o->payment_method,
+                    'order_type' => $orderType,
+                    'order_label' => $orderLabel,
+                    'subtotal_amount' => (float) $o->subtotal_amount,
+                    'discount_amount' => (float) $o->discount_amount,
+                    'tax_amount' => (float) $o->tax_amount,
+                    'service_charge_amount' => (float) $o->service_charge_amount,
+                    'total_amount' => (float) $o->total_amount,
+                    'transaction_timestamp' => $o->transaction_timestamp?->toIso8601String(),
+                    'is_offline_origin' => (bool) $o->is_offline_origin,
+                    'is_voided' => $o->voidRecord !== null,
+                    'void_reason' => $o->voidRecord?->reason,
+                    'refund_count' => $o->refunds->count(),
+                    'lines' => $o->lines->map(static fn ($l): array => [
+                        'id' => $l->id,
+                        'product_id' => $l->product_id,
+                        'sku' => $l->product?->sku,
+                        'product_name' => $l->product?->name,
+                        'uom_name' => $l->uom_name,
+                        'qty' => (float) $l->qty,
+                        'unit_price_snapshot' => (float) $l->unit_price_snapshot,
+                        'tax_rate_snapshot' => (float) $l->tax_rate_snapshot,
+                        'line_total' => (float) $l->line_total,
+                        'note' => $l->note,
+                    ])->values()->all(),
+                ];
+            })->values()->all(),
         ]);
     }
 

@@ -37,12 +37,17 @@ app.japra.com (Sidebar Staf Purchasing — Single-Branch Scope, 280px)
     └── Manufacturing        [Material Requirements (View)] (Unit Mfg, Business+)
 ```
 
-### Matriks Varian Sidebar (Gate 3)
-1. **Trial / Business / Enterprise (Dagang & Mfg)**: Menampilkan `Dashboard`, `Purchasing` (`PO`, `Bills`, `Suppliers`), `Inventory` (`Products` cek stok), dan `Manufacturing` (khusus unit Manufaktur).
-2. **Basic Tier**: Menampilkan modul inti `Purchasing` & `Inventory` (unit Dagang); `Manufacturing` disembunyikan penuh tanpa ikon gembok.
-3. **Services / Agency Unit**: Modul `Inventory` disembunyikan; `Purchasing` beroperasi untuk pengadaan jasa/operasional non-stok.
-4. **State Suspended (Read-only)**: Kartu oranye suspensi; tombol `+ New PO` dan `+ Draft Bill` dinonaktifkan (`SUBSCRIPTION_READ_ONLY_BRANCH`).
-5. **Rail (`64px`), Flyout (`240px`), & Mobile Drawer (`320px`)**: Pola responsif standar dengan menu profil pribadi di pojok bawah (`Profile > Security`).
+### Matriks Varian Sidebar (10 Varian pada Gate 3 — `new_japra.pen`)
+1. **`Variant 1: TRIAL`**: Menampilkan `Dashboard`, `Purchasing` (`PO`, `Bills`, `Suppliers`), `Inventory` (`Products` cek stok), dan pratinjau `Manufacturing` dengan banner kuning Trial 14 hari.
+2. **`Variant 2: BASIC TIER`**: Menampilkan modul inti `Purchasing` & `Inventory` (unit Dagang); `Manufacturing` disembunyikan penuh tanpa ikon gembok.
+3. **`Variant 3: BUSINESS TIER`**: Menu Dagang lengkap ditambah lencana antrean pengadaan aktif.
+4. **`Variant 4: ENTERPRISE TIER`**: Tata letak multi-unit skala besar dengan dukungan volume PO/pemasok tinggi.
+5. **`Variant 5: SUSPENDED`**: Kartu oranye suspensi; tombol `+ New PO` dan `+ Draft Bill` dinonaktifkan (`SUBSCRIPTION_READ_ONLY_BRANCH`).
+6. **`Variant 6: SERVICES UNIT`**: Modul `Inventory` disembunyikan; `Purchasing` berfokus pada pengadaan jasa/operasional non-stok.
+7. **`Variant 7: MANUFACTURING PLANT`**: Mengaktifkan sub-item `Manufacturing > Material Requirements (View)` untuk perencanaan bahan baku BOM.
+8. **`Variant 8: RAIL (64px)`**: Mode rel ikon vertikal `64px` dengan tooltip dan lencana antrean.
+9. **`Variant 9: FLYOUT (240px)`**: Panel submenu melayang saat kursor diarahkan ke ikon pada mode rail.
+10. **`Variant 10: MOBILE DRAWER (320px)`**: Laci navigasi responsif dengan menu profil pribadi di pojok bawah (`Profile > Security`).
 
 ---
 

@@ -6,7 +6,15 @@ import type {
   RoleEvaluationResultDto,
 } from "@japra/api-contract";
 import { apiRequest, type ApiResponse } from "@/lib/apiClient";
-import { postJson } from "./helpers";
+import { patchJson, postJson } from "./helpers";
+
+export interface UpdateMemberPayload {
+  full_name?: string;
+  email?: string;
+  has_export_permission?: boolean;
+  role_ids?: string[];
+  role_codes?: string[];
+}
 
 export interface EvaluateMemberRolesPayload {
   role_ids?: string[];
@@ -60,6 +68,13 @@ export async function evaluateMemberRoles(
 
 export async function createMember(payload: CreateMemberPayload): Promise<ApiResponse<CreateMemberResponse>> {
   return postJson<CreateMemberResponse>("/api/workspace/members", payload);
+}
+
+export async function updateMember(
+  memberId: string,
+  payload: UpdateMemberPayload,
+): Promise<ApiResponse<Record<string, unknown>>> {
+  return patchJson(`/api/workspace/members/${memberId}`, payload);
 }
 
 export async function fetchMoveMemberPreview(memberId: string): Promise<ApiResponse<MoveMemberPreviewDto>> {

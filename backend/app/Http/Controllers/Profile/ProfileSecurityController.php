@@ -6,12 +6,18 @@ namespace App\Http\Controllers\Profile;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Profile\EnableMfaRequest;
+use App\Http\Requests\Profile\UpdateAvatarRequest;
+use App\Http\Requests\Profile\UpdateNameRequest;
 use App\Http\Requests\Profile\UpdateOnlinePinRequest;
 use App\Http\Requests\Profile\UpdatePasswordRequest;
 use App\Http\Requests\Profile\UpdatePosPinRequest;
+use App\Http\Requests\Profile\UpdateSignatureRequest;
+use App\Models\DeputyAssignment;
 use App\Services\Auth\TotpService;
+use App\Services\Rbac\DigitalSignaturePolicy;
 use App\Services\Security\PasswordPolicy;
 use App\Services\Security\PinSecurityService;
+use App\Services\Security\ProfileAvatarService;
 use App\Services\SecurityAuditLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -29,7 +35,104 @@ class ProfileSecurityController extends Controller
         private readonly PasswordPolicy $passwordPolicy,
         private readonly TotpService $totp,
         private readonly SecurityAuditLogger $auditLogger,
+        private readonly DigitalSignaturePolicy $signaturePolicy,
+        private readonly ProfileAvatarService $avatarService,
     ) {}
+
+    public function updateName(UpdateNameRequest $request): JsonResponse
+    {
+        $user = $this->actor($request);
+        $newName = trim((string) $request->validated('full_name'));
+        $previousName = (string) $user->full_name;
+
+        if ($newName !== $previousName) {
+            $user->full_name = $newName;
+            $user->save();
+
+            $this->auditLogger->logTenantEvent(
+                tenantId: $user->tenant_id,
+                branchId: $user->branch_id,
+                actorId: $user->id,
+                eventType: 'PROFILE_NAME_UPDATED',
+                targetType: 'user',
+                targetId: $user->id,
+                auditMetadata: [
+                    'previous_full_name' => $previousName,
+                    'full_name' => $newName,
+                ],
+                ipAddress: $request->ip(),
+            );
+        }
+
+        return response()->json([
+            'status' => 'profile_name_updated',
+            'full_name' => $user->full_name,
+        ]);
+    }
+
+    public function updateAvatar(UpdateAvatarRequest $request): JsonResponse
+    {
+        $user = $this->actor($request);
+        $normalized = $this->avatarService->normalizeAvatarDataUrl(
+            (string) $request->validated('avatar_data_url'),
+        );
+
+        if ($normalized === null) {
+            return response()->json([
+                'status' => 'error',
+                'code' => 'INVALID_AVATAR_IMAGE',
+                'message' => 'Avatar must be a valid PNG, JPEG, or WEBP image (max 2 MB, at least 16x16px).',
+            ], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        $now = now();
+        $user->avatar_data_url = $normalized;
+        $user->avatar_updated_at = $now;
+        $user->save();
+
+        $this->auditLogger->logTenantEvent(
+            tenantId: $user->tenant_id,
+            branchId: $user->branch_id,
+            actorId: $user->id,
+            eventType: 'AVATAR_UPDATED',
+            targetType: 'user',
+            targetId: $user->id,
+            auditMetadata: ['updated_at' => $now->toIso8601String()],
+            ipAddress: $request->ip(),
+        );
+
+        return response()->json([
+            'status' => 'avatar_updated',
+            'has_avatar' => true,
+            'avatar_data_url' => $normalized,
+            'avatar_updated_at' => $now->toIso8601String(),
+        ]);
+    }
+
+    public function deleteAvatar(Request $request): JsonResponse
+    {
+        $user = $this->actor($request);
+        $user->avatar_data_url = null;
+        $user->avatar_updated_at = null;
+        $user->save();
+
+        $this->auditLogger->logTenantEvent(
+            tenantId: $user->tenant_id,
+            branchId: $user->branch_id,
+            actorId: $user->id,
+            eventType: 'AVATAR_REMOVED',
+            targetType: 'user',
+            targetId: $user->id,
+            ipAddress: $request->ip(),
+        );
+
+        return response()->json([
+            'status' => 'avatar_removed',
+            'has_avatar' => false,
+            'avatar_data_url' => null,
+            'avatar_updated_at' => null,
+        ]);
+    }
 
     public function updatePassword(UpdatePasswordRequest $request): JsonResponse
     {
@@ -268,6 +371,83 @@ class ProfileSecurityController extends Controller
         return response()->json([
             'status' => 'mfa_enabled',
             'is_mfa_enabled' => true,
+        ]);
+    }
+
+    public function updateSignature(UpdateSignatureRequest $request): JsonResponse
+    {
+        $user = $this->actor($request);
+        $hasActiveDeputy = DeputyAssignment::where('tenant_id', $user->tenant_id)
+            ->where('deputy_user_id', $user->id)
+            ->currentlyActive()
+            ->exists();
+
+        if (! $this->signaturePolicy->userRequiresSignature($user, $hasActiveDeputy)) {
+            return response()->json([
+                'status' => 'error',
+                'code' => 'SIGNATURE_NOT_REQUIRED_FOR_ROLE',
+                'message' => 'Your current role does not require a digital signature.',
+            ], Response::HTTP_FORBIDDEN);
+        }
+
+        $normalized = $this->signaturePolicy->normalizeSignatureDataUrl(
+            (string) $request->validated('signature_data_url'),
+        );
+
+        if ($normalized === null) {
+            return response()->json([
+                'status' => 'error',
+                'code' => 'INVALID_SIGNATURE_IMAGE',
+                'message' => 'Signature must be a valid PNG, JPEG, or WEBP image (max 1 MB).',
+            ], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        $now = now();
+        $user->signature_data_url = $normalized;
+        $user->signature_updated_at = $now;
+        $user->save();
+
+        $this->auditLogger->logTenantEvent(
+            tenantId: $user->tenant_id,
+            branchId: $user->branch_id,
+            actorId: $user->id,
+            eventType: 'SIGNATURE_UPDATED',
+            targetType: 'user',
+            targetId: $user->id,
+            auditMetadata: ['updated_at' => $now->toIso8601String()],
+            ipAddress: $request->ip(),
+        );
+
+        return response()->json([
+            'status' => 'signature_updated',
+            'has_signature' => true,
+            'signature_data_url' => $normalized,
+            'signature_updated_at' => $now->toIso8601String(),
+        ]);
+    }
+
+    public function deleteSignature(Request $request): JsonResponse
+    {
+        $user = $this->actor($request);
+        $user->signature_data_url = null;
+        $user->signature_updated_at = null;
+        $user->save();
+
+        $this->auditLogger->logTenantEvent(
+            tenantId: $user->tenant_id,
+            branchId: $user->branch_id,
+            actorId: $user->id,
+            eventType: 'SIGNATURE_REMOVED',
+            targetType: 'user',
+            targetId: $user->id,
+            ipAddress: $request->ip(),
+        );
+
+        return response()->json([
+            'status' => 'signature_removed',
+            'has_signature' => false,
+            'signature_data_url' => null,
+            'signature_updated_at' => null,
         ]);
     }
 }

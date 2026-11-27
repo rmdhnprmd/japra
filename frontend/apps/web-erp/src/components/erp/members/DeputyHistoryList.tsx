@@ -13,9 +13,9 @@ export function DeputyHistoryList({
 }: DeputyHistoryListProps) {
   return (
     <div className="space-y-3 rounded-2xl border border-line bg-surface p-5">
-      <h2 className="font-display text-sm font-semibold text-ink">Riwayat &amp; Delegasi Aktif</h2>
+      <h2 className="font-display text-sm font-semibold text-ink">Active &amp; Past Delegations</h2>
       {deputies.length === 0 ? (
-        <p className="text-xs text-muted">Belum ada penunjukan Deputy Approver.</p>
+        <p className="text-xs text-muted">No deputy approvers assigned yet.</p>
       ) : (
         deputies.map((d) => (
           <div
@@ -23,10 +23,10 @@ export function DeputyHistoryList({
             className="flex items-start justify-between gap-3 rounded-xl border border-line bg-bg/60 p-3.5 text-xs"
           >
             <div>
-              <p className="font-semibold text-ink">{d.deputy?.full_name ?? "Anggota"}</p>
+              <p className="font-semibold text-ink">{d.deputy?.full_name ?? "Member"}</p>
               <p className="font-mono text-[10.5px] text-muted">
-                Status: {d.status} · Payroll Final: {d.grant_payroll_final ? "Ya" : "Terkunci"} ·
-                Bank: {d.grant_bank_settlement ? "Ya" : "Terkunci"}
+                Status: {d.status} · Payroll Final: {d.grant_payroll_final ? "Granted" : "Locked"} ·
+                Bank: {d.grant_bank_settlement ? "Granted" : "Locked"}
               </p>
             </div>
             {d.status === "ACTIVE" || d.status === "SCHEDULED" ? (
@@ -36,7 +36,7 @@ export function DeputyHistoryList({
                 onClick={() => onRevoke(d.id)}
                 className="rounded-lg border border-danger-border bg-danger-soft px-2.5 py-1 text-[11px] font-medium text-danger-ink"
               >
-                Cabut
+                Revoke
               </button>
             ) : null}
           </div>
