@@ -15,7 +15,6 @@ export function FinanceSubNav() {
     <DdnsModuleSubNav
       operationKey="finance"
       labelOverrides={FINANCE_LABELS}
-      variant="pills"
       ariaLabel="Finance sections"
     />
   );

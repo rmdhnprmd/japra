@@ -1,7 +1,8 @@
 import type { ApprovalItemDto } from "@japra/api-contract";
 import { ExternalLink, ShieldAlert } from "lucide-react";
 import Link from "next/link";
-import { formatIdr } from "@/lib/workspace/formatters";
+import { ErpCallout } from "@/components/erp/shared/ErpCallout";
+import { formatEnumLabel, formatIdr } from "@/lib/workspace/formatters";
 
 interface ApprovalSummaryCardProps {
   item: ApprovalItemDto;
@@ -29,24 +30,27 @@ export function ApprovalSummaryCard({ item }: ApprovalSummaryCardProps) {
         </div>
         <div>
           <p className="text-[10.5px] text-muted">Status &amp; Rule</p>
-          <p className="mt-0.5 font-mono text-ink">
-            {item.status} {item.rule_code ? `(${item.rule_code})` : ""}
+          <p className="mt-0.5 text-ink">
+            {formatEnumLabel(item.status)} {item.rule_code ? `(${formatEnumLabel(item.rule_code)})` : ""}
           </p>
         </div>
       </div>
 
       {item.is_maker && !item.can_approve ? (
-        <div className="flex items-start gap-2 rounded-xl border border-warning/35 bg-tint-peach p-3 text-[11.5px] text-[var(--tint-ink-peach)]">
-          <ShieldAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+        <ErpCallout
+          tone="warning"
+          size="sm"
+          icon={<ShieldAlert className="mt-0.5 size-4 shrink-0" aria-hidden />}
+        >
           <span>
             You submitted this document, so self-approval is disabled under SoD policy.
           </span>
-        </div>
+        </ErpCallout>
       ) : null}
 
       {item.auditor_oversight?.requires_auditor_oversight &&
       item.auditor_oversight?.dev_auditor_token ? (
-        <div className="rounded-xl border border-accent/40 bg-accent/10 p-3 text-[11.5px] text-ink">
+        <ErpCallout tone="accent" size="sm">
           <p className="font-semibold">External Auditor Signature Link (Dev 256-bit Link)</p>
           <Link
             href={`/auditor-oversight/${item.auditor_oversight.dev_auditor_token}`}
@@ -57,7 +61,7 @@ export function ApprovalSummaryCard({ item }: ApprovalSummaryCardProps) {
             <span>Open Auditor Authorization Page</span>
             <ExternalLink className="size-3.5" aria-hidden />
           </Link>
-        </div>
+        </ErpCallout>
       ) : null}
     </>
   );

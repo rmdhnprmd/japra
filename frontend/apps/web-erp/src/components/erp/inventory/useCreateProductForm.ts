@@ -2,20 +2,20 @@
 
 import type { ProductCategoryDto } from "@japra/api-contract";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { useWorkspaceContext } from "@/components/erp/WorkspaceContextProvider";
+import { useCallback, useState, type FormEvent } from "react";
+import { useModuleBranchScope } from "@/components/erp/shared/moduleBranchScope";
+import { useErpAsyncLoad } from "@/components/erp/shared/useErpAsyncLoad";
+import { useErpDraftLines } from "@/components/erp/shared/useErpDraftLines";
 import { useErpFeedback } from "@/components/erp/shared/useErpFeedback";
+import { useErpMutation } from "@/components/erp/shared/useErpMutation";
 import {
   createInventoryProduct,
   fetchProductCategories,
 } from "@/lib/workspace/workspaceClient";
 import {
-  getActiveInventoryBranches,
-  resolveEffectiveInventoryBranchId,
-} from "./inventoryBranchScope";
-import {
   MAX_ALT_UOMS,
   buildInitialFormValues,
+  createEmptyUomRow,
   validateAndSerializeUoms,
   type ProductFormValues,
   type UomConversionRow,
@@ -23,56 +23,38 @@ import {
 
 export function useCreateProductForm() {
   const router = useRouter();
-  const { context, selectedScope } = useWorkspaceContext();
   const feedback = useErpFeedback();
-
-  const activeInventoryBranches = useMemo(() => getActiveInventoryBranches(context), [context]);
-  const [manualBranchId, setManualBranchId] = useState("");
-  const effectiveBranchId = useMemo(
-    () =>
-      resolveEffectiveInventoryBranchId(
-        context,
-        selectedScope,
-        manualBranchId,
-        activeInventoryBranches,
-      ),
-    [context, selectedScope, manualBranchId, activeInventoryBranches],
-  );
-  const effectiveBranch =
-    activeInventoryBranches.find((b) => b.id === effectiveBranchId) ??
-    (context?.user.branch?.id === effectiveBranchId ? context.user.branch : null);
+  const branchScope = useModuleBranchScope("INVENTORY");
+  const { selectedScope, activeBranches, effectiveBranchId, effectiveBranch, setManualBranchId } =
+    branchScope;
+  const { submitting, runMutation } = useErpMutation(feedback);
 
   const [categories, setCategories] = useState<ProductCategoryDto[]>([]);
-  const [submitting, setSubmitting] = useState(false);
   const [values, setValues] = useState<ProductFormValues>(() => buildInitialFormValues());
-  const [uoms, setUoms] = useState<UomConversionRow[]>([]);
-  const [nextUomKey, setNextUomKey] = useState(1);
+  const {
+    lines: uoms,
+    addLine: addDraftUom,
+    updateLine: updateUom,
+    removeLine: removeUom,
+  } = useErpDraftLines<UomConversionRow>({
+    keyPrefix: "uom",
+    minLines: 0,
+    createInitialLines: () => [],
+    createLine: (key) => ({ ...createEmptyUomRow("uom", 0), key }),
+  });
 
-  useEffect(() => {
-    let active = true;
-    fetchProductCategories().then((res) => {
-      if (active && res.ok && res.data?.data) {
-        setCategories(res.data.data);
-      }
-    });
-    return () => {
-      active = false;
-    };
+  const loadCategories = useCallback(async (isCurrent: () => boolean) => {
+    const res = await fetchProductCategories();
+    if (isCurrent() && res.ok && res.data?.data) {
+      setCategories(res.data.data);
+    }
   }, []);
+
+  useErpAsyncLoad(loadCategories);
 
   function addUom() {
     if (uoms.length >= MAX_ALT_UOMS) return;
-    setUoms((prev) => [
-      ...prev,
-      {
-        key: `uom-${nextUomKey}`,
-        uom_name: "",
-        conversion_to_base: "12",
-        barcode: "",
-        sell_price_override: "",
-      },
-    ]);
-    setNextUomKey((n) => n + 1);
+    addDraftUom();
   }
 
   async function handleSubmit(e: FormEvent) {
@@ -92,36 +74,37 @@ export function useCreateProductForm() {
       return;
     }
 
-    setSubmitting(true);
-    const res = await createInventoryProduct({
-      branch_id: effectiveBranchId,
-      category_id: values.categoryId || null,
-      sku: values.sku.trim().toUpperCase(),
-      name: values.name.trim(),
-      short_description: values.shortDescription.trim() || null,
-      image_data_url: values.imageDataUrl,
-      barcode: values.barcode.trim() || null,
-      base_uom: values.baseUom.trim() || "Pcs",
-      default_sell_price: Math.max(0, Number(values.sellPrice) || 0),
-      tax_rate: Number(values.taxRate) || 0,
-      is_stock_tracked: values.isStockTracked,
-      min_reorder_level: Math.max(0, Number(values.reorderLevel) || 0),
-      rack_location: values.rackLocation.trim() || null,
-      uoms: uomCheck.serialized.length > 0 ? uomCheck.serialized : undefined,
-    });
-    setSubmitting(false);
-
-    if (!res.ok) {
-      feedback.handleApiError(res.data, "Failed to add product to the catalog.");
-      return;
-    }
-    const createdSku = res.data?.data?.sku ?? values.sku.trim().toUpperCase();
-    router.push(`/inventory/products?created=${encodeURIComponent(createdSku)}`);
+    await runMutation(
+      () =>
+        createInventoryProduct({
+          branch_id: effectiveBranchId,
+          category_id: values.categoryId || null,
+          sku: values.sku.trim().toUpperCase(),
+          name: values.name.trim(),
+          short_description: values.shortDescription.trim() || null,
+          image_data_url: values.imageDataUrl,
+          barcode: values.barcode.trim() || null,
+          base_uom: values.baseUom.trim() || "Pcs",
+          default_sell_price: Math.max(0, Number(values.sellPrice) || 0),
+          tax_rate: Number(values.taxRate) || 0,
+          is_stock_tracked: values.isStockTracked,
+          min_reorder_level: Math.max(0, Number(values.reorderLevel) || 0),
+          rack_location: values.rackLocation.trim() || null,
+          uoms: uomCheck.serialized.length > 0 ? uomCheck.serialized : undefined,
+        }),
+      {
+        errorFallback: "Failed to add product to the catalog.",
+        onSuccess: (res) => {
+          const createdSku = res.data?.data?.sku ?? values.sku.trim().toUpperCase();
+          router.push(`/inventory/products?created=${encodeURIComponent(createdSku)}`);
+        },
+      },
+    );
   }
 
   return {
     selectedScope,
-    activeInventoryBranches,
+    activeInventoryBranches: activeBranches,
     effectiveBranchId,
     effectiveBranch,
     setManualBranchId,
@@ -130,8 +113,9 @@ export function useCreateProductForm() {
     values,
     setValues,
     uoms,
-    setUoms,
     addUom,
+    updateUom,
+    removeUom,
     submitting,
     feedback,
     handleSubmit,

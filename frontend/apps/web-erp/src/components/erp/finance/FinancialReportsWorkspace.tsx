@@ -6,16 +6,12 @@ import type {
   TrialBalanceReportDto,
 } from "@japra/api-contract";
 import { useCallback, useState } from "react";
-import { useWorkspaceContext } from "@/components/erp/WorkspaceContextProvider";
 import { FinanceSubNav } from "@/components/erp/finance/FinanceSubNav";
 import { TrialBalanceReportCard } from "@/components/erp/finance/TrialBalanceReportCard";
-import { ErpFeedbackAlerts } from "@/components/erp/shared/ErpFeedbackAlerts";
-import { ErpPageHeader } from "@/components/erp/shared/ErpPageHeader";
-import { ErpStatusBox } from "@/components/erp/shared/ErpStatusBox";
-import { ErpTabBar } from "@/components/erp/shared/ErpTabBar";
-import { resolveBranchParam } from "@/components/erp/shared/erpPermissions";
+import { ErpSelect } from "@/components/erp/shared/ErpFormPrimitives";
+import { ErpListWorkspaceShell } from "@/components/erp/shared/ErpListWorkspaceShell";
 import { useErpAsyncLoad } from "@/components/erp/shared/useErpAsyncLoad";
-import { useErpFeedback } from "@/components/erp/shared/useErpFeedback";
+import { useErpWorkspaceBootstrap } from "@/components/erp/shared/useErpWorkspaceBootstrap";
 import { formatIdr } from "@/lib/workspace/formatters";
 import {
   fetchBalanceSheet,
@@ -23,9 +19,26 @@ import {
   fetchTrialBalance,
 } from "@/lib/workspace/workspaceClient";
 
+function ReportSummaryTile({
+  label,
+  value,
+  valueClassName = "text-ink",
+}: {
+  label: string;
+  value: string;
+  valueClassName?: string;
+}) {
+  return (
+    <div className="space-y-1">
+      <p className="text-[11px] text-muted">{label}</p>
+      <p className={`font-mono text-base font-bold ${valueClassName}`}>{value}</p>
+    </div>
+  );
+}
+
 export function FinancialReportsWorkspace() {
-  const { context, selectedScope } = useWorkspaceContext();
-  const feedback = useErpFeedback();
+  const { context, selectedScope, branchParam: scopedBranchParam, feedback } =
+    useErpWorkspaceBootstrap();
   const { handleApiError } = feedback;
 
   const [reportTab, setReportTab] = useState<"TB" | "PL" | "BS">("TB");
@@ -36,7 +49,7 @@ export function FinancialReportsWorkspace() {
 
   const isConsolidated =
     scopeOverride === "CONSOLIDATED" || (context?.user.is_tenant_admin && selectedScope === "ALL");
-  const branchParam = isConsolidated ? undefined : resolveBranchParam(selectedScope);
+  const branchParam = isConsolidated ? undefined : scopedBranchParam;
 
   const loadData = useCallback(
     async (isCurrent: () => boolean) => {
@@ -57,108 +70,78 @@ export function FinancialReportsWorkspace() {
   const { loading } = useErpAsyncLoad(loadData);
 
   return (
-    <div className="space-y-6">
-      <ErpPageHeader
-        eyebrow="PSAK Financial Statements · pgsql_read"
-        title="Financial Reports (Branch & Consolidated)"
-        description="Trial Balance, Profit & Loss, and Balance Sheet with automatic elimination of inter-branch clearing accounts (1190/2190) in Consolidated view."
-        actions={
-          context?.user.is_tenant_admin ? (
-            <select
-              value={scopeOverride}
-              onChange={(e) => setScopeOverride(e.target.value as "CONTEXT" | "CONSOLIDATED")}
-              className="rounded-lg border border-line-strong bg-surface px-3 py-1.5 text-xs text-ink"
-            >
-              <option value="CONTEXT">Current Workspace Scope</option>
-              <option value="CONSOLIDATED">Read-Only Consolidated (All Branches)</option>
-            </select>
-          ) : null
-        }
-      />
-      <FinanceSubNav />
-      <ErpFeedbackAlerts
-        blockPayload={feedback.blockPayload}
-        onDismissBlock={() => feedback.setBlockPayload(null)}
-        errorMessage={feedback.errorMessage}
-        notice={feedback.notice}
-      />
-
-      <ErpTabBar
-        ariaLabel="Financial statement views"
-        activeKey={reportTab}
-        onChange={setReportTab}
-        items={[
+    <ErpListWorkspaceShell<"TB" | "PL" | "BS">
+      title="Financial Reports (Branch & Consolidated)"
+      description="Trial Balance, Profit & Loss, and Balance Sheet with automatic elimination of inter-branch clearing accounts (1190/2190) in Consolidated view."
+      headerActions={
+        context?.user.is_tenant_admin ? (
+          <ErpSelect
+            aria-label="Report scope"
+            noMargin
+            value={scopeOverride}
+            onChange={(e) => setScopeOverride(e.target.value as "CONTEXT" | "CONSOLIDATED")}
+            className="w-auto bg-surface py-1.5"
+          >
+            <option value="CONTEXT">Current Workspace Scope</option>
+            <option value="CONSOLIDATED">Read-Only Consolidated (All Branches)</option>
+          </ErpSelect>
+        ) : null
+      }
+      subNav={<FinanceSubNav />}
+      tabs={{
+        ariaLabel: "Financial statement views",
+        activeKey: reportTab,
+        onChange: setReportTab,
+        items: [
           { key: "TB", label: "Trial Balance" },
           { key: "PL", label: "Profit & Loss" },
           { key: "BS", label: "Balance Sheet" },
-        ]}
-      />
-
-      {loading ? (
-        <ErpStatusBox message="Generating reports..." />
-      ) : reportTab === "TB" && tb ? (
+        ],
+      }}
+      feedback={feedback}
+      loading={loading}
+      loadingMessage="Generating reports..."
+      className="space-y-6"
+    >
+      {reportTab === "TB" && tb ? (
         <TrialBalanceReportCard report={tb} />
       ) : reportTab === "PL" && pl ? (
-        <div className="grid gap-4 rounded-2xl border border-line bg-surface p-4 sm:grid-cols-2 lg:grid-cols-5">
-          <div>
-            <p className="text-[11px] text-muted">Revenue</p>
-            <p className="font-mono text-base font-bold text-ink">
-              {formatIdr(pl.summary.total_revenue)}
-            </p>
-          </div>
-          <div>
-            <p className="text-[11px] text-muted">COGS</p>
-            <p className="font-mono text-base font-bold text-ink">
-              {formatIdr(pl.summary.total_cogs)}
-            </p>
-          </div>
-          <div>
-            <p className="text-[11px] text-muted">Gross Profit</p>
-            <p className="font-mono text-base font-bold text-accent">
-              {formatIdr(pl.summary.gross_profit)}
-            </p>
-          </div>
-          <div>
-            <p className="text-[11px] text-muted">Operating Expenses</p>
-            <p className="font-mono text-base font-bold text-ink">
-              {formatIdr(pl.summary.total_expenses)}
-            </p>
-          </div>
-          <div>
-            <p className="text-[11px] text-muted">Net Profit</p>
-            <p className="font-mono text-base font-bold text-[var(--tint-ink-mint)]">
-              {formatIdr(pl.summary.net_profit)}
-            </p>
-          </div>
+        <div className="grid gap-4 rounded-2xl border border-line bg-surface p-5 sm:grid-cols-2 lg:grid-cols-5">
+          <ReportSummaryTile label="Revenue" value={formatIdr(pl.summary.total_revenue)} />
+          <ReportSummaryTile label="COGS" value={formatIdr(pl.summary.total_cogs)} />
+          <ReportSummaryTile
+            label="Gross Profit"
+            value={formatIdr(pl.summary.gross_profit)}
+            valueClassName="text-accent"
+          />
+          <ReportSummaryTile
+            label="Operating Expenses"
+            value={formatIdr(pl.summary.total_expenses)}
+          />
+          <ReportSummaryTile
+            label="Net Profit"
+            value={formatIdr(pl.summary.net_profit)}
+            valueClassName="text-[var(--tint-ink-mint)]"
+          />
         </div>
       ) : reportTab === "BS" && bs ? (
-        <div className="grid gap-4 rounded-2xl border border-line bg-surface p-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div>
-            <p className="text-[11px] text-muted">Total Assets</p>
-            <p className="font-mono text-base font-bold text-ink">
-              {formatIdr(bs.summary.total_assets)}
-            </p>
-          </div>
-          <div>
-            <p className="text-[11px] text-muted">Total Liabilities</p>
-            <p className="font-mono text-base font-bold text-ink">
-              {formatIdr(bs.summary.total_liabilities)}
-            </p>
-          </div>
-          <div>
-            <p className="text-[11px] text-muted">Equity + Current Net Profit</p>
-            <p className="font-mono text-base font-bold text-ink">
-              {formatIdr(bs.summary.total_equity + bs.summary.current_period_net_profit)}
-            </p>
-          </div>
-          <div>
-            <p className="text-[11px] text-muted">Balance Sheet Equation</p>
-            <p className="font-mono text-base font-bold text-accent">
-              {bs.summary.is_balanced ? "BALANCED" : "UNBALANCED"}
-            </p>
-          </div>
+        <div className="grid gap-4 rounded-2xl border border-line bg-surface p-5 sm:grid-cols-2 lg:grid-cols-4">
+          <ReportSummaryTile label="Total Assets" value={formatIdr(bs.summary.total_assets)} />
+          <ReportSummaryTile
+            label="Total Liabilities"
+            value={formatIdr(bs.summary.total_liabilities)}
+          />
+          <ReportSummaryTile
+            label="Equity + Current Net Profit"
+            value={formatIdr(bs.summary.total_equity + bs.summary.current_period_net_profit)}
+          />
+          <ReportSummaryTile
+            label="Balance Sheet Equation"
+            value={bs.summary.is_balanced ? "BALANCED" : "UNBALANCED"}
+            valueClassName="text-accent"
+          />
         </div>
       ) : null}
-    </div>
+    </ErpListWorkspaceShell>
   );
 }

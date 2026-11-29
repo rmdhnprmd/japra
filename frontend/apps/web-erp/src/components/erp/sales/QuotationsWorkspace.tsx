@@ -1,136 +1,116 @@
 "use client";
 
-import type { CustomerDto, ProductDto, SalesQuotationDto } from "@japra/api-contract";
 import { useRouter } from "next/navigation";
-import { useCallback, useState } from "react";
-import { useWorkspaceContext } from "@/components/erp/WorkspaceContextProvider";
-import { QuotationFormCard } from "@/components/erp/sales/QuotationFormCard";
+import { QuotationEmailModal } from "@/components/erp/sales/QuotationEmailModal";
+import { QuotationPrintModal } from "@/components/erp/sales/QuotationPrintModal";
+import { QuotationWhatsappModal } from "@/components/erp/sales/QuotationWhatsappModal";
 import { QuotationsList } from "@/components/erp/sales/QuotationsList";
 import { SalesSubNav } from "@/components/erp/sales/SalesSubNav";
-import { ErpFeedbackAlerts } from "@/components/erp/shared/ErpFeedbackAlerts";
-import { ErpPageHeader } from "@/components/erp/shared/ErpPageHeader";
-import { ErpStatusBox } from "@/components/erp/shared/ErpStatusBox";
-import { canOperationalMutate, resolveBranchParam } from "@/components/erp/shared/erpPermissions";
-import { useErpAsyncLoad } from "@/components/erp/shared/useErpAsyncLoad";
-import { useErpFeedback } from "@/components/erp/shared/useErpFeedback";
-import { useErpMutation } from "@/components/erp/shared/useErpMutation";
 import {
-  convertQuotationToSalesOrder,
-  createSalesQuotation,
-  fetchCustomers,
-  fetchInventoryProducts,
-  fetchSalesQuotations,
-  updateSalesQuotation,
-} from "@/lib/workspace/workspaceClient";
+  useQuotationsWorkspace,
+  type QuotationStatusFilter,
+} from "@/components/erp/sales/useQuotationsWorkspace";
+import { ErpListWorkspaceShell } from "@/components/erp/shared/ErpListWorkspaceShell";
+import { ErpSuspenseBoundary } from "@/components/erp/shared/ErpSuspenseBoundary";
 
-export function QuotationsWorkspace() {
+function QuotationsWorkspaceContent() {
   const router = useRouter();
-  const { context, selectedScope } = useWorkspaceContext();
-  const feedback = useErpFeedback();
-  const { handleApiError } = feedback;
-  const { submitting, runMutation } = useErpMutation(feedback);
-
-  const [quotations, setQuotations] = useState<SalesQuotationDto[]>([]);
-  const [customers, setCustomers] = useState<CustomerDto[]>([]);
-  const [products, setProducts] = useState<ProductDto[]>([]);
-
-  const branchParam = resolveBranchParam(selectedScope);
-  const canMutate = canOperationalMutate(context, "sales.create_order");
-
-  const loadData = useCallback(
-    async (isCurrent: () => boolean) => {
-      const [sqRes, custRes, prodRes] = await Promise.all([
-        fetchSalesQuotations(branchParam),
-        fetchCustomers(),
-        fetchInventoryProducts({ branch_id: branchParam }),
-      ]);
-      if (!isCurrent()) return;
-      if (sqRes.ok && sqRes.data) setQuotations(sqRes.data.data);
-      else handleApiError(sqRes.data, "Failed to load quotations.");
-      if (custRes.ok && custRes.data) setCustomers(custRes.data.data);
-      if (prodRes.ok && prodRes.data) setProducts(prodRes.data.data);
-    },
-    [branchParam, handleApiError],
-  );
-
-  const { loading, reload } = useErpAsyncLoad(loadData);
-
-  async function handleCreate(
-    payload: Omit<Parameters<typeof createSalesQuotation>[0], "branch_id">,
-  ) {
-    return runMutation(() => createSalesQuotation({ branch_id: branchParam, ...payload }), {
-      errorFallback: "Failed to create quotation.",
-      onSuccess: async () => {
-        feedback.setNotice("Sales Quotation draft created.");
-        await reload();
-      },
-    });
-  }
-
-  async function handleStatusTransition(
-    quotationId: string,
-    status: "SENT" | "ACCEPTED" | "REJECTED",
-  ) {
-    await runMutation(() => updateSalesQuotation(quotationId, { status }), {
-      errorFallback: "Failed to update quotation status.",
-      onSuccess: async () => {
-        feedback.setNotice(`Quotation updated to ${status}.`);
-        await reload();
-      },
-    });
-  }
-
-  async function handleConvert(quotationId: string) {
-    await runMutation(
-      () => convertQuotationToSalesOrder(quotationId, { payment_terms_type: "CREDIT" }),
-      {
-        errorFallback: "Failed to convert quotation to Sales Order.",
-        onSuccess: async (res) => {
-          feedback.setNotice(
-            `Converted to Sales Order ${res.data?.sales_order.so_number ?? ""}.`,
-          );
-          await reload();
-        },
-      },
-    );
-  }
+  const ws = useQuotationsWorkspace();
+  const { feedback, filter } = ws;
 
   return (
-    <div className="space-y-6">
-      <ErpPageHeader
-        eyebrow="B2B Sales Pipeline"
-        title="Sales Quotations"
-        description="Draft B2B quotes, track validity, and convert accepted quotes into Sales Orders."
-      />
-      <SalesSubNav />
-      <ErpFeedbackAlerts
-        blockPayload={feedback.blockPayload}
-        onDismissBlock={() => feedback.setBlockPayload(null)}
-        errorMessage={feedback.errorMessage}
-        notice={feedback.notice}
-      />
+    <ErpListWorkspaceShell<QuotationStatusFilter>
+      title="Sales Quotations"
+      description="Draft B2B quotes, track validity, and convert accepted quotes into Sales Orders."
+      search={{
+        id: "quotation-search",
+        name: "quotation_search",
+        ariaLabel: "Filter sales quotations by quotation number, customer, branch, or SKU",
+        value: filter.search,
+        onChange: filter.setSearch,
+        placeholder: "Filter SQ / customer / SKU...",
+      }}
+      createAction={{
+        href: "/sales/quotations/create",
+        label: "Create Quotation",
+        visible: ws.canMutate,
+      }}
+      subNav={<SalesSubNav />}
+      tabs={{
+        ariaLabel: "Filter Sales Quotations by status",
+        activeKey: filter.statusFilter,
+        onChange: filter.setStatusFilter,
+        items: filter.statusTabs,
+      }}
+      feedback={feedback}
+      redirectBanner={ws.redirectBanner}
+      loading={ws.loading}
+      loadingMessage="Loading quotations..."
+      overlays={
+        <>
+          <QuotationPrintModal
+            open={ws.printTarget.open}
+            quotation={ws.printTarget.target}
+            tenantName={ws.tenantName}
+            onClose={ws.printTarget.close}
+            onExited={ws.printTarget.clear}
+          />
 
-      {canMutate ? (
-        <QuotationFormCard
-          customers={customers}
-          products={products}
-          submitting={submitting}
-          onCreate={handleCreate}
-        />
-      ) : null}
+          <QuotationEmailModal
+            open={ws.emailTarget.open}
+            quotation={ws.emailTarget.target}
+            tenantName={ws.tenantName}
+            submitting={ws.submitting}
+            errorMessage={ws.modalError}
+            onClose={() => {
+              ws.setModalError(null);
+              ws.emailTarget.close();
+            }}
+            onExited={ws.emailTarget.clear}
+            onSend={ws.handleSendEmail}
+          />
 
-      {loading ? (
-        <ErpStatusBox message="Loading quotations..." />
-      ) : (
-        <QuotationsList
-          quotations={quotations}
-          canMutate={canMutate}
-          submitting={submitting}
-          onStatusTransition={handleStatusTransition}
-          onConvert={handleConvert}
-          onViewOrders={() => router.push("/sales/orders")}
-        />
-      )}
-    </div>
+          <QuotationWhatsappModal
+            open={ws.whatsappTarget.open}
+            quotation={ws.whatsappTarget.target}
+            submitting={ws.submitting}
+            errorMessage={ws.modalError}
+            onClose={() => {
+              ws.setModalError(null);
+              ws.whatsappTarget.close();
+            }}
+            onExited={ws.whatsappTarget.clear}
+            onGenerateLink={ws.handleCreateWhatsappLink}
+          />
+        </>
+      }
+    >
+      <QuotationsList
+        quotations={filter.filteredItems}
+        isFiltered={filter.isFiltered}
+        canMutate={ws.canMutate}
+        submitting={ws.submitting}
+        onPrintQuotation={(sq) => ws.printTarget.openWith(sq)}
+        onWhatsappQuotation={(sq) => {
+          ws.setModalError(null);
+          ws.whatsappTarget.openWith(sq);
+        }}
+        onEmailQuotation={(sq) => {
+          ws.setModalError(null);
+          ws.emailTarget.openWith(sq);
+        }}
+        onStatusTransition={ws.handleStatusTransition}
+        onConvert={ws.handleConvert}
+        onViewOrders={() => router.push("/sales/orders")}
+      />
+    </ErpListWorkspaceShell>
+  );
+}
+
+export function QuotationsWorkspace() {
+  return (
+    <ErpSuspenseBoundary loadingMessage="Loading quotations...">
+      <QuotationsWorkspaceContent />
+    </ErpSuspenseBoundary>
   );
 }

@@ -3,6 +3,7 @@
 import type { StructuredBlockPayload } from "@japra/api-contract";
 import { notify } from "@japra/ui/toast";
 import { useCallback, useState, type SetStateAction } from "react";
+import { formatEnumLabel } from "@/lib/workspace/formatters";
 import {
   extractApiErrorMessage,
   isStructuredBlockPayload,
@@ -16,7 +17,7 @@ interface UseErpFeedbackOptions {
 function notifyStructuredBlock(payload: StructuredBlockPayload) {
   const options = {
     id: `erp-block:${payload.rule_code}`,
-    description: `${payload.rule_code} · ${payload.response_category}`,
+    description: `${formatEnumLabel(payload.rule_code)} · ${formatEnumLabel(payload.response_category)}`,
   };
 
   if (payload.response_category === "BLOCK") {

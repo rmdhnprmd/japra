@@ -14,7 +14,6 @@ export interface ModuleSubTab {
 
 interface ErpModuleSubNavProps {
   tabs: readonly ModuleSubTab[];
-  variant?: "tabs" | "pills";
   ariaLabel?: string;
 }
 
@@ -37,7 +36,6 @@ export function ErpModuleSubNav({
 interface DdnsModuleSubNavProps {
   operationKey: string;
   labelOverrides?: Readonly<Record<string, string>>;
-  variant?: "tabs" | "pills";
   ariaLabel?: string;
 }
 
@@ -48,7 +46,6 @@ interface DdnsModuleSubNavProps {
 export function DdnsModuleSubNav({
   operationKey,
   labelOverrides,
-  variant,
   ariaLabel,
 }: DdnsModuleSubNavProps) {
   const { context, selectedScope } = useWorkspaceContext();
@@ -61,5 +58,5 @@ export function DdnsModuleSubNav({
     [context, selectedScope, operationKey, labelOverrides],
   );
 
-  return <ErpModuleSubNav tabs={tabs} variant={variant} ariaLabel={ariaLabel} />;
+  return <ErpModuleSubNav tabs={tabs} ariaLabel={ariaLabel} />;
 }

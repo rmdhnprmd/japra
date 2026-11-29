@@ -2,7 +2,8 @@
 
 import type { ActivityLogEntryDto } from "@japra/api-contract";
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { formatDateTimeId } from "@/lib/workspace/formatters";
+import { ErpStatusBadge } from "@/components/erp/shared/ErpStatusBadge";
+import { formatDateTimeId, formatEnumLabel } from "@/lib/workspace/formatters";
 
 interface ActivityLogEntryRowProps {
   entry: ActivityLogEntryDto;
@@ -19,6 +20,7 @@ export function ActivityLogEntryRow({
     <div className="px-4 py-3 text-xs">
       <button
         type="button"
+        aria-expanded={isExpanded}
         onClick={onToggle}
         className="flex w-full items-start justify-between gap-3 text-left"
       >
@@ -30,21 +32,25 @@ export function ActivityLogEntryRow({
           )}
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="font-mono text-xs font-semibold text-ink">{entry.event_type}</span>
+              <span className="text-xs font-semibold text-ink">{formatEnumLabel(entry.event_type)}</span>
               {entry.rule_code ? (
-                <span className="rounded bg-tint-peach px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--tint-ink-peach)]">
-                  {entry.rule_code}
-                </span>
+                <ErpStatusBadge tone="peach" mono={false} shape="rounded" className="px-1.5">
+                  {formatEnumLabel(entry.rule_code)}
+                </ErpStatusBadge>
               ) : null}
               {entry.branch_code ? (
-                <span className="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] text-muted">
+                <ErpStatusBadge
+                  tone="surface"
+                  shape="rounded"
+                  className="px-1.5 font-normal text-muted"
+                >
                   {entry.branch_code}
-                </span>
+                </ErpStatusBadge>
               ) : null}
             </div>
             <p className="mt-1 text-[11.5px] text-muted">
               Aktor: <span className="font-medium text-ink">{entry.actor_name}</span>
-              {entry.target_type ? ` · Target: ${entry.target_type}` : ""}
+              {entry.target_type ? ` · Target: ${formatEnumLabel(entry.target_type)}` : ""}
               {entry.ip_address ? ` · IP: ${entry.ip_address}` : ""}
             </p>
           </div>

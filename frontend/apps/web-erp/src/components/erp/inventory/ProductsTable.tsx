@@ -3,6 +3,9 @@
 import type { ProductDto } from "@japra/api-contract";
 import { CategoryPresetIcon, ProductThumbnail } from "@japra/ui/product";
 import { Pencil } from "lucide-react";
+import { ErpButton } from "@/components/erp/shared/ErpFormPrimitives";
+import { ErpStatusBadge } from "@/components/erp/shared/ErpStatusBadge";
+import { ErpTableShell } from "@/components/erp/shared/ErpTableShell";
 import { formatIdr } from "@/lib/workspace/formatters";
 import { summarizeProductStock } from "./productStockUtils";
 
@@ -17,31 +20,27 @@ export function ProductsTable({
   canEdit?: boolean;
   onEdit?: (product: ProductDto) => void;
 }) {
-  if (products.length === 0) {
-    return (
-      <div className="rounded-2xl border border-line bg-surface p-8 text-center text-xs text-muted">
-        {isFiltered
-          ? "No products match the current filter."
-          : "No products found for this branch scope yet."}
-      </div>
-    );
-  }
-
   return (
-    <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
-      <table className="w-full text-left text-xs">
-        <thead className="border-b border-line bg-bg/60 font-mono text-[10.5px] uppercase text-muted">
-          <tr>
-            <th className="px-4 py-3">SKU &amp; Product</th>
-            <th className="px-4 py-3">UoM</th>
-            <th className="px-4 py-3">Branch Stock</th>
-            <th className="px-4 py-3 text-right">Avg Cost (PSAK 202)</th>
-            <th className="px-4 py-3 text-right">Sell Price</th>
-            <th className="px-4 py-3">Rack / Status</th>
-            {canEdit ? <th className="px-4 py-3 text-right">Actions</th> : null}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-line">
+    <ErpTableShell
+      isEmpty={products.length === 0}
+      emptyMessage={
+        isFiltered
+          ? "No products match the current filter."
+          : "No products found for this branch scope yet."
+      }
+      minWidthClassName="min-w-[760px]"
+      head={
+        <tr>
+          <th className="min-w-[240px] px-4 py-3">SKU &amp; Product</th>
+          <th className="px-4 py-3">UoM</th>
+          <th className="px-4 py-3">Branch Stock</th>
+          <th className="px-4 py-3 text-right">Avg Cost (PSAK 202)</th>
+          <th className="px-4 py-3 text-right">Sell Price</th>
+          <th className="px-4 py-3">Rack / Status</th>
+          {canEdit ? <th className="px-4 py-3 text-right">Actions</th> : null}
+        </tr>
+      }
+    >
           {products.map((product) => {
             const summary = summarizeProductStock(product);
             return (
@@ -62,13 +61,17 @@ export function ProductsTable({
                           {product.sku}
                         </p>
                         {product.category_name ? (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-line bg-bg px-2 py-0.5 text-[10px] font-medium text-ink">
+                          <ErpStatusBadge
+                            tone="surface"
+                            mono={false}
+                            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap bg-bg px-2 text-[10px] font-medium"
+                          >
                             <CategoryPresetIcon
                               iconKey={product.category_icon_key}
-                              className="size-2.5"
+                              className="size-2.5 shrink-0"
                             />
                             <span>{product.category_name}</span>
-                          </span>
+                          </ErpStatusBadge>
                         ) : null}
                       </div>
                       <p className="font-medium text-ink">{product.name}</p>
@@ -126,54 +129,55 @@ export function ProductsTable({
                 <td className="px-4 py-3">
                   <div className="flex flex-wrap items-center gap-1.5">
                     {summary.rackLocations.map((rack) => (
-                      <span
+                      <ErpStatusBadge
                         key={rack}
-                        className="rounded bg-bg px-2 py-0.5 font-mono text-[10.5px] text-muted"
+                        tone="neutral"
+                        shape="rounded"
+                        className="border-transparent px-2 text-[10.5px] font-normal text-muted"
                       >
                         {rack}
-                      </span>
+                      </ErpStatusBadge>
                     ))}
                     {!product.is_stock_tracked ? (
-                      <span className="rounded-full border border-line bg-bg px-2 py-0.5 font-mono text-[10px] text-muted">
+                      <ErpStatusBadge tone="neutral" className="px-2 font-normal text-muted">
                         Non-Stock
-                      </span>
+                      </ErpStatusBadge>
                     ) : summary.isOutOfStock ? (
-                      <span className="rounded-full bg-danger-soft px-2 py-0.5 font-mono text-[10px] font-semibold text-danger-ink">
+                      <ErpStatusBadge tone="danger" className="px-2">
                         Out of Stock
-                      </span>
+                      </ErpStatusBadge>
                     ) : summary.isLowStock ? (
-                      <span className="rounded-full bg-danger-soft px-2 py-0.5 font-mono text-[10px] font-semibold text-danger-ink">
+                      <ErpStatusBadge tone="danger" className="px-2">
                         Low Stock
-                      </span>
+                      </ErpStatusBadge>
                     ) : (
-                      <span className="rounded-full bg-tint-mint px-2 py-0.5 font-mono text-[10px] text-[var(--tint-ink-mint)]">
+                      <ErpStatusBadge tone="mint" className="px-2 font-normal">
                         Healthy
-                      </span>
+                      </ErpStatusBadge>
                     )}
                     {summary.hasInTransit ? (
-                      <span className="rounded-full bg-tint-sky px-2 py-0.5 font-mono text-[10px] font-medium text-[var(--tint-ink-sky)]">
+                      <ErpStatusBadge tone="sky" className="px-2 font-medium">
                         In Transit
-                      </span>
+                      </ErpStatusBadge>
                     ) : null}
                   </div>
                 </td>
                 {canEdit ? (
                   <td className="px-4 py-3 text-right">
-                    <button
-                      type="button"
+                    <ErpButton
+                      variant="secondary"
+                      size="sm"
                       onClick={() => onEdit?.(product)}
-                      className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-line-strong bg-bg px-3 py-1 text-xs font-medium text-ink transition hover:border-accent hover:bg-surface-2"
+                      className="min-h-8 py-1"
                     >
                       <Pencil className="size-3" aria-hidden />
                       <span>Edit</span>
-                    </button>
+                    </ErpButton>
                   </td>
                 ) : null}
               </tr>
             );
           })}
-        </tbody>
-      </table>
-    </div>
+    </ErpTableShell>
   );
 }

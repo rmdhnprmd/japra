@@ -3,6 +3,7 @@
 import type { StructuredBlockPayload } from "@japra/api-contract";
 import { AlertTriangle, CheckCircle2 } from "lucide-react";
 import { StructuredBlockBanner } from "@/components/erp/StructuredBlockBanner";
+import { ErpCallout } from "./ErpCallout";
 
 interface ErpFeedbackAlertsProps {
   blockPayload: StructuredBlockPayload | null;
@@ -24,20 +25,26 @@ export function ErpFeedbackAlerts({
       ) : null}
 
       {errorMessage ? (
-        <div
+        <ErpCallout
+          tone="danger"
+          size="banner"
+          align="center"
           role="alert"
-          className="flex items-center gap-2 rounded-xl border border-danger-border bg-danger-soft px-4 py-3 text-xs text-danger-ink"
+          icon={<AlertTriangle className="size-4 shrink-0" aria-hidden />}
         >
-          <AlertTriangle className="size-4 shrink-0" aria-hidden />
           <span>{errorMessage}</span>
-        </div>
+        </ErpCallout>
       ) : null}
 
       {notice ? (
-        <div className="flex items-center gap-2 rounded-xl border border-positive/35 bg-tint-mint px-4 py-3 text-xs text-[var(--tint-ink-mint)]">
-          <CheckCircle2 className="size-4 shrink-0" aria-hidden />
+        <ErpCallout
+          tone="success"
+          size="banner"
+          align="center"
+          icon={<CheckCircle2 className="size-4 shrink-0" aria-hidden />}
+        >
           <span>{notice}</span>
-        </div>
+        </ErpCallout>
       ) : null}
     </>
   );

@@ -1,4 +1,6 @@
 import type { ControlsOverviewDto } from "@japra/api-contract";
+import { ErpStatCard } from "@/components/erp/shared/ErpStatCard";
+import { formatEnumLabel } from "@/lib/workspace/formatters";
 
 interface ControlsSummaryStripProps {
   data: ControlsOverviewDto;
@@ -8,7 +10,7 @@ export function ControlsSummaryStrip({ data }: ControlsSummaryStripProps) {
   const cards = [
     {
       label: "SoD Profile",
-      value: data.tenant.sod_profile,
+      value: formatEnumLabel(data.tenant.sod_profile),
       sub: `${data.tenant.entity_type} entity`,
     },
     {
@@ -24,7 +26,7 @@ export function ControlsSummaryStrip({ data }: ControlsSummaryStripProps) {
     {
       label: "Overrides (7 Days)",
       value: data.summary.single_owner_overrides_7d,
-      sub: "SINGLE_OWNER_OVERRIDE logs",
+      sub: "Single-Owner Override logs",
     },
     {
       label: "Audit Anomalies (7 Days)",
@@ -36,11 +38,14 @@ export function ControlsSummaryStrip({ data }: ControlsSummaryStripProps) {
   return (
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
       {cards.map((card) => (
-        <div key={card.label} className="rounded-2xl border border-line bg-surface p-4">
-          <p className="font-mono text-[10.5px] uppercase tracking-wider text-muted">{card.label}</p>
-          <p className="mt-1.5 font-display text-xl font-semibold text-ink">{card.value}</p>
-          <p className="mt-1 text-[11px] text-muted">{card.sub}</p>
-        </div>
+        <ErpStatCard
+          key={card.label}
+          label={card.label}
+          value={
+            <p className="font-display text-xl font-semibold text-ink">{card.value}</p>
+          }
+          footer={card.sub}
+        />
       ))}
     </div>
   );

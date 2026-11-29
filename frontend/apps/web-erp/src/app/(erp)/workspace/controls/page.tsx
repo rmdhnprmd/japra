@@ -2,7 +2,7 @@
 
 import type { ControlsOverviewDto } from "@japra/api-contract";
 import { RefreshCw } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { ApprovalRulesTable } from "@/components/erp/controls/ApprovalRulesTable";
 import { AuditorEmailCard } from "@/components/erp/controls/AuditorEmailCard";
 import { ControlsSummaryStrip } from "@/components/erp/controls/ControlsSummaryStrip";
@@ -11,6 +11,7 @@ import { SodProfileCard } from "@/components/erp/controls/SodProfileCard";
 import { ErpFeedbackAlerts } from "@/components/erp/shared/ErpFeedbackAlerts";
 import { ErpPageHeader } from "@/components/erp/shared/ErpPageHeader";
 import { ErpRouteGuard } from "@/components/erp/shared/ErpRouteGuard";
+import { useErpAsyncLoad } from "@/components/erp/shared/useErpAsyncLoad";
 import { useErpFeedback } from "@/components/erp/shared/useErpFeedback";
 import { useWorkspaceContext } from "@/components/erp/WorkspaceContextProvider";
 import { fetchControlsOverview } from "@/lib/workspace/workspaceClient";
@@ -19,41 +20,29 @@ function ControlsAndSodContent() {
   const { refreshContext } = useWorkspaceContext();
   const feedback = useErpFeedback();
   const [data, setData] = useState<ControlsOverviewDto | null>(null);
-  const [loading, setLoading] = useState(true);
 
   const { handleApiError } = feedback;
 
-  const reload = useCallback(async () => {
-    const res = await fetchControlsOverview();
-    if (res.ok) {
-      setData(res.data);
-    } else {
-      handleApiError(res.data, "Failed to load Controls & SoD settings.");
-    }
-    setLoading(false);
-  }, [handleApiError]);
-
-  useEffect(() => {
-    let active = true;
-    void (async () => {
+  const loadControls = useCallback(
+    async (isCurrent: () => boolean) => {
       const res = await fetchControlsOverview();
-      if (!active) return;
+      if (!isCurrent()) return;
       if (res.ok) {
         setData(res.data);
       } else {
         handleApiError(res.data, "Failed to load Controls & SoD settings.");
       }
-      setLoading(false);
-    })();
-    return () => {
-      active = false;
-    };
-  }, [handleApiError]);
+    },
+    [handleApiError],
+  );
+
+  const { loading, reload } = useErpAsyncLoad(loadControls);
 
   return (
     <div className="space-y-6">
       <ErpPageHeader
-        eyebrow="Workspace Governance · Controls & SoD"
+        icon="controls"
+        showSearch
         title="Internal Controls & Approval Rules"
         description={`Manage manager limits, hard caps, SoD profile (${data?.tenant.entity_type ?? "—"}), Single-Owner Override, and independent Auditor Email verification.`}
         actions={

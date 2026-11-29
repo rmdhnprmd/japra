@@ -1,6 +1,11 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import {
+  ErpButton,
+  ErpFormField,
+  ErpInput,
+} from "@/components/erp/shared/ErpFormPrimitives";
 
 interface AuditorVerifyCodeFormProps {
   isPending: boolean;
@@ -25,29 +30,40 @@ export function AuditorVerifyCodeForm({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-2 border-t border-line pt-3">
-      <label className="block text-[11.5px] font-medium text-ink">
-        Verify 6-Digit Code{" "}
-        {devCodeHint ? <span className="font-mono text-accent">(Dev code: {devCodeHint})</span> : null}
-      </label>
-      <div className="flex gap-2">
-        <input
-          type="text"
-          inputMode="numeric"
-          maxLength={6}
-          required
-          value={verifyCode}
-          onChange={(e) => setVerifyCode(e.target.value)}
-          placeholder="123456"
-          className="w-36 rounded-lg border border-line bg-surface px-3 py-2 font-mono text-xs text-ink outline-none focus:border-accent"
-        />
-        <button
-          type="submit"
-          disabled={isPending}
-          className="inline-flex min-h-9 items-center rounded-lg border border-positive/40 bg-tint-mint px-3 text-xs font-semibold text-[var(--tint-ink-mint)] hover:opacity-90"
-        >
-          Verify Now
-        </button>
-      </div>
+      <ErpFormField
+        htmlFor="auditor-verify-code"
+        label={
+          <>
+            Verify 6-Digit Code{" "}
+            {devCodeHint ? <span className="font-mono text-accent">(Dev code: {devCodeHint})</span> : null}
+          </>
+        }
+        size="compact"
+      >
+        <div className="mt-1 flex gap-2">
+          <ErpInput
+            id="auditor-verify-code"
+            noMargin
+            mono
+            type="text"
+            inputMode="numeric"
+            maxLength={6}
+            required
+            value={verifyCode}
+            onChange={(e) => setVerifyCode(e.target.value)}
+            placeholder="123456"
+            className="w-36"
+          />
+          <ErpButton
+            type="submit"
+            variant="secondary"
+            disabled={isPending}
+            className="min-h-9 border-positive/40 bg-tint-mint px-3 font-semibold text-[var(--tint-ink-mint)] hover:opacity-90"
+          >
+            Verify Now
+          </ErpButton>
+        </div>
+      </ErpFormField>
     </form>
   );
 }

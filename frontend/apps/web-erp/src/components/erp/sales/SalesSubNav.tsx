@@ -11,7 +11,6 @@ export function SalesSubNav() {
     <DdnsModuleSubNav
       operationKey="sales"
       labelOverrides={SALES_LABELS}
-      variant="pills"
       ariaLabel="Sales sections"
     />
   );

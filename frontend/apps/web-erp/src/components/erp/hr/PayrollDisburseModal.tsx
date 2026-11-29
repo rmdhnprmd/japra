@@ -2,8 +2,15 @@
 
 import type { CashBankAccountDto, PayrollBatchDto } from "@japra/api-contract";
 import { useState, type FormEvent } from "react";
+import {
+  ErpCheckboxField,
+  ErpFormField,
+  ErpInput,
+  ErpSelect,
+} from "@/components/erp/shared/ErpFormPrimitives";
+import { ErpModalFooter, ErpModalFrame } from "@/components/erp/shared/ErpModalFrame";
 import { ErpModal } from "@/components/erp/shared/ErpOverlay";
-import { formatIdr } from "@/lib/workspace/formatters";
+import { formatEnumLabel, formatIdr } from "@/lib/workspace/formatters";
 
 interface PayrollDisburseModalProps {
   open: boolean;
@@ -80,102 +87,84 @@ function PayrollDisburseModalContent({
   }
 
   return (
-    <div className="w-full rounded-2xl border border-line bg-surface p-6 shadow-xl">
-        <div className="flex items-center justify-between border-b border-line pb-3">
-          <h2 className="font-display text-base font-semibold text-ink">
-            Step 4 · Disburse Payroll ({batch.batch_number})
-          </h2>
-          <button type="button" onClick={onClose} className="text-xs text-muted hover:text-ink">
-            Close
-          </button>
+    <ErpModalFrame
+      eyebrow={batch.batch_number}
+      title="Step 4 · Disburse Payroll"
+      onClose={onClose}
+      closeDisabled={submitting}
+    >
+      <form onSubmit={handleSubmit} className="mt-4 space-y-3 text-xs">
+        <div className="rounded-xl bg-surface-2 p-3">
+          <p className="text-muted">Total Net Disbursement</p>
+          <p className="font-mono text-base font-semibold text-ink">
+            {formatIdr(batch.total_net_amount ?? 0)}
+          </p>
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-4 space-y-3 text-xs">
-          <div className="rounded-xl bg-surface-2 p-3">
-            <p className="text-muted">Total Net Disbursement</p>
-            <p className="font-mono text-base font-semibold text-ink">
-              {formatIdr(batch.total_net_amount ?? 0)}
+        <ErpFormField htmlFor="payroll-disburse-account" label="Source Cash / Bank Account" required>
+          <ErpSelect
+            id="payroll-disburse-account"
+            required
+            value={accountId}
+            onChange={(e) => setAccountId(e.target.value)}
+          >
+            {accounts.map((acc) => (
+              <option key={acc.id} value={acc.id}>
+                {acc.name} ({formatEnumLabel(acc.account_type)}) — {formatIdr(acc.balance)}
+              </option>
+            ))}
+          </ErpSelect>
+        </ErpFormField>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <ErpFormField htmlFor="payroll-disburse-date" label="GL Posting Date">
+            <ErpInput
+              id="payroll-disburse-date"
+              type="date"
+              value={postingDate}
+              onChange={(e) => setPostingDate(e.target.value)}
+            />
+          </ErpFormField>
+
+          <ErpFormField htmlFor="payroll-disburse-channel" label="Disbursement Channel">
+            <ErpSelect
+              id="payroll-disburse-channel"
+              value={channel}
+              onChange={(e) => setChannel(e.target.value as "XENPAYOUTS" | "BANK_TRANSFER")}
+            >
+              <option value="XENPAYOUTS">XenPayouts Batch</option>
+              <option value="BANK_TRANSFER">Manual Bank Transfer</option>
+            </ErpSelect>
+          </ErpFormField>
+        </div>
+
+        {batch.items.length > 0 ? (
+          <div className="rounded-xl border border-line p-3">
+            <p className="font-medium text-ink">
+              Simulate Partial Bank Rejection (optional, tests account 2120 reversal):
             </p>
-          </div>
-
-          <div>
-            <label className="block font-medium text-ink">Source Cash / Bank Account *</label>
-            <select
-              required
-              value={accountId}
-              onChange={(e) => setAccountId(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-ink"
-            >
-              {accounts.map((acc) => (
-                <option key={acc.id} value={acc.id}>
-                  {acc.name} ({acc.account_type}) — {formatIdr(acc.balance)}
-                </option>
+            <div className="mt-2 max-h-32 space-y-1 overflow-y-auto">
+              {batch.items.map((item) => (
+                <ErpCheckboxField
+                  key={item.id}
+                  checked={failedEmpIds.includes(item.employee_id)}
+                  onChange={() => toggleFailed(item.employee_id)}
+                  label={`${item.employee_name} (${formatIdr(item.net_take_home_pay)})`}
+                  labelClassName="text-muted"
+                />
               ))}
-            </select>
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label className="block font-medium text-ink">GL Posting Date</label>
-              <input
-                type="date"
-                value={postingDate}
-                onChange={(e) => setPostingDate(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-ink"
-              />
-            </div>
-            <div>
-              <label className="block font-medium text-ink">Disbursement Channel</label>
-              <select
-                value={channel}
-                onChange={(e) => setChannel(e.target.value as "XENPAYOUTS" | "BANK_TRANSFER")}
-                className="mt-1 w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-ink"
-              >
-                <option value="XENPAYOUTS">XenPayouts Batch</option>
-                <option value="BANK_TRANSFER">Manual Bank Transfer</option>
-              </select>
             </div>
           </div>
+        ) : null}
 
-          {batch.items.length > 0 ? (
-            <div className="rounded-xl border border-line p-3">
-              <p className="font-medium text-ink">
-                Simulate Partial Bank Rejection (optional, tests account 2120 reversal):
-              </p>
-              <div className="mt-2 max-h-32 space-y-1 overflow-y-auto">
-                {batch.items.map((item) => (
-                  <label key={item.id} className="flex items-center gap-2 text-muted">
-                    <input
-                      type="checkbox"
-                      checked={failedEmpIds.includes(item.employee_id)}
-                      onChange={() => toggleFailed(item.employee_id)}
-                    />
-                    <span>
-                      {item.employee_name} ({formatIdr(item.net_take_home_pay)})
-                    </span>
-                  </label>
-                ))}
-              </div>
-            </div>
-          ) : null}
-
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-lg border border-line px-4 py-2 font-medium text-ink"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={submitting || !accountId}
-              className="rounded-lg bg-positive px-4 py-2 font-semibold text-white disabled:opacity-50"
-            >
-              {submitting ? "Posting GL..." : "Confirm Disbursement"}
-            </button>
-          </div>
-        </form>
-      </div>
+        <ErpModalFooter
+          onCancel={onClose}
+          submitting={submitting}
+          submitDisabled={!accountId}
+          submitTone="positive"
+          submitLabel={submitting ? "Posting GL..." : "Confirm Disbursement"}
+        />
+      </form>
+    </ErpModalFrame>
   );
 }

@@ -2,19 +2,15 @@
 
 import type { CoaAccountDto, CoaAccountType, OpeningBalanceSubmissionDto } from "@japra/api-contract";
 import { useCallback, useState } from "react";
-import { useWorkspaceContext } from "@/components/erp/WorkspaceContextProvider";
 import { CoaAccountsTable } from "@/components/erp/finance/CoaAccountsTable";
 import { CreateCoaFormCard } from "@/components/erp/finance/CreateCoaFormCard";
 import { FinanceSubNav } from "@/components/erp/finance/FinanceSubNav";
 import { OpeningBalanceFormCard } from "@/components/erp/finance/OpeningBalanceFormCard";
 import { OpeningBalanceSubmissionsCard } from "@/components/erp/finance/OpeningBalanceSubmissionsCard";
-import { ErpFeedbackAlerts } from "@/components/erp/shared/ErpFeedbackAlerts";
-import { ErpPageHeader } from "@/components/erp/shared/ErpPageHeader";
-import { ErpStatusBox } from "@/components/erp/shared/ErpStatusBox";
-import { resolveBranchParam } from "@/components/erp/shared/erpPermissions";
+import { ErpListWorkspaceShell } from "@/components/erp/shared/ErpListWorkspaceShell";
+import { hasWorkspacePermission } from "@/components/erp/shared/erpPermissions";
 import { useErpAsyncLoad } from "@/components/erp/shared/useErpAsyncLoad";
-import { useErpFeedback } from "@/components/erp/shared/useErpFeedback";
-import { useErpMutation } from "@/components/erp/shared/useErpMutation";
+import { useErpWorkspaceBootstrap } from "@/components/erp/shared/useErpWorkspaceBootstrap";
 import {
   createCoaAccount,
   fetchCoaAccounts,
@@ -23,18 +19,17 @@ import {
 } from "@/lib/workspace/workspaceClient";
 
 export function CoaAndOpeningBalanceWorkspace() {
-  const { context, selectedScope } = useWorkspaceContext();
-  const feedback = useErpFeedback();
+  const { context, branchParam, feedback, submitting, runMutation } =
+    useErpWorkspaceBootstrap();
   const { handleApiError } = feedback;
-  const { submitting, runMutation } = useErpMutation(feedback);
 
   const [accounts, setAccounts] = useState<CoaAccountDto[]>([]);
   const [submissions, setSubmissions] = useState<OpeningBalanceSubmissionDto[]>([]);
 
-  const branchParam = resolveBranchParam(selectedScope);
-  const perms = context?.user.permissions ?? [];
-  const canCreateCoa = Boolean(
-    context && (perms.includes("finance.journal_create") || perms.includes("finance.period_lock")),
+  const canCreateCoa = hasWorkspacePermission(
+    context,
+    "finance.journal_create",
+    "finance.period_lock",
   );
 
   const loadData = useCallback(
@@ -84,44 +79,37 @@ export function CoaAndOpeningBalanceWorkspace() {
   ) {
     return runMutation(() => submitOpeningBalance({ branch_id: branchParam, ...payload }), {
       errorFallback: "Failed to submit opening balance.",
-      onSuccess: async () => {
-        feedback.setNotice(
-          "Opening Balance auto-balanced against 3999 Opening Balance Equity and routed to Tier 2 Approval.",
-        );
-        await reload();
-      },
+      successNotice:
+        "Opening Balance auto-balanced against 3999 Opening Balance Equity and routed to Tier 2 Approval.",
+      onSuccess: reload,
     });
   }
 
   return (
-    <div className="space-y-6">
-      <ErpPageHeader
-        eyebrow="General Ledger Foundation"
-        title="Chart of Accounts & Opening Balances"
-        description="Manage tenant & branch-unique COA accounts (e.g. 1101-BR01) and import Opening Balances balanced via 3999 Opening Balance Equity."
-      />
-      <FinanceSubNav />
-      <ErpFeedbackAlerts
-        blockPayload={feedback.blockPayload}
-        onDismissBlock={() => feedback.setBlockPayload(null)}
-        errorMessage={feedback.errorMessage}
-        notice={feedback.notice}
-      />
-
-      {canCreateCoa ? (
-        <div className="grid gap-4 lg:grid-cols-2">
-          <CreateCoaFormCard submitting={submitting} onCreate={handleCreateCoa} />
-          <OpeningBalanceFormCard submitting={submitting} onSubmit={handleSubmitOpeningBalance} />
-        </div>
-      ) : null}
-
-      <OpeningBalanceSubmissionsCard submissions={submissions} />
-
-      {loading ? (
-        <ErpStatusBox message="Loading Chart of Accounts..." />
-      ) : (
-        <CoaAccountsTable accounts={accounts} />
-      )}
-    </div>
+    <ErpListWorkspaceShell
+      title="Chart of Accounts & Opening Balances"
+      description="Manage tenant & branch-unique COA accounts (e.g. 1101-BR01) and import Opening Balances balanced via 3999 Opening Balance Equity."
+      subNav={<FinanceSubNav />}
+      feedback={feedback}
+      beforeContent={
+        <>
+          {canCreateCoa ? (
+            <div className="grid gap-4 lg:grid-cols-2">
+              <CreateCoaFormCard submitting={submitting} onCreate={handleCreateCoa} />
+              <OpeningBalanceFormCard
+                submitting={submitting}
+                onSubmit={handleSubmitOpeningBalance}
+              />
+            </div>
+          ) : null}
+          <OpeningBalanceSubmissionsCard submissions={submissions} />
+        </>
+      }
+      loading={loading}
+      loadingMessage="Loading Chart of Accounts..."
+      className="space-y-6"
+    >
+      <CoaAccountsTable accounts={accounts} />
+    </ErpListWorkspaceShell>
   );
 }

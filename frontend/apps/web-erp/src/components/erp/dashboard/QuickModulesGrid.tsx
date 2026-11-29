@@ -1,24 +1,13 @@
-import type { LucideIcon } from "lucide-react";
-import {
-  ArrowRight,
-  Building2,
-  FileSearch,
-  Inbox,
-  KeyRound,
-  MonitorSmartphone,
-  ShieldCheck,
-  SlidersHorizontal,
-  Users,
-} from "lucide-react";
 import Link from "next/link";
+import { ErpSolidIcon, type ErpIconKey } from "../shared/ErpSolidIcon";
+import { ErpCardActionPill } from "./widgets/ErpPills";
 
 interface QuickModuleCard {
   href: string;
   title: string;
   description: string;
-  cta: string;
-  icon: LucideIcon;
-  tone?: "accent" | "positive";
+  icon: ErpIconKey;
+  toneClass: string;
   tenantAdminOnly?: boolean;
   requiresApprovalsAccess?: boolean;
   requiresPosAccess?: boolean;
@@ -28,67 +17,65 @@ const QUICK_MODULES: QuickModuleCard[] = [
   {
     href: "/pos",
     title: "Point of Sale",
-    description: "Pair DPoP terminals, manage 16-character EOEKs, resolve sync issues, and restore backups.",
-    cta: "Open POS Hub",
-    icon: MonitorSmartphone,
-    tone: "accent",
+    description: "Pair DPoP terminals, rotate EOEKs, and resolve offline sync queues.",
+    icon: "pos",
+    toneClass: "bg-tint-sky text-[var(--tint-ink-sky)]",
     requiresPosAccess: true,
   },
   {
     href: "/approvals",
     title: "Approval Inbox",
-    description: "Primary DB approval queue, 5-criteria Bulk Approve, SoD escalations, and audit timeline.",
-    cta: "Open inbox",
-    icon: Inbox,
+    description: "Review pending queues, bulk approve items, and track SLA timelines.",
+    icon: "approvals",
+    toneClass: "bg-tint-lavender text-[var(--tint-ink-lavender)]",
     requiresApprovalsAccess: true,
   },
   {
     href: "/workspace/controls",
     title: "Controls & SoD",
-    description: "Manager Limit, Hard Cap, CV profile downgrade, and 72-hour Auditor Email rotation.",
-    cta: "Manage controls",
-    icon: SlidersHorizontal,
+    description: "Set manager limits, configure SoD profiles, and manage auditor emails.",
+    icon: "controls",
+    toneClass: "bg-tint-peach text-[var(--tint-ink-peach)]",
     tenantAdminOnly: true,
   },
   {
     href: "/workspace/activity-log",
     title: "Activity Log",
-    description: "Append-only audit trail with keyset pagination and streaming CSV export.",
-    cta: "View logs",
-    icon: FileSearch,
+    description: "Browse immutable audit events and export CSV trails.",
+    icon: "audit",
+    toneClass: "bg-tint-lavender text-[var(--tint-ink-lavender)]",
     tenantAdminOnly: true,
   },
   {
     href: "/workspace/members",
     title: "Members & Deputies",
-    description: "5-step staff onboarding, branch transfers, and Deputy Approver delegation.",
-    cta: "Manage team",
-    icon: Users,
+    description: "Onboard staff, transfer branches, and assign deputy approvers.",
+    icon: "members",
+    toneClass: "bg-tint-sky text-[var(--tint-ink-sky)]",
     tenantAdminOnly: true,
   },
   {
     href: "/workspace/units",
     title: "Units & Branches",
-    description: "Business units, branches, WIB/WITA/WIT timezones, and plan quota limits.",
-    cta: "Open module",
-    icon: Building2,
+    description: "Organize business units, branch timezones, and plan quotas.",
+    icon: "units",
+    toneClass: "bg-tint-mint text-[var(--tint-ink-mint)]",
     tenantAdminOnly: true,
   },
   {
     href: "/workspace/roles",
     title: "Roles & Permissions",
-    description: "Immutable built-in roles, 9 SoD Task Markers, and custom role templates.",
-    cta: "Open module",
-    icon: KeyRound,
+    description: "Manage built-in roles, SoD task markers, and custom templates.",
+    icon: "roles",
+    toneClass: "bg-tint-peach text-[var(--tint-ink-peach)]",
     tenantAdminOnly: true,
   },
   {
     href: "/profile/security",
-    title: "Profile > Security",
-    description: "Update password, rotate 6-digit POS PIN, reset TA Online PIN (24h cooldown), and manage 2FA.",
-    cta: "Manage security",
-    icon: ShieldCheck,
-    tone: "positive",
+    title: "Account Security",
+    description: "Update your password, rotate POS/Online PINs, and manage 2FA.",
+    icon: "settings",
+    toneClass: "bg-tint-mint text-[var(--tint-ink-mint)]",
   },
 ];
 
@@ -119,35 +106,36 @@ export function QuickModulesGrid({
       href: posHref,
       description: canManagePosDevices
         ? mod.description
-        : "Closing & Z-Reports, Sync Resolution Center, and quarantined batch reconciliation.",
+        : "Review Z-reports, resolve sync errors, and reconcile quarantined batches.",
     };
   });
 
   return (
-    <section className="space-y-3">
-      <h2 className="font-display text-base font-semibold text-ink">
-        Quick Access: Governance &amp; Approvals
+    <section className="space-y-3 pt-1">
+      <h2 className="font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-muted">
+        Quick Access
       </h2>
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        {visibleModules.map((mod) => {
-          const Icon = mod.icon;
-          const colorClass = mod.tone === "positive" ? "text-positive" : "text-accent";
-          return (
-            <Link
-              key={mod.href}
-              href={mod.href}
-              className="group rounded-2xl border border-line bg-surface p-4 transition hover:border-accent/60 hover:bg-surface-2"
-            >
-              <Icon className={`size-5 ${colorClass}`} aria-hidden />
-              <h3 className="mt-3 font-display text-sm font-semibold text-ink">{mod.title}</h3>
-              <p className="mt-1 text-xs text-muted">{mod.description}</p>
-              <span className={`mt-3 inline-flex items-center gap-1 text-xs font-semibold ${colorClass}`}>
-                {mod.cta}{" "}
-                <ArrowRight className="size-3.5 transition group-hover:translate-x-0.5" aria-hidden />
+        {visibleModules.map((mod) => (
+          <Link
+            key={mod.href}
+            href={mod.href}
+            className="group flex flex-col justify-between rounded-[20px] border border-line bg-surface p-4 shadow-[var(--shadow-card)] transition hover:border-line-strong"
+          >
+            <div>
+              <span
+                className={`inline-flex size-9 items-center justify-center rounded-xl ${mod.toneClass}`}
+              >
+                <ErpSolidIcon name={mod.icon} solid className="size-4.5" />
               </span>
-            </Link>
-          );
-        })}
+              <h3 className="mt-3 text-[15px] font-medium tracking-[-0.01em] text-ink">
+                {mod.title}
+              </h3>
+              <p className="mt-1 text-xs leading-relaxed text-muted">{mod.description}</p>
+            </div>
+            <ErpCardActionPill className="mt-3 w-fit" />
+          </Link>
+        ))}
       </div>
     </section>
   );

@@ -1,5 +1,8 @@
 import type { ControlsOverviewDto } from "@japra/api-contract";
 import { ShieldAlert } from "lucide-react";
+import { ErpCallout } from "@/components/erp/shared/ErpCallout";
+import { ErpFormSectionCard } from "@/components/erp/shared/ErpFormPrimitives";
+import { ErpStatusBadge } from "@/components/erp/shared/ErpStatusBadge";
 
 interface RoleConflictsSectionProps {
   conflicts: ControlsOverviewDto["role_conflicts"];
@@ -7,11 +10,13 @@ interface RoleConflictsSectionProps {
 
 export function RoleConflictsSection({ conflicts }: RoleConflictsSectionProps) {
   return (
-    <section className="space-y-3 rounded-2xl border border-line bg-surface p-5">
-      <h2 className="flex items-center gap-2 font-display text-base font-semibold text-ink">
-        <ShieldAlert className="size-4 text-warning" aria-hidden />
-        <span>Active Multi-Role Conflict Alerts</span>
-      </h2>
+    <ErpFormSectionCard
+      icon={ShieldAlert}
+      iconClassName="text-warning"
+      title="Active Multi-Role Conflict Alerts"
+      headerBorder={false}
+      className="space-y-3"
+    >
       {conflicts.length === 0 ? (
         <p className="text-xs text-muted">
           No conflicting role combinations detected among active members.
@@ -19,9 +24,10 @@ export function RoleConflictsSection({ conflicts }: RoleConflictsSectionProps) {
       ) : (
         <div className="space-y-2.5">
           {conflicts.map((conflict) => (
-            <div
+            <ErpCallout
               key={conflict.user_id}
-              className="rounded-xl border border-warning/35 bg-tint-peach/40 p-3.5 text-xs"
+              tone="warningSoft"
+              className="p-3.5"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="font-semibold text-ink">
@@ -30,12 +36,15 @@ export function RoleConflictsSection({ conflicts }: RoleConflictsSectionProps) {
                 </p>
                 <div className="flex flex-wrap gap-1">
                   {conflict.roles.map((r) => (
-                    <span
+                    <ErpStatusBadge
                       key={r}
-                      className="rounded bg-surface px-2 py-0.5 font-mono text-[10.5px] font-semibold text-ink"
+                      tone="surface"
+                      mono
+                      shape="rounded"
+                      className="border-transparent bg-surface px-2 font-semibold"
                     >
                       {r}
-                    </span>
+                    </ErpStatusBadge>
                   ))}
                 </div>
               </div>
@@ -44,10 +53,10 @@ export function RoleConflictsSection({ conflicts }: RoleConflictsSectionProps) {
                   <li key={idx}>{w.message}</li>
                 ))}
               </ul>
-            </div>
+            </ErpCallout>
           ))}
         </div>
       )}
-    </section>
+    </ErpFormSectionCard>
   );
 }

@@ -1,9 +1,10 @@
 "use client";
 
 import type { ApprovalItemDto } from "@japra/api-contract";
-import { X } from "lucide-react";
 import { useTransition } from "react";
+import { ErpDrawerFrame } from "@/components/erp/shared/ErpDrawerFrame";
 import { ErpDrawer } from "@/components/erp/shared/ErpOverlay";
+import { formatEnumLabel } from "@/lib/workspace/formatters";
 import { ApprovalAuditTimeline } from "./ApprovalAuditTimeline";
 import { ApprovalDecisionForm } from "./ApprovalDecisionForm";
 import { ApprovalResubmitCard } from "./ApprovalResubmitCard";
@@ -72,58 +73,45 @@ function ApprovalDetailDrawerContent({
   const [isPending, startTransition] = useTransition();
 
   return (
-    <div className="flex h-full w-full flex-col overflow-y-auto border-l border-line bg-surface p-6 shadow-2xl">
-      <div className="flex items-start justify-between gap-3 border-b border-line pb-4">
-        <div>
-          <p className="font-mono text-[10.5px] uppercase tracking-wider text-accent">
-            {item.subject_type} · Tier {item.tier_level} · v{item.version}
-          </p>
-          <h2 className="mt-1 font-display text-lg font-semibold text-ink">
-            {item.subject_reference ?? item.id.slice(0, 8)}
-          </h2>
-          <p className="mt-0.5 text-xs text-muted">{item.subject_summary}</p>
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className="rounded-lg p-1.5 text-muted transition-colors hover:bg-surface-2 hover:text-ink"
-          aria-label="Close panel"
-        >
-          <X className="size-4" />
-        </button>
-      </div>
+    <ErpDrawerFrame
+      eyebrow={`${formatEnumLabel(item.subject_type)} · Tier ${item.tier_level} · v${item.version}`}
+      eyebrowClassName="font-sans text-[10.5px] uppercase tracking-wider"
+      title={item.subject_reference ?? item.id.slice(0, 8)}
+      titleClassName="mt-1 text-lg"
+      subtitle={item.subject_summary}
+      onClose={onClose}
+      closeLabel="Close panel"
+      bodyClassName="space-y-4 text-xs"
+    >
+      <ApprovalSummaryCard item={item} />
 
-      <div className="mt-4 space-y-4 text-xs">
-        <ApprovalSummaryCard item={item} />
+      <ApprovalSubjectDetailsCard details={item.subject_details} />
 
-        <ApprovalSubjectDetailsCard details={item.subject_details} />
+      {item.status === "PENDING" || item.status === "ESCALATED" ? (
+        <ApprovalDecisionForm
+          item={item}
+          isTa={isTa}
+          isPending={isPending}
+          startTransition={startTransition}
+          onBeforeAction={onBeforeAction}
+          onError={onError}
+          onValidationError={onValidationError}
+          onCompleted={onCompleted}
+        />
+      ) : null}
 
-        {item.status === "PENDING" || item.status === "ESCALATED" ? (
-          <ApprovalDecisionForm
-            item={item}
-            isTa={isTa}
-            isPending={isPending}
-            startTransition={startTransition}
-            onBeforeAction={onBeforeAction}
-            onError={onError}
-            onValidationError={onValidationError}
-            onCompleted={onCompleted}
-          />
-        ) : null}
+      {item.can_resubmit ? (
+        <ApprovalResubmitCard
+          item={item}
+          isPending={isPending}
+          startTransition={startTransition}
+          onBeforeAction={onBeforeAction}
+          onError={onError}
+          onCompleted={onCompleted}
+        />
+      ) : null}
 
-        {item.can_resubmit ? (
-          <ApprovalResubmitCard
-            item={item}
-            isPending={isPending}
-            startTransition={startTransition}
-            onBeforeAction={onBeforeAction}
-            onError={onError}
-            onCompleted={onCompleted}
-          />
-        ) : null}
-
-        <ApprovalAuditTimeline timeline={item.timeline} />
-      </div>
-    </div>
+      <ApprovalAuditTimeline timeline={item.timeline} />
+    </ErpDrawerFrame>
   );
 }

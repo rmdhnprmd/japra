@@ -1,11 +1,20 @@
 "use client";
 
-import type { CreditNoteDto } from "@japra/api-contract";
+import type { CreditNoteDto, CreditNoteStatus } from "@japra/api-contract";
+import {
+  ErpDocumentCard,
+  ErpDocumentCardLineRow,
+} from "@/components/erp/shared/ErpDocumentCard";
+import { ErpDocumentCardFooter } from "@/components/erp/shared/ErpDocumentCardActions";
+import { ErpButton } from "@/components/erp/shared/ErpFormPrimitives";
+import { ErpStatusBadge, type ErpStatusBadgeTone } from "@/components/erp/shared/ErpStatusBadge";
 import { ErpStatusBox } from "@/components/erp/shared/ErpStatusBox";
-import { formatIdr } from "@/lib/workspace/formatters";
+import { formatDateTimeId, formatEnumLabel, formatIdr } from "@/lib/workspace/formatters";
+import { computeSalesCardAmounts, formatSalesBreakdownLabel } from "./salesDocumentUtils";
 
 interface CreditNotesListProps {
   notes: CreditNoteDto[];
+  isFiltered?: boolean;
   canCreate: boolean;
   canPost: boolean;
   submitting: boolean;
@@ -13,8 +22,17 @@ interface CreditNotesListProps {
   onPostReversal: (cnId: string) => Promise<void>;
 }
 
+function getCreditNoteBadgeTone(status: CreditNoteStatus): ErpStatusBadgeTone {
+  if (status === "REJECTED") return "danger";
+  if (status === "PENDING_APPROVAL") return "warning";
+  if (status === "APPROVED") return "sky";
+  if (status === "POSTED") return "mint";
+  return "neutral";
+}
+
 export function CreditNotesList({
   notes,
+  isFiltered = false,
   canCreate,
   canPost,
   submitting,
@@ -22,51 +40,90 @@ export function CreditNotesList({
   onPostReversal,
 }: CreditNotesListProps) {
   if (notes.length === 0) {
-    return <ErpStatusBox message="No Credit Notes found." />;
+    return (
+      <ErpStatusBox
+        message={
+          isFiltered ? "No Credit Notes match the current filter." : "No Credit Notes found."
+        }
+      />
+    );
   }
 
   return (
     <div className="space-y-3">
-      {notes.map((cn) => (
-        <div key={cn.id} className="rounded-2xl border border-line bg-surface p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <p className="font-mono text-xs font-semibold text-accent">{cn.cn_number}</p>
-              <p className="text-xs font-medium text-ink">
-                Invoice {cn.invoice_number} · {cn.customer_name} · {formatIdr(cn.total_amount)}
-              </p>
-              <p className="text-[11px] text-muted">
-                Reason: {cn.reason} · Return Received: {cn.return_received_at ? "Yes" : "Pending"}
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full border border-line bg-bg px-2.5 py-0.5 font-mono text-[10px] font-semibold text-ink">
-                {cn.status}
-              </span>
-              {canCreate && cn.status === "DRAFT" ? (
-                <button
-                  type="button"
-                  disabled={submitting}
-                  onClick={() => void onSubmitCn(cn.id)}
-                  className="rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink"
-                >
-                  Submit for Approval
-                </button>
-              ) : null}
-              {canPost && cn.status === "APPROVED" ? (
-                <button
-                  type="button"
-                  disabled={submitting}
-                  onClick={() => void onPostReversal(cn.id)}
-                  className="rounded-lg bg-ink px-3 py-1.5 text-xs font-semibold text-bg"
-                >
-                  Post AR Reversal GL
-                </button>
-              ) : null}
-            </div>
-          </div>
-        </div>
-      ))}
+      {notes.map((cn) => {
+        const badgeTone = getCreditNoteBadgeTone(cn.status);
+        const subtotal = cn.lines.reduce((sum, line) => sum + line.qty * line.unit_price, 0);
+        const { taxAmount } = computeSalesCardAmounts(cn.total_amount, subtotal);
+        const breakdown = formatSalesBreakdownLabel(subtotal, taxAmount);
+        const showSubmitDraft = canCreate && cn.status === "DRAFT";
+        const showPostReversal = canPost && cn.status === "APPROVED";
+
+        return (
+          <ErpDocumentCard
+            key={cn.id}
+            documentNumber={cn.cn_number}
+            badges={<ErpStatusBadge tone={badgeTone}>{formatEnumLabel(cn.status)}</ErpStatusBadge>}
+            subtitle={
+              <>
+                {cn.customer_name ?? "Customer"}
+                {cn.branch_name ? ` · ${cn.branch_name}` : ""}
+                {cn.invoice_number ? ` · Invoice: ${cn.invoice_number}` : ""}
+              </>
+            }
+            meta={
+              <>
+                Created {formatDateTimeId(cn.created_at)} by {cn.created_by_name ?? "Staff"}
+                {cn.approved_by_name ? ` · Approved by ${cn.approved_by_name}` : ""}
+                {` · Return Received: ${cn.return_received_at ? "Yes" : "Pending"}`}
+                {cn.reason ? ` · Reason: ${cn.reason}` : ""}
+              </>
+            }
+            totalAmount={formatIdr(cn.total_amount)}
+            breakdown={breakdown}
+            footer={
+              showSubmitDraft || showPostReversal ? (
+                <ErpDocumentCardFooter
+                  right={
+                    <>
+                      {showSubmitDraft ? (
+                        <ErpButton
+                          size="sm"
+                          disabled={submitting}
+                          onClick={() => void onSubmitCn(cn.id)}
+                          className="px-3.5"
+                        >
+                          Submit for Approval
+                        </ErpButton>
+                      ) : null}
+                      {showPostReversal ? (
+                        <ErpButton
+                          variant="cta"
+                          size="sm"
+                          disabled={submitting}
+                          onClick={() => void onPostReversal(cn.id)}
+                          className="px-3.5"
+                        >
+                          Post AR Reversal GL
+                        </ErpButton>
+                      ) : null}
+                    </>
+                  }
+                />
+              ) : null
+            }
+          >
+            {cn.lines.map((line) => (
+              <ErpDocumentCardLineRow
+                key={line.id}
+                sku={line.sku}
+                name={line.product_name ?? "Credit Adjustment"}
+                metrics={`${formatEnumLabel(line.return_condition)} · Qty: ${line.qty} · ${formatIdr(line.unit_price)}/unit · Total: ${formatIdr(line.line_total)}`}
+              />
+            ))}
+          </ErpDocumentCard>
+        );
+      })}
     </div>
   );
 }

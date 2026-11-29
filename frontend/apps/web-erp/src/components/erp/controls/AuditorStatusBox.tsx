@@ -1,5 +1,6 @@
 import type { ControlsOverviewDto } from "@japra/api-contract";
 import { Clock } from "lucide-react";
+import { ErpButton } from "@/components/erp/shared/ErpFormPrimitives";
 import { formatDateTimeId } from "@/lib/workspace/formatters";
 
 interface AuditorStatusBoxProps {
@@ -30,14 +31,15 @@ export function AuditorStatusBox({
           <p className="text-muted">
             Takes effect: {formatDateTimeId(tenant.auditor_rotation_effective_at)}
           </p>
-          <button
-            type="button"
+          <ErpButton
+            variant="surface"
+            size="sm"
             disabled={isPending}
             onClick={onCancelRotation}
-            className="mt-1 inline-flex min-h-8 items-center rounded-lg border border-line bg-surface px-2.5 text-[11px] font-semibold text-ink hover:bg-surface-3"
+            className="mt-1 min-h-8 bg-surface px-2.5 text-[11px] font-semibold"
           >
             Cancel Rotation
-          </button>
+          </ErpButton>
         </div>
       ) : null}
     </div>

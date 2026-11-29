@@ -1,34 +1,19 @@
 "use client";
 
-import type {
-  AccountingPeriodDto,
-  CashBankAccountDto,
-  EmployeeShortageClaimDto,
-  TaxAmendmentRecordDto,
-} from "@japra/api-contract";
-import { useCallback, useState } from "react";
-import { useWorkspaceContext } from "@/components/erp/WorkspaceContextProvider";
 import { FinanceSubNav } from "@/components/erp/finance/FinanceSubNav";
 import { PeriodsPanel } from "@/components/erp/finance/PeriodsPanel";
 import { ShortageClaimsPanel } from "@/components/erp/finance/ShortageClaimsPanel";
 import { TaxAmendmentsPanel } from "@/components/erp/finance/TaxAmendmentsPanel";
-import { ErpFeedbackAlerts } from "@/components/erp/shared/ErpFeedbackAlerts";
-import { ErpPageHeader } from "@/components/erp/shared/ErpPageHeader";
-import { ErpStatusBox } from "@/components/erp/shared/ErpStatusBox";
-import { ErpTabBar } from "@/components/erp/shared/ErpTabBar";
-import { canOperationalMutate, hasWorkspacePermission, resolveBranchParam } from "@/components/erp/shared/erpPermissions";
-import { useErpAsyncLoad } from "@/components/erp/shared/useErpAsyncLoad";
-import { useErpFeedback } from "@/components/erp/shared/useErpFeedback";
-import { useErpMutation } from "@/components/erp/shared/useErpMutation";
-import type { ApiResponse } from "@/lib/apiClient";
+import {
+  usePeriodsAndClaimsWorkspace,
+  type PeriodsAndClaimsTab,
+} from "@/components/erp/finance/usePeriodsAndClaimsWorkspace";
+import { ErpListWorkspaceShell } from "@/components/erp/shared/ErpListWorkspaceShell";
+import { formatIdr } from "@/lib/workspace/formatters";
 import {
   createTaxAmendment,
   deductShortageClaimPayroll,
   ensureAccountingPeriod,
-  fetchAccountingPeriods,
-  fetchCashBankOverview,
-  fetchShortageClaims,
-  fetchTaxAmendments,
   fileTaxAmendment,
   lockAccountingPeriod,
   requestAccountingPeriodLock,
@@ -38,98 +23,39 @@ import {
 } from "@/lib/workspace/workspaceClient";
 
 export function PeriodsAndClaimsWorkspace() {
-  const { context, selectedScope } = useWorkspaceContext();
-  const feedback = useErpFeedback();
-  const { handleApiError } = feedback;
-  const { submitting, runMutation } = useErpMutation(feedback);
-
-  const [tab, setTab] = useState<"PERIODS" | "SPT" | "CLAIMS">("PERIODS");
-  const [periods, setPeriods] = useState<AccountingPeriodDto[]>([]);
-  const [taxRecords, setTaxRecords] = useState<TaxAmendmentRecordDto[]>([]);
-  const [claims, setClaims] = useState<EmployeeShortageClaimDto[]>([]);
-  const [accounts, setAccounts] = useState<CashBankAccountDto[]>([]);
-
-  const branchParam = resolveBranchParam(selectedScope);
-  const canLock = hasWorkspacePermission(context, "finance.period_lock");
-  const canEnsurePeriod = canOperationalMutate(
-    context,
-    "finance.period_lock",
-    "finance.journal_create",
-    "approvals.approve_level1",
-  );
-
-  const loadData = useCallback(
-    async (isCurrent: () => boolean) => {
-      const [pRes, tRes, cRes, cbRes] = await Promise.all([
-        fetchAccountingPeriods(branchParam),
-        fetchTaxAmendments(branchParam),
-        fetchShortageClaims(branchParam),
-        fetchCashBankOverview(branchParam),
-      ]);
-      if (!isCurrent()) return;
-      if (pRes.ok && pRes.data) setPeriods(pRes.data.data);
-      else handleApiError(pRes.data, "Failed to load accounting periods.");
-      if (tRes.ok && tRes.data) setTaxRecords(tRes.data.data);
-      if (cRes.ok && cRes.data) setClaims(cRes.data.data);
-      if (cbRes.ok && cbRes.data) {
-        setAccounts(cbRes.data.accounts.filter((a) => a.is_active !== false));
-      }
-    },
-    [branchParam, handleApiError],
-  );
-
-  const { loading, reload } = useErpAsyncLoad(loadData);
-
-  async function runAction<T>(
-    fn: () => Promise<ApiResponse<T>>,
-    okMsg: string | ((d: T | null) => string),
-  ) {
-    await runMutation(fn, {
-      errorFallback: "Operation failed.",
-      onSuccess: async (res) => {
-        feedback.setNotice(typeof okMsg === "function" ? okMsg(res.data ?? null) : okMsg);
-        await reload();
-      },
-    });
-  }
+  const ws = usePeriodsAndClaimsWorkspace();
+  const { branchParam, feedback, runAction } = ws;
 
   return (
-    <div className="space-y-6">
-      <ErpPageHeader
-        eyebrow="Period Close, SPT & Claims"
-        title="Accounting Periods, Tax Amendments & Shortage Claims"
-        description="Enforce 0-override 3 Pre-Lock Guards, 48h Reopen Windows, SPT Pembetulan filings, and Cashier Shortage Claim resolutions."
-      />
-      <FinanceSubNav />
-      <ErpTabBar
-        ariaLabel="Periods, SPT, and shortage claims"
-        activeKey={tab}
-        onChange={setTab}
-        items={[
+    <ErpListWorkspaceShell<PeriodsAndClaimsTab>
+      title="Accounting Periods, Tax Amendments & Shortage Claims"
+      description="Enforce 0-override 3 Pre-Lock Guards, 48h Reopen Windows, SPT Pembetulan filings, and Cashier Shortage Claim resolutions."
+      subNav={<FinanceSubNav />}
+      tabs={{
+        ariaLabel: "Periods, SPT, and shortage claims",
+        activeKey: ws.tab,
+        onChange: ws.setTab,
+        items: [
           { key: "PERIODS", label: "Accounting Periods" },
           { key: "SPT", label: "SPT Pembetulan" },
           {
             key: "CLAIMS",
             label: "Shortage Claims",
-            count: claims.filter((c) => c.status !== "FULLY_SETTLED" && c.status !== "WRITTEN_OFF").length,
+            count: ws.openClaimsCount,
           },
-        ]}
-      />
-      <ErpFeedbackAlerts
-        blockPayload={feedback.blockPayload}
-        onDismissBlock={() => feedback.setBlockPayload(null)}
-        errorMessage={feedback.errorMessage}
-        notice={feedback.notice}
-      />
-
-      {loading ? (
-        <ErpStatusBox message="Loading governance data..." />
-      ) : tab === "PERIODS" ? (
+        ],
+      }}
+      feedback={feedback}
+      loading={ws.loading}
+      loadingMessage="Loading governance data..."
+      className="space-y-6"
+    >
+      {ws.tab === "PERIODS" ? (
         <PeriodsPanel
-          periods={periods}
-          canLock={canLock}
-          canEnsure={canEnsurePeriod}
-          submitting={submitting}
+          periods={ws.periods}
+          canLock={ws.canLock}
+          canEnsure={ws.canEnsurePeriod}
+          submitting={ws.submitting}
           onEnsurePeriod={(ym) =>
             runAction(
               () => ensureAccountingPeriod({ branch_id: branchParam, period_year_month: ym }),
@@ -158,10 +84,10 @@ export function PeriodsAndClaimsWorkspace() {
             )
           }
         />
-      ) : tab === "SPT" ? (
+      ) : ws.tab === "SPT" ? (
         <TaxAmendmentsPanel
-          records={taxRecords}
-          submitting={submitting}
+          records={ws.taxRecords}
+          submitting={ws.submitting}
           onCreate={(payload) =>
             runAction(
               () => createTaxAmendment({ ...payload, branch_id: branchParam }),
@@ -177,9 +103,9 @@ export function PeriodsAndClaimsWorkspace() {
         />
       ) : (
         <ShortageClaimsPanel
-          claims={claims}
-          accounts={accounts}
-          submitting={submitting}
+          claims={ws.claims}
+          accounts={ws.accounts}
+          submitting={ws.submitting}
           onCashSettlement={(id, accountId, amount) =>
             runAction(
               () => settleShortageClaimCash(id, { cash_bank_account_id: accountId, amount }),
@@ -194,7 +120,7 @@ export function PeriodsAndClaimsWorkspace() {
                   auto_cap: autoCap,
                 }),
               (d) =>
-                `Deducted Rp ${d?.deducted_this_cycle ?? 0}; carry-forward Rp ${d?.carry_forward_balance ?? 0}.`,
+                `Deducted ${formatIdr(d?.deducted_this_cycle ?? 0)}; carry-forward ${formatIdr(d?.carry_forward_balance ?? 0)}.`,
             )
           }
           onRequestWriteOff={(id, reason) =>
@@ -205,6 +131,6 @@ export function PeriodsAndClaimsWorkspace() {
           }
         />
       )}
-    </div>
+    </ErpListWorkspaceShell>
   );
 }

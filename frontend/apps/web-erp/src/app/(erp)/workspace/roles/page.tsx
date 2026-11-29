@@ -2,14 +2,16 @@
 
 import type { RolesIndexResponseDto, RoleSummaryDto } from "@japra/api-contract";
 import { Copy, Lock } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
+import { useCallback, useMemo, useState, useTransition } from "react";
 import { DuplicateRoleForm } from "@/components/erp/roles/DuplicateRoleForm";
-import { BRANCH_BUILT_IN_OPTIONS, markerPillClass } from "@/components/erp/roles/markerStyles";
+import { BRANCH_BUILT_IN_OPTIONS, markerBadgeTone } from "@/components/erp/roles/markerStyles";
 import { RoleListSidebar } from "@/components/erp/roles/RoleListSidebar";
 import { RolePermissionInspector } from "@/components/erp/roles/RolePermissionInspector";
 import { ErpFeedbackAlerts } from "@/components/erp/shared/ErpFeedbackAlerts";
 import { ErpPageHeader } from "@/components/erp/shared/ErpPageHeader";
 import { ErpRouteGuard } from "@/components/erp/shared/ErpRouteGuard";
+import { ErpStatusBadge } from "@/components/erp/shared/ErpStatusBadge";
+import { useErpAsyncLoad } from "@/components/erp/shared/useErpAsyncLoad";
 import { useErpFeedback } from "@/components/erp/shared/useErpFeedback";
 import {
   deleteCustomRole,
@@ -21,40 +23,26 @@ function RolesAndPermissionsContent() {
   const feedback = useErpFeedback();
   const [data, setData] = useState<RolesIndexResponseDto | null>(null);
   const [selectedRoleId, setSelectedRoleId] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
   const [isPending, startTransition] = useTransition();
   const [duplicateBaseCode, setDuplicateBaseCode] = useState<string | null>(null);
 
   const { handleApiError } = feedback;
 
-  const loadData = useCallback(async () => {
-    const res = await fetchRolesAndPermissions();
-    if (res.ok) {
-      setData(res.data);
-      setSelectedRoleId((prev) => prev ?? res.data.roles[0]?.id ?? null);
-    } else {
-      handleApiError(res.data, "Failed to load roles and permissions.");
-    }
-    setLoading(false);
-  }, [handleApiError]);
-
-  useEffect(() => {
-    let active = true;
-    void (async () => {
+  const loadRoles = useCallback(
+    async (isCurrent: () => boolean) => {
       const res = await fetchRolesAndPermissions();
-      if (!active) return;
+      if (!isCurrent()) return;
       if (res.ok) {
         setData(res.data);
         setSelectedRoleId((prev) => prev ?? res.data.roles[0]?.id ?? null);
       } else {
         handleApiError(res.data, "Failed to load roles and permissions.");
       }
-      setLoading(false);
-    })();
-    return () => {
-      active = false;
-    };
-  }, [handleApiError]);
+    },
+    [handleApiError],
+  );
+
+  const { loading, reload: loadData } = useErpAsyncLoad(loadRoles);
 
   const selectedRole: RoleSummaryDto | null = useMemo(
     () => data?.roles.find((r) => r.id === selectedRoleId) ?? null,
@@ -102,7 +90,6 @@ function RolesAndPermissionsContent() {
   return (
     <div className="space-y-6">
       <ErpPageHeader
-        eyebrow="Workspace · RBAC & SoD"
         title="Roles & Permissions"
         description="Eight built-in branch roles are immutable. Duplicate a built-in role to create a custom role while preserving all 9 SoD task markers."
         actions={
@@ -124,12 +111,13 @@ function RolesAndPermissionsContent() {
       <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-line bg-surface px-4 py-3 text-[11px]">
         <span className="mr-1 font-mono text-[10.5px] uppercase text-muted">9 Task Markers:</span>
         {(data?.task_markers ?? []).map((marker) => (
-          <span
+          <ErpStatusBadge
             key={marker}
-            className={`rounded-full px-2.5 py-0.5 font-mono text-[10.5px] font-medium ${markerPillClass(marker)}`}
+            tone={markerBadgeTone(marker)}
+            className="px-2.5 py-0.5 text-[10.5px] font-medium"
           >
             {marker}
-          </span>
+          </ErpStatusBadge>
         ))}
       </div>
 

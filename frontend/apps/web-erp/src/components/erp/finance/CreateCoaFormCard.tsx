@@ -2,6 +2,14 @@
 
 import type { CoaAccountType } from "@japra/api-contract";
 import { useState, type FormEvent } from "react";
+import {
+  ErpButton,
+  ErpCheckboxField,
+  ErpFormField,
+  ErpFormSectionCard,
+  ErpInput,
+  ErpSelect,
+} from "@/components/erp/shared/ErpFormPrimitives";
 
 interface CreateCoaFormCardProps {
   submitting: boolean;
@@ -37,59 +45,67 @@ export function CreateCoaFormCard({ submitting, onCreate }: CreateCoaFormCardPro
   }
 
   return (
-    <form onSubmit={handleSubmit} className="rounded-2xl border border-line bg-surface p-4">
-      <h2 className="text-sm font-semibold text-ink">Add COA Account / Branch Sub-Account</h2>
-      <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
-        <input
-          required
-          placeholder="Code (e.g. 1101-BR01)"
-          value={code}
-          onChange={(e) => setCode(e.target.value)}
-          className="rounded-lg border border-line-strong bg-bg px-3 py-2 text-xs text-ink"
-        />
-        <input
-          required
-          placeholder="Account Name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          className="rounded-lg border border-line-strong bg-bg px-3 py-2 text-xs text-ink"
-        />
-        <select
-          value={accountType}
-          onChange={(e) => setAccountType(e.target.value as CoaAccountType)}
-          className="rounded-lg border border-line-strong bg-bg px-3 py-2 text-xs text-ink"
-        >
-          <option value="ASSET">ASSET</option>
-          <option value="LIABILITY">LIABILITY</option>
-          <option value="EQUITY">EQUITY</option>
-          <option value="REVENUE">REVENUE</option>
-          <option value="COGS">COGS</option>
-          <option value="EXPENSE">EXPENSE</option>
-        </select>
-        <label className="flex items-center gap-2 rounded-lg border border-line bg-bg px-3 py-2 text-xs text-ink">
-          <input
-            type="checkbox"
+    <form onSubmit={handleSubmit}>
+      <ErpFormSectionCard title="Add COA Account / Branch Sub-Account" headerBorder={false}>
+        <div className="grid gap-3 sm:grid-cols-2">
+        <ErpFormField htmlFor="coa-code" label="Account Code" required>
+          <ErpInput
+            id="coa-code"
+            required
+            mono
+            placeholder="Code (e.g. 1101-BR01)"
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+          />
+        </ErpFormField>
+
+        <ErpFormField htmlFor="coa-name" label="Account Name" required>
+          <ErpInput
+            id="coa-name"
+            required
+            placeholder="Account Name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+        </ErpFormField>
+
+        <ErpFormField htmlFor="coa-type" label="Account Type">
+          <ErpSelect
+            id="coa-type"
+            value={accountType}
+            onChange={(e) => setAccountType(e.target.value as CoaAccountType)}
+          >
+            <option value="ASSET">ASSET</option>
+            <option value="LIABILITY">LIABILITY</option>
+            <option value="EQUITY">EQUITY</option>
+            <option value="REVENUE">REVENUE</option>
+            <option value="COGS">COGS</option>
+            <option value="EXPENSE">EXPENSE</option>
+          </ErpSelect>
+        </ErpFormField>
+
+        <div className="flex items-end">
+          <ErpCheckboxField
+            boxed
             checked={branchScoped}
             onChange={(e) => setBranchScoped(e.target.checked)}
+            label="Scope to Active Branch"
+            labelClassName="w-full"
           />
-          <span>Scope to Active Branch</span>
-        </label>
-        <label className="flex items-center gap-2 rounded-lg border border-line bg-bg px-3 py-2 text-xs text-ink sm:col-span-2">
-          <input
-            type="checkbox"
-            checked={isClearing}
-            onChange={(e) => setIsClearing(e.target.checked)}
-          />
-          <span>Inter-Branch Clearing Account (Auto-eliminated in Consolidated Reports)</span>
-        </label>
+        </div>
+
+        <ErpCheckboxField
+          boxed
+          checked={isClearing}
+          onChange={(e) => setIsClearing(e.target.checked)}
+          label="Inter-Branch Clearing Account (Auto-eliminated in Consolidated Reports)"
+          labelClassName="sm:col-span-2"
+        />
       </div>
-      <button
-        type="submit"
-        disabled={submitting}
-        className="mt-3 rounded-lg bg-accent px-4 py-2 text-xs font-semibold text-accent-ink disabled:opacity-50"
-      >
+      <ErpButton type="submit" disabled={submitting} className="mt-4">
         Create Account
-      </button>
+      </ErpButton>
+      </ErpFormSectionCard>
     </form>
   );
 }

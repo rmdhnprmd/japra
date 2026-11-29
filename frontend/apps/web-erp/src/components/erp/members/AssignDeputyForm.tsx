@@ -3,6 +3,15 @@
 import type { MemberSummaryDto } from "@japra/api-contract";
 import { Users } from "lucide-react";
 import { useState, type FormEvent } from "react";
+import {
+  ErpButton,
+  ErpCheckboxField,
+  ErpFormField,
+  ErpFormSectionCard,
+  ErpInput,
+  ErpPinInput,
+  ErpSelect,
+} from "@/components/erp/shared/ErpFormPrimitives";
 
 interface AssignDeputyFormProps {
   eligibleDeputies: MemberSummaryDto[];
@@ -49,21 +58,24 @@ export function AssignDeputyForm({
   }
 
   return (
-    <form
-      onSubmit={handleSubmit}
-      className="space-y-3 rounded-2xl border border-line bg-surface p-5"
-    >
-      <h2 className="flex items-center gap-2 font-display text-sm font-semibold text-ink">
-        <Users className="size-4 text-accent" aria-hidden />
-        <span>Assign Temporary Deputy Approver</span>
-      </h2>
-      <div>
-        <label className="mb-1 block text-[11px] text-muted">Select Branch Officer</label>
-        <select
+    <form onSubmit={handleSubmit}>
+      <ErpFormSectionCard
+        icon={Users}
+        title="Assign Temporary Deputy Approver"
+        headerBorder={false}
+        className="space-y-3"
+      >
+      <ErpFormField
+        htmlFor="deputy-officer"
+        label="Select Branch Officer"
+        size="compact"
+        labelTone="muted"
+      >
+        <ErpSelect
+          id="deputy-officer"
           required
           value={deputyUserId}
           onChange={(e) => setDeputyUserId(e.target.value)}
-          className="w-full rounded-lg border border-line-strong bg-bg px-3 py-2 text-xs text-ink"
         >
           <option value="">Select member...</option>
           {eligibleDeputies.map((m) => (
@@ -71,78 +83,79 @@ export function AssignDeputyForm({
               {m.full_name} — {m.branch?.name ?? "Branch"} ({m.roles.map((r) => r.name).join(", ")})
             </option>
           ))}
-        </select>
-      </div>
+        </ErpSelect>
+      </ErpFormField>
       <div className="grid gap-3 sm:grid-cols-2">
-        <div>
-          <label className="mb-1 block text-[11px] text-muted">Starts At</label>
-          <input
+        <ErpFormField htmlFor="deputy-starts-at" label="Starts At" size="compact" labelTone="muted">
+          <ErpInput
+            id="deputy-starts-at"
             type="datetime-local"
             required
             value={deputyStartsAt}
             onChange={(e) => setDeputyStartsAt(e.target.value)}
-            className="w-full rounded-lg border border-line-strong bg-bg px-3 py-2 text-xs text-ink"
           />
-        </div>
-        <div>
-          <label className="mb-1 block text-[11px] text-muted">Ends At</label>
-          <input
+        </ErpFormField>
+        <ErpFormField htmlFor="deputy-ends-at" label="Ends At" size="compact" labelTone="muted">
+          <ErpInput
+            id="deputy-ends-at"
             type="datetime-local"
             required
             value={deputyEndsAt}
             onChange={(e) => setDeputyEndsAt(e.target.value)}
-            className="w-full rounded-lg border border-line-strong bg-bg px-3 py-2 text-xs text-ink"
           />
-        </div>
+        </ErpFormField>
       </div>
       <div className="space-y-2 rounded-xl border border-line bg-bg/60 p-3 text-xs">
-        <label className="flex items-start gap-2">
-          <input
-            type="checkbox"
-            checked={grantPayrollFinal}
-            onChange={(e) => setGrantPayrollFinal(e.target.checked)}
-            className="mt-0.5"
-          />
-          <span>
-            <strong className="text-ink">Grant Payroll Final Approval</strong> (locked by default;
-            deputy and executive salaries stay hidden).
-          </span>
-        </label>
-        <label className="flex items-start gap-2">
-          <input
-            type="checkbox"
-            checked={grantBankSettlement}
-            onChange={(e) => setGrantBankSettlement(e.target.checked)}
-            className="mt-0.5"
-          />
-          <span>
-            <strong className="text-ink">
-              Grant Bank Settlement &amp; Payroll Disbursement Authority
-            </strong>
-            .
-          </span>
-        </label>
-      </div>
-      <div>
-        <label className="mb-1 block text-[11px] text-muted">Confirm Tenant Admin Online PIN</label>
-        <input
-          type="password"
-          required
-          inputMode="numeric"
-          maxLength={8}
-          value={deputyPin}
-          onChange={(e) => setDeputyPin(e.target.value.replace(/\D/g, ""))}
-          placeholder="6-digit PIN"
-          className="w-full rounded-lg border border-line-strong bg-bg px-3 py-2 font-mono text-xs text-ink"
+        <ErpCheckboxField
+          alignTop
+          checked={grantPayrollFinal}
+          onChange={(e) => setGrantPayrollFinal(e.target.checked)}
+          labelClassName="cursor-pointer text-muted"
+          label={
+            <>
+              <strong className="text-ink">Grant Payroll Final Approval</strong> (locked by default;
+              deputy and executive salaries stay hidden).
+            </>
+          }
+        />
+        <ErpCheckboxField
+          alignTop
+          checked={grantBankSettlement}
+          onChange={(e) => setGrantBankSettlement(e.target.checked)}
+          labelClassName="cursor-pointer text-muted"
+          label={
+            <>
+              <strong className="text-ink">
+                Grant Bank Settlement &amp; Payroll Disbursement Authority
+              </strong>
+              .
+            </>
+          }
         />
       </div>
-      <button
+      <ErpFormField
+        htmlFor="deputy-online-pin"
+        label="Confirm Tenant Admin Online PIN"
+        size="compact"
+        labelTone="muted"
+      >
+        <ErpPinInput
+          id="deputy-online-pin"
+          required
+          value={deputyPin}
+          onValueChange={setDeputyPin}
+          placeholder="6-digit PIN"
+        />
+      </ErpFormField>
+      <ErpButton
         type="submit"
+        variant="cta"
         disabled={isPending || !deputyUserId || deputyPin.length < 6}
-        className="inline-flex min-h-9 items-center gap-2 rounded-lg bg-[var(--cta-bg)] px-4 text-xs font-semibold text-[var(--cta-ink)] disabled:opacity-50"
+        className="min-h-9"
       >
         <span>Assign Deputy Approver</span>
-      </button>
+      </ErpButton>
+      </ErpFormSectionCard>
     </form>
   );
 }

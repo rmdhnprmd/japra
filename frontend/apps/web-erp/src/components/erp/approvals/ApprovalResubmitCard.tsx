@@ -3,6 +3,8 @@
 import type { ApprovalItemDto } from "@japra/api-contract";
 import { Send } from "lucide-react";
 import { useState, type TransitionStartFunction } from "react";
+import { ErpCallout } from "@/components/erp/shared/ErpCallout";
+import { ErpButton, ErpInput } from "@/components/erp/shared/ErpFormPrimitives";
 import { resubmitApprovalItem } from "@/lib/workspace/workspaceClient";
 
 interface ApprovalResubmitCardProps {
@@ -44,7 +46,7 @@ export function ApprovalResubmitCard({
   }
 
   return (
-    <div className="space-y-2.5 rounded-xl border border-accent/40 bg-surface-2 p-4">
+    <ErpCallout tone="accent" className="space-y-2.5 bg-surface-2 p-4">
       <p className="font-semibold text-ink">
         Resubmit Document (Attempt #{item.resubmit_count + 1})
       </p>
@@ -54,22 +56,23 @@ export function ApprovalResubmitCard({
           (APPROVAL_RESUBMIT_LIMIT_ESCALATED).
         </p>
       ) : null}
-      <input
+      <ErpInput
+        noMargin
         type="text"
+        aria-label="Summary of document revisions"
         value={resubmitNotes}
         onChange={(e) => setResubmitNotes(e.target.value)}
         placeholder="Summary of document revisions..."
-        className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink"
+        className="border-line bg-surface"
       />
-      <button
-        type="button"
+      <ErpButton
         disabled={isPending}
         onClick={handleResubmit}
-        className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-accent px-3.5 text-xs font-semibold text-accent-ink"
+        className="min-h-9 px-3.5"
       >
         <Send className="size-3.5" aria-hidden />
         <span>Resubmit Now</span>
-      </button>
-    </div>
+      </ErpButton>
+    </ErpCallout>
   );
 }

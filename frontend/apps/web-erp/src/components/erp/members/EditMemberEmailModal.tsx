@@ -1,9 +1,16 @@
 "use client";
 
 import type { MemberSummaryDto } from "@japra/api-contract";
-import { Mail, X } from "lucide-react";
-import { useState, useTransition } from "react";
+import { Mail } from "lucide-react";
+import { useState, type FormEvent } from "react";
+import { ErpFormField, ErpInput } from "@/components/erp/shared/ErpFormPrimitives";
+import {
+  ErpModalError,
+  ErpModalFooter,
+  ErpModalFrame,
+} from "@/components/erp/shared/ErpModalFrame";
 import { ErpModal } from "@/components/erp/shared/ErpOverlay";
+import { useErpMutation } from "@/components/erp/shared/useErpMutation";
 import { updateMember } from "@/lib/workspace/workspaceClient";
 
 interface EditMemberEmailModalProps {
@@ -27,7 +34,9 @@ export function EditMemberEmailModal({
   onError,
   onUpdated,
 }: EditMemberEmailModalProps) {
-  const [isPending, startTransition] = useTransition();
+  const { submitting: isPending, runMutation } = useErpMutation(undefined, {
+    onBefore: onBeforeSubmit,
+  });
   const [email, setEmail] = useState(member.email ?? "");
   const [localError, setLocalError] = useState<string | null>(null);
 
@@ -35,7 +44,7 @@ export function EditMemberEmailModal({
   const previousNormalized = (member.email ?? "").trim().toLowerCase();
   const isUnchanged = normalized === previousNormalized;
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setLocalError(null);
     if (!normalized) {
@@ -43,15 +52,13 @@ export function EditMemberEmailModal({
       return;
     }
 
-    onBeforeSubmit();
-    startTransition(async () => {
-      const res = await updateMember(member.id, { email: normalized });
-      if (!res.ok) {
+    await runMutation(() => updateMember(member.id, { email: normalized }), {
+      errorFallback: "Failed to update member email.",
+      onError: (res) => {
         onError(res.data, "Failed to update member email.");
         onClose();
-        return;
-      }
-      await onUpdated(member, normalized);
+      },
+      onSuccess: () => onUpdated(member, normalized),
     });
   }
 
@@ -61,81 +68,70 @@ export function EditMemberEmailModal({
       onClose={onClose}
       onExited={onExited}
       ariaLabelledBy="edit-member-email-title"
-      panelClassName="w-full max-w-md rounded-2xl border border-line bg-surface p-5 shadow-xl"
+      panelClassName="w-full max-w-md"
     >
-      <div className="flex items-start justify-between gap-3 border-b border-line pb-3">
-        <div>
-          <h2 id="edit-member-email-title" className="flex items-center gap-2 font-display text-sm font-semibold text-ink">
+      <ErpModalFrame
+        titleId="edit-member-email-title"
+        title={
+          <span className="flex items-center gap-2">
             <Mail className="size-4 text-accent" aria-hidden />
             <span>Edit Member Work Email</span>
-          </h2>
-          <p className="mt-1 text-xs text-muted">
-            {member.full_name} · {member.roles.map((r) => r.name).join(", ")}
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close modal"
-          className="rounded-lg p-1 text-muted hover:bg-surface-2 hover:text-ink"
-        >
-          <X className="size-4" aria-hidden />
-        </button>
-      </div>
+          </span>
+        }
+        subtitle={`${member.full_name} · ${member.roles.map((r) => r.name).join(", ")}`}
+        onClose={onClose}
+        closeDisabled={isPending}
+        closeIconOnly
+        scrollable={false}
+      >
+        <form onSubmit={handleSubmit} className="mt-4 space-y-3 text-xs">
+          <div className="rounded-xl border border-line bg-bg/70 p-3 text-[11px] text-muted">
+            <p>
+              Current email:{" "}
+              <span className="font-mono font-medium text-ink">
+                {member.email ?? "Not set (Direct Staff ID account)"}
+              </span>
+            </p>
+            <p className="mt-1">
+              {isSelf
+                ? "This verifies global uniqueness (1 Email = 1 Tenant) and records the change in the audit log."
+                : "Updating the email revokes this member's active sessions, requires sign-in with the new email, and verifies global uniqueness (1 Email = 1 Tenant)."}
+            </p>
+          </div>
 
-      <form onSubmit={handleSubmit} className="mt-4 space-y-3 text-xs">
-        <div className="rounded-xl border border-line bg-bg/70 p-3 text-[11px] text-muted">
-          <p>
-            Current email:{" "}
-            <span className="font-mono font-medium text-ink">
-              {member.email ?? "Not set (Direct Staff ID account)"}
-            </span>
-          </p>
-          <p className="mt-1">
-            {isSelf
-              ? "This verifies global uniqueness (1 Email = 1 Tenant) and records the change in the audit log."
-              : "Updating the email revokes this member's active sessions, requires sign-in with the new email, and verifies global uniqueness (1 Email = 1 Tenant)."}
-          </p>
-        </div>
-
-        <div>
-          <label htmlFor="member-email-input" className="mb-1 block text-[11px] text-muted">
-            New Work Email
-          </label>
-          <input
-            id="member-email-input"
-            type="email"
+          <ErpFormField
+            htmlFor="member-email-input"
+            label="New Work Email"
+            size="compact"
+            labelTone="muted"
             required
-            maxLength={255}
-            value={email}
-            onChange={(e) => {
-              setEmail(e.target.value);
-              setLocalError(null);
-            }}
-            placeholder="name@company.co.id"
-            className="w-full rounded-lg border border-line-strong bg-bg px-3 py-2 font-mono text-xs text-ink"
-          />
-          {localError ? <p className="mt-1 text-[11px] text-danger">{localError}</p> : null}
-        </div>
+          >
+            <ErpInput
+              id="member-email-input"
+              type="email"
+              required
+              maxLength={255}
+              mono
+              value={email}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                setLocalError(null);
+              }}
+              placeholder="name@company.co.id"
+            />
+          </ErpFormField>
 
-        <div className="flex items-center justify-end gap-2 pt-2">
-          <button
-            type="button"
-            disabled={isPending}
-            onClick={onClose}
-            className="inline-flex min-h-9 items-center rounded-lg border border-line px-3.5 text-xs font-medium text-muted hover:text-ink"
-          >
-            Cancel
-          </button>
-          <button
-            type="submit"
-            disabled={isPending || !normalized || isUnchanged}
-            className="inline-flex min-h-9 items-center rounded-lg bg-[var(--cta-bg)] px-4 text-xs font-semibold text-[var(--cta-ink)] disabled:opacity-50"
-          >
-            {isPending ? "Saving..." : "Save Email"}
-          </button>
-        </div>
-      </form>
+          <ErpModalError message={localError} />
+
+          <ErpModalFooter
+            onCancel={onClose}
+            submitting={isPending}
+            submitDisabled={!normalized || isUnchanged}
+            submitTone="cta"
+            submitLabel={isPending ? "Saving..." : "Save Email"}
+          />
+        </form>
+      </ErpModalFrame>
     </ErpModal>
   );
 }

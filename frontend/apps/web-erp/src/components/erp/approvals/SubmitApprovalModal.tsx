@@ -1,8 +1,15 @@
 "use client";
 
-import { X } from "lucide-react";
-import { useState, useTransition } from "react";
+import { type FormEvent, useState } from "react";
+import {
+  ErpFormField,
+  ErpInput,
+  ErpSelect,
+  ErpTextarea,
+} from "@/components/erp/shared/ErpFormPrimitives";
+import { ErpModalFooter, ErpModalFrame } from "@/components/erp/shared/ErpModalFrame";
 import { ErpModal } from "@/components/erp/shared/ErpOverlay";
+import { useErpMutation } from "@/components/erp/shared/useErpMutation";
 import { submitApprovalRequest } from "@/lib/workspace/workspaceClient";
 
 const SUBJECT_TYPES = [
@@ -60,119 +67,100 @@ function SubmitApprovalModalContent({
   onError,
   onSubmitted,
 }: Omit<SubmitApprovalModalProps, "open">) {
-  const [isPending, startTransition] = useTransition();
+  const { submitting: isPending, runMutation } = useErpMutation(undefined, {
+    onBefore: onBeforeSubmit,
+  });
   const [submitType, setSubmitType] = useState("PURCHASE_ORDER");
   const [submitRef, setSubmitRef] = useState("");
   const [submitSummary, setSubmitSummary] = useState("");
   const [submitAmount, setSubmitAmount] = useState("1500000");
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    onBeforeSubmit();
-    startTransition(async () => {
-      const res = await submitApprovalRequest({
-        branch_id: selectedBranchId !== "ALL" ? selectedBranchId : undefined,
-        subject_type: submitType,
-        subject_reference: submitRef.trim() || undefined,
-        subject_summary: submitSummary.trim(),
-        amount: Number(submitAmount || 0),
-        is_payroll_final: submitType === "PAYROLL_FINAL",
-        payroll_sub_batch: submitType === "PAYROLL_FINAL" ? "REGULAR" : undefined,
-        is_period_reopen: submitType === "PERIOD_REOPEN",
-      });
-      if (!res.ok) {
-        onError(res.data, "Failed to submit the document for approval.");
-        return;
-      }
-      await onSubmitted();
-    });
+    await runMutation(
+      () =>
+        submitApprovalRequest({
+          branch_id: selectedBranchId !== "ALL" ? selectedBranchId : undefined,
+          subject_type: submitType,
+          subject_reference: submitRef.trim() || undefined,
+          subject_summary: submitSummary.trim(),
+          amount: Number(submitAmount || 0),
+          is_payroll_final: submitType === "PAYROLL_FINAL",
+          payroll_sub_batch: submitType === "PAYROLL_FINAL" ? "REGULAR" : undefined,
+          is_period_reopen: submitType === "PERIOD_REOPEN",
+        }),
+      {
+        errorFallback: "Failed to submit the document for approval.",
+        onError: (res) => onError(res.data, "Failed to submit the document for approval."),
+        onSuccess: onSubmitted,
+      },
+    );
   }
 
   return (
-    <form
-      onSubmit={handleSubmit}
-      className="w-full space-y-4 rounded-2xl border border-line bg-surface p-5 shadow-2xl"
+    <ErpModalFrame
+      title="Submit Document for Approval"
+      onClose={onClose}
+      closeDisabled={isPending}
+      closeIconOnly
+      align="center"
+      scrollable={false}
     >
-      <div className="flex items-center justify-between">
-        <h2 className="font-display text-base font-semibold text-ink">Submit Document for Approval</h2>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close modal"
-          className="rounded-lg p-1 text-muted transition-colors hover:bg-surface-2 hover:text-ink"
-        >
-          <X className="size-4" />
-        </button>
-      </div>
-
-        <div className="space-y-3 text-xs">
-          <div>
-            <label className="block font-medium text-ink">Transaction Type</label>
-            <select
-              value={submitType}
-              onChange={(e) => setSubmitType(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs text-ink"
-            >
-              {SUBJECT_TYPES.map((st) => (
-                <option key={st} value={st}>
-                  {st}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="block font-medium text-ink">Reference Number (optional)</label>
-            <input
-              type="text"
-              value={submitRef}
-              onChange={(e) => setSubmitRef(e.target.value)}
-              placeholder="PO-2026-0099"
-              className="mt-1 w-full rounded-lg border border-line bg-surface-2 px-3 py-2 font-mono text-xs text-ink"
-            />
-          </div>
-
-          <div>
-            <label className="block font-medium text-ink">Amount (IDR)</label>
-            <input
-              type="number"
-              min={0}
-              required
-              value={submitAmount}
-              onChange={(e) => setSubmitAmount(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-line bg-surface-2 px-3 py-2 font-mono text-xs text-ink"
-            />
-          </div>
-
-          <div>
-            <label className="block font-medium text-ink">Document Summary</label>
-            <textarea
-              rows={2}
-              required
-              value={submitSummary}
-              onChange={(e) => setSubmitSummary(e.target.value)}
-              placeholder="Branch operational stock purchase..."
-              className="mt-1 w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs text-ink"
-            />
-          </div>
-        </div>
-
-        <div className="flex justify-end gap-2 pt-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="min-h-9 rounded-lg border border-line px-3.5 text-xs font-medium text-ink transition-colors hover:bg-surface-2"
+      <form onSubmit={handleSubmit} className="mt-4 space-y-3 text-xs">
+        <ErpFormField htmlFor="submit-approval-type" label="Transaction Type">
+          <ErpSelect
+            id="submit-approval-type"
+            value={submitType}
+            onChange={(e) => setSubmitType(e.target.value)}
           >
-            Cancel
-          </button>
-          <button
-            type="submit"
-            disabled={isPending}
-            className="min-h-9 rounded-lg bg-accent px-4 text-xs font-semibold text-accent-ink hover:opacity-90 disabled:opacity-50"
-          >
-            {isPending ? "Submitting..." : "Submit to Inbox"}
-          </button>
-        </div>
-    </form>
+            {SUBJECT_TYPES.map((st) => (
+              <option key={st} value={st}>
+                {st}
+              </option>
+            ))}
+          </ErpSelect>
+        </ErpFormField>
+
+        <ErpFormField htmlFor="submit-approval-ref" label="Reference Number (optional)">
+          <ErpInput
+            id="submit-approval-ref"
+            type="text"
+            mono
+            value={submitRef}
+            onChange={(e) => setSubmitRef(e.target.value)}
+            placeholder="PO-2026-0099"
+          />
+        </ErpFormField>
+
+        <ErpFormField htmlFor="submit-approval-amount" label="Amount (IDR)" required>
+          <ErpInput
+            id="submit-approval-amount"
+            type="number"
+            min={0}
+            required
+            mono
+            value={submitAmount}
+            onChange={(e) => setSubmitAmount(e.target.value)}
+          />
+        </ErpFormField>
+
+        <ErpFormField htmlFor="submit-approval-summary" label="Document Summary" required>
+          <ErpTextarea
+            id="submit-approval-summary"
+            rows={2}
+            required
+            value={submitSummary}
+            onChange={(e) => setSubmitSummary(e.target.value)}
+            placeholder="Branch operational stock purchase..."
+          />
+        </ErpFormField>
+
+        <ErpModalFooter
+          onCancel={onClose}
+          submitting={isPending}
+          submitLabel={isPending ? "Submitting..." : "Submit to Inbox"}
+        />
+      </form>
+    </ErpModalFrame>
   );
 }

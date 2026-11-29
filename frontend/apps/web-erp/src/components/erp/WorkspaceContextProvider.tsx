@@ -76,18 +76,16 @@ export function WorkspaceContextProvider({ children }: { children: React.ReactNo
 
   useEffect(() => {
     let active = true;
-    void (async () => {
-      try {
-        const res = await fetchWorkspaceContext();
-        if (!active) return;
-        applyWorkspaceResponse(res);
-      } catch {
-        if (!active) return;
-        setErrorMessage("Unable to reach the JapraERP API server.");
-      } finally {
+    void fetchWorkspaceContext()
+      .then((res) => {
+        if (active) applyWorkspaceResponse(res);
+      })
+      .catch(() => {
+        if (active) setErrorMessage("Unable to reach the JapraERP API server.");
+      })
+      .finally(() => {
         if (active) setLoading(false);
-      }
-    })();
+      });
 
     return () => {
       active = false;
@@ -126,4 +124,8 @@ export function useWorkspaceContext(): WorkspaceContextValue {
     throw new Error("useWorkspaceContext must be used inside WorkspaceContextProvider");
   }
   return ctx;
+}
+
+export function useOptionalWorkspaceContext(): WorkspaceContextValue | null {
+  return useContext(WorkspaceContext);
 }

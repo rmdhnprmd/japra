@@ -4,6 +4,7 @@ import type { WorkspaceContextDto } from "@japra/api-contract";
 import { ChevronDown, GitBranch } from "lucide-react";
 import Link from "next/link";
 import type { SelectedScope } from "@/components/erp/WorkspaceContextProvider";
+import { formatEnumLabel } from "@/lib/workspace/formatters";
 import type { SidebarStatusCard } from "@/lib/workspace/nav/types";
 
 interface SidebarScopeSwitcherProps {
@@ -46,30 +47,30 @@ export function SidebarScopeSwitcher({
   }
 
   return (
-    <div className="px-3 py-2.5">
+    <div className="px-3 pb-4">
       {showContextSelector ? (
         <>
           <label htmlFor="erp-context-switcher" className="sr-only">
             {isDeputy ? "Cross-Branch Context (Read-Only)" : "Workspace Scope"}
           </label>
           {isDeputy ? (
-            <p className="mb-1 font-mono text-[9.5px] font-semibold uppercase tracking-wider text-muted">
+            <p className="mb-1 font-mono text-[9.5px] font-medium uppercase tracking-[0.06em] text-muted">
               Cross-Branch Context (Read-Only)
             </p>
           ) : null}
           <div className="relative flex items-center">
-            <GitBranch className="pointer-events-none absolute left-2.5 size-3.5 text-muted" aria-hidden />
+            <GitBranch className="pointer-events-none absolute left-3 size-3.5 text-muted" aria-hidden />
             <select
               id="erp-context-switcher"
               value={selectedScope}
               onChange={(e) => onSelectScope(e.target.value)}
-              className="w-full appearance-none truncate rounded-lg border border-line bg-surface-2/70 py-1.5 pr-7 pl-8 text-xs font-medium text-ink transition hover:border-line-strong focus:border-accent focus:outline-none"
+              className="w-full appearance-none truncate rounded-xl border border-line bg-surface py-2 pr-7 pl-8 text-xs font-medium text-ink transition hover:border-line-strong focus:border-accent focus:outline-none"
             >
               <option value="ALL">
                 All business units ({context.organization.business_units.length})
               </option>
               {context.organization.business_units.map((unit) => (
-                <optgroup key={unit.id} label={`${unit.name} (${unit.unit_type})`}>
+                <optgroup key={unit.id} label={`${unit.name} (${formatEnumLabel(unit.unit_type)})`}>
                   {unit.branches.map((branch) => (
                     <option key={branch.id} value={branch.id}>
                       {isTa && context.user.acting_as_bm_branch_id === branch.id
@@ -86,7 +87,7 @@ export function SidebarScopeSwitcher({
             />
           </div>
           {isActingAsBm ? (
-            <p className="mt-1.5 rounded-md border border-accent/30 bg-accent-soft px-2 py-1 font-mono text-[10px] font-medium text-accent">
+            <p className="mt-1.5 rounded-xl border border-accent/30 bg-tint-lavender px-2.5 py-1 font-mono text-[10px] font-medium text-[var(--tint-ink-lavender)]">
               Acting as Branch Manager (Light SoD)
             </p>
           ) : null}
@@ -95,7 +96,7 @@ export function SidebarScopeSwitcher({
 
       {statusCard ? (
         <div
-          className={`${showContextSelector ? "mt-2 " : ""}rounded-lg border p-2.5 text-[11px] leading-snug ${STATUS_TONE_CLASSES[statusCard.tone]}`}
+          className={`${showContextSelector ? "mt-2 " : ""}rounded-[14px] border p-2.5 text-[11px] leading-snug ${STATUS_TONE_CLASSES[statusCard.tone]}`}
         >
           <p className="font-semibold">{statusCard.title}</p>
           <p className="mt-0.5 opacity-90">{statusCard.subtitle}</p>

@@ -1,12 +1,11 @@
 import type { WorkspaceContextDto } from "@japra/api-contract";
+import {
+  getActiveModuleBranches,
+  resolveEffectiveModuleBranchId,
+  type ActiveModuleBranch,
+} from "@/components/erp/shared/moduleBranchScope";
 
-export interface ActiveInventoryBranch {
-  id: string;
-  business_unit_id: string;
-  code: string;
-  name: string;
-  unitName: string;
-}
+export type ActiveInventoryBranch = ActiveModuleBranch;
 
 /**
  * Lists all ACTIVE branches across the tenant that have the inventory module enabled.
@@ -14,22 +13,7 @@ export interface ActiveInventoryBranch {
 export function getActiveInventoryBranches(
   context: WorkspaceContextDto | null,
 ): ActiveInventoryBranch[] {
-  const units = context?.organization.business_units ?? [];
-  return units.flatMap((unit) =>
-    unit.branches
-      .filter(
-        (branch) =>
-          branch.status === "ACTIVE" &&
-          branch.active_modules.some((mod) => mod.toUpperCase() === "INVENTORY"),
-      )
-      .map((branch) => ({
-        id: branch.id,
-        business_unit_id: branch.business_unit_id,
-        code: branch.code,
-        name: branch.name,
-        unitName: unit.name,
-      })),
-  );
+  return getActiveModuleBranches(context, "INVENTORY");
 }
 
 /**
@@ -42,9 +26,10 @@ export function resolveEffectiveInventoryBranchId(
   manualBranchId: string,
   activeBranches: ActiveInventoryBranch[],
 ): string {
-  if (selectedScope !== "ALL") return selectedScope;
-  if (manualBranchId && activeBranches.some((branch) => branch.id === manualBranchId)) {
-    return manualBranchId;
-  }
-  return context?.user.branch_id ?? activeBranches[0]?.id ?? "";
+  return resolveEffectiveModuleBranchId(
+    context,
+    selectedScope,
+    manualBranchId,
+    activeBranches,
+  );
 }

@@ -1,5 +1,11 @@
 import type { PurchaseOrderDto } from "@japra/api-contract";
-import { formatDateId, formatIdr } from "@/lib/workspace/formatters";
+import {
+  buildDocumentMailtoUrl,
+  buildDocumentShareSummaryText,
+  buildDocumentWhatsappUrl,
+  normalizeIndonesianPhoneForWhatsapp,
+} from "@/components/erp/shared/documentShareUtils";
+import { formatDateId, formatEnumLabel, formatIdr } from "@/lib/workspace/formatters";
 
 const APPROVED_PO_STATUSES = new Set([
   "APPROVED",
@@ -12,53 +18,33 @@ export function isPurchaseOrderApproved(status: string): boolean {
   return APPROVED_PO_STATUSES.has(status);
 }
 
-/**
- * Normalizes Indonesian phone input (08..., +62..., 62...) into WhatsApp wa.me numeric format.
- */
-export function normalizeIndonesianPhoneForWhatsapp(raw: string | null | undefined): string | null {
-  if (!raw) return null;
-  const digits = raw.replace(/\D+/g, "");
-  if (digits.length < 8) return null;
-
-  if (digits.startsWith("62")) {
-    return digits;
-  }
-  if (digits.startsWith("0")) {
-    return `62${digits.slice(1)}`;
-  }
-  return `62${digits}`;
-}
+export { normalizeIndonesianPhoneForWhatsapp };
 
 export function buildPurchaseOrderSummaryText(
   po: PurchaseOrderDto,
   tenantName?: string | null,
 ): string {
   const sender = [tenantName, po.branch_name].filter(Boolean).join(" - ") || "JapraERP";
-  const lineSummaries = po.lines.map(
-    (line, idx) =>
-      `${idx + 1}. ${line.product_name ?? line.sku ?? "Item"} (${line.ordered_qty} ${line.uom_name}) - ${formatIdr(line.line_total)}`,
-  );
 
-  const parts = [
-    `Hello ${po.supplier_name ?? "Supplier"},`,
-    `Please find the official Purchase Order from ${sender}:`,
-    "",
-    `PO Number: ${po.po_number}`,
-    `Status: ${po.status}`,
-    po.expected_delivery_date
-      ? `Target Delivery: ${formatDateId(po.expected_delivery_date)}`
-      : null,
-    "",
-    "Line Items:",
-    ...lineSummaries,
-    "",
-    `PO Total: ${formatIdr(po.total_amount)}`,
-    po.notes ? `Notes: ${po.notes}` : null,
-    "",
-    "Please confirm receipt and delivery schedule. Thank you.",
-  ].filter((part): part is string => part !== null);
-
-  return parts.join("\n");
+  return buildDocumentShareSummaryText({
+    greetingName: po.supplier_name ?? "Supplier",
+    introLine: `Please find the official Purchase Order from ${sender}:`,
+    metadataLines: [
+      `PO Number: ${po.po_number}`,
+      `Status: ${formatEnumLabel(po.status)}`,
+      po.expected_delivery_date
+        ? `Target Delivery: ${formatDateId(po.expected_delivery_date)}`
+        : null,
+    ],
+    lineSummaries: po.lines.map(
+      (line, idx) =>
+        `${idx + 1}. ${line.product_name ?? line.sku ?? "Item"} (${line.ordered_qty} ${line.uom_name}) - ${formatIdr(line.line_total)}`,
+    ),
+    totalLabel: "PO Total",
+    totalAmount: po.total_amount,
+    notes: po.notes,
+    closingLine: "Please confirm receipt and delivery schedule. Thank you.",
+  });
 }
 
 export function buildWhatsappShareUrl(
@@ -66,11 +52,7 @@ export function buildWhatsappShareUrl(
   po: PurchaseOrderDto,
   tenantName?: string | null,
 ): string | null {
-  const normalized = normalizeIndonesianPhoneForWhatsapp(phoneNumber);
-  if (!normalized) return null;
-
-  const text = buildPurchaseOrderSummaryText(po, tenantName);
-  return `https://wa.me/${normalized}?text=${encodeURIComponent(text)}`;
+  return buildDocumentWhatsappUrl(phoneNumber, buildPurchaseOrderSummaryText(po, tenantName));
 }
 
 export function buildMailtoShareUrl(
@@ -80,11 +62,10 @@ export function buildMailtoShareUrl(
   customMessage?: string,
 ): string {
   const sender = tenantName || po.branch_name || "JapraERP";
-  const subject = `Purchase Order ${po.po_number} - ${sender}`;
-  const summary = buildPurchaseOrderSummaryText(po, tenantName);
-  const body = customMessage?.trim()
-    ? `${customMessage.trim()}\n\n${summary}`
-    : summary;
-
-  return `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  return buildDocumentMailtoUrl({
+    email,
+    subject: `Purchase Order ${po.po_number} - ${sender}`,
+    summary: buildPurchaseOrderSummaryText(po, tenantName),
+    customMessage,
+  });
 }

@@ -1,51 +1,16 @@
-import {
-  Activity,
-  BarChart3,
-  Briefcase,
-  Building2,
-  CheckSquare,
-  CreditCard,
-  Factory,
-  KeyRound,
-  LayoutDashboard,
-  type LucideIcon,
-  MonitorSmartphone,
-  Package,
-  Settings,
-  ShieldCheck,
-  ShoppingBag,
-  ShoppingCart,
-  Store,
-  Users,
-  Wallet,
-  Wrench,
-} from "lucide-react";
+"use client";
+
+import { ErpSolidIcon } from "@/components/erp/shared/ErpSolidIcon";
 import type { DdnsNavIcon } from "@/lib/workspace/nav/types";
 
-const NAV_ICON_MAP: Record<DdnsNavIcon, LucideIcon> = {
-  approvals: CheckSquare,
-  dashboard: LayoutDashboard,
-  sales: BarChart3,
-  purchasing: ShoppingCart,
-  inventory: Package,
-  finance: Wallet,
-  hr: Users,
-  pos: MonitorSmartphone,
-  manufacturing: Factory,
-  projects: Briefcase,
-  crm: ShoppingBag,
-  assets: Wrench,
-  channels: Store,
-  units: Building2,
-  members: Users,
-  roles: KeyRound,
-  controls: ShieldCheck,
-  billing: CreditCard,
-  audit: Activity,
-  settings: Settings,
-};
-
-export function SidebarNavIcon({ name }: { name: DdnsNavIcon }) {
-  const Icon = NAV_ICON_MAP[name] ?? Settings;
-  return <Icon className="size-4 shrink-0" aria-hidden />;
+export function SidebarNavIcon({
+  name,
+  solid = false,
+  className = "size-4 shrink-0",
+}: {
+  name: DdnsNavIcon;
+  solid?: boolean;
+  className?: string;
+}) {
+  return <ErpSolidIcon name={name} solid={solid} className={className} />;
 }

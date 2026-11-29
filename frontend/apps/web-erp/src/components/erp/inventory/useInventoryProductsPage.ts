@@ -1,11 +1,13 @@
 "use client";
 
 import type { ProductCategoryDto, ProductDto } from "@japra/api-contract";
-import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { useWorkspaceContext } from "@/components/erp/WorkspaceContextProvider";
+import { useCallback, useMemo, useState } from "react";
+import type { ErpButtonTabItem } from "@/components/erp/shared/ErpTabBar";
 import { canOperationalMutate } from "@/components/erp/shared/erpPermissions";
-import { useErpFeedback } from "@/components/erp/shared/useErpFeedback";
+import { useErpAsyncLoad } from "@/components/erp/shared/useErpAsyncLoad";
+import { useDebouncedValue } from "@/components/erp/shared/useDebouncedValue";
+import { createCreatedRedirectBannerBuilder } from "@/components/erp/shared/useErpRedirectBanner";
+import { useErpWorkspaceWithRedirect } from "@/components/erp/shared/useErpWorkspaceBootstrap";
 import {
   fetchInventoryProducts,
   fetchProductCategories,
@@ -16,78 +18,56 @@ import {
   summarizeProductStock,
   type ProductStatusFilter,
 } from "./productStockUtils";
-import type { ErpButtonTabItem } from "@/components/erp/shared/ErpTabBar";
+
+const REDIRECT_KEYS = ["created"] as const;
+const resolveCleanHref = () => "/inventory/products";
+const buildRedirectBanner = createCreatedRedirectBannerBuilder(
+  (created) => `Product ${created} added to the inventory catalog.`,
+);
 
 export function useInventoryProductsPage() {
-  const router = useRouter();
-  const searchParams = useSearchParams();
-  const { context, selectedScope } = useWorkspaceContext();
-  const feedback = useErpFeedback();
+  const { context, branchParam, feedback, redirectBanner, clearRedirectBanner } =
+    useErpWorkspaceWithRedirect({
+      redirect: {
+        buildBanner: buildRedirectBanner,
+        keysToStrip: REDIRECT_KEYS,
+        resolveCleanHref,
+      },
+    });
 
-  const [redirectNotice, setRedirectNotice] = useState(() => {
-    const created = searchParams.get("created");
-    return created ? `Product ${created} added to the inventory catalog.` : null;
-  });
   const [products, setProducts] = useState<ProductDto[]>([]);
   const [categories, setCategories] = useState<ProductCategoryDto[]>([]);
   const [categoryFilter, setCategoryFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState<ProductStatusFilter>("ALL");
   const [search, setSearch] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [loading, setLoading] = useState(true);
+  const debouncedSearch = useDebouncedValue(search.trim(), 280);
 
   const { handleApiError } = feedback;
-  const branchParam = selectedScope === "ALL" ? undefined : selectedScope;
   const canMutate = canOperationalMutate(context, "inventory.manage_products");
 
-  useEffect(() => {
-    if (searchParams.has("created")) {
-      router.replace("/inventory/products", { scroll: false });
-    }
-  }, [router, searchParams]);
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => setDebouncedSearch(search.trim()), 280);
-    return () => window.clearTimeout(timer);
-  }, [search]);
-
-  const reloadProducts = useCallback(async () => {
-    const res = await fetchInventoryProducts({
-      branch_id: branchParam,
-      q: debouncedSearch || undefined,
-      category_id: categoryFilter || undefined,
-    });
-    if (res.ok && res.data) setProducts(res.data.data);
-    else handleApiError(res.data, "Failed to load inventory catalog.");
-    setLoading(false);
-  }, [branchParam, categoryFilter, debouncedSearch, handleApiError]);
-
-  useEffect(() => {
-    let active = true;
-    fetchInventoryProducts({
-      branch_id: branchParam,
-      q: debouncedSearch || undefined,
-      category_id: categoryFilter || undefined,
-    }).then((res) => {
-      if (!active) return;
+  const loadProducts = useCallback(
+    async (isCurrent: () => boolean) => {
+      const res = await fetchInventoryProducts({
+        branch_id: branchParam,
+        q: debouncedSearch || undefined,
+        category_id: categoryFilter || undefined,
+      });
+      if (!isCurrent()) return;
       if (res.ok && res.data) setProducts(res.data.data);
       else handleApiError(res.data, "Failed to load inventory catalog.");
-      setLoading(false);
-    });
-    return () => {
-      active = false;
-    };
-  }, [branchParam, categoryFilter, debouncedSearch, handleApiError]);
+    },
+    [branchParam, categoryFilter, debouncedSearch, handleApiError],
+  );
 
-  useEffect(() => {
-    let active = true;
-    fetchProductCategories().then((res) => {
-      if (active && res.ok && res.data?.data) setCategories(res.data.data);
-    });
-    return () => {
-      active = false;
-    };
+  const loadCategories = useCallback(async (isCurrent: () => boolean) => {
+    const res = await fetchProductCategories();
+    if (isCurrent() && res.ok && res.data?.data) {
+      setCategories(res.data.data);
+    }
   }, []);
+
+  const { loading, reload: reloadProducts } = useErpAsyncLoad(loadProducts);
+  useErpAsyncLoad(loadCategories);
 
   const productEntries = useMemo(
     () => products.map((product) => ({ product, summary: summarizeProductStock(product) })),
@@ -120,8 +100,9 @@ export function useInventoryProductsPage() {
   return {
     canMutate,
     feedback,
-    activeNotice: feedback.notice ?? redirectNotice,
-    clearRedirectNotice: () => setRedirectNotice(null),
+    activeNotice:
+      feedback.notice ?? (redirectBanner?.kind === "notice" ? redirectBanner.text : null),
+    clearRedirectNotice: clearRedirectBanner,
     products,
     setProducts,
     filteredProducts,

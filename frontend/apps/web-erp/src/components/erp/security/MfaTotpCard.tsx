@@ -2,7 +2,14 @@
 
 import type { MfaSetupPayloadDto } from "@japra/api-contract";
 import { ShieldCheck } from "lucide-react";
-import { useState, useTransition } from "react";
+import { useState, type FormEvent } from "react";
+import {
+  ErpButton,
+  ErpFormSectionCard,
+  ErpInput,
+} from "@/components/erp/shared/ErpFormPrimitives";
+import { ErpStatusBadge } from "@/components/erp/shared/ErpStatusBadge";
+import { useErpMutation } from "@/components/erp/shared/useErpMutation";
 import { enableProfileMfa, setupProfileMfa } from "@/lib/workspace/workspaceClient";
 
 interface MfaTotpCardProps {
@@ -18,73 +25,72 @@ export function MfaTotpCard({
   onError,
   onSuccess,
 }: MfaTotpCardProps) {
-  const [isPending, startTransition] = useTransition();
+  const { submitting: isPending, runMutation } = useErpMutation(undefined, {
+    onBefore: onBeforeSubmit,
+  });
   const [mfaSetup, setMfaSetup] = useState<MfaSetupPayloadDto | null>(null);
   const [mfaCode, setMfaCode] = useState("");
 
-  function handleStartMfa() {
-    onBeforeSubmit();
-    startTransition(async () => {
-      const res = await setupProfileMfa();
-      if (!res.ok) {
-        onError(res.data, "Failed to start 2FA setup.");
-        return;
-      }
-      setMfaSetup(res.data);
+  async function handleStartMfa() {
+    await runMutation(() => setupProfileMfa(), {
+      errorFallback: "Failed to start 2FA setup.",
+      onError: (res) => onError(res.data, "Failed to start 2FA setup."),
+      onSuccess: (res) => {
+        setMfaSetup(res.data);
+      },
     });
   }
 
-  function handleEnableMfa(e: React.FormEvent) {
+  async function handleEnableMfa(e: FormEvent) {
     e.preventDefault();
-    onBeforeSubmit();
-    startTransition(async () => {
-      const res = await enableProfileMfa(mfaCode);
-      if (!res.ok) {
-        onError(res.data, "Invalid 6-digit TOTP code.");
-        return;
-      }
-      setMfaSetup(null);
-      setMfaCode("");
-      await onSuccess("Enabled 2FA (TOTP) for your account.");
+    await runMutation(() => enableProfileMfa(mfaCode), {
+      errorFallback: "Invalid 6-digit TOTP code.",
+      onError: (res) => onError(res.data, "Invalid 6-digit TOTP code."),
+      onSuccess: async () => {
+        setMfaSetup(null);
+        setMfaCode("");
+        await onSuccess("Enabled 2FA (TOTP) for your account.");
+      },
     });
   }
 
   return (
-    <section className="space-y-3 rounded-2xl border border-line bg-surface p-5">
-      <div className="flex items-center justify-between">
-        <h2 className="flex items-center gap-2 font-display text-sm font-semibold text-ink">
-          <ShieldCheck className="size-4 text-positive" aria-hidden />
-          <span>Two-Factor Authentication (2FA TOTP)</span>
-        </h2>
-        <span
-          className={`rounded-full px-2.5 py-0.5 font-mono text-[10px] font-semibold ${
-            isMfaEnabled
-              ? "bg-tint-mint text-[var(--tint-ink-mint)]"
-              : "bg-tint-peach text-[var(--tint-ink-peach)]"
-          }`}
-        >
+    <ErpFormSectionCard
+      icon={ShieldCheck}
+      iconClassName="text-positive"
+      title="Two-Factor Authentication (2FA TOTP)"
+      headerBorder={false}
+      className="space-y-3"
+      actions={
+        <ErpStatusBadge tone={isMfaEnabled ? "mint" : "peach"}>
           {isMfaEnabled ? "ACTIVE" : "INACTIVE"}
-        </span>
-      </div>
+        </ErpStatusBadge>
+      }
+    >
       <p className="text-xs text-muted">
         Required for 7 sensitive Tenant Admin actions (paid plan activation, Hard Cap changes,
         Reopen Period, Force Decommission, and Auditor Email rotation).
       </p>
 
       {!mfaSetup ? (
-        <button
-          type="button"
+        <ErpButton
+          variant="secondary"
           disabled={isPending}
           onClick={handleStartMfa}
-          className="inline-flex min-h-9 items-center rounded-lg border border-line-strong bg-bg px-4 text-xs font-semibold text-ink hover:border-accent"
+          className="min-h-9 font-semibold"
         >
           {isMfaEnabled ? "Regenerate 2FA Secret" : "Start 2FA Setup"}
-        </button>
+        </ErpButton>
       ) : (
-        <form onSubmit={handleEnableMfa} className="space-y-3 rounded-xl border border-line bg-bg/70 p-3.5 text-xs">
+        <form
+          onSubmit={handleEnableMfa}
+          className="space-y-3 rounded-xl border border-line bg-bg/70 p-3.5 text-xs"
+        >
           <div>
             <p className="text-[11px] text-muted">Secret Key (Authenticator App):</p>
-            <p className="mt-0.5 break-all font-mono text-xs font-semibold text-accent">{mfaSetup.secret}</p>
+            <p className="mt-0.5 break-all font-mono text-xs font-semibold text-accent">
+              {mfaSetup.secret}
+            </p>
           </div>
           <div>
             <p className="text-[11px] text-muted">10 Recovery Codes (store in a safe place):</p>
@@ -97,26 +103,29 @@ export function MfaTotpCard({
             </div>
           </div>
           <div className="flex gap-2">
-            <input
+            <ErpInput
               type="text"
               required
+              mono
+              noMargin
               maxLength={6}
               inputMode="numeric"
               value={mfaCode}
               onChange={(e) => setMfaCode(e.target.value.replace(/\D/g, ""))}
               placeholder="6-digit code"
-              className="w-36 rounded-lg border border-line-strong bg-surface px-3 py-2 font-mono text-xs text-ink"
+              className="w-36 bg-surface"
             />
-            <button
+            <ErpButton
               type="submit"
+              variant="cta"
               disabled={isPending || mfaCode.length !== 6}
-              className="inline-flex min-h-9 items-center rounded-lg bg-[var(--cta-bg)] px-4 text-xs font-semibold text-[var(--cta-ink)] disabled:opacity-50"
+              className="min-h-9"
             >
               Verify &amp; Enable
-            </button>
+            </ErpButton>
           </div>
         </form>
       )}
-    </section>
+    </ErpFormSectionCard>
   );
 }

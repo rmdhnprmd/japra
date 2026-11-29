@@ -2,7 +2,16 @@
 
 import type { BusinessUnitType, UnitsIndexResponseDto } from "@japra/api-contract";
 import { Building2, Plus } from "lucide-react";
-import { useState, useTransition } from "react";
+import { type FormEvent, useState } from "react";
+import {
+  ErpButton,
+  ErpFormField,
+  ErpFormSectionCard,
+  ErpInput,
+  ErpSelect,
+} from "@/components/erp/shared/ErpFormPrimitives";
+import { useErpMutation } from "@/components/erp/shared/useErpMutation";
+import { formatEnumLabel } from "@/lib/workspace/formatters";
 import { createBusinessUnit } from "@/lib/workspace/workspaceClient";
 
 const UNIT_TYPES: BusinessUnitType[] = ["RETAIL", "SERVICES", "MANUFACTURING", "AGENCY"];
@@ -20,66 +29,64 @@ export function CreateUnitForm({
   onError,
   onCreated,
 }: CreateUnitFormProps) {
-  const [isPending, startTransition] = useTransition();
+  const { submitting: isPending, runMutation } = useErpMutation(undefined, {
+    onBefore: onBeforeSubmit,
+  });
   const [unitName, setUnitName] = useState("");
   const [unitType, setUnitType] = useState<BusinessUnitType>("RETAIL");
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    onBeforeSubmit();
-    startTransition(async () => {
-      const res = await createBusinessUnit({ name: unitName, unit_type: unitType });
-      if (!res.ok) {
-        onError(res.data, "Failed to add business unit.");
-        return;
-      }
-      setUnitName("");
-      await onCreated();
+    await runMutation(() => createBusinessUnit({ name: unitName, unit_type: unitType }), {
+      errorFallback: "Failed to add business unit.",
+      onError: (res) => onError(res.data, "Failed to add business unit."),
+      onSuccess: async () => {
+        setUnitName("");
+        await onCreated();
+      },
     });
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-3 rounded-2xl border border-line bg-surface p-5">
-      <h2 className="flex items-center gap-2 font-display text-sm font-semibold text-ink">
-        <Building2 className="size-4 text-accent" aria-hidden />
-        <span>Add Business Unit</span>
-      </h2>
+    <form onSubmit={handleSubmit}>
+      <ErpFormSectionCard
+        icon={Building2}
+        title="Add Business Unit"
+        headerBorder={false}
+        className="space-y-3"
+      >
       <div className="grid gap-3 sm:grid-cols-2">
-        <div>
-          <label className="mb-1 block text-[11px] font-medium text-muted">Business Unit Name</label>
-          <input
+        <ErpFormField htmlFor="create-bu-name" label="Business Unit Name" size="compact" labelTone="muted" required>
+          <ErpInput
+            id="create-bu-name"
             type="text"
             required
             value={unitName}
             onChange={(e) => setUnitName(e.target.value)}
             placeholder="e.g., Jakarta Retail"
-            className="w-full rounded-lg border border-line-strong bg-bg px-3 py-2 text-xs text-ink"
           />
-        </div>
-        <div>
-          <label className="mb-1 block text-[11px] font-medium text-muted">Business Unit Type</label>
-          <select
+        </ErpFormField>
+
+        <ErpFormField htmlFor="create-bu-type" label="Business Unit Type" size="compact" labelTone="muted">
+          <ErpSelect
+            id="create-bu-type"
             value={unitType}
             onChange={(e) => setUnitType(e.target.value as BusinessUnitType)}
-            className="w-full rounded-lg border border-line-strong bg-bg px-3 py-2 text-xs text-ink"
           >
             {UNIT_TYPES.map((type) => (
               <option key={type} value={type}>
-                {type}
+                {formatEnumLabel(type)}
                 {quotas && !quotas.allowed_unit_types.includes(type) ? " (Business+)" : ""}
               </option>
             ))}
-          </select>
-        </div>
+          </ErpSelect>
+        </ErpFormField>
       </div>
-      <button
-        type="submit"
-        disabled={isPending}
-        className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[var(--cta-bg)] px-4 text-xs font-semibold text-[var(--cta-ink)] disabled:opacity-50"
-      >
+      <ErpButton type="submit" variant="cta" disabled={isPending}>
         <Plus className="size-3.5" aria-hidden />
         <span>Save Business Unit</span>
-      </button>
+      </ErpButton>
+      </ErpFormSectionCard>
     </form>
   );
 }

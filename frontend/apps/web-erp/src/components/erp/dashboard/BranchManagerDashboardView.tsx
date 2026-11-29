@@ -1,108 +1,130 @@
 import type { DashboardSummaryDto } from "@japra/api-contract";
-import Link from "next/link";
 import { formatIdr } from "@/lib/workspace/formatters";
+import { ErpLinkButton } from "../shared/ErpFormPrimitives";
+import { ArApSummaryCard } from "./widgets/ArApSummaryCard";
+import { ErpActionRowCard, type ErpActionRowItem } from "./widgets/ErpActionRowCard";
+import { ErpPillStackedBarChart } from "./widgets/ErpPillStackedBarChart";
+import { ErpSegmentedHealthBar } from "./widgets/ErpSegmentedHealthBar";
 
 type BranchManagerSummary = Extract<DashboardSummaryDto, { view_mode: "BRANCH_MANAGER" }>;
 
-interface BranchManagerDashboardViewProps {
-  summary: BranchManagerSummary;
-}
+export function BranchManagerDashboardView({ summary }: { summary: BranchManagerSummary }) {
+  const openAr = summary.kpis.open_ar_balance ?? 0;
+  const openAp = summary.kpis.open_ap_balance ?? 0;
 
-export function BranchManagerDashboardView({ summary }: BranchManagerDashboardViewProps) {
+  const lowStockItems: ErpActionRowItem[] = summary.critical_stock_items.map((item) => {
+    const ratio =
+      item.min_reorder_level > 0
+        ? Math.round((item.on_hand_qty / item.min_reorder_level) * 100)
+        : 0;
+    return {
+      id: item.product_id,
+      primary: item.name,
+      secondary: item.sku,
+      value: `${item.on_hand_qty} / ${item.min_reorder_level}`,
+      toneColorVar: item.on_hand_qty <= 0 ? "var(--erp-coral)" : "var(--erp-tangerine)",
+      progressPct: ratio,
+      href: "/inventory/products",
+    };
+  });
+
   return (
-    <>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-2xl border border-line bg-surface p-4">
-          <p className="font-mono text-[10.5px] uppercase tracking-wider text-muted">Today&apos;s Sales</p>
-          <p className="mt-2 font-display text-xl font-semibold text-ink">
-            {formatIdr(summary.kpis.today_sales_gross)}
-          </p>
-          <p className="mt-1 font-mono text-[11px] text-muted">Timezone: {summary.branch.timezone}</p>
+    <div className="space-y-5">
+      <div className="grid gap-4 lg:gap-5 xl:grid-cols-12">
+        <div className="xl:col-span-4">
+          <ErpPillStackedBarChart
+            title="Sales Trend · 14 Days"
+            heroMetric={formatIdr(summary.kpis.today_sales_gross)}
+            subtitle={`Today Gross · ${summary.branch.timezone}`}
+            points={summary.sales_trend_14d ?? []}
+          />
         </div>
 
-        <Link
-          href="/approvals"
-          className="rounded-2xl border border-line bg-surface p-4 transition hover:border-accent/60"
-        >
-          <p className="font-mono text-[10.5px] uppercase tracking-wider text-muted">Pending Branch Approvals</p>
-          <p className="mt-2 font-display text-2xl font-semibold text-ink">
-            {summary.kpis.branch_pending_approvals}
-          </p>
-          <p className="mt-1 font-mono text-[11px] text-muted">Primary DB · Zero Payroll PII</p>
-        </Link>
-
-        <div className="rounded-2xl border border-line bg-surface p-4">
-          <p className="font-mono text-[10.5px] uppercase tracking-wider text-muted">Critical Stock</p>
-          <p className="mt-2 font-display text-2xl font-semibold text-ink">{summary.kpis.critical_stock_count}</p>
-          <p className="mt-1 font-mono text-[11px] text-muted">Below reorder point</p>
+        <div className="xl:col-span-4">
+          <ErpSegmentedHealthBar
+            title="Operations & POS Health"
+            icon="pos"
+            iconToneClass="bg-tint-peach text-[var(--tint-ink-peach)]"
+            badgeText={`${summary.kpis.branch_pending_approvals} pending`}
+            heroMetric={
+              summary.kpis.last_shift_cash_variance !== null
+                ? formatIdr(summary.kpis.last_shift_cash_variance)
+                : "No shifts"
+            }
+            heroCaption="Last Shift Cash Variance"
+            segments={[
+              {
+                key: "approvals",
+                label: "Pending Approvals",
+                value: summary.kpis.branch_pending_approvals,
+                displayValue: String(summary.kpis.branch_pending_approvals),
+                colorVar: "var(--accent)",
+              },
+              {
+                key: "orders",
+                label: "Pending Sales Orders",
+                value: summary.kpis.pending_sales_orders,
+                displayValue: String(summary.kpis.pending_sales_orders),
+                colorVar: "var(--erp-sky)",
+              },
+              {
+                key: "sync",
+                label: "Failed POS Syncs",
+                value: summary.kpis.pos_failed_sync_count,
+                displayValue: String(summary.kpis.pos_failed_sync_count),
+                colorVar: "var(--erp-coral)",
+              },
+            ]}
+            footer={
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <ErpLinkButton
+                  href="/approvals"
+                  variant="surface"
+                  size="xs"
+                  rounded="full"
+                  className="px-3 py-1"
+                >
+                  Approvals
+                </ErpLinkButton>
+                <ErpLinkButton
+                  href="/pos"
+                  variant="cta"
+                  size="xs"
+                  rounded="full"
+                  className="px-3 py-1 hover:bg-[var(--cta-hover)] hover:opacity-100"
+                >
+                  Manage Branch POS
+                </ErpLinkButton>
+              </div>
+            }
+          />
         </div>
 
-        <div className="rounded-2xl border border-line bg-surface p-4">
-          <p className="font-mono text-[10.5px] uppercase tracking-wider text-muted">Last Shift Cash Variance</p>
-          <p className="mt-2 font-display text-xl font-semibold text-ink">
-            {summary.kpis.last_shift_cash_variance !== null
-              ? formatIdr(summary.kpis.last_shift_cash_variance)
-              : "No shifts yet"}
-          </p>
-          <p className="mt-1 font-mono text-[11px] text-muted">
-            Failed POS syncs: {summary.kpis.pos_failed_sync_count}
-          </p>
+        <div className="xl:col-span-4">
+          <ArApSummaryCard
+            title="Branch AR / AP & Team"
+            icon="hr"
+            iconToneClass="bg-tint-lavender text-[var(--tint-ink-lavender)]"
+            badgeText="No Salary PII"
+            heroMetric={String(summary.kpis.active_staff_count ?? 0)}
+            heroCaption={`Active Staff · ${summary.kpis.pending_leave_requests_count ?? 0} pending leave`}
+            openAr={openAr}
+            openAp={openAp}
+            openShortageClaimsCount={summary.kpis.open_shortage_claims_count ?? 0}
+            href="/hr/staff"
+          />
         </div>
-
-        <Link
-          href="/hr/staff"
-          className="rounded-2xl border border-line bg-surface p-4 transition hover:border-accent/60 sm:col-span-2"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <p className="font-mono text-[10.5px] uppercase tracking-wider text-muted">
-                Branch Staff Operations (No Salary Data)
-              </p>
-              <p className="mt-1 font-display text-lg font-semibold text-ink">
-                {summary.kpis.active_staff_count ?? 0} active staff ·{" "}
-                {summary.kpis.pending_leave_requests_count ?? 0} pending leave requests
-              </p>
-            </div>
-            <span className="font-mono text-[11px] text-accent">Open Operational HR →</span>
-          </div>
-        </Link>
-
-        <Link
-          href="/pos"
-          className="rounded-2xl border border-line bg-surface p-4 transition hover:border-accent/60 sm:col-span-2"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <p className="font-mono text-[10.5px] uppercase tracking-wider text-muted">
-                POS Hub &amp; Manager Shift Cover
-              </p>
-              <p className="mt-1 font-display text-lg font-semibold text-ink">
-                Failed syncs: {summary.kpis.pos_failed_sync_count} · Terminals &amp; Anomalies
-              </p>
-            </div>
-            <span className="font-mono text-[11px] text-accent">Manage Branch POS →</span>
-          </div>
-        </Link>
       </div>
 
-      {summary.critical_stock_items.length > 0 ? (
-        <section className="rounded-2xl border border-line bg-surface p-5">
-          <h2 className="font-display text-sm font-semibold text-ink">Branch Critical Stock</h2>
-          <div className="mt-3 divide-y divide-line text-xs">
-            {summary.critical_stock_items.map((item) => (
-              <div key={item.product_id} className="flex items-center justify-between py-2">
-                <div>
-                  <p className="font-medium text-ink">{item.name}</p>
-                  <p className="font-mono text-[10.5px] text-muted">{item.sku}</p>
-                </div>
-                <span className="font-mono text-danger">
-                  {item.on_hand_qty} / min {item.min_reorder_level}
-                </span>
-              </div>
-            ))}
-          </div>
-        </section>
-      ) : null}
-    </>
+      <ErpActionRowCard
+        title="Low Stock Alerts"
+        icon="inventory"
+        iconToneClass="bg-tint-peach text-[var(--tint-ink-peach)]"
+        count={summary.kpis.critical_stock_count}
+        headerHref="/inventory/products"
+        items={lowStockItems}
+        emptyCaption="All tracked SKUs sit above reorder levels."
+      />
+    </div>
   );
 }

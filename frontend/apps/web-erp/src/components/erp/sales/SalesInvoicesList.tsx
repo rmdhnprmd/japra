@@ -1,16 +1,28 @@
 "use client";
 
-import type { CashBankAccountDto, SalesInvoiceDto } from "@japra/api-contract";
+import type { CashBankAccountDto, SalesInvoiceDto, SalesInvoiceStatus } from "@japra/api-contract";
 import { useState } from "react";
+import {
+  ErpDocumentCard,
+  ErpDocumentCardLineRow,
+} from "@/components/erp/shared/ErpDocumentCard";
+import { ErpStatusBadge, type ErpStatusBadgeTone } from "@/components/erp/shared/ErpStatusBadge";
 import { ErpStatusBox } from "@/components/erp/shared/ErpStatusBox";
-import { formatIdr } from "@/lib/workspace/formatters";
+import { formatDateTimeId, formatEnumLabel, formatIdr } from "@/lib/workspace/formatters";
+import { SalesInvoiceCardActions } from "./SalesInvoiceCardActions";
+import { SalesInvoiceVerifyForm } from "./SalesInvoiceVerifyForm";
+import { computeSalesCardAmounts, formatSalesBreakdownLabel } from "./salesDocumentUtils";
 
 interface SalesInvoicesListProps {
   invoices: SalesInvoiceDto[];
+  isFiltered?: boolean;
   accounts: CashBankAccountDto[];
   currentUserId: string | undefined;
   canVerifyAr: boolean;
   submitting: boolean;
+  downloadingInvoiceId?: string | null;
+  onPreviewPrint: (inv: SalesInvoiceDto) => void;
+  onDownloadPdf: (inv: SalesInvoiceDto) => void;
   onVerifyAr: (
     invoiceId: string,
     payload: { amount?: number; cash_bank_account_id: string; transfer_reference: string },
@@ -21,12 +33,24 @@ interface SalesInvoicesListProps {
   ) => Promise<void>;
 }
 
+function getInvoiceBadgeTone(status: SalesInvoiceStatus): ErpStatusBadgeTone {
+  if (status === "VOIDED") return "danger";
+  if (status === "OVERDUE") return "warning";
+  if (status === "PAID") return "mint";
+  if (status === "PARTIALLY_PAID") return "sky";
+  return "neutral";
+}
+
 export function SalesInvoicesList({
   invoices,
+  isFiltered = false,
   accounts,
   currentUserId,
   canVerifyAr,
   submitting,
+  downloadingInvoiceId = null,
+  onPreviewPrint,
+  onDownloadPdf,
   onVerifyAr,
   onRequestFallback,
 }: SalesInvoicesListProps) {
@@ -36,7 +60,15 @@ export function SalesInvoicesList({
   const [transferRef, setTransferRef] = useState("");
 
   if (invoices.length === 0) {
-    return <ErpStatusBox message="No Sales Invoices issued yet." />;
+    return (
+      <ErpStatusBox
+        message={
+          isFiltered
+            ? "No Sales Invoices match the current filter."
+            : "No Sales Invoices issued yet."
+        }
+      />
+    );
   }
 
   async function handleConfirmVerify(invoiceId: string) {
@@ -52,99 +84,91 @@ export function SalesInvoicesList({
     }
   }
 
+  function handleToggleVerify(inv: SalesInvoiceDto) {
+    setVerifyInvoiceId(verifyInvoiceId === inv.id ? null : inv.id);
+    setPayAmount(String(inv.remaining_balance));
+    if (!cashBankAccountId && accounts[0]) setCashBankAccountId(accounts[0].id);
+  }
+
   return (
     <div className="space-y-3">
       {invoices.map((inv) => {
         const isOpen = ["ISSUED", "PARTIALLY_PAID"].includes(inv.status);
         const isSelfMaker = inv.created_by === currentUserId;
+        const badgeTone = getInvoiceBadgeTone(inv.status);
+        const subtotal = inv.lines.reduce((sum, line) => sum + line.qty * line.unit_price, 0);
+        const { taxAmount } = computeSalesCardAmounts(inv.total_amount, subtotal);
+        const breakdown = formatSalesBreakdownLabel(subtotal, taxAmount);
+
         return (
-          <div key={inv.id} className="rounded-2xl border border-line bg-surface p-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <p className="font-mono text-xs font-semibold text-accent">{inv.invoice_number}</p>
-                <p className="text-xs font-medium text-ink">
-                  {inv.customer_name} {inv.so_number ? `· SO: ${inv.so_number}` : ""} · Due:{" "}
-                  {inv.due_date ?? "—"}
-                </p>
-                <p className="text-[11px] text-muted">
-                  Total: {formatIdr(inv.total_amount)} · Paid: {formatIdr(inv.paid_amount)} ·
-                  Credited: {formatIdr(inv.credited_amount)} · Open AR:{" "}
-                  {formatIdr(inv.remaining_balance)}
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded-full border border-line bg-bg px-2.5 py-0.5 font-mono text-[10px] font-semibold text-ink">
-                  {inv.status}
-                </span>
-                {canVerifyAr && isOpen && !isSelfMaker ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setVerifyInvoiceId(verifyInvoiceId === inv.id ? null : inv.id);
-                      setPayAmount(String(inv.remaining_balance));
-                      if (!cashBankAccountId && accounts[0]) setCashBankAccountId(accounts[0].id);
-                    }}
-                    className="rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink"
-                  >
-                    Verify AR Settlement
-                  </button>
-                ) : null}
-                {isOpen ? (
-                  <button
-                    type="button"
-                    disabled={submitting}
-                    onClick={() =>
-                      void onRequestFallback(inv, {
-                        cash_bank_account_id: cashBankAccountId || accounts[0]?.id,
-                        transfer_reference: transferRef.trim() || `AR-REQ-${inv.invoice_number}`,
-                      })
-                    }
-                    className="rounded-lg border border-line-strong px-2.5 py-1.5 text-[11px] font-medium text-ink"
-                  >
-                    Escalate TA Fallback
-                  </button>
-                ) : null}
-              </div>
-            </div>
-            {verifyInvoiceId === inv.id ? (
-              <div className="mt-3 grid gap-2 rounded-xl border border-line bg-bg/60 p-3 sm:grid-cols-4">
-                <select
-                  value={cashBankAccountId}
-                  onChange={(e) => setCashBankAccountId(e.target.value)}
-                  className="rounded-lg border border-line-strong bg-surface px-2.5 py-1.5 text-xs text-ink"
-                >
-                  <option value="">Select Cash/Bank...</option>
-                  {accounts.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.name} ({formatIdr(a.balance)})
-                    </option>
-                  ))}
-                </select>
-                <input
-                  type="number"
-                  step="0.01"
-                  value={payAmount}
-                  onChange={(e) => setPayAmount(e.target.value)}
-                  placeholder="Amount"
-                  className="rounded-lg border border-line-strong bg-surface px-2.5 py-1.5 text-xs text-ink"
+          <ErpDocumentCard
+            key={inv.id}
+            documentNumber={inv.invoice_number}
+            badges={<ErpStatusBadge tone={badgeTone}>{formatEnumLabel(inv.status)}</ErpStatusBadge>}
+            subtitle={
+              <>
+                {inv.customer_name ?? "Customer"}
+                {inv.branch_name ? ` · ${inv.branch_name}` : ""}
+                {inv.so_number ? ` · SO: ${inv.so_number}` : ""}
+                {` · Due: ${inv.due_date ?? "—"}`}
+              </>
+            }
+            meta={
+              <>
+                {inv.created_at
+                  ? `Issued ${formatDateTimeId(inv.created_at)}${inv.created_by_name ? ` by ${inv.created_by_name}` : ""}`
+                  : "Issued"}
+                {inv.ar_verified_by_name ? ` · Verified by ${inv.ar_verified_by_name}` : ""}
+                {inv.tax_invoice_no ? ` · Tax: ${inv.tax_invoice_no}` : ""}
+                {` · Paid: ${formatIdr(inv.paid_amount)} · Credited: ${formatIdr(inv.credited_amount)} · Open AR: ${formatIdr(inv.remaining_balance)}`}
+              </>
+            }
+            totalAmount={formatIdr(inv.total_amount)}
+            breakdown={breakdown}
+            footer={
+              <SalesInvoiceCardActions
+                invoice={inv}
+                isOpen={isOpen}
+                canVerifyAr={canVerifyAr}
+                isSelfMaker={isSelfMaker}
+                submitting={submitting}
+                isDownloading={downloadingInvoiceId === inv.id}
+                onPreviewPrint={onPreviewPrint}
+                onDownloadPdf={onDownloadPdf}
+                onToggleVerify={handleToggleVerify}
+                onRequestFallback={(target) =>
+                  void onRequestFallback(target, {
+                    cash_bank_account_id: cashBankAccountId || accounts[0]?.id,
+                    transfer_reference: transferRef.trim() || `AR-REQ-${target.invoice_number}`,
+                  })
+                }
+              />
+            }
+            afterFooter={
+              verifyInvoiceId === inv.id ? (
+                <SalesInvoiceVerifyForm
+                  accounts={accounts}
+                  cashBankAccountId={cashBankAccountId}
+                  payAmount={payAmount}
+                  transferRef={transferRef}
+                  submitting={submitting}
+                  onAccountChange={setCashBankAccountId}
+                  onAmountChange={setPayAmount}
+                  onTransferRefChange={setTransferRef}
+                  onConfirm={() => void handleConfirmVerify(inv.id)}
                 />
-                <input
-                  value={transferRef}
-                  onChange={(e) => setTransferRef(e.target.value)}
-                  placeholder="Transfer / Bank Statement Ref"
-                  className="rounded-lg border border-line-strong bg-surface px-2.5 py-1.5 text-xs text-ink"
-                />
-                <button
-                  type="button"
-                  disabled={submitting}
-                  onClick={() => void handleConfirmVerify(inv.id)}
-                  className="rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink"
-                >
-                  Confirm AR Receipt
-                </button>
-              </div>
-            ) : null}
-          </div>
+              ) : null
+            }
+          >
+            {inv.lines.map((line) => (
+              <ErpDocumentCardLineRow
+                key={line.id}
+                sku={line.sku}
+                name={line.product_name ?? line.description}
+                metrics={`Qty: ${line.qty}${line.uom_name ? ` ${line.uom_name}` : ""} · ${formatIdr(line.unit_price)}/unit · Total: ${formatIdr(line.line_total)}`}
+              />
+            ))}
+          </ErpDocumentCard>
         );
       })}
     </div>

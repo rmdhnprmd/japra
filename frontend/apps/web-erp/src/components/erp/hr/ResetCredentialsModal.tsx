@@ -2,6 +2,8 @@
 
 import type { HrEmployeeDto, ResetStaffCredentialsPayload } from "@japra/api-contract";
 import { useState, type FormEvent } from "react";
+import { ErpFormField, ErpInput, ErpPinInput } from "@/components/erp/shared/ErpFormPrimitives";
+import { ErpModalFooter, ErpModalFrame } from "@/components/erp/shared/ErpModalFrame";
 import { ErpModal } from "@/components/erp/shared/ErpOverlay";
 
 interface ResetCredentialsModalProps {
@@ -68,79 +70,64 @@ function ResetCredentialsModalContent({
   }
 
   return (
-    <div className="w-full rounded-2xl border border-line bg-surface p-6 shadow-xl">
-        <div className="flex items-center justify-between border-b border-line pb-3">
-          <h2 className="font-display text-base font-semibold text-ink">
-            Reset Non-Email Staff Credentials
-          </h2>
-          <button type="button" onClick={onClose} className="text-xs text-muted hover:text-ink">
-            Close
-          </button>
-        </div>
+    <ErpModalFrame
+      eyebrow={employee.staff_id ?? employee.employee_code}
+      title="Reset Non-Email Staff Credentials"
+      subtitle={
+        <>
+          Target: <strong className="text-ink">{employee.full_name}</strong>. This revokes all
+          active sessions and requires a credential change on next sign-in.
+        </>
+      }
+      onClose={onClose}
+      closeDisabled={submitting}
+      scrollable={false}
+    >
+      <form onSubmit={handleSubmit} className="mt-4 space-y-3 text-xs">
+        <ErpFormField htmlFor="reset-cred-password" label="New Temporary Password (optional)">
+          <ErpInput
+            id="reset-cred-password"
+            type="password"
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            placeholder="Min. 8 characters"
+          />
+        </ErpFormField>
 
-        <p className="mt-3 text-xs text-muted">
-          Target: <strong className="text-ink">{employee.full_name}</strong> ({employee.staff_id ?? employee.employee_code}). This revokes all active sessions and requires a credential change on next sign-in.
-        </p>
+        <ErpFormField htmlFor="reset-cred-pos-pin" label="New 6-Digit POS PIN (optional)">
+          <ErpPinInput
+            id="reset-cred-pos-pin"
+            maxLength={6}
+            value={newPosPin}
+            onValueChange={setNewPosPin}
+            placeholder="6 digits"
+          />
+        </ErpFormField>
 
-        <form onSubmit={handleSubmit} className="mt-4 space-y-3 text-xs">
-          <div>
-            <label className="block font-medium text-ink">New Temporary Password (optional)</label>
-            <input
-              type="password"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="Min. 8 characters"
-              className="mt-1 w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-ink"
-            />
-          </div>
+        <ErpFormField
+          htmlFor="reset-cred-actor-pin"
+          label={isTa ? "Verify Tenant Admin Online PIN" : "Verify Branch Manager 6-Digit POS PIN"}
+          required
+        >
+          <ErpPinInput
+            id="reset-cred-actor-pin"
+            required
+            value={actorPin}
+            onValueChange={setActorPin}
+            placeholder={
+              isTa ? "6–8 digit Tenant Admin Online PIN" : "6-digit Branch Manager POS PIN"
+            }
+          />
+        </ErpFormField>
 
-          <div>
-            <label className="block font-medium text-ink">New 6-Digit POS PIN (optional)</label>
-            <input
-              type="password"
-              inputMode="numeric"
-              maxLength={6}
-              value={newPosPin}
-              onChange={(e) => setNewPosPin(e.target.value)}
-              placeholder="6 digits"
-              className="mt-1 w-full rounded-lg border border-line bg-surface-2 px-3 py-2 font-mono text-ink"
-            />
-          </div>
-
-          <div>
-            <label className="block font-medium text-ink">
-              {isTa
-                ? "Verify Tenant Admin Online PIN *"
-                : "Verify Branch Manager 6-Digit POS PIN *"}
-            </label>
-            <input
-              type="password"
-              required
-              inputMode="numeric"
-              value={actorPin}
-              onChange={(e) => setActorPin(e.target.value)}
-              placeholder={isTa ? "6–8 digit Tenant Admin Online PIN" : "6-digit Branch Manager POS PIN"}
-              className="mt-1 w-full rounded-lg border border-line bg-surface-2 px-3 py-2 font-mono text-ink"
-            />
-          </div>
-
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-lg border border-line px-4 py-2 font-medium text-ink"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={submitting || (!newPassword.trim() && !newPosPin.trim())}
-              className="rounded-lg bg-warning px-4 py-2 font-semibold text-white disabled:opacity-50"
-            >
-              {submitting ? "Processing..." : "Reset & Revoke Sessions"}
-            </button>
-          </div>
-        </form>
-      </div>
+        <ErpModalFooter
+          onCancel={onClose}
+          submitting={submitting}
+          submitDisabled={!newPassword.trim() && !newPosPin.trim()}
+          submitTone="warning"
+          submitLabel={submitting ? "Processing..." : "Reset & Revoke Sessions"}
+        />
+      </form>
+    </ErpModalFrame>
   );
 }

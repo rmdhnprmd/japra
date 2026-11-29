@@ -108,7 +108,6 @@ function ActivityLogContent() {
   return (
     <div className="space-y-6">
       <ErpPageHeader
-        eyebrow="Immutable Audit Trail · PostgreSQL Append-Only"
         title="Activity Log & Audit Streaming Export"
         description="Permanent append-only audit trail queried from the read replica via keyset pagination."
         actions={

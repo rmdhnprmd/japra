@@ -2,6 +2,8 @@
 
 import type { MemberCredentialSlipDto } from "@japra/api-contract";
 import { Printer } from "lucide-react";
+import { ErpCallout } from "@/components/erp/shared/ErpCallout";
+import { ErpButton } from "@/components/erp/shared/ErpFormPrimitives";
 
 interface CredentialSlipBannerProps {
   slip: MemberCredentialSlipDto;
@@ -10,15 +12,18 @@ interface CredentialSlipBannerProps {
 
 export function CredentialSlipBanner({ slip, onDismiss }: CredentialSlipBannerProps) {
   return (
-    <div className="space-y-3 rounded-2xl border border-positive/40 bg-tint-mint/50 p-5 text-xs">
+    <ErpCallout
+      tone="success"
+      className="space-y-3 rounded-2xl border-positive/40 bg-tint-mint/50 p-5 text-xs text-ink"
+    >
       <div className="flex items-center justify-between">
         <h2 className="flex items-center gap-2 font-display text-sm font-semibold text-ink">
           <Printer className="size-4 text-positive" aria-hidden />
           <span>Credential Slip (Shown Once — Print or Save Now)</span>
         </h2>
-        <button type="button" onClick={onDismiss} className="text-muted hover:text-ink">
+        <ErpButton variant="ghost" size="sm" onClick={onDismiss} className="text-muted hover:text-ink">
           Close
-        </button>
+        </ErpButton>
       </div>
       <dl className="grid gap-2 rounded-xl border border-line bg-bg/80 p-3.5 font-mono text-[11.5px] sm:grid-cols-2">
         <div>
@@ -44,6 +49,6 @@ export function CredentialSlipBanner({ slip, onDismiss }: CredentialSlipBannerPr
           </div>
         ) : null}
       </dl>
-    </div>
+    </ErpCallout>
   );
 }

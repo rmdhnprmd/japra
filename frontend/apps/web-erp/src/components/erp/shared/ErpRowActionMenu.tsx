@@ -2,8 +2,9 @@
 
 import type { LucideIcon } from "lucide-react";
 import { MoreVertical } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useDismissibleLayer } from "@/components/shared/useDismissibleLayer";
 
 export interface ErpRowActionItem {
   id: string;
@@ -53,40 +54,33 @@ export function ErpRowActionMenu({
   const menuRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
 
+  const isOpen = position !== null;
+
+  const closeMenu = useCallback(() => setPosition(null), []);
+  const handleEscape = useCallback(() => {
+    setPosition(null);
+    triggerRef.current?.focus();
+  }, []);
+
+  useDismissibleLayer(isOpen, [triggerRef, menuRef], closeMenu, {
+    onEscape: handleEscape,
+  });
+
   useEffect(() => {
-    if (!position) return;
-
-    const handleMouseDown = (event: MouseEvent) => {
-      const target = event.target as Node | null;
-      if (!target) return;
-      if (menuRef.current?.contains(target)) return;
-      if (triggerRef.current?.contains(target)) return;
-      setPosition(null);
-    };
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setPosition(null);
-        triggerRef.current?.focus();
-      }
-    };
+    if (!isOpen) return;
 
     const handleViewportChange = () => {
       setPosition(null);
     };
 
-    document.addEventListener("mousedown", handleMouseDown);
-    document.addEventListener("keydown", handleKeyDown);
     window.addEventListener("scroll", handleViewportChange, true);
     window.addEventListener("resize", handleViewportChange);
 
     return () => {
-      document.removeEventListener("mousedown", handleMouseDown);
-      document.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("scroll", handleViewportChange, true);
       window.removeEventListener("resize", handleViewportChange);
     };
-  }, [position]);
+  }, [isOpen]);
 
   const handleToggle = () => {
     if (disabled) return;
@@ -116,8 +110,6 @@ export function ErpRowActionMenu({
     );
   };
 
-  const isOpen = position !== null;
-
   return (
     <>
       <button
@@ -145,7 +137,7 @@ export function ErpRowActionMenu({
                 bottom: position.bottom !== undefined ? `${position.bottom}px` : undefined,
                 right: `${position.right}px`,
               }}
-              className="fixed z-40 min-w-[168px] rounded-xl border border-line-strong bg-surface p-1.5 shadow-xl"
+              className="erp-theme fixed z-40 min-w-[168px] rounded-[14px] border border-line-strong bg-[var(--glass-strong)] p-1.5 shadow-xl backdrop-blur-xl"
             >
               {items.map((item, idx) => {
                 const Icon = item.icon;

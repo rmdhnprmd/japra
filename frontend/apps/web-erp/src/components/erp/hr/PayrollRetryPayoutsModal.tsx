@@ -2,8 +2,13 @@
 
 import type { PayrollBatchDto } from "@japra/api-contract";
 import { useState, type FormEvent } from "react";
+import { ErpModalFooter, ErpModalFrame } from "@/components/erp/shared/ErpModalFrame";
 import { ErpModal } from "@/components/erp/shared/ErpOverlay";
-import { formatIdr } from "@/lib/workspace/formatters";
+import {
+  buildDefaultPayoutEdit,
+  FailedPayoutItemCard,
+  type FailedPayoutEdit,
+} from "./FailedPayoutItemCard";
 
 interface PayrollRetryPayoutsModalProps {
   open: boolean;
@@ -57,19 +62,8 @@ function PayrollRetryPayoutsModalContent({
   onConfirm,
 }: Omit<PayrollRetryPayoutsModalProps, "open" | "onExited" | "batch"> & { batch: PayrollBatchDto }) {
   const failedItems = (batch.payout_batch?.items ?? []).filter((pi) => pi.status === "FAILED");
-  const [edits, setEdits] = useState<
-    Record<string, { bank_code: string; bank_account_number: string; bank_account_holder: string }>
-  >(() =>
-    Object.fromEntries(
-      failedItems.map((pi) => [
-        pi.id,
-        {
-          bank_code: pi.bank_code,
-          bank_account_number: pi.account_number,
-          bank_account_holder: pi.account_holder_name,
-        },
-      ]),
-    ),
+  const [edits, setEdits] = useState<Record<string, FailedPayoutEdit>>(() =>
+    Object.fromEntries(failedItems.map((pi) => [pi.id, buildDefaultPayoutEdit(pi)])),
   );
 
   async function handleSubmit(e: FormEvent) {
@@ -77,107 +71,49 @@ function PayrollRetryPayoutsModalContent({
     await onConfirm({
       updates: failedItems.map((pi) => ({
         payout_item_id: pi.id,
-        ...(edits[pi.id] ?? {
-          bank_code: pi.bank_code,
-          bank_account_number: pi.account_number,
-          bank_account_holder: pi.account_holder_name,
-        }),
+        ...(edits[pi.id] ?? buildDefaultPayoutEdit(pi)),
       })),
     });
   }
 
   return (
-    <div className="w-full rounded-2xl border border-line bg-surface p-6 shadow-xl">
-        <div className="flex items-center justify-between border-b border-line pb-3">
-          <h2 className="font-display text-base font-semibold text-ink">
-            Retry Failed Payouts · {batch.batch_number}
-          </h2>
-          <button type="button" onClick={onClose} className="text-xs text-muted hover:text-ink">
-            Close
-          </button>
-        </div>
+    <ErpModalFrame
+      eyebrow={batch.batch_number}
+      title="Retry Failed Payouts"
+      subtitle="Only FAILED items resend (COMPLETED recipients are never double-paid). Fix bank account details before retrying."
+      onClose={onClose}
+      closeDisabled={submitting}
+    >
+      <form onSubmit={handleSubmit} className="mt-4 space-y-3 text-xs">
+        {failedItems.map((pi) => {
+          const val = edits[pi.id] ?? buildDefaultPayoutEdit(pi);
+          return (
+            <FailedPayoutItemCard
+              key={pi.id}
+              item={pi}
+              value={val}
+              onChange={(patch) =>
+                setEdits((prev) => ({
+                  ...prev,
+                  [pi.id]: { ...val, ...patch },
+                }))
+              }
+            />
+          );
+        })}
 
-        <p className="mt-3 text-xs text-muted">
-          Only FAILED items resend (COMPLETED recipients are never double-paid). Fix bank account details before retrying.
-        </p>
-
-        <form onSubmit={handleSubmit} className="mt-4 space-y-3 text-xs">
-          {failedItems.map((pi) => {
-            const val = edits[pi.id] ?? {
-              bank_code: pi.bank_code,
-              bank_account_number: pi.account_number,
-              bank_account_holder: pi.account_holder_name,
-            };
-            return (
-              <div key={pi.id} className="space-y-2 rounded-xl border border-line bg-surface-2/60 p-3">
-                <div className="flex items-center justify-between">
-                  <span className="font-semibold text-ink">{pi.account_holder_name}</span>
-                  <span className="font-mono font-semibold text-danger">{formatIdr(pi.amount)}</span>
-                </div>
-                <div className="grid gap-2 sm:grid-cols-3">
-                  <input
-                    type="text"
-                    required
-                    value={val.bank_code}
-                    onChange={(e) =>
-                      setEdits((prev) => ({
-                        ...prev,
-                        [pi.id]: { ...val, bank_code: e.target.value },
-                      }))
-                    }
-                    placeholder="Bank Code"
-                    className="rounded-lg border border-line bg-surface px-2.5 py-1.5 text-ink"
-                  />
-                  <input
-                    type="text"
-                    required
-                    value={val.bank_account_number}
-                    onChange={(e) =>
-                      setEdits((prev) => ({
-                        ...prev,
-                        [pi.id]: { ...val, bank_account_number: e.target.value },
-                      }))
-                    }
-                    placeholder="New Account Number"
-                    className="rounded-lg border border-line bg-surface px-2.5 py-1.5 font-mono text-ink"
-                  />
-                  <input
-                    type="text"
-                    required
-                    value={val.bank_account_holder}
-                    onChange={(e) =>
-                      setEdits((prev) => ({
-                        ...prev,
-                        [pi.id]: { ...val, bank_account_holder: e.target.value },
-                      }))
-                    }
-                    placeholder="Account Holder"
-                    className="rounded-lg border border-line bg-surface px-2.5 py-1.5 text-ink"
-                  />
-                </div>
-              </div>
-            );
-          })}
-
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-lg border border-line px-4 py-2 font-medium text-ink"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={submitting || failedItems.length === 0}
-              className="rounded-lg bg-warning px-4 py-2 font-semibold text-white disabled:opacity-50"
-            >
-              {submitting
-                ? "Retrying..."
-                : `Retry ${failedItems.length} Failed ${failedItems.length === 1 ? "Payout" : "Payouts"}`}
-            </button>
-          </div>
-        </form>
-      </div>
+        <ErpModalFooter
+          onCancel={onClose}
+          submitting={submitting}
+          submitDisabled={failedItems.length === 0}
+          submitTone="warning"
+          submitLabel={
+            submitting
+              ? "Retrying..."
+              : `Retry ${failedItems.length} Failed ${failedItems.length === 1 ? "Payout" : "Payouts"}`
+          }
+        />
+      </form>
+    </ErpModalFrame>
   );
 }

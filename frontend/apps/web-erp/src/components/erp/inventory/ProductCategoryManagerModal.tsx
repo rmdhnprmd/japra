@@ -1,13 +1,14 @@
 "use client";
 
 import type { ProductCategoryDto, ProductCategoryIconKey } from "@japra/api-contract";
-import { Tags, X } from "lucide-react";
+import { Tags } from "lucide-react";
 import { useState, type FormEvent } from "react";
+import { ErpModalError, ErpModalFrame } from "@/components/erp/shared/ErpModalFrame";
 import { ErpModal } from "@/components/erp/shared/ErpOverlay";
+import { useErpMutation } from "@/components/erp/shared/useErpMutation";
 import {
   createProductCategory,
   deleteProductCategory,
-  extractApiErrorMessage,
   updateProductCategory,
 } from "@/lib/workspace/workspaceClient";
 import { ProductCategoryForm } from "./ProductCategoryForm";
@@ -37,8 +38,12 @@ export function ProductCategoryManagerModal({
   const [iconKey, setIconKey] = useState<ProductCategoryIconKey>("general");
   const [sortOrder, setSortOrder] = useState("0");
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const {
+    submitting,
+    errorMessage: error,
+    setErrorMessage: setError,
+    runMutation,
+  } = useErpMutation(undefined, { errorTarget: "local" });
 
   function resetForm() {
     setEditingId(null);
@@ -59,55 +64,58 @@ export function ProductCategoryManagerModal({
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    setError(null);
-    setSubmitting(true);
-
     const parsedOrder = Math.max(0, Number(sortOrder) || 0);
     if (editingId) {
-      const res = await updateProductCategory(editingId, {
-        name: name.trim(),
-        icon_key: iconKey,
-        sort_order: parsedOrder,
-      });
-      setSubmitting(false);
-      if (!res.ok || !res.data?.data) {
-        setError(extractApiErrorMessage(res.data, "Failed to update category."));
-        return;
-      }
-      onCategoriesChanged(
-        sortCategories(categories.map((c) => (c.id === editingId ? res.data!.data : c))),
+      await runMutation(
+        () =>
+          updateProductCategory(editingId, {
+            name: name.trim(),
+            icon_key: iconKey,
+            sort_order: parsedOrder,
+          }),
+        {
+          errorFallback: "Failed to update category.",
+          onSuccess: (res) => {
+            if (!res.data?.data) return;
+            const updated = res.data.data;
+            onCategoriesChanged(
+              sortCategories(categories.map((c) => (c.id === editingId ? updated : c))),
+            );
+            resetForm();
+          },
+        },
       );
-      resetForm();
       return;
     }
 
-    const res = await createProductCategory({
-      name: name.trim(),
-      icon_key: iconKey,
-      sort_order: parsedOrder,
-    });
-    setSubmitting(false);
-    if (!res.ok || !res.data?.data) {
-      setError(extractApiErrorMessage(res.data, "Failed to create category."));
-      return;
-    }
-    const created = res.data.data;
-    onCategoriesChanged(sortCategories([...categories, created]), created);
-    resetForm();
+    await runMutation(
+      () =>
+        createProductCategory({
+          name: name.trim(),
+          icon_key: iconKey,
+          sort_order: parsedOrder,
+        }),
+      {
+        errorFallback: "Failed to create category.",
+        onSuccess: (res) => {
+          if (!res.data?.data) return;
+          const created = res.data.data;
+          onCategoriesChanged(sortCategories([...categories, created]), created);
+          resetForm();
+        },
+      },
+    );
   }
 
   async function handleDelete(categoryId: string) {
-    setError(null);
-    setSubmitting(true);
-    const res = await deleteProductCategory(categoryId);
-    setSubmitting(false);
-    if (!res.ok) {
-      setError(extractApiErrorMessage(res.data, "Failed to delete category."));
-      return;
-    }
-    setConfirmDeleteId(null);
-    if (editingId === categoryId) resetForm();
-    onCategoriesChanged(categories.filter((c) => c.id !== categoryId));
+    await runMutation(() => deleteProductCategory(categoryId), {
+      errorFallback: "Failed to delete category.",
+      onSuccess: () => {
+        setConfirmDeleteId(null);
+        if (editingId === categoryId) resetForm();
+        onCategoriesChanged(categories.filter((c) => c.id !== categoryId));
+      },
+    });
   }
 
   return (
@@ -117,35 +125,22 @@ export function ProductCategoryManagerModal({
       panelClassName="w-full max-w-2xl"
       ariaLabel="Manage Product Categories"
     >
-      <div className="max-h-[90vh] w-full overflow-y-auto rounded-2xl border border-line bg-surface p-6 shadow-xl">
-        <div className="flex items-center justify-between border-b border-line pb-3">
-          <div className="flex items-center gap-2">
+      <ErpModalFrame
+        title={
+          <span className="flex items-center gap-2">
             <Tags className="size-4 text-accent" aria-hidden />
-            <div>
-              <h2 className="font-display text-base font-semibold text-ink">
-                Manage Product Categories
-              </h2>
-              <p className="text-[11px] text-muted">
-                Categories organize both ERP catalog filters and POS register tabs.
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close category manager"
-            className="rounded-lg p-1.5 text-muted hover:bg-surface-2 hover:text-ink"
-          >
-            <X className="size-4" aria-hidden />
-          </button>
-        </div>
-
+            <span>Manage Product Categories</span>
+          </span>
+        }
+        subtitle="Categories organize both ERP catalog filters and POS register tabs."
+        onClose={onClose}
+        closeDisabled={submitting}
+        closeIconOnly
+        closeLabel="Close category manager"
+        align="center"
+      >
         <div className="mt-4 space-y-4">
-          {error ? (
-            <div className="rounded-xl border border-danger-border bg-danger-soft px-3 py-2 text-xs text-danger-ink">
-              {error}
-            </div>
-          ) : null}
+          <ErpModalError message={error} />
 
           <ProductCategoryForm
             name={name}
@@ -169,7 +164,7 @@ export function ProductCategoryManagerModal({
             onConfirmDelete={handleDelete}
           />
         </div>
-      </div>
+      </ErpModalFrame>
     </ErpModal>
   );
 }

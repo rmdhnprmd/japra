@@ -3,10 +3,9 @@
 import type { ProductDto } from "@japra/api-contract";
 import { useMemo, useState, type FormEvent } from "react";
 import { useWorkspaceContext } from "@/components/erp/WorkspaceContextProvider";
-import {
-  extractApiErrorMessage,
-  updateInventoryProduct,
-} from "@/lib/workspace/workspaceClient";
+import { useErpDraftLines } from "@/components/erp/shared/useErpDraftLines";
+import { useErpMutation } from "@/components/erp/shared/useErpMutation";
+import { updateInventoryProduct } from "@/lib/workspace/workspaceClient";
 import {
   getActiveInventoryBranches,
   resolveEffectiveInventoryBranchId,
@@ -15,6 +14,7 @@ import {
   MAX_ALT_UOMS,
   buildInitialFormValues,
   buildInitialUomRows,
+  createEmptyUomRow,
   validateAndSerializeUoms,
   type ProductFormValues,
   type UomConversionRow,
@@ -45,10 +45,23 @@ export function useProductEditForm(
   const [values, setValues] = useState<ProductFormValues>(() =>
     buildInitialFormValues(product, effectiveBranchId),
   );
-  const [uoms, setUoms] = useState<UomConversionRow[]>(() => buildInitialUomRows(product));
-  const [nextUomKey, setNextUomKey] = useState(1);
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const {
+    lines: uoms,
+    addLine: addDraftUom,
+    updateLine: updateUom,
+    removeLine: removeUom,
+  } = useErpDraftLines<UomConversionRow>({
+    keyPrefix: "uom-new",
+    minLines: 0,
+    createInitialLines: () => buildInitialUomRows(product),
+    createLine: (key) => ({ ...createEmptyUomRow("uom-new", 0), key }),
+  });
+  const {
+    submitting,
+    errorMessage: error,
+    setErrorMessage: setError,
+    runMutation,
+  } = useErpMutation(undefined, { errorTarget: "local" });
 
   function handleBranchChange(branchId: string) {
     setManualBranchId(branchId);
@@ -67,17 +80,7 @@ export function useProductEditForm(
 
   function addUom() {
     if (uoms.length >= MAX_ALT_UOMS) return;
-    setUoms((prev) => [
-      ...prev,
-      {
-        key: `uom-new-${nextUomKey}`,
-        uom_name: "",
-        conversion_to_base: "12",
-        barcode: "",
-        sell_price_override: "",
-      },
-    ]);
-    setNextUomKey((n) => n + 1);
+    addDraftUom();
   }
 
   async function handleSubmit(e: FormEvent) {
@@ -97,34 +100,36 @@ export function useProductEditForm(
       return;
     }
 
-    setSubmitting(true);
-    const res = await updateInventoryProduct(product.id, {
-      branch_id: effectiveBranchId,
-      category_id: values.categoryId || null,
-      name: values.name.trim(),
-      short_description: values.shortDescription.trim() || null,
-      barcode: values.barcode.trim() || null,
-      image_data_url: values.imageDataUrl,
-      base_uom: values.baseUom.trim() || "Pcs",
-      default_sell_price: Math.max(0, Number(values.sellPrice) || 0),
-      tax_rate: Number(values.taxRate) || 0,
-      is_stock_tracked: values.isStockTracked,
-      min_reorder_level: Math.max(0, Number(values.reorderLevel) || 0),
-      rack_location: values.rackLocation.trim() || null,
-      branch_sell_price_override:
-        values.branchSellPriceOverride.trim() !== ""
-          ? Math.max(0, Number(values.branchSellPriceOverride) || 0)
-          : null,
-      uoms: uomCheck.serialized,
-    });
-    setSubmitting(false);
-
-    if (!res.ok || !res.data?.data) {
-      setError(extractApiErrorMessage(res.data, "Failed to update product."));
-      return;
-    }
-    onSaved(res.data.data);
-    onClose();
+    await runMutation(
+      () =>
+        updateInventoryProduct(product.id, {
+          branch_id: effectiveBranchId,
+          category_id: values.categoryId || null,
+          name: values.name.trim(),
+          short_description: values.shortDescription.trim() || null,
+          barcode: values.barcode.trim() || null,
+          image_data_url: values.imageDataUrl,
+          base_uom: values.baseUom.trim() || "Pcs",
+          default_sell_price: Math.max(0, Number(values.sellPrice) || 0),
+          tax_rate: Number(values.taxRate) || 0,
+          is_stock_tracked: values.isStockTracked,
+          min_reorder_level: Math.max(0, Number(values.reorderLevel) || 0),
+          rack_location: values.rackLocation.trim() || null,
+          branch_sell_price_override:
+            values.branchSellPriceOverride.trim() !== ""
+              ? Math.max(0, Number(values.branchSellPriceOverride) || 0)
+              : null,
+          uoms: uomCheck.serialized,
+        }),
+      {
+        errorFallback: "Failed to update product.",
+        onSuccess: (res) => {
+          if (!res.data?.data) return;
+          onSaved(res.data.data);
+          onClose();
+        },
+      },
+    );
   }
 
   return {
@@ -135,11 +140,12 @@ export function useProductEditForm(
     values,
     setValues,
     uoms,
-    setUoms,
     submitting,
     error,
     handleBranchChange,
     addUom,
+    updateUom,
+    removeUom,
     handleSubmit,
   };
 }

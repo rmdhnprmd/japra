@@ -1,4 +1,5 @@
 import type { TaskMarker } from "@japra/api-contract";
+import type { ErpStatusBadgeTone } from "@/components/erp/shared/ErpStatusBadge";
 
 export const BRANCH_BUILT_IN_OPTIONS = [
   { code: "BRANCH_MANAGER", label: "Branch Manager" },
@@ -11,21 +12,21 @@ export const BRANCH_BUILT_IN_OPTIONS = [
   { code: "CASHIER", label: "POS Cashier" },
 ] as const;
 
-export function markerPillClass(marker: TaskMarker): string {
+export function markerBadgeTone(marker: TaskMarker): ErpStatusBadgeTone {
   switch (marker) {
     case "Create":
-      return "bg-tint-sky text-[var(--tint-ink-sky)]";
+      return "sky";
     case "Receive":
-      return "bg-tint-mint text-[var(--tint-ink-mint)]";
+      return "mint";
     case "Verify":
     case "Reconcile":
-      return "bg-tint-lavender text-[var(--tint-ink-lavender)]";
+      return "lavender";
     case "Approve":
     case "Pay":
-      return "bg-tint-peach text-[var(--tint-ink-peach)]";
+      return "peach";
     case "Configure":
-      return "bg-danger-soft text-danger-ink";
+      return "danger";
     default:
-      return "bg-bg text-muted border border-line";
+      return "neutral";
   }
 }

@@ -1,9 +1,18 @@
 "use client";
 
 import type { RolesIndexResponseDto, RoleSummaryDto } from "@japra/api-contract";
-import { useState, useTransition } from "react";
+import { useState, type FormEvent } from "react";
+import {
+  ErpButton,
+  ErpCheckboxField,
+  ErpFormField,
+  ErpInput,
+  ErpSelect,
+} from "@/components/erp/shared/ErpFormPrimitives";
+import { ErpStatusBadge } from "@/components/erp/shared/ErpStatusBadge";
+import { useErpMutation } from "@/components/erp/shared/useErpMutation";
 import { duplicateBuiltInRole } from "@/lib/workspace/workspaceClient";
-import { BRANCH_BUILT_IN_OPTIONS, markerPillClass } from "./markerStyles";
+import { BRANCH_BUILT_IN_OPTIONS, markerBadgeTone } from "./markerStyles";
 
 interface DuplicateRoleFormProps {
   initialBaseCode: string;
@@ -24,7 +33,9 @@ export function DuplicateRoleForm({
   onError,
   onCreated,
 }: DuplicateRoleFormProps) {
-  const [isPending, startTransition] = useTransition();
+  const { submitting: isPending, runMutation } = useErpMutation(undefined, {
+    onBefore: onBeforeSubmit,
+  });
   const initialBaseRole = roles.find((r) => r.code === initialBaseCode);
   const [baseRoleCode, setBaseRoleCode] = useState(initialBaseCode);
   const [customName, setCustomName] = useState(
@@ -42,24 +53,25 @@ export function DuplicateRoleForm({
     );
   }
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    onBeforeSubmit();
-
-    startTransition(async () => {
-      const res = await duplicateBuiltInRole({
-        base_role_code: baseRoleCode,
-        name: customName,
-        permission_codes: selectedPermCodes,
-      });
-
-      if (!res.ok) {
-        onError(res.data, "Failed to duplicate custom role.");
-        return;
-      }
-
-      await onCreated(res.data.role?.id ?? null);
-    });
+    await runMutation(
+      () =>
+        duplicateBuiltInRole({
+          base_role_code: baseRoleCode,
+          name: customName,
+          permission_codes: selectedPermCodes,
+        }),
+      {
+        errorFallback: "Failed to duplicate custom role.",
+        onError: (res) => {
+          onError(res.data, "Failed to duplicate custom role.");
+        },
+        onSuccess: async (res) => {
+          await onCreated(res.data.role?.id ?? null);
+        },
+      },
+    );
   }
 
   return (
@@ -68,14 +80,19 @@ export function DuplicateRoleForm({
         <h2 className="font-display text-base font-semibold text-ink">
           Duplicate Built-in Role to Custom Role
         </h2>
-        <button type="button" onClick={onClose} className="text-xs text-muted hover:text-ink">
+        <ErpButton variant="ghost" size="sm" onClick={onClose}>
           Cancel
-        </button>
+        </ErpButton>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
-        <div>
-          <label className="mb-1 block text-[11px] font-medium text-muted">Source Built-in Role</label>
-          <select
+        <ErpFormField
+          htmlFor="duplicate-role-source"
+          label="Source Built-in Role"
+          size="compact"
+          labelTone="muted"
+        >
+          <ErpSelect
+            id="duplicate-role-source"
             value={baseRoleCode}
             onChange={(e) => {
               const code = e.target.value;
@@ -87,26 +104,30 @@ export function DuplicateRoleForm({
                   .map((p) => p.code),
               );
             }}
-            className="w-full rounded-lg border border-line-strong bg-bg px-3 py-2 text-xs text-ink"
           >
             {BRANCH_BUILT_IN_OPTIONS.map((opt) => (
               <option key={opt.code} value={opt.code}>
                 {opt.label}
               </option>
             ))}
-          </select>
-        </div>
-        <div>
-          <label className="mb-1 block text-[11px] font-medium text-muted">Custom Role Name</label>
-          <input
+          </ErpSelect>
+        </ErpFormField>
+        <ErpFormField
+          htmlFor="duplicate-role-name"
+          label="Custom Role Name"
+          size="compact"
+          labelTone="muted"
+          required
+        >
+          <ErpInput
+            id="duplicate-role-name"
             type="text"
             required
             value={customName}
             onChange={(e) => setCustomName(e.target.value)}
             placeholder="e.g., Senior Warehouse Staff"
-            className="w-full rounded-lg border border-line-strong bg-bg px-3 py-2 text-xs text-ink"
           />
-        </div>
+        </ErpFormField>
       </div>
 
       <div className="max-h-64 space-y-1.5 overflow-y-auto rounded-xl border border-line bg-bg/60 p-3">
@@ -115,39 +136,39 @@ export function DuplicateRoleForm({
         </p>
         <div className="grid gap-2 sm:grid-cols-2">
           {branchAssignablePermissions.map((perm) => (
-            <label
+            <ErpCheckboxField
               key={perm.code}
-              className="flex cursor-pointer items-start gap-2 rounded-lg border border-line/60 bg-surface p-2 text-xs hover:border-line-strong"
-            >
-              <input
-                type="checkbox"
-                checked={selectedPermCodes.includes(perm.code)}
-                onChange={() => togglePermCode(perm.code)}
-                className="mt-0.5"
-              />
-              <span className="min-w-0 flex-1">
-                <span className="block font-medium text-ink">{perm.label}</span>
+              checked={selectedPermCodes.includes(perm.code)}
+              onChange={() => togglePermCode(perm.code)}
+              boxed
+              alignTop
+              labelClassName="cursor-pointer border-line/60 bg-surface p-2 hover:border-line-strong"
+              label={<span className="font-medium">{perm.label}</span>}
+              description={
                 <span className="mt-0.5 inline-flex items-center gap-1.5">
                   <span className="font-mono text-[10px] text-muted">{perm.code}</span>
-                  <span
-                    className={`rounded px-1.5 py-0.5 font-mono text-[9.5px] ${markerPillClass(perm.task_marker)}`}
+                  <ErpStatusBadge
+                    tone={markerBadgeTone(perm.task_marker)}
+                    shape="rounded"
+                    className="px-1.5 py-0.5 text-[9.5px] font-normal"
                   >
                     {perm.task_marker}
-                  </span>
+                  </ErpStatusBadge>
                 </span>
-              </span>
-            </label>
+              }
+            />
           ))}
         </div>
       </div>
 
-      <button
+      <ErpButton
         type="submit"
+        variant="cta"
         disabled={isPending || selectedPermCodes.length === 0}
-        className="inline-flex min-h-9 items-center gap-2 rounded-lg bg-[var(--cta-bg)] px-4 text-xs font-semibold text-[var(--cta-ink)] disabled:opacity-50"
+        className="min-h-9"
       >
         <span>{isPending ? "Saving..." : "Save Custom Role"}</span>
-      </button>
+      </ErpButton>
     </form>
   );
 }

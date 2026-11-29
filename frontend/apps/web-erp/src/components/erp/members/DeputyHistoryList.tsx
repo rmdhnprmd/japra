@@ -1,4 +1,7 @@
 import type { DeputyAssignmentListItemDto } from "@japra/api-contract";
+import { ErpButton, ErpFormSectionCard } from "@/components/erp/shared/ErpFormPrimitives";
+import { ErpStatusBox } from "@/components/erp/shared/ErpStatusBox";
+import { formatEnumLabel } from "@/lib/workspace/formatters";
 
 interface DeputyHistoryListProps {
   deputies: DeputyAssignmentListItemDto[];
@@ -12,10 +15,13 @@ export function DeputyHistoryList({
   onRevoke,
 }: DeputyHistoryListProps) {
   return (
-    <div className="space-y-3 rounded-2xl border border-line bg-surface p-5">
-      <h2 className="font-display text-sm font-semibold text-ink">Active &amp; Past Delegations</h2>
+    <ErpFormSectionCard
+      title="Active & Past Delegations"
+      headerBorder={false}
+      className="space-y-3"
+    >
       {deputies.length === 0 ? (
-        <p className="text-xs text-muted">No deputy approvers assigned yet.</p>
+        <ErpStatusBox variant="dashed" message="No deputy approvers assigned yet." />
       ) : (
         deputies.map((d) => (
           <div
@@ -25,23 +31,25 @@ export function DeputyHistoryList({
             <div>
               <p className="font-semibold text-ink">{d.deputy?.full_name ?? "Member"}</p>
               <p className="font-mono text-[10.5px] text-muted">
-                Status: {d.status} · Payroll Final: {d.grant_payroll_final ? "Granted" : "Locked"} ·
-                Bank: {d.grant_bank_settlement ? "Granted" : "Locked"}
+                Status: {formatEnumLabel(d.status)} · Payroll Final:{" "}
+                {d.grant_payroll_final ? "Granted" : "Locked"} · Bank:{" "}
+                {d.grant_bank_settlement ? "Granted" : "Locked"}
               </p>
             </div>
             {d.status === "ACTIVE" || d.status === "SCHEDULED" ? (
-              <button
-                type="button"
+              <ErpButton
+                variant="danger"
+                size="sm"
                 disabled={isPending}
                 onClick={() => onRevoke(d.id)}
-                className="rounded-lg border border-danger-border bg-danger-soft px-2.5 py-1 text-[11px] font-medium text-danger-ink"
+                className="px-2.5 text-[11px] font-medium"
               >
                 Revoke
-              </button>
+              </ErpButton>
             ) : null}
           </div>
         ))
       )}
-    </div>
+    </ErpFormSectionCard>
   );
 }

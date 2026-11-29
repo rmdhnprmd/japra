@@ -10,20 +10,41 @@ import {
 } from "@/lib/workspace/ddnsNav";
 import type { SelectedScope } from "./WorkspaceContextProvider";
 import { ErpDrawer } from "./shared/ErpOverlay";
+import { ErpSolidIcon } from "./shared/ErpSolidIcon";
 import { SidebarNavGroups } from "./sidebar/SidebarNavGroups";
+import { SidebarQuickTiles } from "./sidebar/SidebarQuickTiles";
 import { SidebarScopeSwitcher } from "./sidebar/SidebarScopeSwitcher";
 import { SidebarTenantHeader } from "./sidebar/SidebarTenantHeader";
 import { SidebarUserFooter } from "./sidebar/SidebarUserFooter";
+import { SidebarUtilityBar } from "./sidebar/SidebarUtilityBar";
 
 interface ErpSidebarProps {
   context: WorkspaceContextDto;
   selectedScope: SelectedScope;
   currentSearch?: string;
   onSelectScope: (scope: SelectedScope) => void;
+  onOpenCommandPalette: () => void;
+  onRefresh?: () => void;
+  refreshing?: boolean;
   onSignOut: () => void;
   collapsed: boolean;
+  onToggleSidebar?: () => void;
   mobileOpen: boolean;
   onCloseMobile: () => void;
+}
+
+function resolveHeaderLogoUrl(
+  context: WorkspaceContextDto,
+  selectedScope: SelectedScope,
+): string | null {
+  const units = context.organization.business_units;
+  const scopedUnit =
+    selectedScope !== "ALL"
+      ? units.find((u) => u.branches.some((b) => b.id === selectedScope))
+      : !context.user.is_tenant_admin && !context.deputy && context.user.branch
+        ? units.find((u) => u.id === context.user.branch?.business_unit_id)
+        : undefined;
+  return scopedUnit?.logo_data_url ?? context.tenant?.logo_data_url ?? null;
 }
 
 export function ErpSidebar({
@@ -31,8 +52,12 @@ export function ErpSidebar({
   selectedScope,
   currentSearch = "",
   onSelectScope,
+  onOpenCommandPalette,
+  onRefresh,
+  refreshing = false,
   onSignOut,
   collapsed,
+  onToggleSidebar,
   mobileOpen,
   onCloseMobile,
 }: ErpSidebarProps) {
@@ -41,16 +66,18 @@ export function ErpSidebar({
   const statusCard = resolveSidebarStatusCard(context);
   const roleAccent = resolveRoleAccentVar(context.user.roles);
   const scopeMeta = resolveScopeMeta(context, selectedScope);
+  const headerLogoUrl = resolveHeaderLogoUrl(context, selectedScope);
 
   function renderAside(isCollapsed: boolean, mobileDrawer = false) {
     return (
       <aside
-        className={`flex h-full flex-col border-r border-line bg-[var(--sidebar-bg)] text-ink transition-[width] duration-200 ${
-          mobileDrawer ? "w-80" : isCollapsed ? "w-[68px]" : "w-[272px]"
+        className={`flex h-full flex-col bg-[var(--sidebar-bg)] text-ink transition-[width] duration-200 ${
+          mobileDrawer ? "w-80 border-r border-line" : isCollapsed ? "w-[68px]" : "w-[264px]"
         }`}
       >
         <SidebarTenantHeader
           tenantName={context.tenant?.display_name ?? "JapraERP"}
+          logoDataUrl={headerLogoUrl}
           subscriptionTier={context.tenant?.subscription_tier ?? "TRIAL"}
           unitCount={scopeMeta.unitCount}
           branchCount={scopeMeta.branchCount}
@@ -60,6 +87,7 @@ export function ErpSidebar({
           roleLabel={roleAccent.label}
           roleColorVar={roleAccent.colorVar}
           collapsed={isCollapsed}
+          onToggleSidebar={mobileDrawer ? undefined : onToggleSidebar}
           onCloseMobile={onCloseMobile}
         />
 
@@ -73,12 +101,49 @@ export function ErpSidebar({
           />
         ) : null}
 
+        {!isCollapsed ? (
+          <SidebarQuickTiles
+            groups={groups}
+            pathname={pathname}
+            onCloseMobile={onCloseMobile}
+          />
+        ) : null}
+
+        {!isCollapsed ? (
+          <div className="px-3 pb-3">
+            <button
+              type="button"
+              onClick={() => {
+                onCloseMobile();
+                onOpenCommandPalette();
+              }}
+              aria-label="Open quick search"
+              className="flex h-9 w-full items-center justify-between rounded-xl border border-line bg-surface px-3 text-xs text-muted transition hover:border-line-strong hover:text-ink"
+            >
+              <span className="flex items-center gap-2">
+                <ErpSolidIcon name="search" solid={false} className="size-3.5" />
+                <span>Search...</span>
+              </span>
+              <kbd className="rounded-md border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] text-muted">
+                ⌘K
+              </kbd>
+            </button>
+          </div>
+        ) : null}
+
         <SidebarNavGroups
           groups={groups}
           pathname={pathname}
           currentSearch={currentSearch}
-          roleAccentColorVar={roleAccent.colorVar}
           collapsed={isCollapsed}
+          onCloseMobile={onCloseMobile}
+        />
+
+        <SidebarUtilityBar
+          collapsed={isCollapsed}
+          isMfaEnabled={context.user.is_mfa_enabled}
+          onRefresh={onRefresh}
+          refreshing={refreshing}
           onCloseMobile={onCloseMobile}
         />
 

@@ -1,58 +1,62 @@
 "use client";
 
 import type { CustomerDto } from "@japra/api-contract";
-import { useCallback, useRef, useState } from "react";
-import { useWorkspaceContext } from "@/components/erp/WorkspaceContextProvider";
-import { CustomerFormCard } from "@/components/erp/sales/CustomerFormCard";
+import { useCallback, useState } from "react";
 import { CustomersTable } from "@/components/erp/sales/CustomersTable";
 import { SalesSubNav } from "@/components/erp/sales/SalesSubNav";
-import { ErpFeedbackAlerts } from "@/components/erp/shared/ErpFeedbackAlerts";
-import { ErpPageHeader } from "@/components/erp/shared/ErpPageHeader";
-import { ErpStatusBox } from "@/components/erp/shared/ErpStatusBox";
-import { canOperationalMutate, resolveBranchParam } from "@/components/erp/shared/erpPermissions";
+import { ErpListWorkspaceShell } from "@/components/erp/shared/ErpListWorkspaceShell";
+import { ErpSuspenseBoundary } from "@/components/erp/shared/ErpSuspenseBoundary";
+import { canOperationalMutate } from "@/components/erp/shared/erpPermissions";
 import { useErpAsyncLoad } from "@/components/erp/shared/useErpAsyncLoad";
-import { useErpFeedback } from "@/components/erp/shared/useErpFeedback";
-import { useErpMutation } from "@/components/erp/shared/useErpMutation";
-import { createCustomer, fetchCustomers, updateCustomer } from "@/lib/workspace/workspaceClient";
+import { useDebouncedValue } from "@/components/erp/shared/useDebouncedValue";
+import { createCreatedRedirectBannerBuilder } from "@/components/erp/shared/useErpRedirectBanner";
+import { useErpWorkspaceWithRedirect } from "@/components/erp/shared/useErpWorkspaceBootstrap";
+import { fetchCustomers, updateCustomer } from "@/lib/workspace/workspaceClient";
 
-export function CustomersWorkspace() {
-  const { context, selectedScope } = useWorkspaceContext();
-  const feedback = useErpFeedback();
+const REDIRECT_PARAM_KEYS = ["created"] as const;
+const resolveCleanHref = () => "/sales/customers";
+const buildRedirectBanner = createCreatedRedirectBannerBuilder(
+  (created) => `Customer ${created} registered and added to directory.`,
+);
+
+function CustomersWorkspaceContent() {
+  const {
+    context,
+    branchParam,
+    feedback,
+    submitting,
+    runMutation,
+    redirectBanner,
+    clearRedirectBanner,
+  } = useErpWorkspaceWithRedirect({
+    redirect: {
+      buildBanner: buildRedirectBanner,
+      keysToStrip: REDIRECT_PARAM_KEYS,
+      resolveCleanHref,
+    },
+  });
   const { handleApiError } = feedback;
-  const { submitting, runMutation } = useErpMutation(feedback);
 
   const [customers, setCustomers] = useState<CustomerDto[]>([]);
   const [search, setSearch] = useState("");
-  const searchRef = useRef("");
+  const debouncedSearch = useDebouncedValue(search, 300);
 
-  const branchParam = resolveBranchParam(selectedScope);
   const canMutate = canOperationalMutate(context, "sales.create_order");
 
   const loadData = useCallback(
     async (isCurrent: () => boolean) => {
-      const res = await fetchCustomers(searchRef.current || undefined);
+      const res = await fetchCustomers(debouncedSearch.trim() || undefined);
       if (!isCurrent()) return;
       if (res.ok && res.data) setCustomers(res.data.data);
       else handleApiError(res.data, "Failed to load customers.");
     },
-    [handleApiError],
+    [debouncedSearch, handleApiError],
   );
 
   const { loading, reload } = useErpAsyncLoad(loadData);
 
-  async function handleCreate(
-    payload: Parameters<typeof CustomerFormCard>[0]["onCreate"] extends (arg: infer P) => Promise<boolean> ? P : never,
-  ) {
-    return runMutation(() => createCustomer({ branch_id: branchParam, ...payload }), {
-      errorFallback: "Failed to create customer.",
-      onSuccess: async () => {
-        feedback.setNotice("Customer added to directory.");
-        await reload();
-      },
-    });
-  }
-
   async function handleProposeLimit(customerId: string, creditLimit: number) {
+    clearRedirectBanner();
     return runMutation(
       () =>
         updateCustomer(customerId, {
@@ -61,8 +65,8 @@ export function CustomersWorkspace() {
         }),
       {
         errorFallback: "Failed to propose credit limit change.",
+        successNotice: "Credit Limit change routed to Approval Inbox.",
         onSuccess: async () => {
-          feedback.setNotice("Credit Limit change routed to Approval Inbox.");
           await reload();
         },
       },
@@ -70,54 +74,44 @@ export function CustomersWorkspace() {
   }
 
   return (
-    <div className="space-y-6">
-      <ErpPageHeader
-        eyebrow="B2B Sales Directory"
-        title="B2B Customers & Credit Exposure"
-        description="Manage customer master records, NPWP, payment terms, and Approval-gated credit limits."
+    <ErpListWorkspaceShell
+      title="B2B Customers & Credit Exposure"
+      description="Manage customer master records, NPWP, payment terms, and Approval-gated credit limits."
+      search={{
+        id: "customer-search",
+        name: "customer_search",
+        ariaLabel: "Filter customers by code or name",
+        value: search,
+        onChange: setSearch,
+        placeholder: "Filter code / name...",
+        containerClassName: "sm:w-60",
+      }}
+      createAction={{
+        href: "/sales/customers/create",
+        label: "Add Customer",
+        visible: canMutate,
+      }}
+      subNav={<SalesSubNav />}
+      feedback={feedback}
+      redirectBanner={redirectBanner}
+      loading={loading}
+      loadingMessage="Loading customers..."
+    >
+      <CustomersTable
+        customers={customers}
+        canMutate={canMutate}
+        isFiltered={Boolean(debouncedSearch.trim())}
+        submitting={submitting}
+        onProposeLimit={handleProposeLimit}
       />
-      <SalesSubNav />
-      <ErpFeedbackAlerts
-        blockPayload={feedback.blockPayload}
-        onDismissBlock={() => feedback.setBlockPayload(null)}
-        errorMessage={feedback.errorMessage}
-        notice={feedback.notice}
-      />
+    </ErpListWorkspaceShell>
+  );
+}
 
-      {canMutate ? (
-        <CustomerFormCard submitting={submitting} onCreate={handleCreate} />
-      ) : null}
-
-      <div className="flex gap-2">
-        <input
-          type="search"
-          placeholder="Search customer code or name..."
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            searchRef.current = e.target.value;
-          }}
-          className="w-full max-w-sm rounded-lg border border-line-strong bg-surface px-3 py-2 text-xs text-ink"
-        />
-        <button
-          type="button"
-          onClick={() => void reload()}
-          className="rounded-lg border border-line-strong bg-surface px-3 py-2 text-xs font-medium text-ink"
-        >
-          Filter
-        </button>
-      </div>
-
-      {loading ? (
-        <ErpStatusBox message="Loading customers..." />
-      ) : (
-        <CustomersTable
-          customers={customers}
-          canMutate={canMutate}
-          submitting={submitting}
-          onProposeLimit={handleProposeLimit}
-        />
-      )}
-    </div>
+export function CustomersWorkspace() {
+  return (
+    <ErpSuspenseBoundary loadingMessage="Loading customers...">
+      <CustomersWorkspaceContent />
+    </ErpSuspenseBoundary>
   );
 }

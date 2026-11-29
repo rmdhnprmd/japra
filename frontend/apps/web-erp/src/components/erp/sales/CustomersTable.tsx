@@ -2,12 +2,14 @@
 
 import type { CustomerDto } from "@japra/api-contract";
 import { useState } from "react";
-import { ErpStatusBox } from "@/components/erp/shared/ErpStatusBox";
+import { ErpButton, ErpInput } from "@/components/erp/shared/ErpFormPrimitives";
+import { ErpTableShell } from "@/components/erp/shared/ErpTableShell";
 import { formatIdr } from "@/lib/workspace/formatters";
 
 interface CustomersTableProps {
   customers: CustomerDto[];
   canMutate: boolean;
+  isFiltered?: boolean;
   submitting: boolean;
   onProposeLimit: (customerId: string, creditLimit: number) => Promise<boolean>;
 }
@@ -15,15 +17,12 @@ interface CustomersTableProps {
 export function CustomersTable({
   customers,
   canMutate,
+  isFiltered = false,
   submitting,
   onProposeLimit,
 }: CustomersTableProps) {
   const [editingLimitId, setEditingLimitId] = useState<string | null>(null);
   const [proposedLimit, setProposedLimit] = useState("");
-
-  if (customers.length === 0) {
-    return <ErpStatusBox message="No B2B customers found." />;
-  }
 
   async function handleSave(customerId: string) {
     const ok = await onProposeLimit(customerId, Number(proposedLimit) || 0);
@@ -33,19 +32,22 @@ export function CustomersTable({
   }
 
   return (
-    <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
-      <table className="w-full text-left text-xs">
-        <thead className="border-b border-line bg-bg/60 font-mono text-[10.5px] uppercase text-muted">
-          <tr>
-            <th className="px-4 py-3">Customer</th>
-            <th className="px-4 py-3">Terms / NPWP</th>
-            <th className="px-4 py-3 text-right">Credit Limit</th>
-            <th className="px-4 py-3 text-right">Open AR</th>
-            <th className="px-4 py-3 text-right">Available</th>
-            <th className="px-4 py-3 text-right">Action</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-line">
+    <ErpTableShell
+      isEmpty={customers.length === 0}
+      emptyMessage={
+        isFiltered ? "No B2B customers match your search filter." : "No B2B customers found."
+      }
+      head={
+        <tr>
+          <th className="px-4 py-3">Customer</th>
+          <th className="px-4 py-3">Terms / NPWP</th>
+          <th className="px-4 py-3 text-right">Credit Limit</th>
+          <th className="px-4 py-3 text-right">Open AR</th>
+          <th className="px-4 py-3 text-right">Available</th>
+          <th className="px-4 py-3 text-right">Action</th>
+        </tr>
+      }
+    >
           {customers.map((c) => (
             <tr key={c.id} className="hover:bg-surface-2/40">
               <td className="px-4 py-3">
@@ -59,7 +61,7 @@ export function CustomersTable({
               <td className="px-4 py-3 text-right font-mono font-semibold text-ink">
                 {formatIdr(c.credit_limit)}
                 {c.credit_limit_change_status === "PENDING_APPROVAL" ? (
-                  <p className="text-[10px] text-amber-600">
+                  <p className="text-[10px] font-medium text-warning-ink">
                     Pending: {formatIdr(c.pending_credit_limit ?? 0)}
                   </p>
                 ) : null}
@@ -73,33 +75,57 @@ export function CustomersTable({
               <td className="px-4 py-3 text-right">
                 {canMutate ? (
                   editingLimitId === c.id ? (
-                    <div className="inline-flex items-center gap-1.5">
-                      <input
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void handleSave(c.id);
+                      }}
+                      className="inline-flex items-center gap-1.5"
+                    >
+                      <ErpInput
                         type="number"
+                        min="0"
+                        step="1000"
+                        required
+                        aria-label={`Proposed credit limit for ${c.name}`}
+                        sizeVariant="compact"
+                        mono
+                        noMargin
                         value={proposedLimit}
                         onChange={(e) => setProposedLimit(e.target.value)}
-                        className="w-28 rounded border border-line-strong bg-bg px-2 py-1 text-right font-mono text-xs"
+                        className="w-28 py-1 text-right text-xs"
                       />
-                      <button
-                        type="button"
+                      <ErpButton
+                        type="submit"
+                        size="sm"
                         disabled={submitting}
-                        onClick={() => void handleSave(c.id)}
-                        className="rounded bg-accent px-2.5 py-1 text-[11px] font-semibold text-accent-ink"
+                        className="px-2.5 py-1 text-[11px]"
                       >
                         Save
-                      </button>
-                    </div>
+                      </ErpButton>
+                      <ErpButton
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        disabled={submitting}
+                        onClick={() => setEditingLimitId(null)}
+                        className="px-2 py-1 text-[11px]"
+                      >
+                        Cancel
+                      </ErpButton>
+                    </form>
                   ) : (
-                    <button
-                      type="button"
+                    <ErpButton
+                      variant="secondary"
+                      size="sm"
                       onClick={() => {
                         setEditingLimitId(c.id);
                         setProposedLimit(String(c.credit_limit));
                       }}
-                      className="rounded-lg border border-line-strong px-2.5 py-1 text-[11px] font-medium text-ink hover:bg-surface-2"
+                      className="px-2.5 py-1 text-[11px]"
                     >
                       Propose Limit
-                    </button>
+                    </ErpButton>
                   )
                 ) : (
                   <span className="text-[11px] text-muted">Read-only</span>
@@ -107,8 +133,6 @@ export function CustomersTable({
               </td>
             </tr>
           ))}
-        </tbody>
-      </table>
-    </div>
+    </ErpTableShell>
   );
 }

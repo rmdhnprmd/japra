@@ -2,18 +2,14 @@
 
 import type { BankReconciliationDto, CashBankAccountDto } from "@japra/api-contract";
 import { useCallback, useState } from "react";
-import { useWorkspaceContext } from "@/components/erp/WorkspaceContextProvider";
 import { BankReconciliationFormCard } from "@/components/erp/finance/BankReconciliationFormCard";
 import { CashBankAccountFormCard } from "@/components/erp/finance/CashBankAccountFormCard";
 import { CashBankOverviewSection } from "@/components/erp/finance/CashBankOverviewSection";
 import { FinanceSubNav } from "@/components/erp/finance/FinanceSubNav";
-import { ErpFeedbackAlerts } from "@/components/erp/shared/ErpFeedbackAlerts";
-import { ErpPageHeader } from "@/components/erp/shared/ErpPageHeader";
-import { ErpStatusBox } from "@/components/erp/shared/ErpStatusBox";
-import { canOperationalMutate, resolveBranchParam } from "@/components/erp/shared/erpPermissions";
+import { ErpListWorkspaceShell } from "@/components/erp/shared/ErpListWorkspaceShell";
+import { canOperationalMutate } from "@/components/erp/shared/erpPermissions";
 import { useErpAsyncLoad } from "@/components/erp/shared/useErpAsyncLoad";
-import { useErpFeedback } from "@/components/erp/shared/useErpFeedback";
-import { useErpMutation } from "@/components/erp/shared/useErpMutation";
+import { useErpWorkspaceBootstrap } from "@/components/erp/shared/useErpWorkspaceBootstrap";
 import {
   createBankReconciliation,
   createCashBankAccount,
@@ -22,15 +18,13 @@ import {
 } from "@/lib/workspace/workspaceClient";
 
 export function CashBankWorkspace() {
-  const { context, selectedScope } = useWorkspaceContext();
-  const feedback = useErpFeedback();
+  const { context, branchParam, feedback, submitting, runMutation } =
+    useErpWorkspaceBootstrap();
   const { handleApiError } = feedback;
-  const { submitting, runMutation } = useErpMutation(feedback);
 
   const [accounts, setAccounts] = useState<CashBankAccountDto[]>([]);
   const [reconciliations, setReconciliations] = useState<BankReconciliationDto[]>([]);
 
-  const branchParam = resolveBranchParam(selectedScope);
   const canMutate = canOperationalMutate(
     context,
     "finance.reconcile_bank",
@@ -70,10 +64,8 @@ export function CashBankWorkspace() {
   ) {
     return runMutation(() => createBankReconciliation({ branch_id: branchParam, ...payload }), {
       errorFallback: "Failed to create bank reconciliation.",
-      onSuccess: async () => {
-        feedback.setNotice("Bank Reconciliation statement created.");
-        await reload();
-      },
+      successNotice: "Bank Reconciliation statement created.",
+      onSuccess: reload,
     });
   }
 
@@ -101,42 +93,34 @@ export function CashBankWorkspace() {
   }
 
   return (
-    <div className="space-y-6">
-      <ErpPageHeader
-        eyebrow="Treasury & Bank Statements"
-        title="Cash, Bank & Reconciliations"
-        description="Manage branch Cash registers and Bank accounts, import statement lines, and reconcile variances."
+    <ErpListWorkspaceShell
+      title="Cash, Bank & Reconciliations"
+      description="Manage branch Cash registers and Bank accounts, import statement lines, and reconcile variances."
+      subNav={<FinanceSubNav />}
+      feedback={feedback}
+      beforeContent={
+        canMutate ? (
+          <div className="grid gap-4 lg:grid-cols-2">
+            <CashBankAccountFormCard submitting={submitting} onCreate={handleCreateAccount} />
+            <BankReconciliationFormCard
+              accounts={accounts}
+              submitting={submitting}
+              onCreate={handleCreateRec}
+            />
+          </div>
+        ) : null
+      }
+      loading={loading}
+      loadingMessage="Loading Cash & Bank..."
+      className="space-y-6"
+    >
+      <CashBankOverviewSection
+        accounts={accounts}
+        reconciliations={reconciliations}
+        canMutate={canMutate}
+        submitting={submitting}
+        onCompleteMatch={handleCompleteMatch}
       />
-      <FinanceSubNav />
-      <ErpFeedbackAlerts
-        blockPayload={feedback.blockPayload}
-        onDismissBlock={() => feedback.setBlockPayload(null)}
-        errorMessage={feedback.errorMessage}
-        notice={feedback.notice}
-      />
-
-      {canMutate ? (
-        <div className="grid gap-4 lg:grid-cols-2">
-          <CashBankAccountFormCard submitting={submitting} onCreate={handleCreateAccount} />
-          <BankReconciliationFormCard
-            accounts={accounts}
-            submitting={submitting}
-            onCreate={handleCreateRec}
-          />
-        </div>
-      ) : null}
-
-      {loading ? (
-        <ErpStatusBox message="Loading Cash & Bank..." />
-      ) : (
-        <CashBankOverviewSection
-          accounts={accounts}
-          reconciliations={reconciliations}
-          canMutate={canMutate}
-          submitting={submitting}
-          onCompleteMatch={handleCompleteMatch}
-        />
-      )}
-    </div>
+    </ErpListWorkspaceShell>
   );
 }

@@ -1,6 +1,13 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import {
+  ErpButton,
+  ErpFormField,
+  ErpFormSectionCard,
+  ErpInput,
+  ErpSelect,
+} from "@/components/erp/shared/ErpFormPrimitives";
 
 interface CashBankAccountFormCardProps {
   submitting: boolean;
@@ -37,46 +44,55 @@ export function CashBankAccountFormCard({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="rounded-2xl border border-line bg-surface p-4">
-      <h2 className="text-sm font-semibold text-ink">Create Cash / Bank Account</h2>
-      <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
-        <input
-          required
-          placeholder="Account Name (e.g., BCA Branch Account)"
-          value={accName}
-          onChange={(e) => setAccName(e.target.value)}
-          className="rounded-lg border border-line-strong bg-bg px-3 py-2 text-xs text-ink"
-        />
-        <select
-          value={accType}
-          onChange={(e) => setAccType(e.target.value as "CASH" | "BANK")}
-          className="rounded-lg border border-line-strong bg-bg px-3 py-2 text-xs text-ink"
-        >
-          <option value="BANK">BANK</option>
-          <option value="CASH">CASH</option>
-        </select>
-        <input
-          placeholder="Bank Institution (optional)"
-          value={bankName}
-          onChange={(e) => setBankName(e.target.value)}
-          className="rounded-lg border border-line-strong bg-bg px-3 py-2 text-xs text-ink"
-        />
-        <input
-          type="number"
-          min="0"
-          value={openingBal}
-          onChange={(e) => setOpeningBal(e.target.value)}
-          placeholder="Opening Balance (IDR)"
-          className="rounded-lg border border-line-strong bg-bg px-3 py-2 text-xs text-ink"
-        />
+    <form onSubmit={handleSubmit}>
+      <ErpFormSectionCard title="Create Cash / Bank Account" headerBorder={false}>
+        <div className="grid gap-3 sm:grid-cols-2">
+        <ErpFormField htmlFor="cb-account-name" label="Account Name" required>
+          <ErpInput
+            id="cb-account-name"
+            required
+            placeholder="Account Name (e.g., BCA Branch Account)"
+            value={accName}
+            onChange={(e) => setAccName(e.target.value)}
+          />
+        </ErpFormField>
+
+        <ErpFormField htmlFor="cb-account-type" label="Account Type">
+          <ErpSelect
+            id="cb-account-type"
+            value={accType}
+            onChange={(e) => setAccType(e.target.value as "CASH" | "BANK")}
+          >
+            <option value="BANK">BANK</option>
+            <option value="CASH">CASH</option>
+          </ErpSelect>
+        </ErpFormField>
+
+        <ErpFormField htmlFor="cb-bank-name" label="Bank Institution (optional)">
+          <ErpInput
+            id="cb-bank-name"
+            placeholder="Bank Institution (optional)"
+            value={bankName}
+            onChange={(e) => setBankName(e.target.value)}
+          />
+        </ErpFormField>
+
+        <ErpFormField htmlFor="cb-opening-bal" label="Opening Balance (IDR)">
+          <ErpInput
+            id="cb-opening-bal"
+            type="number"
+            min="0"
+            mono
+            value={openingBal}
+            onChange={(e) => setOpeningBal(e.target.value)}
+            placeholder="Opening Balance (IDR)"
+          />
+        </ErpFormField>
       </div>
-      <button
-        type="submit"
-        disabled={submitting}
-        className="mt-3 rounded-lg bg-accent px-4 py-2 text-xs font-semibold text-accent-ink"
-      >
+      <ErpButton type="submit" disabled={submitting} className="mt-4">
         Add Account
-      </button>
+      </ErpButton>
+      </ErpFormSectionCard>
     </form>
   );
 }

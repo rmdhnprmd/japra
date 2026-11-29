@@ -1,6 +1,13 @@
 "use client";
 
-import { Layers, Plus, Trash2 } from "lucide-react";
+import { Layers, Plus } from "lucide-react";
+import {
+  ErpButton,
+  ErpFormField,
+  ErpFormSectionCard,
+  ErpInput,
+} from "@/components/erp/shared/ErpFormPrimitives";
+import { ErpLineItemRowShell } from "@/components/erp/shared/ErpLineItemPrimitives";
 import { MAX_ALT_UOMS, type UomConversionRow } from "./productFormTypes";
 
 interface ProductUomEditorProps {
@@ -23,28 +30,23 @@ export function ProductUomEditor({
   const normalizedBase = baseUom.trim() || "Pcs";
 
   return (
-    <section className="rounded-2xl border border-line bg-surface p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
-        <div className="flex items-center gap-2">
-          <Layers className="size-4 text-accent" aria-hidden />
-          <div>
-            <h2 className="text-sm font-semibold text-ink">Multi-UoM Conversions (Optional)</h2>
-            <p className="text-[11px] text-muted">
-              Alternative packaging units (e.g. 1 Box = 12 {normalizedBase}). Max {MAX_ALT_UOMS} units.
-            </p>
-          </div>
-        </div>
-        <button
-          type="button"
+    <ErpFormSectionCard
+      icon={Layers}
+      title="Multi-UoM Conversions (Optional)"
+      description={`Alternative packaging units (e.g. 1 Box = 12 ${normalizedBase}). Max ${MAX_ALT_UOMS} units.`}
+      actions={
+        <ErpButton
+          variant="secondary"
+          size="sm"
           disabled={disabled || uoms.length >= MAX_ALT_UOMS}
           onClick={onAdd}
-          className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-line-strong bg-bg px-3 py-1.5 text-xs font-medium text-ink transition hover:border-accent hover:bg-surface-2 disabled:opacity-50"
+          className="min-h-8"
         >
           <Plus className="size-3.5" aria-hidden />
           <span>Add UoM</span>
-        </button>
-      </div>
-
+        </ErpButton>
+      }
+    >
       {uoms.length === 0 ? (
         <div className="mt-4 rounded-xl border border-dashed border-line bg-bg/50 p-4 text-center text-xs text-muted">
           No alternative units added. This product uses only base UoM{" "}
@@ -53,47 +55,49 @@ export function ProductUomEditor({
       ) : (
         <div className="mt-4 space-y-3">
           {uoms.map((row, idx) => (
-            <div key={row.key} className="rounded-xl border border-line bg-bg/60 p-3.5">
-              <div className="mb-2.5 flex items-center justify-between gap-2">
-                <span className="font-mono text-[11px] font-semibold text-accent">
-                  Alt UoM #{idx + 1}
-                  {row.uom_name.trim() && Number(row.conversion_to_base) > 0
-                    ? ` · 1 ${row.uom_name.trim()} = ${row.conversion_to_base} ${normalizedBase}`
-                    : ""}
-                </span>
-                <button
-                  type="button"
-                  disabled={disabled}
-                  onClick={() => onRemove(row.key)}
-                  aria-label={`Remove UoM row ${idx + 1}`}
-                  className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-muted transition hover:bg-danger-soft hover:text-danger-ink"
-                >
-                  <Trash2 className="size-3.5" aria-hidden />
-                  <span>Remove</span>
-                </button>
-              </div>
-
+            <ErpLineItemRowShell
+              key={row.key}
+              itemLabel={`Alt UoM #${idx + 1}${
+                row.uom_name.trim() && Number(row.conversion_to_base) > 0
+                  ? ` · 1 ${row.uom_name.trim()} = ${row.conversion_to_base} ${normalizedBase}`
+                  : ""
+              }`}
+              canRemove
+              disabled={disabled}
+              removeAriaLabel={`Remove UoM row ${idx + 1}`}
+              removeTitle="Remove UoM row"
+              onRemove={() => onRemove(row.key)}
+            >
               <div className="grid gap-3 sm:grid-cols-4">
-                <div>
-                  <label htmlFor={`${row.key}-name`} className="block text-[11px] font-medium text-muted">
-                    UoM Name *
-                  </label>
-                  <input
+                <ErpFormField
+                  htmlFor={`${row.key}-name`}
+                  label="UoM Name"
+                  required
+                  size="compact"
+                  labelTone="muted"
+                >
+                  <ErpInput
                     id={`${row.key}-name`}
+                    sizeVariant="compact"
                     autoComplete="off"
                     maxLength={30}
                     placeholder="Box / Carton"
                     value={row.uom_name}
                     onChange={(e) => onUpdate(row.key, { uom_name: e.target.value })}
-                    className="mt-1 w-full rounded-lg border border-line-strong bg-bg px-2.5 py-1.5 text-xs text-ink"
+                    className="text-xs"
                   />
-                </div>
-                <div>
-                  <label htmlFor={`${row.key}-conv`} className="block text-[11px] font-medium text-muted">
-                    Qty in {normalizedBase} *
-                  </label>
-                  <input
+                </ErpFormField>
+                <ErpFormField
+                  htmlFor={`${row.key}-conv`}
+                  label={`Qty in ${normalizedBase}`}
+                  required
+                  size="compact"
+                  labelTone="muted"
+                >
+                  <ErpInput
                     id={`${row.key}-conv`}
+                    sizeVariant="compact"
+                    mono
                     type="number"
                     min="0.0001"
                     step="any"
@@ -101,29 +105,37 @@ export function ProductUomEditor({
                     placeholder="12"
                     value={row.conversion_to_base}
                     onChange={(e) => onUpdate(row.key, { conversion_to_base: e.target.value })}
-                    className="mt-1 w-full rounded-lg border border-line-strong bg-bg px-2.5 py-1.5 font-mono text-xs text-ink"
+                    className="text-xs"
                   />
-                </div>
-                <div>
-                  <label htmlFor={`${row.key}-barcode`} className="block text-[11px] font-medium text-muted">
-                    UoM Barcode
-                  </label>
-                  <input
+                </ErpFormField>
+                <ErpFormField
+                  htmlFor={`${row.key}-barcode`}
+                  label="UoM Barcode"
+                  size="compact"
+                  labelTone="muted"
+                >
+                  <ErpInput
                     id={`${row.key}-barcode`}
+                    sizeVariant="compact"
+                    mono
                     autoComplete="off"
                     maxLength={100}
                     placeholder="Optional"
                     value={row.barcode}
                     onChange={(e) => onUpdate(row.key, { barcode: e.target.value })}
-                    className="mt-1 w-full rounded-lg border border-line-strong bg-bg px-2.5 py-1.5 font-mono text-xs text-ink"
+                    className="text-xs"
                   />
-                </div>
-                <div>
-                  <label htmlFor={`${row.key}-price`} className="block text-[11px] font-medium text-muted">
-                    Sell Price Override
-                  </label>
-                  <input
+                </ErpFormField>
+                <ErpFormField
+                  htmlFor={`${row.key}-price`}
+                  label="Sell Price Override"
+                  size="compact"
+                  labelTone="muted"
+                >
+                  <ErpInput
                     id={`${row.key}-price`}
+                    sizeVariant="compact"
+                    mono
                     type="number"
                     min="0"
                     step="100"
@@ -131,14 +143,14 @@ export function ProductUomEditor({
                     placeholder="Default"
                     value={row.sell_price_override}
                     onChange={(e) => onUpdate(row.key, { sell_price_override: e.target.value })}
-                    className="mt-1 w-full rounded-lg border border-line-strong bg-bg px-2.5 py-1.5 font-mono text-xs text-ink"
+                    className="text-xs"
                   />
-                </div>
+                </ErpFormField>
               </div>
-            </div>
+            </ErpLineItemRowShell>
           ))}
         </div>
       )}
-    </section>
+    </ErpFormSectionCard>
   );
 }

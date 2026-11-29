@@ -1,7 +1,7 @@
 "use client";
 
 import type { DeputyAssignmentListItemDto, MemberSummaryDto } from "@japra/api-contract";
-import { useTransition } from "react";
+import { useErpMutation } from "@/components/erp/shared/useErpMutation";
 import { createDeputyAssignment, revokeDeputyAssignment } from "@/lib/workspace/workspaceClient";
 import { AssignDeputyForm } from "./AssignDeputyForm";
 import { DeputyHistoryList } from "./DeputyHistoryList";
@@ -21,7 +21,9 @@ export function DeputyManagementTab({
   onError,
   onSuccess,
 }: DeputyManagementTabProps) {
-  const [isPending, startTransition] = useTransition();
+  const { submitting: isPending, runMutation } = useErpMutation(undefined, {
+    onBefore: onBeforeAction,
+  });
 
   const eligibleDeputies = members.filter(
     (m) =>
@@ -33,30 +35,18 @@ export function DeputyManagementTab({
   function handleAssignDeputy(
     payload: Parameters<typeof createDeputyAssignment>[0],
   ): Promise<boolean> {
-    onBeforeAction();
-    return new Promise((resolve) => {
-      startTransition(async () => {
-        const res = await createDeputyAssignment(payload);
-        if (!res.ok) {
-          onError(res.data, "Failed to assign deputy approver.");
-          resolve(false);
-          return;
-        }
-        await onSuccess("Deputy approver assigned.");
-        resolve(true);
-      });
+    return runMutation(() => createDeputyAssignment(payload), {
+      errorFallback: "Failed to assign deputy approver.",
+      onError: (res) => onError(res.data, "Failed to assign deputy approver."),
+      onSuccess: () => onSuccess("Deputy approver assigned."),
     });
   }
 
-  function handleRevokeDeputy(deputyId: string) {
-    onBeforeAction();
-    startTransition(async () => {
-      const res = await revokeDeputyAssignment(deputyId);
-      if (!res.ok) {
-        onError(res.data, "Failed to revoke deputy delegation.");
-        return;
-      }
-      await onSuccess("Deputy approver delegation revoked.");
+  async function handleRevokeDeputy(deputyId: string) {
+    await runMutation(() => revokeDeputyAssignment(deputyId), {
+      errorFallback: "Failed to revoke deputy delegation.",
+      onError: (res) => onError(res.data, "Failed to revoke deputy delegation."),
+      onSuccess: () => onSuccess("Deputy approver delegation revoked."),
     });
   }
 

@@ -2,6 +2,13 @@
 
 import type { CashBankAccountDto } from "@japra/api-contract";
 import { useState, type FormEvent } from "react";
+import {
+  ErpButton,
+  ErpFormField,
+  ErpFormSectionCard,
+  ErpInput,
+  ErpSelect,
+} from "@/components/erp/shared/ErpFormPrimitives";
 import { formatIdr } from "@/lib/workspace/formatters";
 import type { createBankReconciliation } from "@/lib/workspace/workspaceClient";
 
@@ -44,69 +51,85 @@ export function BankReconciliationFormCard({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="rounded-2xl border border-line bg-surface p-4">
-      <h2 className="text-sm font-semibold text-ink">Start Bank Reconciliation</h2>
-      <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
-        <select
-          required
-          value={recAccountId}
-          onChange={(e) => setRecAccountId(e.target.value)}
-          className="rounded-lg border border-line-strong bg-bg px-3 py-2 text-xs text-ink"
-        >
-          <option value="">Select Bank/Cash Account...</option>
-          {accounts.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.name} (Book: {formatIdr(a.balance)})
-            </option>
-          ))}
-        </select>
-        <input
-          type="date"
-          required
-          value={statementDate}
-          onChange={(e) => setStatementDate(e.target.value)}
-          className="rounded-lg border border-line-strong bg-bg px-3 py-2 text-xs text-ink"
-        />
-        <input
-          type="number"
-          required
-          value={endingBalance}
-          onChange={(e) => setEndingBalance(e.target.value)}
-          placeholder="Statement Ending Balance"
-          className="rounded-lg border border-line-strong bg-bg px-3 py-2 text-xs text-ink"
-        />
-        <input
-          required
-          value={lineDesc}
-          onChange={(e) => setLineDesc(e.target.value)}
-          placeholder="Statement line description"
-          className="rounded-lg border border-line-strong bg-bg px-3 py-2 text-xs text-ink"
-        />
-        <input
-          type="number"
-          min="1"
-          required
-          value={lineAmount}
-          onChange={(e) => setLineAmount(e.target.value)}
-          placeholder="Line amount"
-          className="rounded-lg border border-line-strong bg-bg px-3 py-2 text-xs text-ink"
-        />
-        <select
-          value={lineDir}
-          onChange={(e) => setLineDir(e.target.value as "DEBIT" | "CREDIT")}
-          className="rounded-lg border border-line-strong bg-bg px-3 py-2 text-xs text-ink"
-        >
-          <option value="DEBIT">DEBIT (Outflow / Fee)</option>
-          <option value="CREDIT">CREDIT (Inflow / Interest)</option>
-        </select>
+    <form onSubmit={handleSubmit}>
+      <ErpFormSectionCard title="Start Bank Reconciliation" headerBorder={false}>
+        <div className="grid gap-3 sm:grid-cols-2">
+        <ErpFormField htmlFor="bank-rec-account" label="Bank / Cash Account" required>
+          <ErpSelect
+            id="bank-rec-account"
+            required
+            value={recAccountId}
+            onChange={(e) => setRecAccountId(e.target.value)}
+          >
+            <option value="">Select Bank/Cash Account...</option>
+            {accounts.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name} (Book: {formatIdr(a.balance)})
+              </option>
+            ))}
+          </ErpSelect>
+        </ErpFormField>
+
+        <ErpFormField htmlFor="bank-rec-date" label="Statement Date" required>
+          <ErpInput
+            id="bank-rec-date"
+            type="date"
+            required
+            value={statementDate}
+            onChange={(e) => setStatementDate(e.target.value)}
+          />
+        </ErpFormField>
+
+        <ErpFormField htmlFor="bank-rec-ending" label="Statement Ending Balance" required>
+          <ErpInput
+            id="bank-rec-ending"
+            type="number"
+            required
+            mono
+            value={endingBalance}
+            onChange={(e) => setEndingBalance(e.target.value)}
+            placeholder="Statement Ending Balance"
+          />
+        </ErpFormField>
+
+        <ErpFormField htmlFor="bank-rec-desc" label="Statement Line Description" required>
+          <ErpInput
+            id="bank-rec-desc"
+            required
+            value={lineDesc}
+            onChange={(e) => setLineDesc(e.target.value)}
+            placeholder="Statement line description"
+          />
+        </ErpFormField>
+
+        <ErpFormField htmlFor="bank-rec-amount" label="Line Amount" required>
+          <ErpInput
+            id="bank-rec-amount"
+            type="number"
+            min="1"
+            required
+            mono
+            value={lineAmount}
+            onChange={(e) => setLineAmount(e.target.value)}
+            placeholder="Line amount"
+          />
+        </ErpFormField>
+
+        <ErpFormField htmlFor="bank-rec-dir" label="Direction">
+          <ErpSelect
+            id="bank-rec-dir"
+            value={lineDir}
+            onChange={(e) => setLineDir(e.target.value as "DEBIT" | "CREDIT")}
+          >
+            <option value="DEBIT">DEBIT (Outflow / Fee)</option>
+            <option value="CREDIT">CREDIT (Inflow / Interest)</option>
+          </ErpSelect>
+        </ErpFormField>
       </div>
-      <button
-        type="submit"
-        disabled={submitting}
-        className="mt-3 rounded-lg bg-ink px-4 py-2 text-xs font-semibold text-bg"
-      >
+      <ErpButton type="submit" variant="cta" disabled={submitting} className="mt-4">
         Create Statement Draft
-      </button>
+      </ErpButton>
+      </ErpFormSectionCard>
     </form>
   );
 }

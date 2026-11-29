@@ -3,6 +3,12 @@
 import type { ProductCategoryIconKey } from "@japra/api-contract";
 import { CategoryPresetIcon, PRODUCT_CATEGORY_PRESETS } from "@japra/ui/product";
 import type { FormEvent } from "react";
+import {
+  ErpButton,
+  ErpFormField,
+  ErpInput,
+} from "@/components/erp/shared/ErpFormPrimitives";
+import { ErpSelectableChip } from "@/components/erp/shared/ErpSelectableChip";
 
 interface ProductCategoryFormProps {
   name: string;
@@ -36,48 +42,56 @@ export function ProductCategoryForm({
           {editingId ? "Edit Category" : "New Category"}
         </h3>
         {editingId ? (
-          <button
-            type="button"
+          <ErpButton
+            variant="ghost"
+            size="xs"
             disabled={submitting}
             onClick={onCancelEdit}
-            className="text-[11px] font-medium text-muted hover:text-ink"
           >
             Cancel edit
-          </button>
+          </ErpButton>
         ) : null}
       </div>
 
       <div className="grid gap-3 sm:grid-cols-[1fr_100px]">
-        <div>
-          <label htmlFor="category-form-name" className="block text-[11px] font-medium text-muted">
-            Category Name *
-          </label>
-          <input
+        <ErpFormField
+          htmlFor="category-form-name"
+          label="Category Name"
+          required
+          size="compact"
+          labelTone="muted"
+        >
+          <ErpInput
             id="category-form-name"
             required
             maxLength={80}
             disabled={submitting}
+            sizeVariant="compact"
             placeholder="e.g., Minuman, Makanan, Retail"
             value={name}
             onChange={(e) => onChangeName(e.target.value)}
-            className="mt-1 w-full rounded-lg border border-line-strong bg-surface px-3 py-1.5 text-xs text-ink"
+            className="bg-surface text-xs"
           />
-        </div>
-        <div>
-          <label htmlFor="category-form-sort" className="block text-[11px] font-medium text-muted">
-            Sort Order
-          </label>
-          <input
+        </ErpFormField>
+        <ErpFormField
+          htmlFor="category-form-sort"
+          label="Sort Order"
+          size="compact"
+          labelTone="muted"
+        >
+          <ErpInput
             id="category-form-sort"
             type="number"
             min="0"
             max="9999"
             disabled={submitting}
+            mono
+            sizeVariant="compact"
             value={sortOrder}
             onChange={(e) => onChangeSortOrder(e.target.value)}
-            className="mt-1 w-full rounded-lg border border-line-strong bg-surface px-2.5 py-1.5 font-mono text-xs text-ink"
+            className="bg-surface text-xs"
           />
-        </div>
+        </ErpFormField>
       </div>
 
       <div>
@@ -88,16 +102,12 @@ export function ProductCategoryForm({
           {PRODUCT_CATEGORY_PRESETS.map((preset) => {
             const selected = preset.key === iconKey;
             return (
-              <button
+              <ErpSelectableChip
                 key={preset.key}
-                type="button"
+                variant="tile"
+                selected={selected}
                 disabled={submitting}
                 onClick={() => onChangeIconKey(preset.key)}
-                className={`flex items-center gap-1.5 rounded-lg border px-2 py-1.5 text-left text-[11px] font-medium transition ${
-                  selected
-                    ? "border-accent bg-accent/10 text-ink"
-                    : "border-line bg-surface text-muted hover:border-line-strong hover:text-ink"
-                }`}
               >
                 <span
                   className="flex size-6 shrink-0 items-center justify-center rounded-md"
@@ -106,20 +116,21 @@ export function ProductCategoryForm({
                   <CategoryPresetIcon iconKey={preset.key} className="size-3.5" />
                 </span>
                 <span className="truncate">{preset.labelEn}</span>
-              </button>
+              </ErpSelectableChip>
             );
           })}
         </div>
       </div>
 
       <div className="flex justify-end">
-        <button
+        <ErpButton
           type="submit"
+          size="sm"
           disabled={submitting || !name.trim()}
-          className="inline-flex min-h-8 items-center rounded-lg bg-accent px-3.5 py-1.5 text-xs font-semibold text-accent-ink transition hover:opacity-90 disabled:opacity-50"
+          className="min-h-8 px-3.5"
         >
           {submitting ? "Saving..." : editingId ? "Save Category" : "Add Category"}
-        </button>
+        </ErpButton>
       </div>
     </form>
   );

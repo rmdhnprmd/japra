@@ -3,6 +3,8 @@
 import type { ProductCategoryDto } from "@japra/api-contract";
 import { CategoryPresetIcon, getCategoryPreset } from "@japra/ui/product";
 import { Pencil, Trash2 } from "lucide-react";
+import { ErpButton } from "@/components/erp/shared/ErpFormPrimitives";
+import { ErpStatusBox } from "@/components/erp/shared/ErpStatusBox";
 
 interface ProductCategoryListProps {
   categories: ProductCategoryDto[];
@@ -27,9 +29,10 @@ export function ProductCategoryList({
         Existing Categories ({categories.length})
       </h3>
       {categories.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-line p-4 text-center text-xs text-muted">
-          No categories created yet. Add one above for Beverages, Food, or Retail.
-        </div>
+        <ErpStatusBox
+          variant="dashed"
+          message="No categories created yet. Add one above for Beverages, Food, or Retail."
+        />
       ) : (
         <div className="divide-y divide-line overflow-hidden rounded-xl border border-line">
           {categories.map((cat) => {
@@ -58,44 +61,48 @@ export function ProductCategoryList({
                 <div className="flex shrink-0 items-center gap-1.5">
                   {isConfirming ? (
                     <>
-                      <button
-                        type="button"
+                      <ErpButton
+                        variant="danger"
+                        size="sm"
                         disabled={submitting}
                         onClick={() => onConfirmDelete(cat.id)}
-                        className="rounded-md bg-danger px-2.5 py-1 text-[11px] font-semibold text-white"
+                        className="px-2.5 py-1 text-[11px]"
                       >
                         Confirm Delete
-                      </button>
-                      <button
-                        type="button"
+                      </ErpButton>
+                      <ErpButton
+                        variant="secondary"
+                        size="sm"
                         disabled={submitting}
                         onClick={() => onRequestDelete(null)}
-                        className="rounded-md border border-line px-2 py-1 text-[11px] text-muted"
+                        className="border-line bg-transparent px-2 py-1 text-[11px] text-muted"
                       >
                         Cancel
-                      </button>
+                      </ErpButton>
                     </>
                   ) : (
                     <>
-                      <button
-                        type="button"
+                      <ErpButton
+                        variant="secondary"
+                        size="sm"
                         disabled={submitting}
                         onClick={() => onEdit(cat)}
                         aria-label={`Edit ${cat.name}`}
-                        className="inline-flex items-center gap-1 rounded-lg border border-line px-2.5 py-1 text-[11px] font-medium text-ink hover:bg-surface-2"
+                        className="gap-1 border-line bg-transparent px-2.5 py-1 text-[11px]"
                       >
                         <Pencil className="size-3" aria-hidden />
                         <span>Edit</span>
-                      </button>
-                      <button
-                        type="button"
+                      </ErpButton>
+                      <ErpButton
+                        variant="secondary"
+                        size="sm"
                         disabled={submitting}
                         onClick={() => onRequestDelete(cat.id)}
                         aria-label={`Delete ${cat.name}`}
-                        className="inline-flex items-center gap-1 rounded-lg border border-line px-2 py-1 text-[11px] text-muted hover:border-danger-border hover:bg-danger-soft hover:text-danger-ink"
+                        className="gap-1 border-line bg-transparent px-2 py-1 text-[11px] text-muted hover:border-danger-border hover:bg-danger-soft hover:text-danger-ink"
                       >
                         <Trash2 className="size-3" aria-hidden />
-                      </button>
+                      </ErpButton>
                     </>
                   )}
                 </div>

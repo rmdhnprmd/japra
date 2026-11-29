@@ -1,7 +1,17 @@
 "use client";
 
 import { AlertTriangle, KeyRound } from "lucide-react";
-import { useState, useTransition } from "react";
+import { useState, type FormEvent } from "react";
+import { ErpCallout } from "@/components/erp/shared/ErpCallout";
+import {
+  ErpButton,
+  ErpFormField,
+  ErpFormSectionCard,
+  ErpInput,
+  ErpPinInput,
+} from "@/components/erp/shared/ErpFormPrimitives";
+import { InlineButtonTabBar } from "@/components/erp/shared/ErpInlineTabBar";
+import { useErpMutation } from "@/components/erp/shared/useErpMutation";
 import { formatDateTimeId } from "@/lib/workspace/formatters";
 import { updateProfileOnlinePin } from "@/lib/workspace/workspaceClient";
 
@@ -20,123 +30,128 @@ export function OnlinePinCard({
   onError,
   onSuccess,
 }: OnlinePinCardProps) {
-  const [isPending, startTransition] = useTransition();
+  const { submitting: isPending, runMutation } = useErpMutation(undefined, {
+    onBefore: onBeforeSubmit,
+  });
   const [pinMode, setPinMode] = useState<"change" | "reset">("change");
   const [currentOnlinePin, setCurrentOnlinePin] = useState("");
   const [onlinePinPassword, setOnlinePinPassword] = useState("");
   const [newOnlinePin, setNewOnlinePin] = useState("");
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    onBeforeSubmit();
-    startTransition(async () => {
-      const res = await updateProfileOnlinePin({
-        mode: pinMode,
-        current_pin: pinMode === "change" ? currentOnlinePin : undefined,
-        current_password: pinMode === "reset" ? onlinePinPassword : undefined,
-        new_online_pin: newOnlinePin,
-      });
-      if (!res.ok) {
-        onError(res.data, "Failed to update Tenant Admin Online PIN.");
-        return;
-      }
-      setCurrentOnlinePin("");
-      setOnlinePinPassword("");
-      setNewOnlinePin("");
-      await onSuccess(
-        pinMode === "reset"
-          ? "Reset Tenant Admin Online PIN. The 24-hour high-risk cooling period is now active."
-          : "Updated Tenant Admin Online PIN.",
-      );
-    });
+    await runMutation(
+      () =>
+        updateProfileOnlinePin({
+          mode: pinMode,
+          current_pin: pinMode === "change" ? currentOnlinePin : undefined,
+          current_password: pinMode === "reset" ? onlinePinPassword : undefined,
+          new_online_pin: newOnlinePin,
+        }),
+      {
+        errorFallback: "Failed to update Tenant Admin Online PIN.",
+        onError: (res) => onError(res.data, "Failed to update Tenant Admin Online PIN."),
+        onSuccess: async () => {
+          setCurrentOnlinePin("");
+          setOnlinePinPassword("");
+          setNewOnlinePin("");
+          await onSuccess(
+            pinMode === "reset"
+              ? "Reset Tenant Admin Online PIN. The 24-hour high-risk cooling period is now active."
+              : "Updated Tenant Admin Online PIN.",
+          );
+        },
+      },
+    );
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-3 rounded-2xl border border-line bg-surface p-5">
-      <h2 className="flex items-center gap-2 font-display text-sm font-semibold text-ink">
-        <KeyRound className="size-4 text-warning" aria-hidden />
-        <span>Tenant Admin Online PIN (6–8 Digits)</span>
-      </h2>
+    <form onSubmit={handleSubmit}>
+      <ErpFormSectionCard
+        icon={KeyRound}
+        iconClassName="text-warning"
+        title="Tenant Admin Online PIN (6–8 Digits)"
+        headerBorder={false}
+        className="space-y-3"
+      >
 
       {isPinCoolingActive ? (
-        <div className="flex items-start gap-2 rounded-xl border border-warning/40 bg-tint-peach p-3 text-xs text-[var(--tint-ink-peach)]">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+        <ErpCallout
+          tone="warning"
+          className="p-3"
+          icon={<AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />}
+        >
           <span>
             24-Hour High-Risk Cooling Period active until {formatDateTimeId(pinCoolingEndsAt)}.
           </span>
-        </div>
+        </ErpCallout>
       ) : null}
 
-      <div className="flex gap-2 text-xs">
-        <button
-          type="button"
-          onClick={() => setPinMode("change")}
-          className={`rounded-lg px-3 py-1.5 font-medium ${
-            pinMode === "change" ? "bg-accent-soft text-ink" : "bg-bg text-muted"
-          }`}
-        >
-          Change (No Cooling)
-        </button>
-        <button
-          type="button"
-          onClick={() => setPinMode("reset")}
-          className={`rounded-lg px-3 py-1.5 font-medium ${
-            pinMode === "reset" ? "bg-tint-peach text-[var(--tint-ink-peach)]" : "bg-bg text-muted"
-          }`}
-        >
-          Reset PIN (24h Cooling)
-        </button>
-      </div>
+      <InlineButtonTabBar<"change" | "reset">
+        ariaLabel="Online PIN update mode"
+        activeKey={pinMode}
+        onChange={setPinMode}
+        items={[
+          { key: "change", label: "Change (No Cooling)" },
+          { key: "reset", label: "Reset PIN (24h Cooling)" },
+        ]}
+      />
 
       {pinMode === "change" ? (
-        <div>
-          <label className="mb-1 block text-[11px] text-muted">Current Online PIN</label>
-          <input
-            type="password"
+        <ErpFormField
+          htmlFor="security-cur-online-pin"
+          label="Current Online PIN"
+          size="compact"
+          labelTone="muted"
+        >
+          <ErpPinInput
+            id="security-cur-online-pin"
             required
-            inputMode="numeric"
-            maxLength={8}
             value={currentOnlinePin}
-            onChange={(e) => setCurrentOnlinePin(e.target.value.replace(/\D/g, ""))}
-            className="w-full rounded-lg border border-line-strong bg-bg px-3 py-2 font-mono text-xs text-ink"
+            onValueChange={setCurrentOnlinePin}
           />
-        </div>
+        </ErpFormField>
       ) : (
-        <div>
-          <label className="mb-1 block text-[11px] text-muted">
-            Account Password (triggers 24-hour cooling period &amp; Auditor Email alert)
-          </label>
-          <input
+        <ErpFormField
+          htmlFor="security-reset-pin-password"
+          label="Account Password (triggers 24-hour cooling period & Auditor Email alert)"
+          size="compact"
+          labelTone="muted"
+        >
+          <ErpInput
+            id="security-reset-pin-password"
             type="password"
             required
             value={onlinePinPassword}
             onChange={(e) => setOnlinePinPassword(e.target.value)}
-            className="w-full rounded-lg border border-line-strong bg-bg px-3 py-2 text-xs text-ink"
           />
-        </div>
+        </ErpFormField>
       )}
 
-      <div>
-        <label className="mb-1 block text-[11px] text-muted">New Online PIN (6–8 digits)</label>
-        <input
-          type="password"
+      <ErpFormField
+        htmlFor="security-new-online-pin"
+        label="New Online PIN (6–8 digits)"
+        size="compact"
+        labelTone="muted"
+      >
+        <ErpPinInput
+          id="security-new-online-pin"
           required
-          inputMode="numeric"
-          maxLength={8}
           value={newOnlinePin}
-          onChange={(e) => setNewOnlinePin(e.target.value.replace(/\D/g, ""))}
+          onValueChange={setNewOnlinePin}
           placeholder="e.g. 739154"
-          className="w-full rounded-lg border border-line-strong bg-bg px-3 py-2 font-mono text-xs text-ink"
         />
-      </div>
+      </ErpFormField>
 
-      <button
+      <ErpButton
         type="submit"
+        variant="cta"
         disabled={isPending || newOnlinePin.length < 6}
-        className="inline-flex min-h-9 items-center rounded-lg bg-[var(--cta-bg)] px-4 text-xs font-semibold text-[var(--cta-ink)] disabled:opacity-50"
+        className="min-h-9"
       >
         {pinMode === "reset" ? "Reset PIN & Start 24h Cooling" : "Save New Online PIN"}
-      </button>
+      </ErpButton>
+      </ErpFormSectionCard>
     </form>
   );
 }

@@ -1,15 +1,22 @@
 "use client";
 
-import { AlertTriangle, Loader2, LogIn, RefreshCw } from "lucide-react";
-import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { resolveTopSystemBanners } from "@/lib/workspace/ddnsNav";
 import { ErpHeader } from "./ErpHeader";
+import { ErpShellActionsProvider } from "./ErpShellActionsContext";
+import {
+  ErpShellConflictState,
+  ErpShellLoadingState,
+  ErpShellUnavailableState,
+} from "./ErpShellStatusStates";
 import { ErpSidebar } from "./ErpSidebar";
-import { StructuredBlockBanner } from "./StructuredBlockBanner";
 import { useWorkspaceContext } from "./WorkspaceContextProvider";
 import { ErpCommandPalette } from "./header/ErpCommandPalette";
+import { TopSystemBannerBar } from "./header/TopSystemBannerBar";
+import { ErpMobileBottomNav } from "./mobile/ErpMobileBottomNav";
 import { useStoredPreference } from "./shared/useStoredPreference";
+import { useErpShellLayoutOffsets } from "./useErpShellLayoutOffsets";
 
 const SIDEBAR_COLLAPSED_STORAGE_KEY = "japra:erp:sidebar-collapsed";
 
@@ -39,8 +46,19 @@ export function ErpAppShell({ children }: { children: React.ReactNode }) {
     refreshContext,
     signOut,
   } = useWorkspaceContext();
+  const pathname = usePathname();
+  const hasContext = Boolean(context);
+  const {
+    scrollContainerRef,
+    mobileTopBarRef,
+    bannerRef,
+    mainRef,
+    isHeaderCompact,
+  } = useErpShellLayoutOffsets(hasContext, pathname);
+
   const [mobileOpen, setMobileOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [currentSearch, setCurrentSearch] = useState("");
   const [collapsedFlag, setCollapsedFlag] = useStoredPreference<"0" | "1">(
     SIDEBAR_COLLAPSED_STORAGE_KEY,
@@ -48,6 +66,21 @@ export function ErpAppShell({ children }: { children: React.ReactNode }) {
     parseCollapsed,
   );
   const sidebarCollapsed = collapsedFlag === "1";
+
+  const openCommandPalette = useCallback(() => setCommandOpen(true), []);
+  const shellActionsValue = useMemo(
+    () => ({ openCommandPalette, isHeaderCompact }),
+    [openCommandPalette, isHeaderCompact],
+  );
+
+  async function handleRefresh() {
+    setRefreshing(true);
+    try {
+      await refreshContext();
+    } finally {
+      setRefreshing(false);
+    }
+  }
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
@@ -60,113 +93,77 @@ export function ErpAppShell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
 
-  if (loading && !context) {
-    return (
-      <div className="flex min-h-svh items-center justify-center bg-bg text-ink">
-        <div className="flex flex-col items-center gap-3 rounded-2xl border border-line bg-surface px-8 py-6">
-          <Loader2 className="size-6 animate-spin text-accent" aria-hidden />
-          <p className="text-sm font-medium text-ink">Loading JapraERP Workspace...</p>
-          <p className="font-mono text-[11px] text-muted">Verifying tenant RLS &amp; RBAC context</p>
-        </div>
-      </div>
-    );
-  }
-
+  if (loading && !context) return <ErpShellLoadingState />;
   if (contextConflict) {
     return (
-      <div className="flex min-h-svh items-center justify-center bg-bg p-6 text-ink">
-        <div className="w-full max-w-lg space-y-4 rounded-2xl border border-line bg-surface p-6">
-          <StructuredBlockBanner payload={contextConflict} />
-          <div className="flex flex-wrap gap-2.5">
-            <Link
-              href="/login"
-              className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[var(--cta-bg)] px-4 text-xs font-semibold text-[var(--cta-ink)]"
-            >
-              <LogIn className="size-3.5" aria-hidden />
-              <span>Sign In Again</span>
-            </Link>
-            <button
-              type="button"
-              onClick={() => void refreshContext()}
-              className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-line-strong px-4 text-xs font-medium text-ink"
-            >
-              <RefreshCw className="size-3.5" aria-hidden />
-              <span>Retry</span>
-            </button>
-          </div>
-        </div>
-      </div>
+      <ErpShellConflictState
+        conflict={contextConflict}
+        onRefresh={() => void refreshContext()}
+      />
     );
   }
-
   if (!context) {
     return (
-      <div className="flex min-h-svh items-center justify-center bg-bg p-6 text-ink">
-        <div className="w-full max-w-md space-y-4 rounded-2xl border border-line bg-surface p-6 text-center">
-          <AlertTriangle className="mx-auto size-7 text-warning" aria-hidden />
-          <h1 className="font-display text-lg font-semibold text-ink">Workspace Session Unavailable</h1>
-          <p className="text-xs text-muted">
-            {errorMessage ?? "Sign in with your JapraERP account to open the workspace."}
-          </p>
-          <div className="flex justify-center gap-2.5 pt-2">
-            <Link
-              href="/login"
-              className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[var(--cta-bg)] px-4 text-xs font-semibold text-[var(--cta-ink)]"
-            >
-              <LogIn className="size-3.5" aria-hidden />
-              <span>Sign In</span>
-            </Link>
-            <button
-              type="button"
-              onClick={() => void refreshContext()}
-              className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-line-strong px-4 text-xs font-medium text-ink"
-            >
-              <RefreshCw className="size-3.5" aria-hidden />
-              <span>Reload</span>
-            </button>
-          </div>
-        </div>
-      </div>
+      <ErpShellUnavailableState
+        errorMessage={errorMessage}
+        onRefresh={() => void refreshContext()}
+      />
     );
   }
 
   return (
-    <div className="flex min-h-svh bg-bg text-ink">
-      <Suspense fallback={null}>
-        <SearchQueryBridge onSearchChange={setCurrentSearch} />
-      </Suspense>
-      <ErpSidebar
-        context={context}
-        selectedScope={selectedScope}
-        currentSearch={currentSearch}
-        onSelectScope={setSelectedScope}
-        onSignOut={() => void signOut()}
-        collapsed={sidebarCollapsed}
-        mobileOpen={mobileOpen}
-        onCloseMobile={() => setMobileOpen(false)}
-      />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <ErpHeader
+    <ErpShellActionsProvider value={shellActionsValue}>
+      <div className="flex min-h-svh bg-[var(--sidebar-bg)] text-ink lg:h-svh lg:overflow-hidden">
+        <Suspense fallback={null}>
+          <SearchQueryBridge onSearchChange={setCurrentSearch} />
+        </Suspense>
+        <ErpSidebar
           context={context}
           selectedScope={selectedScope}
           currentSearch={currentSearch}
-          sidebarCollapsed={sidebarCollapsed}
+          onSelectScope={setSelectedScope}
+          onOpenCommandPalette={openCommandPalette}
+          onRefresh={() => void handleRefresh()}
+          refreshing={refreshing}
+          onSignOut={() => void signOut()}
+          collapsed={sidebarCollapsed}
           onToggleSidebar={() => setCollapsedFlag(sidebarCollapsed ? "0" : "1")}
-          onOpenMobileMenu={() => setMobileOpen(true)}
-          onOpenCommandPalette={() => setCommandOpen(true)}
-          onRefresh={() => void refreshContext()}
+          mobileOpen={mobileOpen}
+          onCloseMobile={() => setMobileOpen(false)}
         />
-        <main className="flex-1 p-4 lg:p-6">
-          <div className="mx-auto w-full max-w-7xl">{children}</div>
-        </main>
+        <div
+          ref={scrollContainerRef}
+          className="relative flex min-w-0 flex-1 flex-col bg-surface [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:my-2.5 lg:mr-2.5 lg:h-[calc(100svh-1.25rem)] lg:overflow-y-auto lg:overflow-x-clip lg:rounded-[20px] lg:border lg:border-line lg:shadow-[var(--shadow-frame)]"
+        >
+          <div ref={mobileTopBarRef} className="sticky top-0 z-30 shrink-0 lg:contents">
+            <div ref={bannerRef} className="lg:sticky lg:top-0 lg:z-30 lg:shrink-0">
+              <TopSystemBannerBar banners={resolveTopSystemBanners(context)} />
+            </div>
+            <ErpHeader
+              context={context}
+              selectedScope={selectedScope}
+              currentSearch={currentSearch}
+              onOpenMobileMenu={() => setMobileOpen(true)}
+            />
+          </div>
+          <main ref={mainRef} className="flex-1 px-[var(--erp-frame-px)] pt-0 pb-24 lg:pb-7">
+            {children}
+          </main>
+        </div>
+        <ErpMobileBottomNav
+          context={context}
+          selectedScope={selectedScope}
+          mobileMenuOpen={mobileOpen}
+          onOpenMobileMenu={() => setMobileOpen(true)}
+        />
+        <ErpCommandPalette
+          open={commandOpen}
+          context={context}
+          selectedScope={selectedScope}
+          onSelectScope={setSelectedScope}
+          onClose={() => setCommandOpen(false)}
+        />
       </div>
-      <ErpCommandPalette
-        open={commandOpen}
-        context={context}
-        selectedScope={selectedScope}
-        onSelectScope={setSelectedScope}
-        onClose={() => setCommandOpen(false)}
-      />
-    </div>
+    </ErpShellActionsProvider>
   );
 }

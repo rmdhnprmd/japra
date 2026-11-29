@@ -3,10 +3,10 @@
 import type { ProductCategoryIconKey } from "@japra/api-contract";
 import { ProductThumbnail } from "@japra/ui/product";
 import { ImagePlus, Trash2, Upload } from "lucide-react";
-import { useId, useRef, useState, type ChangeEvent, type DragEvent } from "react";
-
-const MAX_BYTES = 2 * 1024 * 1024;
-const ALLOWED_MIME = new Set(["image/png", "image/jpeg", "image/jpg", "image/webp"]);
+import { useId, useRef, useState, type DragEvent } from "react";
+import { ErpButton } from "@/components/erp/shared/ErpFormPrimitives";
+import { ErpImageFileTrigger } from "@/components/erp/shared/ErpImageFileTrigger";
+import { readValidatedImageDataUrl } from "@/components/erp/shared/imageUploadUtils";
 
 interface ProductImageUploaderProps {
   imageDataUrl: string | null;
@@ -30,38 +30,22 @@ export function ProductImageUploader({
   const [dragging, setDragging] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
 
-  function processFile(file: File | undefined) {
+  async function processFile(file: File | undefined) {
     if (!file) return;
     setLocalError(null);
-
-    if (!ALLOWED_MIME.has(file.type)) {
-      setLocalError("Please choose a PNG, JPG, or WEBP image file.");
-      return;
+    try {
+      const dataUrl = await readValidatedImageDataUrl(file);
+      onChange(dataUrl);
+    } catch (err) {
+      setLocalError(err instanceof Error ? err.message : "Failed to read image file.");
     }
-    if (file.size > MAX_BYTES) {
-      setLocalError("Image exceeds the 2 MB upload limit.");
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        onChange(reader.result);
-      }
-    };
-    reader.readAsDataURL(file);
-  }
-
-  function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
-    processFile(e.target.files?.[0]);
-    e.target.value = "";
   }
 
   function handleDrop(e: DragEvent<HTMLDivElement>) {
     e.preventDefault();
     setDragging(false);
     if (disabled) return;
-    processFile(e.dataTransfer.files?.[0]);
+    void processFile(e.dataTransfer.files?.[0]);
   }
 
   return (
@@ -100,42 +84,37 @@ export function ProductImageUploader({
           </p>
 
           <div className="flex flex-wrap items-center gap-2">
-            <input
-              ref={inputRef}
+            <ErpImageFileTrigger
               id={inputId}
-              type="file"
-              accept="image/png,image/jpeg,image/webp"
+              inputRef={inputRef}
+              label={imageDataUrl ? "Replace Photo" : "Upload Photo"}
+              tone="surface"
               disabled={disabled}
-              onChange={handleFileChange}
-              className="sr-only"
+              className="text-xs"
+              icon={
+                imageDataUrl ? (
+                  <Upload className="size-3.5 text-muted" aria-hidden />
+                ) : (
+                  <ImagePlus className="size-3.5 text-accent" aria-hidden />
+                )
+              }
+              onFileSelect={processFile}
             />
-            <label
-              htmlFor={inputId}
-              className={`inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-3 text-xs font-medium text-ink transition hover:border-accent ${
-                disabled ? "pointer-events-none opacity-50" : ""
-              }`}
-            >
-              {imageDataUrl ? (
-                <Upload className="size-3.5 text-muted" aria-hidden />
-              ) : (
-                <ImagePlus className="size-3.5 text-accent" aria-hidden />
-              )}
-              <span>{imageDataUrl ? "Replace Photo" : "Upload Photo"}</span>
-            </label>
 
             {imageDataUrl ? (
-              <button
-                type="button"
+              <ErpButton
+                variant="danger"
+                size="sm"
                 disabled={disabled}
                 onClick={() => {
                   setLocalError(null);
                   onChange(null);
                 }}
-                className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-danger-border bg-danger-soft px-2.5 text-xs font-medium text-danger-ink transition hover:opacity-90 disabled:opacity-50"
+                className="px-2.5 text-xs font-medium"
               >
                 <Trash2 className="size-3.5" aria-hidden />
                 <span>Remove</span>
-              </button>
+              </ErpButton>
             ) : null}
           </div>
 

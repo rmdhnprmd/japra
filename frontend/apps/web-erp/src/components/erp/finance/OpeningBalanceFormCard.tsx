@@ -1,6 +1,13 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import {
+  ErpButton,
+  ErpFormField,
+  ErpFormSectionCard,
+  ErpInput,
+  ErpTextarea,
+} from "@/components/erp/shared/ErpFormPrimitives";
 import type { submitOpeningBalance } from "@/lib/workspace/workspaceClient";
 
 type OpeningBalanceInput = Omit<Parameters<typeof submitOpeningBalance>[0], "branch_id">;
@@ -48,63 +55,82 @@ export function OpeningBalanceFormCard({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="rounded-2xl border border-line bg-surface p-4">
-      <h2 className="text-sm font-semibold text-ink">
-        Opening Balances (CSV or Single Line -&gt; 3999)
-      </h2>
-      <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
-        <input
-          type="date"
-          required
-          value={postingDate}
-          onChange={(e) => setPostingDate(e.target.value)}
-          className="rounded-lg border border-line-strong bg-bg px-3 py-2 text-xs text-ink"
-        />
-        <input
-          value={obDescription}
-          onChange={(e) => setObDescription(e.target.value)}
-          placeholder="Description"
-          className="rounded-lg border border-line-strong bg-bg px-3 py-2 text-xs text-ink"
-        />
-        <input
-          value={obCoaCode}
-          onChange={(e) => setObCoaCode(e.target.value)}
-          placeholder="COA Code (e.g. 1101)"
-          className="rounded-lg border border-line-strong bg-bg px-3 py-2 text-xs text-ink"
-        />
+    <form onSubmit={handleSubmit}>
+      <ErpFormSectionCard title="Opening Balances (CSV or Single Line -> 3999)" headerBorder={false}>
+        <div className="grid gap-3 sm:grid-cols-2">
+        <ErpFormField htmlFor="ob-posting-date" label="Posting Date" required>
+          <ErpInput
+            id="ob-posting-date"
+            type="date"
+            required
+            value={postingDate}
+            onChange={(e) => setPostingDate(e.target.value)}
+          />
+        </ErpFormField>
+
+        <ErpFormField htmlFor="ob-description" label="Description">
+          <ErpInput
+            id="ob-description"
+            value={obDescription}
+            onChange={(e) => setObDescription(e.target.value)}
+            placeholder="Description"
+          />
+        </ErpFormField>
+
+        <ErpFormField htmlFor="ob-coa-code" label="COA Code">
+          <ErpInput
+            id="ob-coa-code"
+            mono
+            value={obCoaCode}
+            onChange={(e) => setObCoaCode(e.target.value)}
+            placeholder="COA Code (e.g. 1101)"
+          />
+        </ErpFormField>
+
         <div className="grid grid-cols-2 gap-2">
-          <input
-            type="number"
-            min="0"
-            value={obDebit}
-            onChange={(e) => setObDebit(e.target.value)}
-            placeholder="Debit"
-            className="rounded-lg border border-line-strong bg-bg px-2.5 py-2 text-xs text-ink"
-          />
-          <input
-            type="number"
-            min="0"
-            value={obCredit}
-            onChange={(e) => setObCredit(e.target.value)}
-            placeholder="Credit"
-            className="rounded-lg border border-line-strong bg-bg px-2.5 py-2 text-xs text-ink"
-          />
+          <ErpFormField htmlFor="ob-debit" label="Debit">
+            <ErpInput
+              id="ob-debit"
+              type="number"
+              min="0"
+              mono
+              value={obDebit}
+              onChange={(e) => setObDebit(e.target.value)}
+              placeholder="Debit"
+            />
+          </ErpFormField>
+          <ErpFormField htmlFor="ob-credit" label="Credit">
+            <ErpInput
+              id="ob-credit"
+              type="number"
+              min="0"
+              mono
+              value={obCredit}
+              onChange={(e) => setObCredit(e.target.value)}
+              placeholder="Credit"
+            />
+          </ErpFormField>
         </div>
-        <textarea
-          rows={2}
-          value={csvContent}
-          onChange={(e) => setCsvContent(e.target.value)}
-          placeholder={"Optional CSV: code,debit,credit,memo\n1101,5000000,0,Opening Cash"}
-          className="rounded-lg border border-line-strong bg-bg px-3 py-2 font-mono text-[11px] text-ink sm:col-span-2"
-        />
+
+        <ErpFormField
+          htmlFor="ob-csv-content"
+          label="Bulk CSV Rows (Optional)"
+          className="sm:col-span-2"
+        >
+          <ErpTextarea
+            id="ob-csv-content"
+            rows={2}
+            value={csvContent}
+            onChange={(e) => setCsvContent(e.target.value)}
+            placeholder={"Optional CSV: code,debit,credit,memo\n1101,5000000,0,Opening Cash"}
+            className="font-mono text-[11px]"
+          />
+        </ErpFormField>
       </div>
-      <button
-        type="submit"
-        disabled={submitting}
-        className="mt-3 rounded-lg bg-ink px-4 py-2 text-xs font-semibold text-bg disabled:opacity-50"
-      >
+      <ErpButton type="submit" variant="cta" disabled={submitting} className="mt-4">
         Submit Opening Balance to TA Approval
-      </button>
+      </ErpButton>
+      </ErpFormSectionCard>
     </form>
   );
 }

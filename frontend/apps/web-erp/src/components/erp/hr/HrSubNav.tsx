@@ -6,7 +6,6 @@ export function HrSubNav() {
   return (
     <DdnsModuleSubNav
       operationKey="hr"
-      variant="pills"
       ariaLabel="HR and Payroll sections"
     />
   );

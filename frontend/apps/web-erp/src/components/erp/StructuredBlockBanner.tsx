@@ -2,6 +2,8 @@
 
 import type { StructuredBlockPayload } from "@japra/api-contract";
 import { AlertTriangle, Info, RefreshCw, ShieldAlert } from "lucide-react";
+import { ErpCallout, type ErpCalloutTone } from "@/components/erp/shared/ErpCallout";
+import { formatEnumLabel } from "@/lib/workspace/formatters";
 
 interface StructuredBlockBannerProps {
   payload: StructuredBlockPayload;
@@ -9,14 +11,14 @@ interface StructuredBlockBannerProps {
 }
 
 export function StructuredBlockBanner({ payload, onDismiss }: StructuredBlockBannerProps) {
-  const toneClasses =
+  const tone: ErpCalloutTone =
     payload.response_category === "BLOCK"
-      ? "border-danger-border bg-danger-soft text-danger-ink"
+      ? "danger"
       : payload.response_category === "ESCALATE"
-        ? "border-warning/40 bg-tint-peach/80 text-[var(--tint-ink-peach)]"
+        ? "warning"
         : payload.response_category === "CONTEXT"
-          ? "border-accent/40 bg-tint-lavender/80 text-[var(--tint-ink-lavender)]"
-          : "border-positive/40 bg-tint-mint/80 text-[var(--tint-ink-mint)]";
+          ? "lavender"
+          : "success";
 
   const Icon =
     payload.response_category === "BLOCK"
@@ -28,24 +30,21 @@ export function StructuredBlockBanner({ payload, onDismiss }: StructuredBlockBan
           : Info;
 
   return (
-    <div
-      role="alert"
-      className={`rounded-xl border px-4 py-3 text-xs leading-relaxed ${toneClasses}`}
-    >
+    <ErpCallout tone={tone} role="alert" className="leading-relaxed">
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-start gap-2.5">
           <Icon className="mt-0.5 size-4 shrink-0" aria-hidden />
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="font-mono text-[11px] font-semibold tracking-tight">
-                {payload.rule_code}
+              <span className="text-[11px] font-semibold tracking-tight">
+                {formatEnumLabel(payload.rule_code)}
               </span>
-              <span className="rounded bg-[var(--banner-pill-bg)] px-1.5 py-0.5 font-mono text-[10px] uppercase">
-                {payload.response_category}
+              <span className="rounded bg-[var(--banner-pill-bg)] px-1.5 py-0.5 text-[10px] font-medium">
+                {formatEnumLabel(payload.response_category)}
               </span>
               {payload.next_step_actor !== "NONE" ? (
-                <span className="font-mono text-[10px] opacity-85">
-                  Next: {payload.next_step_actor}
+                <span className="text-[10px] opacity-85">
+                  Next: {formatEnumLabel(payload.next_step_actor)}
                 </span>
               ) : null}
             </div>
@@ -62,7 +61,7 @@ export function StructuredBlockBanner({ payload, onDismiss }: StructuredBlockBan
           </button>
         ) : null}
       </div>
-    </div>
+    </ErpCallout>
   );
 }
 

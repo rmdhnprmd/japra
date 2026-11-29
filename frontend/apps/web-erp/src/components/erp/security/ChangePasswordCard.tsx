@@ -1,7 +1,14 @@
 "use client";
 
 import { Lock } from "lucide-react";
-import { useState, useTransition } from "react";
+import { useState, type FormEvent } from "react";
+import {
+  ErpButton,
+  ErpFormField,
+  ErpFormSectionCard,
+  ErpInput,
+} from "@/components/erp/shared/ErpFormPrimitives";
+import { useErpMutation } from "@/components/erp/shared/useErpMutation";
 import { updateProfilePassword } from "@/lib/workspace/workspaceClient";
 
 interface ChangePasswordCardProps {
@@ -17,66 +24,77 @@ export function ChangePasswordCard({
   onError,
   onSuccess,
 }: ChangePasswordCardProps) {
-  const [isPending, startTransition] = useTransition();
+  const { submitting: isPending, runMutation } = useErpMutation(undefined, {
+    onBefore: onBeforeSubmit,
+  });
   const [curPassword, setCurPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    onBeforeSubmit();
-    startTransition(async () => {
-      const res = await updateProfilePassword({
-        current_password: curPassword,
-        new_password: newPassword,
-      });
-      if (!res.ok) {
-        onError(res.data, "Failed to update password.");
-        return;
-      }
-      setCurPassword("");
-      setNewPassword("");
-      await onSuccess("Updated account password.");
-    });
+    await runMutation(
+      () =>
+        updateProfilePassword({
+          current_password: curPassword,
+          new_password: newPassword,
+        }),
+      {
+        errorFallback: "Failed to update password.",
+        onError: (res) => onError(res.data, "Failed to update password."),
+        onSuccess: async () => {
+          setCurPassword("");
+          setNewPassword("");
+          await onSuccess("Updated account password.");
+        },
+      },
+    );
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-3 rounded-2xl border border-line bg-surface p-5">
-      <h2 className="flex items-center gap-2 font-display text-sm font-semibold text-ink">
-        <Lock className="size-4 text-accent" aria-hidden />
-        <span>Change Password</span>
-      </h2>
+    <form onSubmit={handleSubmit}>
+      <ErpFormSectionCard
+        icon={Lock}
+        title="Change Password"
+        headerBorder={false}
+        className="space-y-3"
+      >
       <p className="text-xs text-muted">
         {isTenantAdmin
           ? "Admin and Co-Admin passwords require at least 10 characters, including uppercase, lowercase, a number, and a symbol."
           : "Branch staff passwords require at least 8 alphanumeric characters (letters and numbers)."}
       </p>
-      <div>
-        <label className="mb-1 block text-[11px] text-muted">Current Password</label>
-        <input
+      <ErpFormField
+        htmlFor="security-cur-password"
+        label="Current Password"
+        size="compact"
+        labelTone="muted"
+      >
+        <ErpInput
+          id="security-cur-password"
           type="password"
           required
           value={curPassword}
           onChange={(e) => setCurPassword(e.target.value)}
-          className="w-full rounded-lg border border-line-strong bg-bg px-3 py-2 text-xs text-ink"
         />
-      </div>
-      <div>
-        <label className="mb-1 block text-[11px] text-muted">New Password</label>
-        <input
+      </ErpFormField>
+      <ErpFormField
+        htmlFor="security-new-password"
+        label="New Password"
+        size="compact"
+        labelTone="muted"
+      >
+        <ErpInput
+          id="security-new-password"
           type="password"
           required
           value={newPassword}
           onChange={(e) => setNewPassword(e.target.value)}
-          className="w-full rounded-lg border border-line-strong bg-bg px-3 py-2 text-xs text-ink"
         />
-      </div>
-      <button
-        type="submit"
-        disabled={isPending}
-        className="inline-flex min-h-9 items-center rounded-lg bg-[var(--cta-bg)] px-4 text-xs font-semibold text-[var(--cta-ink)] disabled:opacity-50"
-      >
+      </ErpFormField>
+      <ErpButton type="submit" variant="cta" disabled={isPending} className="min-h-9">
         Save Password
-      </button>
+      </ErpButton>
+      </ErpFormSectionCard>
     </form>
   );
 }

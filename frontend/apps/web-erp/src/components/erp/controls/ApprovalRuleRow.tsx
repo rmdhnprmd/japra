@@ -1,19 +1,17 @@
 "use client";
 
 import type { ControlsApprovalRuleDto } from "@japra/api-contract";
+import { ErpButton, ErpPinInput } from "@/components/erp/shared/ErpFormPrimitives";
 import { formatIdr } from "@/lib/workspace/formatters";
+import { RuleLimitCell, RuleSlaCell } from "./ApprovalRuleCells";
+import { formatTransactionLabel, type RuleDraft } from "./approvalRuleDraftUtils";
 
-export interface RuleDraft {
-  managerLimit: string;
-  hardCap: string;
-  branchSla: string;
-  taSla: string;
-  onlinePin: string;
-}
+export { buildDefaultRuleDraft, isRuleDraftDirty, type RuleDraft } from "./approvalRuleDraftUtils";
 
 interface ApprovalRuleRowProps {
   rule: ControlsApprovalRuleDto;
   draft: RuleDraft;
+  isDirty?: boolean;
   isPending: boolean;
   onChange: (patch: Partial<RuleDraft>) => void;
   onSave: () => void;
@@ -22,77 +20,70 @@ interface ApprovalRuleRowProps {
 export function ApprovalRuleRow({
   rule,
   draft,
+  isDirty = false,
   isPending,
   onChange,
   onSave,
 }: ApprovalRuleRowProps) {
+  const label = formatTransactionLabel(rule.transaction_type);
+
   return (
-    <tr className="align-middle">
-      <td className="py-3 pr-3">
-        <p className="font-mono text-xs font-semibold text-ink">{rule.transaction_type}</p>
-        <p className="text-[11px] text-muted">
+    <tr className={`align-middle transition-colors hover:bg-surface-2/45 ${isDirty ? "bg-accent/[0.03]" : ""}`}>
+      <td className="py-3.5 pl-4 pr-2.5">
+        <div className="flex items-center gap-2">
+          <p className="text-[13px] font-semibold text-ink">{label}</p>
+          {isDirty ? (
+            <span
+              className="size-1.5 shrink-0 rounded-full bg-accent"
+              title="Unsaved changes"
+              aria-label="Unsaved changes"
+            />
+          ) : null}
+        </div>
+        <p className="mt-0.5 text-[11px] tabular-nums text-muted">
           Current: {formatIdr(rule.manager_limit)} / {formatIdr(rule.hard_cap)}
         </p>
       </td>
-      <td className="px-3 py-3">
-        <input
-          type="number"
-          min={0}
-          step={500000}
-          value={draft.managerLimit}
-          onChange={(e) => onChange({ managerLimit: e.target.value })}
-          className="w-36 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 font-mono text-xs text-ink"
-        />
-      </td>
-      <td className="px-3 py-3">
-        <input
-          type="number"
-          min={0}
-          step={1000000}
-          value={draft.hardCap}
-          onChange={(e) => onChange({ hardCap: e.target.value })}
-          className="w-36 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 font-mono text-xs text-ink"
-        />
-      </td>
-      <td className="px-3 py-3">
-        <input
-          type="number"
-          min={1}
-          max={14}
-          value={draft.branchSla}
-          onChange={(e) => onChange({ branchSla: e.target.value })}
-          className="w-16 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 font-mono text-xs text-ink"
-        />
-      </td>
-      <td className="px-3 py-3">
-        <input
-          type="number"
-          min={1}
-          max={14}
-          value={draft.taSla}
-          onChange={(e) => onChange({ taSla: e.target.value })}
-          className="w-16 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 font-mono text-xs text-ink"
-        />
-      </td>
-      <td className="px-3 py-3">
-        <input
-          type="password"
-          inputMode="numeric"
+      <RuleLimitCell
+        ariaLabel={`${label} Manager Limit IDR`}
+        value={draft.managerLimit}
+        onChange={(value) => onChange({ managerLimit: value })}
+      />
+      <RuleLimitCell
+        ariaLabel={`${label} Hard Cap IDR`}
+        value={draft.hardCap}
+        onChange={(value) => onChange({ hardCap: value })}
+      />
+      <RuleSlaCell
+        ariaLabel={`${label} Branch SLA business days`}
+        value={draft.branchSla}
+        onChange={(value) => onChange({ branchSla: value })}
+      />
+      <RuleSlaCell
+        ariaLabel={`${label} TA SLA business days`}
+        value={draft.taSla}
+        onChange={(value) => onChange({ taSla: value })}
+      />
+      <td className="px-2.5 py-3.5">
+        <ErpPinInput
+          noMargin
+          aria-label={`${label} Online PIN`}
           placeholder="PIN if raised"
           value={draft.onlinePin}
-          onChange={(e) => onChange({ onlinePin: e.target.value })}
-          className="w-28 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 font-mono text-xs text-ink"
+          onValueChange={(onlinePin) => onChange({ onlinePin })}
+          className="h-9 w-[120px] bg-surface px-2.5 placeholder:text-muted/75 focus:ring-2 focus:ring-accent/15"
         />
       </td>
-      <td className="py-3 pl-3 text-right">
-        <button
-          type="button"
+      <td className="py-3.5 pl-2.5 pr-4 text-right">
+        <ErpButton
+          variant={isDirty ? "primary" : "secondary"}
+          size="sm"
           disabled={isPending}
           onClick={onSave}
-          className="inline-flex min-h-8 items-center rounded-lg bg-accent px-3 text-xs font-semibold text-accent-ink hover:opacity-90 disabled:opacity-50"
+          className="h-9 px-3.5 font-semibold"
         >
           Save
-        </button>
+        </ErpButton>
       </td>
     </tr>
   );

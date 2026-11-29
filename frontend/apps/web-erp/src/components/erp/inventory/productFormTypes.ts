@@ -80,6 +80,16 @@ export function buildInitialFormValues(
   };
 }
 
+export function createEmptyUomRow(prefix: string, index: number): UomConversionRow {
+  return {
+    key: `${prefix}-${index}`,
+    uom_name: "",
+    conversion_to_base: "12",
+    barcode: "",
+    sell_price_override: "",
+  };
+}
+
 export function buildInitialUomRows(product?: ProductDto | null): UomConversionRow[] {
   if (!product) return [];
   return product.uoms.map((u, idx) => ({

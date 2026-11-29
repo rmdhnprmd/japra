@@ -1,0 +1,56 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import { serializeDraftQuotationLines } from "@/components/erp/sales/salesLineUtils";
+import { useSalesDocumentDraft } from "@/components/erp/sales/useSalesDocumentDraft";
+import {
+  createSalesQuotation,
+  updateSalesQuotation,
+} from "@/lib/workspace/workspaceClient";
+
+function defaultValidUntilDate(): string {
+  return new Date(Date.now() + 7 * 86400_000).toISOString().slice(0, 10);
+}
+
+export function useCreateQuotationForm() {
+  const draft = useSalesDocumentDraft<"send">("draft");
+  const [validUntil, setValidUntil] = useState(() => defaultValidUntilDate());
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    draft.feedback.clearFeedback();
+
+    if (!draft.validateBaseDraft("quotation")) return;
+    if (!validUntil) {
+      draft.feedback.setErrorMessage("Specify a validity date.");
+      return;
+    }
+
+    await draft.executeDraftOrSubmit({
+      listHref: "/sales/quotations",
+      createFallbackError: "Failed to create draft quotation.",
+      createDocument: () =>
+        createSalesQuotation({
+          branch_id: draft.branchScope.effectiveBranchId,
+          customer_id: draft.customerId,
+          valid_until: validUntil,
+          notes: draft.notes.trim() || undefined,
+          lines: serializeDraftQuotationLines(draft.lines),
+        }),
+      submitDocument: (createdQuotation) =>
+        updateSalesQuotation(createdQuotation.id, { status: "SENT" }),
+      getDocumentNumber: (createdQuotation) => createdQuotation.quotation_number,
+      resolveActionRedirect: (createdQuotation, sendRes) => {
+        const targetMode = sendRes.ok ? "sent" : "send_failed";
+        return `/sales/quotations?created=${encodeURIComponent(createdQuotation.quotation_number)}&mode=${targetMode}`;
+      },
+    });
+  }
+
+  return {
+    ...draft,
+    validUntil,
+    setValidUntil,
+    handleSubmit,
+  };
+}

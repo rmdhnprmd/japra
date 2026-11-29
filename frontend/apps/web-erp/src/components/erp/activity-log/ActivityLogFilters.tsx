@@ -2,6 +2,9 @@
 
 import type { ActivityLogPageDto } from "@japra/api-contract";
 import { FileSearch, Filter } from "lucide-react";
+import { ErpFormField, ErpSelect } from "@/components/erp/shared/ErpFormPrimitives";
+import { ErpSearchInput } from "@/components/erp/shared/ErpSearchInput";
+import { formatEnumLabel } from "@/lib/workspace/formatters";
 
 interface ActivityLogFiltersProps {
   search: string;
@@ -23,57 +26,73 @@ export function ActivityLogFilters({
   onRuleCodeChange,
 }: ActivityLogFiltersProps) {
   return (
-    <div className="grid gap-3 rounded-2xl border border-line bg-surface p-4 md:grid-cols-4">
-      <div className="md:col-span-2">
-        <label className="mb-1 flex items-center gap-1 font-mono text-[10.5px] uppercase tracking-wider text-muted">
-          <FileSearch className="size-3" aria-hidden />
-          <span>Search event, actor, or metadata</span>
-        </label>
-        <input
-          type="search"
+    <div className="grid gap-3 rounded-2xl border border-line bg-surface p-4 md:grid-cols-4 md:items-end">
+      <ErpFormField
+        htmlFor="activity-log-search"
+        label={
+          <span className="inline-flex items-center gap-1 font-mono text-[10.5px] uppercase tracking-wider">
+            <FileSearch className="size-3" aria-hidden />
+            <span>Search event, actor, or metadata</span>
+          </span>
+        }
+        labelTone="muted"
+        className="md:col-span-2"
+      >
+        <ErpSearchInput
+          id="activity-log-search"
           value={search}
           onChange={(e) => onSearchChange(e.target.value)}
           placeholder="e.g., SINGLE_OWNER_OVERRIDE, APPROVAL, actor name..."
-          className="w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs text-ink outline-none focus:border-accent"
+          containerClassName="mt-1"
         />
-      </div>
+      </ErpFormField>
 
-      <div>
-        <label className="mb-1 flex items-center gap-1 font-mono text-[10.5px] uppercase tracking-wider text-muted">
-          <Filter className="size-3" aria-hidden />
-          <span>Event Type</span>
-        </label>
-        <select
+      <ErpFormField
+        htmlFor="activity-log-event-type"
+        label={
+          <span className="inline-flex items-center gap-1 font-mono text-[10.5px] uppercase tracking-wider">
+            <Filter className="size-3" aria-hidden />
+            <span>Event Type</span>
+          </span>
+        }
+        labelTone="muted"
+      >
+        <ErpSelect
+          id="activity-log-event-type"
           value={eventType}
           onChange={(e) => onEventTypeChange(e.target.value)}
-          className="w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs text-ink outline-none focus:border-accent"
         >
           <option value="">All Events</option>
           {facets.event_types.map((ev) => (
             <option key={ev} value={ev}>
-              {ev}
+              {formatEnumLabel(ev)}
             </option>
           ))}
-        </select>
-      </div>
+        </ErpSelect>
+      </ErpFormField>
 
-      <div>
-        <label className="mb-1 block font-mono text-[10.5px] uppercase tracking-wider text-muted">
-          SoD Rule Code
-        </label>
-        <select
+      <ErpFormField
+        htmlFor="activity-log-rule-code"
+        label={
+          <span className="font-mono text-[10.5px] uppercase tracking-wider">
+            SoD Rule Code
+          </span>
+        }
+        labelTone="muted"
+      >
+        <ErpSelect
+          id="activity-log-rule-code"
           value={ruleCode}
           onChange={(e) => onRuleCodeChange(e.target.value)}
-          className="w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs text-ink outline-none focus:border-accent"
         >
           <option value="">All Rule Codes</option>
           {facets.rule_codes.map((rc) => (
             <option key={rc} value={rc}>
-              {rc}
+              {formatEnumLabel(rc)}
             </option>
           ))}
-        </select>
-      </div>
+        </ErpSelect>
+      </ErpFormField>
     </div>
   );
 }

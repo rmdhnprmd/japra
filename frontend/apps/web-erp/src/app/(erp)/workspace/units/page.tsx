@@ -1,13 +1,22 @@
 "use client";
 
-import type { UnitsIndexResponseDto } from "@japra/api-contract";
-import { useCallback, useEffect, useState, useTransition } from "react";
+import type {
+  BranchSummaryDto,
+  BusinessUnitSummaryDto,
+  UnitsIndexResponseDto,
+} from "@japra/api-contract";
+import { useCallback, useState, useTransition } from "react";
 import { ErpFeedbackAlerts } from "@/components/erp/shared/ErpFeedbackAlerts";
+import { useOverlayTarget } from "@/components/erp/shared/ErpOverlay";
 import { ErpPageHeader } from "@/components/erp/shared/ErpPageHeader";
 import { ErpRouteGuard } from "@/components/erp/shared/ErpRouteGuard";
+import { useErpAsyncLoad } from "@/components/erp/shared/useErpAsyncLoad";
 import { useErpFeedback } from "@/components/erp/shared/useErpFeedback";
+import { CompanyBrandingCard } from "@/components/erp/units/CompanyBrandingCard";
 import { CreateBranchForm } from "@/components/erp/units/CreateBranchForm";
 import { CreateUnitForm } from "@/components/erp/units/CreateUnitForm";
+import { EditBranchModal } from "@/components/erp/units/EditBranchModal";
+import { EditBusinessUnitModal } from "@/components/erp/units/EditBusinessUnitModal";
 import { QuotaSummaryStrip } from "@/components/erp/units/QuotaSummaryStrip";
 import { UnitsTreeList } from "@/components/erp/units/UnitsTreeList";
 import { useWorkspaceContext } from "@/components/erp/WorkspaceContextProvider";
@@ -18,40 +27,29 @@ import {
 } from "@/lib/workspace/workspaceClient";
 
 function UnitsAndBranchesContent() {
-  const { refreshContext } = useWorkspaceContext();
+  const { context, refreshContext } = useWorkspaceContext();
   const feedback = useErpFeedback();
   const [data, setData] = useState<UnitsIndexResponseDto | null>(null);
-  const [loading, setLoading] = useState(true);
   const [isPending, startTransition] = useTransition();
+  const unitModal = useOverlayTarget<BusinessUnitSummaryDto>();
+  const branchModal = useOverlayTarget<BranchSummaryDto>();
 
   const { handleApiError } = feedback;
 
-  const loadData = useCallback(async () => {
-    const res = await fetchUnitsAndBranches();
-    if (res.ok) {
-      setData(res.data);
-    } else {
-      handleApiError(res.data, "Failed to load business units and branches.");
-    }
-    setLoading(false);
-  }, [handleApiError]);
-
-  useEffect(() => {
-    let active = true;
-    void (async () => {
+  const loadUnits = useCallback(
+    async (isCurrent: () => boolean) => {
       const res = await fetchUnitsAndBranches();
-      if (!active) return;
+      if (!isCurrent()) return;
       if (res.ok) {
         setData(res.data);
       } else {
         handleApiError(res.data, "Failed to load business units and branches.");
       }
-      setLoading(false);
-    })();
-    return () => {
-      active = false;
-    };
-  }, [handleApiError]);
+    },
+    [handleApiError],
+  );
+
+  const { loading, reload: loadData } = useErpAsyncLoad(loadUnits);
 
   function handleToggleUnitStatus(unitId: string, nextStatus: "ACTIVE" | "ARCHIVED") {
     feedback.clearFeedback();
@@ -82,13 +80,19 @@ function UnitsAndBranchesContent() {
   }
 
   const activeUnits = data?.business_units.filter((u) => u.status === "ACTIVE") ?? [];
+  const tenant = context?.tenant ?? null;
+  const brandingKey = `${tenant?.display_name ?? ""}:${tenant?.logo_updated_at ?? tenant?.logo_data_url ?? ""}`;
+
+  async function handleSavedFeedback(message: string) {
+    feedback.setNotice(message);
+    await Promise.all([loadData(), refreshContext()]);
+  }
 
   return (
     <div className="space-y-6">
       <ErpPageHeader
-        eyebrow="Workspace · Organization"
         title="Units & Branches"
-        description="Manage business units, physical branches, operational timezones (WIB/WITA/WIT), and subscription quotas."
+        description="Manage company branding, business units, branch addresses, operational timezones, and quotas."
       />
 
       <ErpFeedbackAlerts
@@ -98,6 +102,14 @@ function UnitsAndBranchesContent() {
         notice={feedback.notice}
       />
 
+      <CompanyBrandingCard
+        key={brandingKey}
+        tenant={tenant}
+        onBeforeSubmit={feedback.clearFeedback}
+        onError={feedback.handleApiError}
+        onSaved={handleSavedFeedback}
+      />
+
       {data?.quotas ? <QuotaSummaryStrip quotas={data.quotas} /> : null}
 
       <div className="grid gap-4 lg:grid-cols-2">
@@ -105,19 +117,13 @@ function UnitsAndBranchesContent() {
           quotas={data?.quotas}
           onBeforeSubmit={feedback.clearFeedback}
           onError={feedback.handleApiError}
-          onCreated={async () => {
-            feedback.setNotice("Created business unit.");
-            await Promise.all([loadData(), refreshContext()]);
-          }}
+          onCreated={() => handleSavedFeedback("Created business unit.")}
         />
         <CreateBranchForm
           activeUnits={activeUnits}
           onBeforeSubmit={feedback.clearFeedback}
           onError={feedback.handleApiError}
-          onCreated={async () => {
-            feedback.setNotice("Added branch.");
-            await Promise.all([loadData(), refreshContext()]);
-          }}
+          onCreated={() => handleSavedFeedback("Added branch.")}
         />
       </div>
 
@@ -125,9 +131,37 @@ function UnitsAndBranchesContent() {
         units={data?.business_units ?? []}
         loading={loading}
         isPending={isPending}
+        onEditUnit={unitModal.openWith}
+        onEditBranch={branchModal.openWith}
         onToggleUnitStatus={handleToggleUnitStatus}
         onToggleBranchStatus={handleToggleBranchStatus}
       />
+
+      {unitModal.target ? (
+        <EditBusinessUnitModal
+          key={unitModal.target.id}
+          unit={unitModal.target}
+          open={unitModal.open}
+          onClose={unitModal.close}
+          onExited={unitModal.clear}
+          onBeforeSubmit={feedback.clearFeedback}
+          onError={feedback.handleApiError}
+          onSaved={handleSavedFeedback}
+        />
+      ) : null}
+
+      {branchModal.target ? (
+        <EditBranchModal
+          key={branchModal.target.id}
+          branch={branchModal.target}
+          open={branchModal.open}
+          onClose={branchModal.close}
+          onExited={branchModal.clear}
+          onBeforeSubmit={feedback.clearFeedback}
+          onError={feedback.handleApiError}
+          onSaved={handleSavedFeedback}
+        />
+      ) : null}
     </div>
   );
 }

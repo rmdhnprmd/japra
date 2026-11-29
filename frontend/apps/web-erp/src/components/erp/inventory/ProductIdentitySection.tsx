@@ -2,6 +2,14 @@
 
 import type { ProductCategoryDto } from "@japra/api-contract";
 import { FolderPlus, Package } from "lucide-react";
+import {
+  ErpButton,
+  ErpFormField,
+  ErpFormSectionCard,
+  ErpInput,
+  ErpSelect,
+  ErpTextarea,
+} from "@/components/erp/shared/ErpFormPrimitives";
 import type { ProductFormValues } from "./productFormTypes";
 
 interface ProductIdentitySectionProps {
@@ -28,43 +36,32 @@ export function ProductIdentitySection({
   onChange,
 }: ProductIdentitySectionProps) {
   return (
-    <section className="rounded-2xl border border-line bg-surface p-5">
-      <div className="flex items-center gap-2 border-b border-line pb-3">
-        <Package className="size-4 text-accent" aria-hidden />
-        <div>
-          <h2 className="text-sm font-semibold text-ink">Product Identity &amp; Category</h2>
-          <p className="text-[11px] text-muted">
-            Set SKU, name, category, short description, and optional photo for POS cards.
-          </p>
-        </div>
-      </div>
-
+    <ErpFormSectionCard
+      icon={Package}
+      title="Product Identity & Category"
+      description="Set SKU, name, category, short description, and optional photo for POS cards."
+    >
       <div className="mt-4 grid gap-4 sm:grid-cols-2">
         {mode === "create" ? branchSlot : null}
 
-        <div>
-          <label htmlFor={`${idPrefix}-sku`} className="block text-xs font-medium text-ink">
-            SKU *
-          </label>
-          <input
+        <ErpFormField htmlFor={`${idPrefix}-sku`} label="SKU" required>
+          <ErpInput
             id={`${idPrefix}-sku`}
             name="sku"
             autoComplete="off"
             required
+            mono
             disabled={disabled || mode === "edit"}
             maxLength={80}
             placeholder="e.g., SKU-COFFEE-01"
             value={values.sku}
             onChange={(e) => onChange({ sku: e.target.value })}
-            className="mt-1.5 w-full rounded-lg border border-line-strong bg-bg px-3 py-2 font-mono text-xs uppercase text-ink disabled:opacity-60"
+            className="uppercase"
           />
-        </div>
+        </ErpFormField>
 
-        <div>
-          <label htmlFor={`${idPrefix}-name`} className="block text-xs font-medium text-ink">
-            Product Name *
-          </label>
-          <input
+        <ErpFormField htmlFor={`${idPrefix}-name`} label="Product Name" required>
+          <ErpInput
             id={`${idPrefix}-name`}
             name="name"
             autoComplete="off"
@@ -74,34 +71,33 @@ export function ProductIdentitySection({
             placeholder="e.g., Kopi Susu Gula Aren"
             value={values.name}
             onChange={(e) => onChange({ name: e.target.value })}
-            className="mt-1.5 w-full rounded-lg border border-line-strong bg-bg px-3 py-2 text-xs text-ink"
           />
-        </div>
+        </ErpFormField>
 
-        <div>
-          <div className="flex items-center justify-between gap-2">
-            <label htmlFor={`${idPrefix}-category`} className="block text-xs font-medium text-ink">
-              Category (Optional)
-            </label>
-            {onQuickCreateCategory ? (
-              <button
-                type="button"
+        <ErpFormField
+          htmlFor={`${idPrefix}-category`}
+          label="Category (Optional)"
+          labelAction={
+            onQuickCreateCategory ? (
+              <ErpButton
+                variant="ghost"
+                size="xs"
                 disabled={disabled}
                 onClick={onQuickCreateCategory}
-                className="inline-flex items-center gap-1 text-[11px] font-semibold text-accent hover:underline"
+                className="gap-1 px-1.5 font-semibold text-accent hover:bg-accent/10 hover:text-accent"
               >
                 <FolderPlus className="size-3" aria-hidden />
                 <span>+ New Category</span>
-              </button>
-            ) : null}
-          </div>
-          <select
+              </ErpButton>
+            ) : undefined
+          }
+        >
+          <ErpSelect
             id={`${idPrefix}-category`}
             name="category_id"
             disabled={disabled}
             value={values.categoryId}
             onChange={(e) => onChange({ categoryId: e.target.value })}
-            className="mt-1.5 w-full rounded-lg border border-line-strong bg-bg px-3 py-2 text-xs text-ink"
           >
             <option value="">Uncategorized</option>
             {categories.map((cat) => (
@@ -109,36 +105,34 @@ export function ProductIdentitySection({
                 {cat.name}
               </option>
             ))}
-          </select>
-        </div>
+          </ErpSelect>
+        </ErpFormField>
 
-        <div>
-          <label htmlFor={`${idPrefix}-barcode`} className="block text-xs font-medium text-ink">
-            Barcode (Optional)
-          </label>
-          <input
+        <ErpFormField htmlFor={`${idPrefix}-barcode`} label="Barcode (Optional)">
+          <ErpInput
             id={`${idPrefix}-barcode`}
             name="barcode"
             autoComplete="off"
+            mono
             disabled={disabled}
             maxLength={100}
             placeholder="EAN-13 / QR / internal barcode"
             value={values.barcode}
             onChange={(e) => onChange({ barcode: e.target.value })}
-            className="mt-1.5 w-full rounded-lg border border-line-strong bg-bg px-3 py-2 font-mono text-xs text-ink"
           />
-        </div>
+        </ErpFormField>
 
-        <div className="sm:col-span-2">
-          <div className="flex items-center justify-between">
-            <label htmlFor={`${idPrefix}-desc`} className="block text-xs font-medium text-ink">
-              Short Description (Optional)
-            </label>
+        <ErpFormField
+          htmlFor={`${idPrefix}-desc`}
+          label="Short Description (Optional)"
+          className="sm:col-span-2"
+          labelAction={
             <span className="font-mono text-[10.5px] text-muted">
               {values.shortDescription.length}/160
             </span>
-          </div>
-          <textarea
+          }
+        >
+          <ErpTextarea
             id={`${idPrefix}-desc`}
             name="short_description"
             rows={2}
@@ -147,12 +141,12 @@ export function ProductIdentitySection({
             placeholder="Displayed beneath product name on POS cards (e.g., Double espresso with palm sugar)"
             value={values.shortDescription}
             onChange={(e) => onChange({ shortDescription: e.target.value })}
-            className="mt-1.5 w-full resize-none rounded-lg border border-line-strong bg-bg px-3 py-2 text-xs text-ink"
+            className="resize-none"
           />
-        </div>
+        </ErpFormField>
 
         {imageSlot ? <div className="sm:col-span-2">{imageSlot}</div> : null}
       </div>
-    </section>
+    </ErpFormSectionCard>
   );
 }

@@ -2,14 +2,24 @@
 
 import type { BusinessUnitSummaryDto } from "@japra/api-contract";
 import { MapPin, Plus } from "lucide-react";
-import { useState, useTransition } from "react";
+import { type FormEvent, useState } from "react";
+import {
+  ErpButton,
+  ErpFormField,
+  ErpFormSectionCard,
+  ErpInput,
+  ErpSelect,
+} from "@/components/erp/shared/ErpFormPrimitives";
+import { useErpMutation } from "@/components/erp/shared/useErpMutation";
+import { formatEnumLabel } from "@/lib/workspace/formatters";
 import { createBranch } from "@/lib/workspace/workspaceClient";
-
-const TIMEZONES = [
-  { value: "Asia/Jakarta", label: "WIB — Asia/Jakarta" },
-  { value: "Asia/Makassar", label: "WITA — Asia/Makassar" },
-  { value: "Asia/Jayapura", label: "WIT — Asia/Jayapura" },
-];
+import {
+  BranchAddressField,
+  BranchNameField,
+  BranchPhoneField,
+  BranchTaxSchemeField,
+  BranchTimezoneField,
+} from "./BranchFormFields";
 
 interface CreateBranchFormProps {
   activeUnits: BusinessUnitSummaryDto[];
@@ -24,129 +34,123 @@ export function CreateBranchForm({
   onError,
   onCreated,
 }: CreateBranchFormProps) {
-  const [isPending, startTransition] = useTransition();
+  const { submitting: isPending, runMutation } = useErpMutation(undefined, {
+    onBefore: onBeforeSubmit,
+  });
   const [branchUnitId, setBranchUnitId] = useState("");
   const [branchCode, setBranchCode] = useState("");
   const [branchName, setBranchName] = useState("");
   const [branchTimezone, setBranchTimezone] = useState("Asia/Jakarta");
   const [branchTaxScheme, setBranchTaxScheme] = useState("PPN");
   const [branchAddress, setBranchAddress] = useState("");
+  const [branchPhone, setBranchPhone] = useState("");
 
   const effectiveUnitId = branchUnitId || activeUnits[0]?.id || "";
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    onBeforeSubmit();
-    startTransition(async () => {
-      const res = await createBranch({
-        business_unit_id: effectiveUnitId,
-        code: branchCode,
-        name: branchName,
-        timezone: branchTimezone,
-        tax_scheme: branchTaxScheme,
-        address: branchAddress || undefined,
-      });
-      if (!res.ok) {
-        onError(res.data, "Failed to add branch.");
-        return;
-      }
-      setBranchCode("");
-      setBranchName("");
-      setBranchAddress("");
-      await onCreated();
-    });
+    await runMutation(
+      () =>
+        createBranch({
+          business_unit_id: effectiveUnitId,
+          code: branchCode,
+          name: branchName,
+          timezone: branchTimezone,
+          tax_scheme: branchTaxScheme,
+          address: branchAddress.trim() || undefined,
+          phone_number: branchPhone.trim() || undefined,
+        }),
+      {
+        errorFallback: "Failed to add branch.",
+        onError: (res) => onError(res.data, "Failed to add branch."),
+        onSuccess: async () => {
+          setBranchCode("");
+          setBranchName("");
+          setBranchAddress("");
+          setBranchPhone("");
+          await onCreated();
+        },
+      },
+    );
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-3 rounded-2xl border border-line bg-surface p-5">
-      <h2 className="flex items-center gap-2 font-display text-sm font-semibold text-ink">
-        <MapPin className="size-4 text-accent" aria-hidden />
-        <span>Add New Branch</span>
-      </h2>
+    <form onSubmit={handleSubmit}>
+      <ErpFormSectionCard
+        icon={MapPin}
+        title="Add New Branch"
+        headerBorder={false}
+        className="space-y-3"
+      >
       <div className="grid gap-3 sm:grid-cols-2">
-        <div>
-          <label className="mb-1 block text-[11px] font-medium text-muted">Business Unit</label>
-          <select
+        <ErpFormField htmlFor="create-branch-unit" label="Business Unit" size="compact" labelTone="muted" required>
+          <ErpSelect
+            id="create-branch-unit"
             required
             value={effectiveUnitId}
             onChange={(e) => setBranchUnitId(e.target.value)}
-            className="w-full rounded-lg border border-line-strong bg-bg px-3 py-2 text-xs text-ink"
           >
             <option value="">Select a business unit...</option>
             {activeUnits.map((unit) => (
               <option key={unit.id} value={unit.id}>
-                {unit.name} ({unit.unit_type})
+                {unit.name} ({formatEnumLabel(unit.unit_type)})
               </option>
             ))}
-          </select>
-        </div>
-        <div>
-          <label className="mb-1 block text-[11px] font-medium text-muted">Branch Code</label>
-          <input
+          </ErpSelect>
+        </ErpFormField>
+
+        <ErpFormField htmlFor="create-branch-code" label="Branch Code" size="compact" labelTone="muted" required>
+          <ErpInput
+            id="create-branch-code"
             type="text"
             required
+            mono
             value={branchCode}
             onChange={(e) => setBranchCode(e.target.value.toUpperCase())}
             placeholder="JKT-02"
-            className="w-full rounded-lg border border-line-strong bg-bg px-3 py-2 font-mono text-xs text-ink"
           />
-        </div>
-        <div>
-          <label className="mb-1 block text-[11px] font-medium text-muted">Branch Name</label>
-          <input
-            type="text"
-            required
-            value={branchName}
-            onChange={(e) => setBranchName(e.target.value)}
-            placeholder="Kemang Branch"
-            className="w-full rounded-lg border border-line-strong bg-bg px-3 py-2 text-xs text-ink"
-          />
-        </div>
-        <div>
-          <label className="mb-1 block text-[11px] font-medium text-muted">Timezone</label>
-          <select
-            value={branchTimezone}
-            onChange={(e) => setBranchTimezone(e.target.value)}
-            className="w-full rounded-lg border border-line-strong bg-bg px-3 py-2 text-xs text-ink"
-          >
-            {TIMEZONES.map((tz) => (
-              <option key={tz.value} value={tz.value}>
-                {tz.label}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div>
-          <label className="mb-1 block text-[11px] font-medium text-muted">Tax Scheme</label>
-          <select
-            value={branchTaxScheme}
-            onChange={(e) => setBranchTaxScheme(e.target.value)}
-            className="w-full rounded-lg border border-line-strong bg-bg px-3 py-2 text-xs text-ink"
-          >
-            <option value="PPN">PPN</option>
-            <option value="PB1">PB1 (Restaurant/Hospitality)</option>
-            <option value="NONE">Tax-Exempt</option>
-          </select>
-        </div>
-        <div>
-          <label className="mb-1 block text-[11px] font-medium text-muted">Address (Optional)</label>
-          <input
-            type="text"
-            value={branchAddress}
-            onChange={(e) => setBranchAddress(e.target.value)}
-            placeholder="Jl. Kemang Raya No. 10"
-            className="w-full rounded-lg border border-line-strong bg-bg px-3 py-2 text-xs text-ink"
-          />
-        </div>
+        </ErpFormField>
+
+        <BranchNameField
+          id="create-branch-name"
+          value={branchName}
+          onChange={setBranchName}
+          placeholder="Kemang Branch"
+        />
+
+        <BranchTimezoneField
+          id="create-branch-tz"
+          value={branchTimezone}
+          onChange={setBranchTimezone}
+        />
+
+        <BranchTaxSchemeField
+          id="create-branch-tax"
+          value={branchTaxScheme}
+          onChange={setBranchTaxScheme}
+          labelMode="create"
+        />
+
+        <BranchAddressField
+          id="create-branch-address"
+          label="Address (Optional)"
+          value={branchAddress}
+          onChange={setBranchAddress}
+          placeholder="Jl. Kemang Raya No. 10"
+        />
+
+        <BranchPhoneField
+          id="create-branch-phone"
+          label="Phone Number (Optional)"
+          value={branchPhone}
+          onChange={setBranchPhone}
+        />
       </div>
-      <button
-        type="submit"
-        disabled={isPending || !effectiveUnitId}
-        className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[var(--cta-bg)] px-4 text-xs font-semibold text-[var(--cta-ink)] disabled:opacity-50"
-      >
+      <ErpButton type="submit" variant="cta" disabled={isPending || !effectiveUnitId}>
         <Plus className="size-3.5" aria-hidden />
         <span>Save Branch</span>
-      </button>
+      </ErpButton>
+      </ErpFormSectionCard>
     </form>
   );
 }
