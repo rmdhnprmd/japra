@@ -1,3 +1,12 @@
+export interface DashboardSalesTrendPointDto {
+  date: string;
+  label: string;
+  b2b_sales: number;
+  pos_sales: number;
+  total_sales: number;
+  orders_count: number;
+}
+
 export interface ExecutiveTaDashboardDto {
   view_mode: "EXECUTIVE_TA";
   analytics_connection: string;
@@ -45,6 +54,7 @@ export interface ExecutiveTaDashboardDto {
     on_time_approved: number;
     sla_compliance_pct: number;
   }>;
+  sales_trend_14d?: DashboardSalesTrendPointDto[];
   escalation_telemetry: {
     threshold_per_day: number;
     daily_counts_last_3_business_days: Array<{ date: string; count: number }>;
@@ -85,6 +95,7 @@ export interface BranchManagerDashboardDto {
     on_hand_qty: number;
     min_reorder_level: number;
   }>;
+  sales_trend_14d?: DashboardSalesTrendPointDto[];
 }
 
 export interface OperationalStaffDashboardDto {

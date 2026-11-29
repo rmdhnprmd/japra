@@ -2,11 +2,13 @@
 
 declare(strict_types=1);
 
+use App\Mail\SalesQuotationMail;
 use App\Services\Auth\TotpService;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 use Symfony\Component\Uid\Uuid;
 use Tests\Support\RlsAndSodTestHarness;
 
@@ -941,4 +943,156 @@ it('enforces 0-Override 3 Pre-Lock Guards, 0-Accountant Lock, 48h Reopen + Onlin
     login3B($this, $env['sales_email']);
     $salesDash = $this->withHeaders(['Host' => 'app.japra.com'])->getJson('https://app.japra.com/api/dashboard/summary')->assertStatus(200);
     expect(collect($salesDash->json('tasks'))->pluck('href')->contains('/sales/orders'))->toBeTrue();
+});
+
+it('generates PDF, emails, and creates signed WhatsApp links for Sales Quotations with audit trail', function (): void {
+    Mail::fake();
+    $env = bootstrapSprint3BWorkspace($this, 'sqshare');
+
+    login3B($this, $env['warehouse_email']);
+    $prodRes = $this->withHeaders(['Host' => 'app.japra.com', 'Idempotency-Key' => Uuid::v7()->toRfc4122()])
+        ->postJson('https://app.japra.com/api/inventory/products', [
+            'sku' => 'SQ-COF-01',
+            'name' => 'Kopi Arabica Gayo 1Kg',
+            'base_uom' => 'Pack',
+            'default_sell_price' => 150000,
+            'tax_rate' => 0.11,
+        ])->assertStatus(201);
+    $productId = (string) $prodRes->json('data.id');
+
+    login3B($this, $env['sales_email']);
+    $custWithoutEmail = $this->withHeaders(['Host' => 'app.japra.com', 'Idempotency-Key' => Uuid::v7()->toRfc4122()])
+        ->postJson('https://app.japra.com/api/sales/customers', [
+            'code' => 'CUST-NO-MAIL',
+            'name' => 'Warung Tanpa Email',
+        ])->assertStatus(201);
+    $custNoEmailId = (string) $custWithoutEmail->json('data.id');
+
+    $custWithContact = $this->withHeaders(['Host' => 'app.japra.com', 'Idempotency-Key' => Uuid::v7()->toRfc4122()])
+        ->postJson('https://app.japra.com/api/sales/customers', [
+            'code' => 'CUST-CONTACT',
+            'name' => 'Hotel Nusantara Sejahtera',
+            'contact_email' => 'procurement@hotelnusantara.test',
+            'phone_number' => '081234567890',
+        ])->assertStatus(201);
+    $custContactId = (string) $custWithContact->json('data.id');
+
+    // 1. Draft Quotation PDF carries DRAFT watermark, and sending email fails when customer has no email
+    $sq1Res = $this->withHeaders(['Host' => 'app.japra.com', 'Idempotency-Key' => Uuid::v7()->toRfc4122()])
+        ->postJson('https://app.japra.com/api/sales/quotations', [
+            'customer_id' => $custNoEmailId,
+            'valid_until' => now()->addDays(10)->toDateString(),
+            'lines' => [['product_id' => $productId, 'qty' => 2, 'unit_price' => 150000, 'tax_rate' => 0.11]],
+        ])->assertStatus(201);
+    $sq1Id = (string) $sq1Res->json('data.id');
+
+    $draftPdfRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->get("https://app.japra.com/api/sales/quotations/{$sq1Id}/pdf");
+    $draftPdfRes->assertStatus(200);
+    expect($draftPdfRes->headers->get('content-type'))->toContain('application/pdf');
+    expect($draftPdfRes->getContent())->toStartWith('%PDF-1.4');
+    expect($draftPdfRes->getContent())->toContain('DRAFT');
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson("https://app.japra.com/api/sales/quotations/{$sq1Id}/send-email")
+        ->assertStatus(422)
+        ->assertJsonPath('error', 'CUSTOMER_EMAIL_MISSING');
+
+    // Reject sq1 -> email and WhatsApp sharing blocked
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->patchJson("https://app.japra.com/api/sales/quotations/{$sq1Id}", [
+            'status' => 'REJECTED',
+            'rejection_reason' => 'Harga melebihi anggaran pelanggan.',
+        ])->assertStatus(200);
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson("https://app.japra.com/api/sales/quotations/{$sq1Id}/send-email", [
+            'recipient_email' => 'fallback@customer.test',
+        ])
+        ->assertStatus(422)
+        ->assertJsonPath('error', 'QUOTATION_NOT_SHAREABLE');
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson("https://app.japra.com/api/sales/quotations/{$sq1Id}/whatsapp-link")
+        ->assertStatus(422)
+        ->assertJsonPath('error', 'QUOTATION_NOT_SHAREABLE');
+
+    // 2. Emailing DRAFT quotation auto-promotes to SENT, attaches PDF, and records audit trail
+    $sq2Res = $this->withHeaders(['Host' => 'app.japra.com', 'Idempotency-Key' => Uuid::v7()->toRfc4122()])
+        ->postJson('https://app.japra.com/api/sales/quotations', [
+            'customer_id' => $custContactId,
+            'valid_until' => now()->addDays(14)->toDateString(),
+            'notes' => 'Pengiriman gratis untuk area Jabodetabek.',
+            'lines' => [['product_id' => $productId, 'qty' => 5, 'unit_price' => 140000, 'discount_amount' => 25000, 'tax_rate' => 0.11]],
+        ])->assertStatus(201);
+    $sq2Id = (string) $sq2Res->json('data.id');
+    $sq2Number = (string) $sq2Res->json('data.quotation_number');
+
+    $sendRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson("https://app.japra.com/api/sales/quotations/{$sq2Id}/send-email", [
+            'custom_message' => 'Terlampir penawaran harga resmi kami.',
+        ]);
+    $sendRes->assertStatus(200)
+        ->assertJsonPath('recipient_email', 'procurement@hotelnusantara.test')
+        ->assertJsonPath('data.status', 'SENT')
+        ->assertJsonPath('data.last_emailed_to', 'procurement@hotelnusantara.test')
+        ->assertJsonPath('data.customer_email', 'procurement@hotelnusantara.test');
+    expect($sendRes->json('data.last_emailed_at'))->not->toBeNull();
+
+    Mail::assertSent(SalesQuotationMail::class, function (SalesQuotationMail $mail) use ($sq2Number): bool {
+        return $mail->hasTo('procurement@hotelnusantara.test')
+            && $mail->quotation->quotation_number === $sq2Number
+            && count($mail->attachments()) === 1;
+    });
+
+    $emailAuditCount = DB::connection('pgsql_super_admin')->table('activity_logs')
+        ->where('tenant_id', $env['tenant_id'])
+        ->where('event_type', 'SALES_QUOTATION_EMAILED')
+        ->where('target_id', $sq2Id)
+        ->count();
+    expect($emailAuditCount)->toBe(1);
+
+    // 3. WhatsApp temporary signed link generation & unauthenticated PDF download + signature tamper guard
+    $waRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson("https://app.japra.com/api/sales/quotations/{$sq2Id}/whatsapp-link", [
+            'custom_message' => 'Mohon konfirmasi penawaran ini.',
+            'expires_in_days' => 7,
+        ]);
+    $waRes->assertStatus(200)
+        ->assertJsonPath('recipient_phone', '6281234567890')
+        ->assertJsonPath('filename', $sq2Number.'.pdf')
+        ->assertJsonPath('data.last_whatsapp_sent_to', '6281234567890');
+    expect($waRes->json('data.last_whatsapp_sent_at'))->not->toBeNull();
+
+    $signedPdfUrl = (string) $waRes->json('signed_pdf_url');
+    $whatsappUrl = (string) $waRes->json('whatsapp_url');
+    $messageText = (string) $waRes->json('message_text');
+
+    expect($signedPdfUrl)->toContain("/api/public/sales/quotations/{$sq2Id}/pdf");
+    expect($signedPdfUrl)->toContain('signature=');
+    expect($whatsappUrl)->toStartWith('https://wa.me/6281234567890?text=');
+    expect($messageText)->toContain($signedPdfUrl);
+
+    $waAuditCount = DB::connection('pgsql_super_admin')->table('activity_logs')
+        ->where('tenant_id', $env['tenant_id'])
+        ->where('event_type', 'SALES_QUOTATION_WHATSAPP_LINK_CREATED')
+        ->where('target_id', $sq2Id)
+        ->count();
+    expect($waAuditCount)->toBe(1);
+
+    $this->postJson('https://app.japra.com/api/auth/logout')->assertStatus(200);
+    $this->flushSession();
+
+    $publicPdfRes = $this->withHeaders(['Host' => 'app.japra.com'])->get($signedPdfUrl);
+    $publicPdfRes->assertStatus(200);
+    expect($publicPdfRes->headers->get('content-type'))->toContain('application/pdf');
+    expect($publicPdfRes->headers->get('content-disposition'))->toContain('inline;');
+    expect($publicPdfRes->getContent())->toStartWith('%PDF-1.4');
+    expect($publicPdfRes->getContent())->toContain($sq2Number);
+
+    $tamperedUrl = preg_replace('/signature=([0-9a-f]+)/i', 'signature=0000000000000000', $signedPdfUrl);
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->get((string) $tamperedUrl)
+        ->assertStatus(403)
+        ->assertJsonPath('error', 'INVALID_OR_EXPIRED_QUOTATION_LINK');
 });

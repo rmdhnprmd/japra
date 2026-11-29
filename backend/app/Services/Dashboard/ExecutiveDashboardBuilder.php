@@ -20,6 +20,7 @@ final class ExecutiveDashboardBuilder
         private readonly BusinessDaySlaCalculator $slaCalculator,
         private readonly RoleCombinationEvaluator $roleEvaluator,
         private readonly TenantContext $tenantContext,
+        private readonly SalesTrendAggregator $salesTrendAggregator,
     ) {}
 
     /**
@@ -259,6 +260,11 @@ final class ExecutiveDashboardBuilder
             'sod_warnings' => $sodWarnings,
             'top_branches' => $topBranches,
             'sla_compliance_matrix' => $slaByBranch,
+            'sales_trend_14d' => $this->salesTrendAggregator->build14DayTrend(
+                $tenant->id,
+                $branchFilter !== '' ? $branchFilter : null,
+                $tz,
+            ),
             'escalation_telemetry' => [
                 'threshold_per_day' => 15,
                 'daily_counts_last_3_business_days' => $escalationSeries,

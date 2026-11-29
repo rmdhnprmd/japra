@@ -575,10 +575,113 @@ it('serves Activity Log keyset pagination, #[StreamedRoute] CSV export with Basi
         ->assertStatus(403)
         ->assertJsonPath('rule_code', 'MODULE_NOT_IN_PLAN');
 
-    // Restore BUSINESS & check Executive TA Dashboard Summary
+    // Restore BUSINESS & check Executive TA Dashboard Summary + 14-day sales trend
     DB::connection('pgsql_super_admin')->table('tenants')
         ->where('id', $ctx['tenant_id'])
         ->update(['subscription_tier' => 'BUSINESS']);
+
+    // Add a second active branch plus posted B2B & POS sales to verify 14-day trend and branch isolation
+    $otherBranchId = Uuid::v7()->toRfc4122();
+    DB::connection('pgsql_super_admin')->table('branches')->insert([
+        'id' => $otherBranchId,
+        'tenant_id' => $ctx['tenant_id'],
+        'business_unit_id' => $ctx['unit_id'],
+        'code' => 'SUB-02',
+        'name' => 'Cabang Kedua',
+        'timezone' => 'Asia/Jakarta',
+        'status' => 'ACTIVE',
+    ]);
+
+    $customerId = Uuid::v7()->toRfc4122();
+    DB::connection('pgsql_super_admin')->table('customers')->insert([
+        'id' => $customerId,
+        'tenant_id' => $ctx['tenant_id'],
+        'code' => 'CUST-QA-01',
+        'name' => 'Pelanggan Trend',
+    ]);
+
+    $todayInTz = now()->setTimezone('Asia/Jakarta')->startOfDay();
+    $yesterdayUtc = $todayInTz->copy()->subDay()->addHours(10)->utc();
+    $todayUtc = $todayInTz->copy()->addHours(9)->utc();
+
+    DB::connection('pgsql_super_admin')->table('sales_invoices')->insert([
+        [
+            'id' => Uuid::v7()->toRfc4122(),
+            'tenant_id' => $ctx['tenant_id'],
+            'branch_id' => $ctx['branch_id'],
+            'customer_id' => $customerId,
+            'invoice_number' => 'INV-TREND-01',
+            'status' => 'ISSUED',
+            'total_amount' => 1250000,
+            'due_date' => now()->addDays(7)->toDateString(),
+            'created_by' => $ctx['user_id'],
+            'created_at' => $todayUtc,
+        ],
+        [
+            'id' => Uuid::v7()->toRfc4122(),
+            'tenant_id' => $ctx['tenant_id'],
+            'branch_id' => $otherBranchId,
+            'customer_id' => $customerId,
+            'invoice_number' => 'INV-TREND-02',
+            'status' => 'PAID',
+            'total_amount' => 750000,
+            'due_date' => now()->addDays(7)->toDateString(),
+            'created_by' => $ctx['user_id'],
+            'created_at' => $todayUtc,
+        ],
+        [
+            'id' => Uuid::v7()->toRfc4122(),
+            'tenant_id' => $ctx['tenant_id'],
+            'branch_id' => $ctx['branch_id'],
+            'customer_id' => $customerId,
+            'invoice_number' => 'INV-TREND-DRAFT',
+            'status' => 'DRAFT',
+            'total_amount' => 999999,
+            'due_date' => now()->addDays(7)->toDateString(),
+            'created_by' => $ctx['user_id'],
+            'created_at' => $todayUtc,
+        ],
+    ]);
+
+    $deviceId = Uuid::v7()->toRfc4122();
+    DB::connection('pgsql_super_admin')->table('pos_devices')->insert([
+        'id' => $deviceId,
+        'tenant_id' => $ctx['tenant_id'],
+        'branch_id' => $ctx['branch_id'],
+        'device_name' => 'POS Trend 01',
+        'device_fingerprint' => 'fp-trend-01',
+        'device_public_key' => 'pub-trend-01',
+        'public_key_thumbprint' => 'thumb-trend-01',
+        'token_expires_at' => now()->addDays(30),
+        'eoek_hash' => 'hash-trend-01',
+    ]);
+
+    $shiftId = Uuid::v7()->toRfc4122();
+    DB::connection('pgsql_super_admin')->table('pos_shifts')->insert([
+        'id' => $shiftId,
+        'tenant_id' => $ctx['tenant_id'],
+        'branch_id' => $ctx['branch_id'],
+        'device_id' => $deviceId,
+        'cashier_user_id' => $ctx['user_id'],
+        'client_generated_uuid' => Uuid::v7()->toRfc4122(),
+        'opened_at' => $yesterdayUtc,
+    ]);
+
+    DB::connection('pgsql_super_admin')->table('pos_orders')->insert([
+        'id' => Uuid::v7()->toRfc4122(),
+        'tenant_id' => $ctx['tenant_id'],
+        'branch_id' => $ctx['branch_id'],
+        'pos_shift_id' => $shiftId,
+        'device_id' => $deviceId,
+        'client_generated_uuid' => Uuid::v7()->toRfc4122(),
+        'receipt_number' => 'RCP-TREND-01',
+        'payment_method' => 'CASH',
+        'subtotal_amount' => 450000,
+        'total_amount' => 450000,
+        'status' => 'COMMITTED',
+        'transaction_timestamp' => $yesterdayUtc,
+        'posting_date' => $todayInTz->copy()->subDay()->toDateString(),
+    ]);
 
     $taDash = $this->withHeaders(['Host' => 'app.japra.com'])
         ->getJson('https://app.japra.com/api/dashboard/summary');
@@ -586,7 +689,15 @@ it('serves Activity Log keyset pagination, #[StreamedRoute] CSV export with Basi
         ->assertJsonPath('view_mode', 'EXECUTIVE_TA')
         ->assertJsonPath('kpis.single_owner_overrides_7d', 1);
 
-    // 3. Create Branch Manager -> check BM Dashboard zero payroll leakage & BRANCH_CONTEXT_MISMATCH guard
+    $taTrend = $taDash->json('sales_trend_14d');
+    expect($taTrend)->toBeArray()->toHaveCount(14)
+        ->and($taTrend[12]['date'])->toBe($todayInTz->copy()->subDay()->toDateString())
+        ->and((float) $taTrend[12]['pos_sales'])->toBe(450000.0)
+        ->and($taTrend[13]['date'])->toBe($todayInTz->toDateString())
+        ->and((float) $taTrend[13]['b2b_sales'])->toBe(2000000.0)
+        ->and((float) $taTrend[13]['total_sales'])->toBe(2000000.0);
+
+    // 3. Create Branch Manager -> check BM Dashboard zero payroll leakage, branch-scoped trend & BRANCH_CONTEXT_MISMATCH guard
     $rolesResp = $this->withHeaders(['Host' => 'app.japra.com'])->getJson('https://app.japra.com/api/workspace/roles');
     $bmRoleId = collect($rolesResp->json('roles'))->firstWhere('code', 'BRANCH_MANAGER')['id'];
 
@@ -613,10 +724,16 @@ it('serves Activity Log keyset pagination, #[StreamedRoute] CSV export with Basi
         ->assertJsonPath('view_mode', 'BRANCH_MANAGER')
         ->assertJsonPath('payroll_data_excluded', true);
 
+    $bmTrend = $bmDash->json('sales_trend_14d');
+    expect($bmTrend)->toBeArray()->toHaveCount(14)
+        ->and((float) $bmTrend[12]['pos_sales'])->toBe(450000.0)
+        ->and((float) $bmTrend[13]['b2b_sales'])->toBe(1250000.0)
+        ->and((float) $bmTrend[13]['total_sales'])->toBe(1250000.0);
+
     // Attempting to query another branch ID triggers 403 BRANCH_CONTEXT_MISMATCH
-    $otherBranchId = Uuid::v7()->toRfc4122();
+    $unassignedBranchId = Uuid::v7()->toRfc4122();
     $this->withHeaders(['Host' => 'app.japra.com'])
-        ->getJson("https://app.japra.com/api/dashboard/summary?branch_id={$otherBranchId}")
+        ->getJson("https://app.japra.com/api/dashboard/summary?branch_id={$unassignedBranchId}")
         ->assertStatus(403)
         ->assertJsonPath('rule_code', 'BRANCH_CONTEXT_MISMATCH');
 });

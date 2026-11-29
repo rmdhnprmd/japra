@@ -44,6 +44,8 @@ class Tenant extends Model
         'onboarding_step',
         'onboarding_completed_at',
         'trial_ends_at',
+        'logo_data_url',
+        'logo_updated_at',
     ];
 
     public function newUniqueId(): string
@@ -68,6 +70,7 @@ class Tenant extends Model
             'auditor_rotation_effective_at' => 'datetime',
             'onboarding_completed_at' => 'datetime',
             'trial_ends_at' => 'datetime',
+            'logo_updated_at' => 'datetime',
         ];
     }
 

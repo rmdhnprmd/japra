@@ -20,6 +20,8 @@ class UpdateBusinessUnitRequest extends FormRequest
     {
         return [
             'name' => ['sometimes', 'string', 'min:2', 'max:150'],
+            'brand_name' => ['nullable', 'string', 'max:150'],
+            'logo_data_url' => ['nullable', 'string', 'max:3200000'],
             'status' => ['sometimes', 'string', 'in:ACTIVE,ARCHIVED'],
         ];
     }

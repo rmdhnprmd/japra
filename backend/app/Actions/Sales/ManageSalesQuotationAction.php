@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Actions\Sales;
 
+use App\Mail\SalesQuotationMail;
 use App\Models\Branch;
 use App\Models\Customer;
 use App\Models\Product;
@@ -13,10 +14,15 @@ use App\Models\SalesQuotation;
 use App\Models\SalesQuotationLine;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Purchasing\WhatsappPhoneNormalizer;
 use App\Services\Sales\SalesDocumentSupportService;
+use App\Services\Sales\SalesQuotationPdfGenerator;
 use App\Services\SecurityAuditLogger;
 use App\Services\Shared\DocumentNumberGenerator;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\URL;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Uid\Uuid;
 
@@ -25,9 +31,16 @@ use Symfony\Component\Uid\Uuid;
  */
 final class ManageSalesQuotationAction
 {
+    /** @var list<string> */
+    public const array SHAREABLE_STATUSES = ['DRAFT', 'SENT', 'ACCEPTED'];
+
+    /** @var list<string> */
+    public const array PUBLIC_PDF_STATUSES = ['SENT', 'ACCEPTED'];
+
     public function __construct(
         private readonly DocumentNumberGenerator $numberGenerator,
         private readonly SalesDocumentSupportService $support,
+        private readonly SalesQuotationPdfGenerator $pdfGenerator,
         private readonly SecurityAuditLogger $auditLogger,
     ) {}
 
@@ -235,6 +248,260 @@ final class ManageSalesQuotationAction
             'quotation' => $sq->fresh(['branch', 'customer', 'creator', 'lines.product']),
             'sales_order' => $so,
         ];
+    }
+
+    /**
+     * @return array{ok: true, bytes: string, filename: string}
+     */
+    public function generatePdf(Tenant $tenant, SalesQuotation $sq): array
+    {
+        $safeNumber = preg_replace('/[^A-Za-z0-9._-]/', '-', $sq->quotation_number) ?: 'sales-quotation';
+
+        return [
+            'ok' => true,
+            'bytes' => $this->pdfGenerator->generate($tenant, $sq),
+            'filename' => $safeNumber.'.pdf',
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array{ok: true, quotation: SalesQuotation, recipient_email: string}|array{ok: false, status: int, error: string, message: string}
+     */
+    public function sendEmail(
+        Tenant $tenant,
+        User $actor,
+        SalesQuotation $sq,
+        array $data = [],
+        ?string $ipAddress = null,
+    ): array {
+        if (! in_array($sq->status, self::SHAREABLE_STATUSES, true)) {
+            return [
+                'ok' => false,
+                'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                'error' => 'QUOTATION_NOT_SHAREABLE',
+                'message' => "Quotation in status {$sq->status} cannot be emailed to customers.",
+            ];
+        }
+
+        $sq->loadMissing(['branch.businessUnit', 'customer', 'creator.roles', 'lines.product']);
+        $recipient = isset($data['recipient_email']) && is_string($data['recipient_email']) && trim($data['recipient_email']) !== ''
+            ? trim($data['recipient_email'])
+            : trim((string) ($sq->customer?->contact_email ?? ''));
+
+        if ($recipient === '') {
+            return [
+                'ok' => false,
+                'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                'error' => 'CUSTOMER_EMAIL_MISSING',
+                'message' => 'Customer email address is not configured. Provide a recipient email or update the customer profile.',
+            ];
+        }
+
+        $customMessage = isset($data['custom_message']) && is_string($data['custom_message']) && trim($data['custom_message']) !== ''
+            ? trim($data['custom_message'])
+            : null;
+
+        $sentAt = now();
+        DB::transaction(function () use ($tenant, $actor, $sq, $recipient, $sentAt, $customMessage, $ipAddress): void {
+            $updates = [
+                'last_emailed_at' => $sentAt,
+                'last_emailed_to' => $recipient,
+            ];
+            if ($sq->status === 'DRAFT') {
+                $updates['status'] = 'SENT';
+                if ($sq->sent_at === null) {
+                    $updates['sent_at'] = $sentAt;
+                }
+            }
+            $sq->forceFill($updates)->save();
+
+            $pdfBytes = $this->pdfGenerator->generate($tenant, $sq);
+            Mail::to($recipient)->send(new SalesQuotationMail($tenant, $sq, $pdfBytes, $customMessage));
+
+            $this->auditLogger->logTenantEvent(
+                tenantId: $tenant->id,
+                branchId: $sq->branch_id,
+                actorId: $actor->id,
+                eventType: 'SALES_QUOTATION_EMAILED',
+                targetType: 'sales_quotation',
+                targetId: $sq->id,
+                auditMetadata: [
+                    'quotation_number' => $sq->quotation_number,
+                    'recipient_email' => $recipient,
+                    'sent_at' => $sentAt->toIso8601String(),
+                    'has_custom_message' => $customMessage !== null,
+                ],
+                ipAddress: $ipAddress,
+            );
+        });
+
+        return [
+            'ok' => true,
+            'quotation' => $sq->fresh(['branch.businessUnit', 'customer', 'creator.roles', 'lines.product']),
+            'recipient_email' => $recipient,
+        ];
+    }
+
+    /**
+     * Generates a temporary-signed public PDF link and WhatsApp share URL (no paid WhatsApp API required).
+     *
+     * @param  array<string, mixed>  $data
+     * @return array{
+     *   ok: true,
+     *   quotation: SalesQuotation,
+     *   signed_pdf_url: string,
+     *   expires_at: string,
+     *   whatsapp_url: ?string,
+     *   message_text: string,
+     *   recipient_phone: ?string,
+     *   filename: string
+     * }|array{ok: false, status: int, error: string, message: string}
+     */
+    public function createWhatsappLink(
+        Tenant $tenant,
+        User $actor,
+        SalesQuotation $sq,
+        array $data = [],
+        ?string $ipAddress = null,
+    ): array {
+        if (! in_array($sq->status, self::SHAREABLE_STATUSES, true)) {
+            return [
+                'ok' => false,
+                'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                'error' => 'QUOTATION_NOT_SHAREABLE',
+                'message' => "Quotation in status {$sq->status} cannot be shared via WhatsApp.",
+            ];
+        }
+
+        $sq->loadMissing(['branch.businessUnit', 'customer', 'creator.roles', 'lines.product']);
+
+        $providedPhone = isset($data['recipient_phone']) && is_string($data['recipient_phone'])
+            ? trim($data['recipient_phone'])
+            : '';
+        $rawPhone = $providedPhone !== ''
+            ? $providedPhone
+            : trim((string) ($sq->customer?->phone_number ?? ''));
+
+        $normalizedPhone = null;
+        if ($rawPhone !== '') {
+            $normalizedPhone = WhatsappPhoneNormalizer::normalize($rawPhone);
+            if ($normalizedPhone === null) {
+                return [
+                    'ok' => false,
+                    'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                    'error' => 'INVALID_WHATSAPP_PHONE',
+                    'message' => 'Format nomor WhatsApp tidak valid. Gunakan format seperti 0812... atau +62812....',
+                ];
+            }
+        }
+
+        $customMessage = isset($data['custom_message']) && is_string($data['custom_message']) && trim($data['custom_message']) !== ''
+            ? trim($data['custom_message'])
+            : null;
+
+        $expiresInDays = max(1, min(30, (int) ($data['expires_in_days'] ?? 7)));
+        $now = now();
+        $expiresAt = $now->copy()->addDays($expiresInDays);
+
+        $signedPdfUrl = URL::temporarySignedRoute(
+            'public.sales.quotations.pdf',
+            $expiresAt,
+            [
+                'quotationId' => $sq->id,
+                'tenant' => $tenant->id,
+            ],
+        );
+
+        $messageText = $this->buildWhatsappShareMessage($tenant, $sq, $signedPdfUrl, $expiresAt, $customMessage);
+        $whatsappUrl = $normalizedPhone !== null
+            ? 'https://wa.me/'.$normalizedPhone.'?text='.rawurlencode($messageText)
+            : null;
+
+        DB::transaction(function () use ($tenant, $actor, $sq, $normalizedPhone, $now, $expiresAt, $customMessage, $ipAddress): void {
+            $updates = [];
+            if ($sq->status === 'DRAFT') {
+                $updates['status'] = 'SENT';
+                if ($sq->sent_at === null) {
+                    $updates['sent_at'] = $now;
+                }
+            }
+            if ($normalizedPhone !== null) {
+                $updates['last_whatsapp_sent_at'] = $now;
+                $updates['last_whatsapp_sent_to'] = $normalizedPhone;
+            }
+            if ($updates !== []) {
+                $sq->forceFill($updates)->save();
+            }
+
+            $this->auditLogger->logTenantEvent(
+                tenantId: $tenant->id,
+                branchId: $sq->branch_id,
+                actorId: $actor->id,
+                eventType: 'SALES_QUOTATION_WHATSAPP_LINK_CREATED',
+                targetType: 'sales_quotation',
+                targetId: $sq->id,
+                auditMetadata: [
+                    'quotation_number' => $sq->quotation_number,
+                    'recipient_phone' => $normalizedPhone,
+                    'expires_at' => $expiresAt->toIso8601String(),
+                    'created_at' => $now->toIso8601String(),
+                    'has_custom_message' => $customMessage !== null,
+                ],
+                ipAddress: $ipAddress,
+            );
+        });
+
+        return [
+            'ok' => true,
+            'quotation' => $sq->fresh(['branch.businessUnit', 'customer', 'creator.roles', 'lines.product']),
+            'signed_pdf_url' => $signedPdfUrl,
+            'expires_at' => $expiresAt->toIso8601String(),
+            'whatsapp_url' => $whatsappUrl,
+            'message_text' => $messageText,
+            'recipient_phone' => $normalizedPhone,
+            'filename' => $sq->quotation_number.'.pdf',
+        ];
+    }
+
+    private function buildWhatsappShareMessage(
+        Tenant $tenant,
+        SalesQuotation $sq,
+        string $signedPdfUrl,
+        Carbon $expiresAt,
+        ?string $customMessage,
+    ): string {
+        $company = $tenant->display_name ?: $tenant->legal_name ?: 'JapraERP';
+        $sender = implode(' - ', array_filter([$company, $sq->branch?->name]));
+        $customerName = $sq->customer?->name ?? 'Pelanggan';
+        $totalFormatted = 'Rp '.number_format((float) $sq->total_amount, 0, ',', '.');
+        $expiresLabel = $expiresAt->copy()->timezone('Asia/Jakarta')->format('d M Y');
+
+        $parts = [
+            "Halo *{$customerName}*,",
+            "Berikut penawaran harga resmi (Sales Quotation) dari *{$sender}*:",
+            '',
+            "No. Penawaran: *{$sq->quotation_number}*",
+            "Total Penawaran: *{$totalFormatted}*",
+        ];
+
+        if ($sq->valid_until) {
+            $parts[] = 'Berlaku Hingga: '.$sq->valid_until->format('d M Y');
+        }
+
+        $parts[] = '';
+        $parts[] = "Unduh / Lihat PDF Penawaran Resmi (berlaku s.d. {$expiresLabel}):";
+        $parts[] = $signedPdfUrl;
+
+        if ($customMessage !== null) {
+            $parts[] = '';
+            $parts[] = $customMessage;
+        }
+
+        $parts[] = '';
+        $parts[] = 'Silakan hubungi kami jika ada pertanyaan atau konfirmasi pemesanan. Terima kasih.';
+
+        return implode("\n", $parts);
     }
 
     /**

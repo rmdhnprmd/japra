@@ -203,8 +203,11 @@ class BranchController extends Controller
                 targetId: $branch->id,
                 auditMetadata: [
                     'code' => $branch->code,
+                    'name' => $branch->name,
                     'status' => $branch->status,
                     'timezone' => $branch->timezone,
+                    'has_address' => filled($branch->address),
+                    'has_phone' => filled($branch->phone_number),
                 ],
                 ipAddress: $request->ip(),
             );

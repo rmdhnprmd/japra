@@ -20,6 +20,7 @@ use App\Services\Auth\HandoffTicketService;
 use App\Services\Auth\TenantSessionService;
 use App\Services\Pos\PosBackupEnvelopeService;
 use App\Services\Pos\PosDeviceAuthService;
+use App\Services\Workspace\BrandIdentityResolver;
 use App\Services\Workspace\WorkspaceQuotaService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -38,6 +39,7 @@ final class PosTerminalSessionAction
         private readonly PosDeviceAuthService $deviceAuth,
         private readonly PosBackupEnvelopeService $backupEnvelope,
         private readonly WorkspaceQuotaService $quotaService,
+        private readonly BrandIdentityResolver $brandResolver,
     ) {}
 
     /**
@@ -160,7 +162,8 @@ final class PosTerminalSessionAction
     public function bootstrap(Tenant $tenant, User $actor, PosDevice $device): array
     {
         $actor->loadMissing('roles');
-        $branch = Branch::query()->where('tenant_id', $tenant->id)->findOrFail($device->branch_id);
+        $branch = Branch::query()->where('tenant_id', $tenant->id)->with('businessUnit')->findOrFail($device->branch_id);
+        $brand = $this->brandResolver->resolve($tenant, $branch->businessUnit, $branch);
 
         $products = Product::query()
             ->where('tenant_id', $tenant->id)
@@ -301,7 +304,9 @@ final class PosTerminalSessionAction
             'tenant' => [
                 'id' => $tenant->id,
                 'slug' => $tenant->slug,
+                'legal_name' => $tenant->legal_name,
                 'display_name' => $tenant->display_name,
+                'logo_data_url' => $tenant->logo_data_url,
                 'status' => $tenant->status,
                 'subscription_tier' => $tenant->subscription_tier,
             ],
@@ -309,6 +314,10 @@ final class PosTerminalSessionAction
                 'id' => $branch->id,
                 'code' => $branch->code,
                 'name' => $branch->name,
+                'address' => $branch->address,
+                'phone_number' => $branch->phone_number,
+                'brand_name' => $brand['brand_name'],
+                'logo_data_url' => $brand['logo_data_url'],
                 'timezone' => $branch->timezone,
                 'tax_scheme' => $branch->tax_scheme,
                 'tax_rate' => $branch->tax_scheme === 'PB1' ? 0.10 : ($branch->tax_scheme === 'PPN' ? 0.11 : 0.0),

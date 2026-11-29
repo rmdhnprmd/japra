@@ -34,6 +34,9 @@ class BusinessUnitResource extends JsonResource
         return [
             'id' => $unit->id,
             'name' => $unit->name,
+            'brand_name' => $unit->brand_name,
+            'logo_data_url' => $unit->logo_data_url,
+            'logo_updated_at' => $unit->logo_updated_at?->toIso8601String(),
             'unit_type' => $unit->unit_type,
             'status' => $unit->status,
             'created_at' => $unit->created_at?->toIso8601String(),

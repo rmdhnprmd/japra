@@ -35,6 +35,8 @@ export interface WorkspaceContextDto {
       business_unit_id: string;
       code: string;
       name: string;
+      address?: string | null;
+      phone_number?: string | null;
       timezone: string;
       active_modules: string[];
     } | null;
@@ -44,6 +46,8 @@ export interface WorkspaceContextDto {
     id: string;
     legal_name: string;
     display_name: string;
+    logo_data_url?: string | null;
+    logo_updated_at?: string | null;
     slug: string;
     entity_type: EntityType;
     sod_profile: SodProfile;

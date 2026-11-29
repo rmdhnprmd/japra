@@ -39,5 +39,28 @@ final class SharedRules
             'role_codes.*' => ['string', 'max:60'],
         ];
     }
+
+    /**
+     * @return array<string, list<string>>
+     */
+    public static function documentEmail(): array
+    {
+        return [
+            'recipient_email' => ['nullable', 'email:rfc', 'max:255'],
+            'custom_message' => ['nullable', 'string', 'max:2000'],
+        ];
+    }
+
+    /**
+     * @return array<string, list<string>>
+     */
+    public static function whatsappLink(): array
+    {
+        return [
+            'recipient_phone' => ['nullable', 'string', 'min:8', 'max:30'],
+            'custom_message' => ['nullable', 'string', 'max:1500'],
+            'expires_in_days' => ['nullable', 'integer', 'min:1', 'max:30'],
+        ];
+    }
 }
 

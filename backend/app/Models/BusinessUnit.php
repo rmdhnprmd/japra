@@ -22,13 +22,26 @@ class BusinessUnit extends Model
         'id',
         'tenant_id',
         'name',
+        'brand_name',
         'unit_type',
         'status',
+        'logo_data_url',
+        'logo_updated_at',
     ];
 
     public function newUniqueId(): string
     {
         return Uuid::v7()->toRfc4122();
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'logo_updated_at' => 'datetime',
+        ];
     }
 
     public function tenant(): BelongsTo

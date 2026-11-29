@@ -37,6 +37,9 @@ export interface BranchSummaryDto {
 export interface BusinessUnitSummaryDto {
   id: string;
   name: string;
+  brand_name?: string | null;
+  logo_data_url?: string | null;
+  logo_updated_at?: string | null;
   unit_type: BusinessUnitType;
   status: "ACTIVE" | "ARCHIVED";
   created_at?: string | null;

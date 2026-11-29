@@ -13,6 +13,7 @@ use App\Models\Branch;
 use App\Models\BusinessUnit;
 use App\Services\SecurityAuditLogger;
 use App\Services\Sod\SodRuleEngine;
+use App\Services\Workspace\CompanyLogoService;
 use App\Services\Workspace\WorkspaceQuotaService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -29,6 +30,7 @@ class BusinessUnitController extends Controller
         private readonly WorkspaceQuotaService $quotaService,
         private readonly SodRuleEngine $sodEngine,
         private readonly SecurityAuditLogger $auditLogger,
+        private readonly CompanyLogoService $logoService,
     ) {}
 
     #[RequiresPrimaryRead]
@@ -167,7 +169,37 @@ class BusinessUnitController extends Controller
             }
         }
 
-        DB::transaction(function () use ($tenant, $user, $unit, $validated, $isArchiving, $request): void {
+        if (array_key_exists('brand_name', $validated)) {
+            $trimmedBrand = trim((string) ($validated['brand_name'] ?? ''));
+            $unit->brand_name = $trimmedBrand !== '' ? $trimmedBrand : null;
+        }
+
+        $logoChanged = false;
+        if (array_key_exists('logo_data_url', $validated)) {
+            $rawLogo = $validated['logo_data_url'];
+            $trimmedLogo = $rawLogo !== null ? trim((string) $rawLogo) : '';
+
+            if ($trimmedLogo === '') {
+                $logoChanged = $unit->logo_data_url !== null;
+                $unit->logo_data_url = null;
+                $unit->logo_updated_at = null;
+            } elseif ($trimmedLogo !== $unit->logo_data_url) {
+                $normalized = $this->logoService->normalizeLogoDataUrl($trimmedLogo);
+                if ($normalized === null) {
+                    return response()->json([
+                        'status' => 'error',
+                        'code' => 'INVALID_LOGO_IMAGE',
+                        'message' => 'Logo must be a valid PNG, JPEG, or WEBP image (max 2 MB, at least 16x16px).',
+                    ], Response::HTTP_UNPROCESSABLE_ENTITY);
+                }
+
+                $unit->logo_data_url = $normalized;
+                $unit->logo_updated_at = now();
+                $logoChanged = true;
+            }
+        }
+
+        DB::transaction(function () use ($tenant, $user, $unit, $validated, $isArchiving, $logoChanged, $request): void {
             if ($isArchiving) {
                 Branch::where('tenant_id', $tenant->id)
                     ->where('business_unit_id', $unit->id)
@@ -190,13 +222,16 @@ class BusinessUnitController extends Controller
                 auditMetadata: [
                     'name' => $unit->name,
                     'status' => $unit->status,
+                    'brand_name' => $unit->brand_name,
+                    'has_logo' => $unit->logo_data_url !== null,
+                    'logo_updated' => $logoChanged,
                 ],
                 ipAddress: $request->ip(),
             );
         });
 
         return response()->json([
-            'business_unit' => $unit->fresh('branches'),
+            'business_unit' => (new BusinessUnitResource($unit->fresh('branches')))->resolve($request),
             'quotas' => $this->quotaService->summaryForTenant($tenant),
         ]);
     }

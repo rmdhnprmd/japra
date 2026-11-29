@@ -37,6 +37,10 @@ export interface PurchaseOrderDto {
   branch_name: string | null;
   branch_address?: string | null;
   branch_phone?: string | null;
+  brand_name?: string | null;
+  legal_name?: string | null;
+  show_legal_subtitle?: boolean;
+  logo_data_url?: string | null;
   supplier_id: string;
   supplier_code: string | null;
   supplier_name: string | null;

@@ -15,6 +15,7 @@ use App\Models\GoodsReceivedNoteLine;
 use App\Models\PurchaseOrder;
 use App\Services\Rbac\OperationalAccessGuard;
 use App\Services\Rbac\PermissionCatalog;
+use App\Services\Workspace\BrandIdentityResolver;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
@@ -25,6 +26,7 @@ final class PurchaseOrderController extends Controller
     public function __construct(
         private readonly OperationalAccessGuard $accessGuard,
         private readonly ManagePurchaseOrderAction $managePo,
+        private readonly BrandIdentityResolver $brandResolver,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -52,7 +54,8 @@ final class PurchaseOrderController extends Controller
 
         $orders = PurchaseOrder::query()
             ->with([
-                'branch:id,code,name,address,phone_number',
+                'branch:id,business_unit_id,code,name,address,phone_number',
+                'branch.businessUnit:id,name,brand_name,logo_data_url',
                 'supplier:id,code,name,contact_email,phone_number,tax_id_npwp,payment_terms_days',
                 'creator:id,full_name,signature_data_url',
                 'creator.roles:id,code,name,base_built_in_code',
@@ -82,56 +85,64 @@ final class PurchaseOrderController extends Controller
                 ->all();
 
         return response()->json([
-            'data' => $orders->map(static fn (PurchaseOrder $po): array => [
-                'id' => $po->id,
-                'branch_id' => $po->branch_id,
-                'branch_code' => $po->branch?->code,
-                'branch_name' => $po->branch?->name,
-                'branch_address' => $po->branch?->address,
-                'branch_phone' => $po->branch?->phone_number,
-                'supplier_id' => $po->supplier_id,
-                'supplier_code' => $po->supplier?->code,
-                'supplier_name' => $po->supplier?->name,
-                'supplier_email' => $po->supplier?->contact_email,
-                'supplier_phone' => $po->supplier?->phone_number,
-                'supplier_npwp' => $po->supplier?->tax_id_npwp,
-                'supplier_payment_terms_days' => $po->supplier?->payment_terms_days,
-                'po_number' => $po->po_number,
-                'status' => $po->status,
-                'total_amount' => (float) $po->total_amount,
-                'expected_delivery_date' => $po->expected_delivery_date?->toDateString(),
-                'notes' => $po->notes,
-                'created_by' => $po->created_by,
-                'created_by_name' => $po->creator?->full_name,
-                'created_by_role_label' => PermissionCatalog::primaryShortRoleLabelForUser($po->creator),
-                'creator_signature' => $po->creator_signature ?: ($po->status === 'DRAFT' ? $po->creator?->signature_data_url : null),
-                'creator_signed_at' => $po->creator_signed_at?->toIso8601String(),
-                'approved_by_name' => $po->approver?->full_name,
-                'approved_by_role_label' => PermissionCatalog::primaryShortRoleLabelForUser($po->approver),
-                'approver_signature' => $po->approver_signature ?: (! in_array($po->status, ['DRAFT', 'PENDING_APPROVAL', 'CANCELLED'], true) ? $po->approver?->signature_data_url : null),
-                'approved_at' => $po->approved_at?->toIso8601String(),
-                'submitted_at' => $po->submitted_at?->toIso8601String(),
-                'last_emailed_at' => $po->last_emailed_at?->toIso8601String(),
-                'last_emailed_to' => $po->last_emailed_to,
-                'last_whatsapp_sent_at' => $po->last_whatsapp_sent_at?->toIso8601String(),
-                'last_whatsapp_sent_to' => $po->last_whatsapp_sent_to,
-                'created_at' => $po->created_at?->toIso8601String(),
-                'lines' => $po->lines->map(static fn ($l): array => [
-                    'id' => $l->id,
-                    'product_id' => $l->product_id,
-                    'sku' => $l->product?->sku,
-                    'product_name' => $l->product?->name,
-                    'uom_name' => $l->uom_name,
-                    'conversion_to_base' => (float) $l->conversion_to_base,
-                    'ordered_qty' => (float) $l->ordered_qty,
-                    'received_qty' => (float) $l->received_qty,
-                    'damaged_qty' => (float) ($damagedByLine[$l->id] ?? 0.0),
-                    'remaining_qty' => max(0.0, round((float) $l->ordered_qty - (float) $l->received_qty, 4)),
-                    'unit_price' => (float) $l->unit_price,
-                    'tax_rate' => (float) $l->tax_rate,
-                    'line_total' => (float) $l->line_total,
-                ])->values()->all(),
-            ])->values()->all(),
+            'data' => $orders->map(function (PurchaseOrder $po) use ($tenant, $damagedByLine): array {
+                $brand = $this->brandResolver->resolve($tenant, $po->branch?->businessUnit, $po->branch);
+
+                return [
+                    'id' => $po->id,
+                    'branch_id' => $po->branch_id,
+                    'branch_code' => $po->branch?->code,
+                    'branch_name' => $po->branch?->name,
+                    'branch_address' => $po->branch?->address,
+                    'branch_phone' => $po->branch?->phone_number,
+                    'brand_name' => $brand['brand_name'],
+                    'legal_name' => $brand['legal_name'],
+                    'show_legal_subtitle' => $brand['show_legal_subtitle'],
+                    'logo_data_url' => $brand['logo_data_url'],
+                    'supplier_id' => $po->supplier_id,
+                    'supplier_code' => $po->supplier?->code,
+                    'supplier_name' => $po->supplier?->name,
+                    'supplier_email' => $po->supplier?->contact_email,
+                    'supplier_phone' => $po->supplier?->phone_number,
+                    'supplier_npwp' => $po->supplier?->tax_id_npwp,
+                    'supplier_payment_terms_days' => $po->supplier?->payment_terms_days,
+                    'po_number' => $po->po_number,
+                    'status' => $po->status,
+                    'total_amount' => (float) $po->total_amount,
+                    'expected_delivery_date' => $po->expected_delivery_date?->toDateString(),
+                    'notes' => $po->notes,
+                    'created_by' => $po->created_by,
+                    'created_by_name' => $po->creator?->full_name,
+                    'created_by_role_label' => PermissionCatalog::primaryShortRoleLabelForUser($po->creator),
+                    'creator_signature' => $po->creator_signature ?: ($po->status === 'DRAFT' ? $po->creator?->signature_data_url : null),
+                    'creator_signed_at' => $po->creator_signed_at?->toIso8601String(),
+                    'approved_by_name' => $po->approver?->full_name,
+                    'approved_by_role_label' => PermissionCatalog::primaryShortRoleLabelForUser($po->approver),
+                    'approver_signature' => $po->approver_signature ?: (! in_array($po->status, ['DRAFT', 'PENDING_APPROVAL', 'CANCELLED'], true) ? $po->approver?->signature_data_url : null),
+                    'approved_at' => $po->approved_at?->toIso8601String(),
+                    'submitted_at' => $po->submitted_at?->toIso8601String(),
+                    'last_emailed_at' => $po->last_emailed_at?->toIso8601String(),
+                    'last_emailed_to' => $po->last_emailed_to,
+                    'last_whatsapp_sent_at' => $po->last_whatsapp_sent_at?->toIso8601String(),
+                    'last_whatsapp_sent_to' => $po->last_whatsapp_sent_to,
+                    'created_at' => $po->created_at?->toIso8601String(),
+                    'lines' => $po->lines->map(static fn ($l): array => [
+                        'id' => $l->id,
+                        'product_id' => $l->product_id,
+                        'sku' => $l->product?->sku,
+                        'product_name' => $l->product?->name,
+                        'uom_name' => $l->uom_name,
+                        'conversion_to_base' => (float) $l->conversion_to_base,
+                        'ordered_qty' => (float) $l->ordered_qty,
+                        'received_qty' => (float) $l->received_qty,
+                        'damaged_qty' => (float) ($damagedByLine[$l->id] ?? 0.0),
+                        'remaining_qty' => max(0.0, round((float) $l->ordered_qty - (float) $l->received_qty, 4)),
+                        'unit_price' => (float) $l->unit_price,
+                        'tax_rate' => (float) $l->tax_rate,
+                        'line_total' => (float) $l->line_total,
+                    ])->values()->all(),
+                ];
+            })->values()->all(),
         ]);
     }
 

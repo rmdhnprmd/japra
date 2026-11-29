@@ -17,6 +17,7 @@ final class BranchManagerDashboardBuilder
 {
     public function __construct(
         private readonly TenantContext $tenantContext,
+        private readonly SalesTrendAggregator $salesTrendAggregator,
     ) {}
 
     /**
@@ -146,6 +147,11 @@ final class BranchManagerDashboardBuilder
                 'pending_leave_requests_count' => $pendingLeaveCount,
             ],
             'critical_stock_items' => $criticalStock,
+            'sales_trend_14d' => $this->salesTrendAggregator->build14DayTrend(
+                $tenant->id,
+                $branch->id,
+                $tz,
+            ),
         ];
     }
 }

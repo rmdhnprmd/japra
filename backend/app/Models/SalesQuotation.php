@@ -33,6 +33,10 @@ class SalesQuotation extends Model
         'rejection_reason',
         'converted_sales_order_id',
         'sent_at',
+        'last_emailed_at',
+        'last_emailed_to',
+        'last_whatsapp_sent_at',
+        'last_whatsapp_sent_to',
         'created_by',
     ];
 
@@ -47,6 +51,8 @@ class SalesQuotation extends Model
         return [
             'valid_until' => 'date',
             'sent_at' => 'datetime',
+            'last_emailed_at' => 'datetime',
+            'last_whatsapp_sent_at' => 'datetime',
         ];
     }
 

@@ -37,6 +37,7 @@ use App\Http\Controllers\Pos\PosTerminalController;
 use App\Http\Controllers\Profile\ProfileSecurityController;
 use App\Http\Controllers\Public\AuditorOversightController;
 use App\Http\Controllers\Public\PublicPurchaseOrderPdfController;
+use App\Http\Controllers\Public\PublicSalesQuotationPdfController;
 use App\Http\Controllers\Webhooks\XenditWebhookController;
 use App\Http\Controllers\Purchasing\GrnController;
 use App\Http\Controllers\Purchasing\PurchaseOrderController;
@@ -54,6 +55,7 @@ use App\Http\Controllers\Workspace\ControlsController;
 use App\Http\Controllers\Workspace\DeputyController;
 use App\Http\Controllers\Workspace\MemberController;
 use App\Http\Controllers\Workspace\RoleController;
+use App\Http\Controllers\Workspace\WorkspaceProfileController;
 use Illuminate\Support\Facades\Route;
 
 // Public health probe
@@ -74,6 +76,11 @@ Route::prefix('public/auditor-oversight')->group(function (): void {
 // Public Signed Purchase Order PDF for Supplier WhatsApp Sharing (HMAC-SHA256 temporary signed URL)
 Route::get('/public/purchasing/orders/{poId}/pdf', [PublicPurchaseOrderPdfController::class, 'show'])
     ->name('public.purchasing.orders.pdf')
+    ->middleware(['throttle:tier0-public-read']);
+
+// Public Signed Sales Quotation PDF for Customer WhatsApp Sharing (HMAC-SHA256 temporary signed URL)
+Route::get('/public/sales/quotations/{quotationId}/pdf', [PublicSalesQuotationPdfController::class, 'show'])
+    ->name('public.sales.quotations.pdf')
     ->middleware(['throttle:tier0-public-read']);
 
 // Global Non-RLS Xendit Payment Webhook (X-CALLBACK-TOKEN verified)
@@ -116,6 +123,8 @@ Route::prefix('onboarding')
 Route::prefix('workspace')
     ->middleware(['auth:sanctum,web', 'tenant.scope', 'workspace.status', 'tenant.admin'])
     ->group(function (): void {
+        Route::patch('/profile', [WorkspaceProfileController::class, 'update']);
+        Route::patch('/profile/legal-name', [WorkspaceProfileController::class, 'updateLegalName']);
         Route::get('/units', [BusinessUnitController::class, 'index']);
         Route::post('/units', [BusinessUnitController::class, 'store']);
         Route::patch('/units/{unitId}', [BusinessUnitController::class, 'update']);
@@ -253,6 +262,9 @@ Route::prefix('sales')
         Route::get('/quotations', [SalesQuotationController::class, 'index']);
         Route::post('/quotations', [SalesQuotationController::class, 'store'])->middleware('idempotent');
         Route::patch('/quotations/{quotationId}', [SalesQuotationController::class, 'update']);
+        Route::get('/quotations/{quotationId}/pdf', [SalesQuotationController::class, 'downloadPdf']);
+        Route::post('/quotations/{quotationId}/send-email', [SalesQuotationController::class, 'sendEmail']);
+        Route::post('/quotations/{quotationId}/whatsapp-link', [SalesQuotationController::class, 'createWhatsappLink']);
         Route::post('/quotations/{quotationId}/convert', [SalesQuotationController::class, 'convert']);
 
         Route::get('/orders', [SalesOrderController::class, 'index']);
@@ -261,6 +273,7 @@ Route::prefix('sales')
         Route::post('/orders/{soId}/submit', [SalesOrderController::class, 'submit']);
 
         Route::get('/invoices', [SalesInvoiceController::class, 'index']);
+        Route::get('/invoices/{invoiceId}/pdf', [SalesInvoiceController::class, 'downloadPdf']);
         Route::post('/invoices', [SalesInvoiceController::class, 'store'])->middleware('idempotent');
         Route::post('/invoices/{invoiceId}/verify-ar', [SalesInvoiceController::class, 'verifyAr'])->middleware('idempotent');
         Route::post('/invoices/{invoiceId}/request-ar-verification', [SalesInvoiceController::class, 'requestArVerification']);
