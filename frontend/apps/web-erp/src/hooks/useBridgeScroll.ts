@@ -88,7 +88,7 @@ export function useBridgeScroll(refs: UseBridgeScrollRefs) {
           const heroEl = pinEl.querySelector<HTMLElement>("#hero-section");
           const heroContentEl = heroEl?.querySelector<HTMLElement>(".bp-container") ?? null;
 
-          buildBridgeTimeline(
+          const tl = buildBridgeTimeline(
             gsap,
             ScrollTrigger,
             {
@@ -105,7 +105,34 @@ export function useBridgeScroll(refs: UseBridgeScrollRefs) {
             isMobile,
           );
 
+          // Mobile browsers (especially Android Chrome) can coalesce the final scroll event
+          // of a high-velocity bottom-to-top fling at `scrollY = 0`. Force a ScrollTrigger sync
+          // when scroll settles at the top so Hero/Bridge is guaranteed visible across Chrome & iOS Safari.
+          const syncAtTopOnScrollEnd = () => {
+            if (window.scrollY > 2) return;
+            const st = tl.scrollTrigger;
+            if (!st) return;
+            st.update();
+            if (tl.progress() > 0.002) {
+              tl.progress(0);
+            }
+            if (curtainEl.style.opacity === "0") {
+              curtainEl.style.opacity = "";
+              curtainEl.style.pointerEvents = "";
+            }
+            if (Number(gsap.getProperty(curtainEl, "yPercent")) !== 0) {
+              gsap.set(curtainEl, { yPercent: 0 });
+            }
+            if (curtainInnerEl && Number(gsap.getProperty(curtainInnerEl, "yPercent")) !== 0) {
+              gsap.set(curtainInnerEl, { yPercent: 0 });
+            }
+          };
+          window.addEventListener("scrollend", syncAtTopOnScrollEnd, { passive: true });
+          ScrollTrigger.addEventListener("scrollEnd", syncAtTopOnScrollEnd);
+
           return () => {
+            window.removeEventListener("scrollend", syncAtTopOnScrollEnd);
+            ScrollTrigger.removeEventListener("scrollEnd", syncAtTopOnScrollEnd);
             document.documentElement.removeAttribute("data-bridge-pinned");
             frameEl.removeAttribute("data-frame-anim");
             frameEl.removeAttribute("data-frame-owner");
@@ -123,6 +150,8 @@ export function useBridgeScroll(refs: UseBridgeScrollRefs) {
             refs.headlineRef.current?.removeAttribute("data-headline-anim");
             refs.headlineRef.current?.removeAttribute("data-chars-anim");
             curtainEl.removeAttribute("data-curtain-anim");
+            curtainEl.style.opacity = "";
+            curtainEl.style.pointerEvents = "";
             curtainEl.style.visibility = "";
             bridgeSectionEl.style.visibility = "";
             setHeroBridgeProgress(0);

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Download } from "lucide-react";
 import { downloadRecoveryCodesTxt } from "@/lib/auth/recoveryCodes";
+import { AuthButton } from "../primitives/AuthButton";
 
 interface RecoveryCodesGridProps {
   issuerAccount: string;
@@ -23,14 +24,15 @@ export function RecoveryCodesGrid({ issuerAccount, recoveryCodes }: RecoveryCode
         <span className="text-[12px] font-semibold text-ink">
           Backup Recovery Codes (10 single-use)
         </span>
-        <button
-          type="button"
+        <AuthButton
+          variant="link"
+          size="xs"
           onClick={handleDownloadCodes}
-          className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-accent hover:underline"
+          className="gap-1 text-[11.5px] font-semibold"
         >
           <Download className="size-3.5" aria-hidden />
           <span>{downloadedTxt ? "Downloaded .TXT" : "Download .TXT"}</span>
-        </button>
+        </AuthButton>
       </div>
 
       <div className="grid grid-cols-2 gap-1.5">

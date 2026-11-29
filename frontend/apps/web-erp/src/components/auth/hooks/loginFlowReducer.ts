@@ -1,4 +1,5 @@
 import {
+  createTrialSkipRouting,
   DEFAULT_MFA_CHALLENGE,
   DEFAULT_MFA_SETUP_NUDGE,
   PRESET_ERRORS,
@@ -39,6 +40,10 @@ export type LoginFlowAction =
   | { type: "OPEN_SETUP_PREVIEW" }
   | { type: "SYNC_STAFF_QUERY" };
 
+function defaultPresetForTab(tab: AuthTab): AuthPreviewPresetId {
+  return tab === "staff" ? "auth-02" : "auth-01";
+}
+
 export function createInitialState(initialTab: AuthTab): LoginFlowState {
   return {
     tab: initialTab,
@@ -48,7 +53,7 @@ export function createInitialState(initialTab: AuthTab): LoginFlowState {
     setupContext: DEFAULT_MFA_SETUP_NUDGE,
     routingResult: null,
     resetSentTo: null,
-    activePreset: initialTab === "staff" ? "auth-02" : "auth-01",
+    activePreset: defaultPresetForTab(initialTab),
     formResetKey: 0,
   };
 }
@@ -118,17 +123,10 @@ export function loginFlowReducer(state: LoginFlowState, action: LoginFlowAction)
         ...state,
         tab: action.tab,
         error: null,
-        activePreset: action.tab === "email" ? "auth-01" : "auth-02",
+        activePreset: defaultPresetForTab(action.tab),
       };
 
-    case "BACK_TO_SIGN_IN": {
-      const nextPreset: AuthPreviewPresetId =
-        state.activePreset === "auth-02" ||
-        state.activePreset === "auth-02-rate-limit" ||
-        state.activePreset === "auth-02-hard-suspended" ||
-        state.tab === "staff"
-          ? "auth-02"
-          : "auth-01";
+    case "BACK_TO_SIGN_IN":
       return {
         ...state,
         step: "sign-in",
@@ -136,9 +134,8 @@ export function loginFlowReducer(state: LoginFlowState, action: LoginFlowAction)
         routingResult: null,
         resetSentTo: null,
         formResetKey: state.formResetKey + 1,
-        activePreset: nextPreset,
+        activePreset: defaultPresetForTab(state.tab),
       };
-    }
 
     case "SELECT_PRESET":
       return {
@@ -155,17 +152,7 @@ export function loginFlowReducer(state: LoginFlowState, action: LoginFlowAction)
         ...state,
         error: null,
         step: "authenticated",
-        routingResult: {
-          destinationPath: "/dashboard",
-          destinationLabel: "app.japra.com/dashboard",
-          roleLabel: "Tenant Admin (14-Day Trial)",
-          identifier: state.setupContext.identifier,
-          tenantName: "Kopi Nusantara",
-          branchLabel: "2FA Skipped in Trial Mode · Soft-Nudge Active",
-          sessionCookieName: "japra_erp_session",
-          notes:
-            "PRD 12 §2.2: Trial Soft-Nudge allows skipping 2FA for now, but 6 sensitive actions remain hard-gated by 403 MFA_SETUP_REQUIRED.",
-        },
+        routingResult: createTrialSkipRouting(state.setupContext.identifier),
       };
 
     case "PASSWORD_RESET_SENT":
@@ -198,4 +185,3 @@ export function loginFlowReducer(state: LoginFlowState, action: LoginFlowAction)
       return { ...state, tab: "staff", activePreset: "auth-02" };
   }
 }
-

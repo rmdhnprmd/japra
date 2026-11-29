@@ -1,7 +1,9 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { StatusBadge } from "@/components/shared/StatusBadge";
 import type { SsoProvider } from "@/lib/auth/types";
+import { AuthButton } from "../primitives/AuthButton";
 
 const GOOGLE_MARK = (
   <svg viewBox="0 0 18 18" className="size-4 shrink-0" aria-hidden>
@@ -60,23 +62,23 @@ export function SsoProviderButtons({
     <div className="space-y-2.5">
       <div className="flex items-center justify-between gap-2">
         <span className="text-[12px] font-medium text-muted">Enterprise SSO</span>
-        <span className="rounded bg-tint-lavender px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--tint-ink-lavender)]">
+        <StatusBadge tone="lavender" shape="rounded" className="px-2">
           SAML 2.0 / OIDC
-        </span>
+        </StatusBadge>
       </div>
 
       <div className="grid grid-cols-3 gap-2">
         {SSO_BUTTONS.map((provider) => (
-          <button
+          <AuthButton
             key={provider.id}
-            type="button"
+            variant="secondary"
             disabled={disabled}
             onClick={() => onSelectSso(provider.id)}
-            className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-line-strong bg-surface px-2.5 text-[12.5px] font-medium text-ink transition-colors hover:border-accent/60 hover:bg-surface-2 disabled:opacity-50"
+            className="px-2.5 hover:border-accent/60"
           >
             {provider.mark}
             <span>{provider.label}</span>
-          </button>
+          </AuthButton>
         ))}
       </div>
     </div>

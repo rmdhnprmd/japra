@@ -1,7 +1,7 @@
 "use client";
 
 import { CheckCircle2, RefreshCw, ShieldCheck } from "lucide-react";
-import { Spinner } from "../primitives/Spinner";
+import { Spinner } from "./Spinner";
 import { TURNSTILE_SITE_KEY, useTurnstileToken } from "./useTurnstileToken";
 
 interface TurnstileWidgetProps {

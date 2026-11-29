@@ -1,6 +1,9 @@
 import {
   SHOWCASE_TRIPLE_ROWS,
   SkeletonBlock,
+  SkeletonCheckboxRow,
+  SkeletonDivider,
+  SkeletonFooterNote,
   SkeletonHeading,
   SkeletonInputField,
   SkeletonOtpSlots,
@@ -39,11 +42,7 @@ export function EmailSignInSkeleton() {
         </div>
       </div>
 
-      <div className="flex items-center gap-3" aria-hidden>
-        <div className="h-px flex-1 bg-line" />
-        <SkeletonBlock className="h-2.5 w-28" />
-        <div className="h-px flex-1 bg-line" />
-      </div>
+      <SkeletonDivider />
 
       <div className="space-y-4">
         <SkeletonInputField labelWidth="w-20" placeholderWidth="w-48" />
@@ -54,10 +53,7 @@ export function EmailSignInSkeleton() {
           hasRightIcon
         />
 
-        <div className="flex items-center gap-2.5">
-          <SkeletonBlock className="size-4 rounded" />
-          <SkeletonBlock className="h-3.5 w-48" />
-        </div>
+        <SkeletonCheckboxRow labelWidth="w-48" />
 
         <SkeletonSubmitButton labelWidth="w-32" />
       </div>
@@ -87,10 +83,7 @@ export function StaffIdSignInSkeleton() {
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-2">
             <SkeletonBlock className="h-3.5 w-20" />
-            <div className="grid h-7 w-44 grid-cols-2 gap-0.5 rounded-md border border-line bg-surface-2 p-0.5">
-              <div className="rounded bg-transparent" />
-              <div className="rounded bg-surface shadow-xs" />
-            </div>
+            <SkeletonSegmentedTabs layout="inline" />
           </div>
 
           <SkeletonOtpSlots />
@@ -112,9 +105,7 @@ export function StaffIdSignInSkeleton() {
         <SkeletonSubmitButton labelWidth="w-32" />
       </div>
 
-      <div className="flex justify-center">
-        <SkeletonBlock className="h-3.5 w-52" />
-      </div>
+      <SkeletonFooterNote widthClass="w-52" />
     </div>
   );
 }

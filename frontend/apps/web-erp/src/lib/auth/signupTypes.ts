@@ -6,6 +6,22 @@
 
 export type PlanIntent = "trial" | "basic" | "business" | "enterprise" | "custom";
 
+/** Formats a tenant plan intent slug into a user-facing label. */
+export function formatPlanIntentLabel(plan: PlanIntent): string {
+  switch (plan) {
+    case "basic":
+      return "Basic plan";
+    case "business":
+      return "Business plan";
+    case "enterprise":
+      return "Enterprise plan";
+    case "custom":
+      return "Custom plan";
+    default:
+      return "14-day trial";
+  }
+}
+
 export type SignupErrorCode =
   | "EMAIL_ALREADY_REGISTERED_GLOBALLY"
   | "RATE_LIMIT_EXCEEDED"

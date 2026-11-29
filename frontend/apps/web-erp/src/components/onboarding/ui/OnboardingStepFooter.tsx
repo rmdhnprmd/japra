@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowLeft, ArrowRight } from "lucide-react";
-import { Spinner } from "@/components/auth/primitives/Spinner";
+import { Spinner } from "@/components/shared/Spinner";
 
 interface OnboardingStepFooterProps {
   onBack?: () => void;

@@ -1,6 +1,9 @@
 import {
   RECOVERY_SLOTS,
+  SkeletonActionButton,
   SkeletonBlock,
+  SkeletonCard,
+  SkeletonCheckboxRow,
   SkeletonHeading,
   SkeletonOtpSlots,
   SkeletonSegmentedTabs,
@@ -29,10 +32,7 @@ export function TwoFactorChallengeSkeleton() {
           <SkeletonOtpSlots splitDash />
         </div>
 
-        <div className="flex items-center gap-2.5">
-          <SkeletonBlock className="size-4 rounded" />
-          <SkeletonBlock className="h-3.5 w-60" />
-        </div>
+        <SkeletonCheckboxRow labelWidth="w-60" />
 
         <SkeletonSubmitButton labelWidth="w-32" />
       </div>
@@ -47,11 +47,7 @@ export function TwoFactorChallengeSkeleton() {
 
 export function TwoFactorSetupSkeleton() {
   return (
-    <div
-      role="status"
-      aria-label="Loading two-factor setup"
-      className="animate-pulse space-y-4 rounded-xl border border-line bg-surface p-5 shadow-[var(--shadow-glass)]"
-    >
+    <SkeletonCard ariaLabel="Loading two-factor setup" className="space-y-4">
       <div className="h-9 w-full rounded-lg border border-accent/20 bg-tint-lavender/60" />
 
       <SkeletonHeading titleClassName="h-6 w-64" line2ClassName="w-3/4" lineClassName="h-3" />
@@ -93,13 +89,9 @@ export function TwoFactorSetupSkeleton() {
       </div>
 
       <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row">
-        <div className="flex min-h-10 flex-1 items-center justify-center rounded-lg border border-line-strong bg-surface px-3">
-          <SkeletonBlock className="h-3.5 w-28" />
-        </div>
-        <div className="flex min-h-10 flex-1 items-center justify-center rounded-lg bg-accent/25 px-3">
-          <SkeletonBlock className="h-3.5 w-32 bg-white/35" />
-        </div>
+        <SkeletonActionButton variant="outline" labelWidth="w-28" className="flex-1" />
+        <SkeletonActionButton variant="primary" labelWidth="w-32" className="flex-1" />
       </div>
-    </div>
+    </SkeletonCard>
   );
 }

@@ -19,13 +19,33 @@ import {
 
 export type LoginFlow = ReturnType<typeof useLoginFlow>;
 
+function renderStepSkeleton(step: LoginFlow["step"], tab: LoginFlow["tab"]) {
+  switch (step) {
+    case "sign-in":
+      return tab === "email" ? <EmailSignInSkeleton /> : <StaffIdSignInSkeleton />;
+    case "forgot-password":
+      return <ForgotPasswordSkeleton />;
+    case "mfa-challenge":
+      return <TwoFactorChallengeSkeleton />;
+    case "mfa-setup":
+      return <TwoFactorSetupSkeleton />;
+    case "authenticated":
+      return <PostLoginPreviewSkeleton />;
+  }
+}
+
 /** Renders the active authentication step form/card or its matching skeleton. */
 export function LoginStepContent({ flow }: { flow: LoginFlow }) {
+  if (flow.step === "authenticated" && !flow.routingResult) {
+    return null;
+  }
+
+  if (flow.showSkeleton) {
+    return renderStepSkeleton(flow.step, flow.tab);
+  }
+
   switch (flow.step) {
     case "sign-in":
-      if (flow.showSkeleton) {
-        return flow.tab === "email" ? <EmailSignInSkeleton /> : <StaffIdSignInSkeleton />;
-      }
       return flow.tab === "email" ? (
         <EmailSignInForm
           key={`email-${flow.formResetKey}`}
@@ -43,9 +63,6 @@ export function LoginStepContent({ flow }: { flow: LoginFlow }) {
       );
 
     case "forgot-password":
-      if (flow.showSkeleton) {
-        return <ForgotPasswordSkeleton />;
-      }
       return (
         <ForgotPasswordForm
           key={`forgot-${flow.formResetKey}`}
@@ -57,9 +74,6 @@ export function LoginStepContent({ flow }: { flow: LoginFlow }) {
       );
 
     case "mfa-challenge":
-      if (flow.showSkeleton) {
-        return <TwoFactorChallengeSkeleton />;
-      }
       return (
         <TwoFactorChallenge
           key={`mfa-${flow.challenge.identifier}-${flow.formResetKey}`}
@@ -71,9 +85,6 @@ export function LoginStepContent({ flow }: { flow: LoginFlow }) {
       );
 
     case "mfa-setup":
-      if (flow.showSkeleton) {
-        return <TwoFactorSetupSkeleton />;
-      }
       return (
         <TwoFactorSetupCard
           key={`setup-${flow.setupContext.identifier}-${flow.setupContext.mode}-${flow.formResetKey}`}
@@ -85,15 +96,9 @@ export function LoginStepContent({ flow }: { flow: LoginFlow }) {
       );
 
     case "authenticated":
-      if (!flow.routingResult) {
-        return null;
-      }
-      if (flow.showSkeleton) {
-        return <PostLoginPreviewSkeleton />;
-      }
-      return (
+      return flow.routingResult ? (
         <PostLoginPreviewCard routing={flow.routingResult} onReset={flow.handleBackToSignIn} />
-      );
+      ) : null;
   }
 }
 

@@ -6,6 +6,7 @@
 @import "../styles/tokens.css";
 @import "../styles/base.css";
 @import "../styles/components.css";
+@import "../styles/erp-theme.css";
 
 /* Lock initial first-paint ground to Alabaster during Act 1 preloader so Obsidian never flashes before landing.css parses */
 @media (prefers-reduced-motion: no-preference) {
@@ -22,7 +23,8 @@
   }
 }
 
-#po-print-root {
+#po-print-root,
+#erp-print-root {
   display: none;
 }
 
@@ -32,14 +34,16 @@
     margin: 0;
   }
 
-  html:has(body.po-printing) {
+  html:has(body.po-printing),
+  html:has(body.erp-printing) {
     color-scheme: light !important;
     background: #ffffff !important;
     margin: 0 !important;
     padding: 0 !important;
   }
 
-  body.po-printing {
+  body.po-printing,
+  body.erp-printing {
     color-scheme: light !important;
     background: #ffffff !important;
     color: #111827 !important;
@@ -49,11 +53,13 @@
     print-color-adjust: exact !important;
   }
 
-  body.po-printing > *:not(#po-print-root) {
+  body.po-printing > *:not(#po-print-root):not(#erp-print-root),
+  body.erp-printing > *:not(#po-print-root):not(#erp-print-root) {
     display: none !important;
   }
 
-  body.po-printing > #po-print-root {
+  body.po-printing > #po-print-root,
+  body.erp-printing > #erp-print-root {
     display: block !important;
     position: static !important;
     width: 100% !important;
@@ -63,7 +69,8 @@
     print-color-adjust: exact !important;
   }
 
-  body.po-printing > #po-print-root * {
+  body.po-printing > #po-print-root *,
+  body.erp-printing > #erp-print-root * {
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }

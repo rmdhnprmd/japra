@@ -12,7 +12,6 @@ interface SummaryField {
   value: string;
   mono?: boolean;
   icon: LucideIcon;
-  span?: boolean;
 }
 
 /**

@@ -15,6 +15,7 @@
     "@japra/i18n": "workspace:*",
     "@japra/shared": "workspace:*",
     "@japra/ui": "workspace:*",
+    "@phosphor-icons/react": "^2.1.10",
     "agentation": "^3.1.2",
     "clsx": "^2.1.1",
     "gsap": "^3.15.1",
@@ -38,4 +39,3 @@
     "typescript": "^5"
   }
 }
-

@@ -92,7 +92,13 @@ export function createBridgeDomSync({
 
   const setHeroHidden = createVisibilityLatch(heroContent, true);
   const setLineOverlayVisible = createVisibilityLatch(lineOverlayEl, false);
-  const setCurtainHidden = createVisibilityLatch(curtainEl, true);
+  // Use compositor-safe opacity + pointer-events instead of `visibility: hidden` on the
+  // `overflow: clip` curtain so Android Chrome never drops/fails to repaint its layer after
+  // fast bottom-to-top touch flings (`heroContent` still toggles `visibility: hidden` for a11y).
+  const setCurtainHidden = createLatch<boolean>((hidden) => {
+    curtainEl.style.opacity = hidden ? "0" : "";
+    curtainEl.style.pointerEvents = hidden ? "none" : "";
+  });
 
   const setFrameDomOwner = createLatch<boolean>((domOwner) => {
     if (domOwner) frameEl.setAttribute("data-frame-owner", "dom");

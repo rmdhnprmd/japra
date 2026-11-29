@@ -2,8 +2,12 @@
 
 import { useState, type FormEvent } from "react";
 import { Mail } from "lucide-react";
+import { useValidationError } from "../hooks/useValidationError";
+import { AuthFormHeader } from "../primitives/AuthFormHeader";
 import { AuthTextField } from "../primitives/AuthTextField";
+import { FormValidationError } from "../primitives/FormValidationError";
 import { SubmitButton } from "../primitives/SubmitButton";
+import { validateForgotPassword } from "./loginValidation";
 import { ResetLinkSentCard } from "./ResetLinkSentCard";
 
 interface ForgotPasswordFormProps {
@@ -22,17 +26,18 @@ export function ForgotPasswordForm({
   onBackToSignIn,
 }: ForgotPasswordFormProps) {
   const [email, setEmail] = useState(initialEmail);
-  const [error, setError] = useState<string | null>(null);
+  const { validationError, setValidationError, clearValidationError, bindClearError } =
+    useValidationError();
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const clean = email.trim();
-    if (!clean || !clean.includes("@")) {
-      setError("Enter the work email registered to your workspace.");
+    const result = validateForgotPassword(email);
+    if (!result.ok) {
+      setValidationError(result.error);
       return;
     }
-    setError(null);
-    onRequestReset(clean);
+    clearValidationError();
+    onRequestReset(result.payload);
   };
 
   if (sentTo) {
@@ -41,15 +46,11 @@ export function ForgotPasswordForm({
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="font-display text-[26px] leading-[1.15] font-semibold tracking-[-0.025em] text-ink">
-          Reset account password
-        </h1>
-        <p className="mt-1.5 text-[13.5px] leading-relaxed text-muted">
-          We will send a 30-minute reset link to your work email. Branch staff without email must
-          request a temporary credential from their Branch Manager or Tenant Admin.
-        </p>
-      </div>
+      <AuthFormHeader
+        size="md"
+        title="Reset account password"
+        description="We will send a 30-minute reset link to your work email. Branch staff without email must request a temporary credential from their Branch Manager or Tenant Admin."
+      />
 
       <form onSubmit={handleSubmit} className="space-y-4" noValidate>
         <AuthTextField
@@ -60,18 +61,11 @@ export function ForgotPasswordForm({
           required
           disabled={isPending}
           value={email}
-          onChange={(next) => {
-            setEmail(next);
-            if (error) setError(null);
-          }}
+          onChange={bindClearError(setEmail)}
           placeholder="budi@kopinusantara.co.id"
         />
 
-        {error ? (
-          <p role="alert" className="text-[12px] font-medium text-danger">
-            {error}
-          </p>
-        ) : null}
+        <FormValidationError message={validationError} />
 
         <SubmitButton
           isPending={isPending}

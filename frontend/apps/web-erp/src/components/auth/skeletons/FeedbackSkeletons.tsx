@@ -1,4 +1,12 @@
-import { SHOWCASE_ROWS, SkeletonBlock, SkeletonHeading } from "./SkeletonBase";
+import {
+  SkeletonActionButton,
+  SkeletonBlock,
+  SkeletonCard,
+  SkeletonDangerBadge,
+  SkeletonHeading,
+  SkeletonStatusCardHeader,
+  SkeletonSummaryList,
+} from "./SkeletonBase";
 
 export function AuthErrorBannerSkeleton({
   variant = "standard",
@@ -7,13 +15,9 @@ export function AuthErrorBannerSkeleton({
 }) {
   if (variant === "mfa-gate") {
     return (
-      <div
-        role="status"
-        aria-label="Loading security gate notice"
-        className="mb-5 animate-pulse rounded-xl border border-line bg-surface p-4 shadow-[var(--shadow-glass)]"
-      >
+      <SkeletonCard ariaLabel="Loading security gate notice" className="mb-5 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="h-5 w-40 rounded border border-danger-border/60 bg-danger-soft/60" />
+          <SkeletonDangerBadge widthClass="w-40" />
           <SkeletonBlock className="h-3.5 w-28" />
         </div>
 
@@ -28,25 +32,17 @@ export function AuthErrorBannerSkeleton({
         </div>
 
         <div className="mt-4 flex flex-wrap gap-2.5">
-          <div className="flex min-h-10 flex-1 items-center justify-center rounded-lg border border-line-strong bg-surface px-3">
-            <SkeletonBlock className="h-3.5 w-28" />
-          </div>
-          <div className="flex min-h-10 flex-1 items-center justify-center rounded-lg bg-danger/25 px-3">
-            <SkeletonBlock className="h-3.5 w-24 bg-white/30" />
-          </div>
+          <SkeletonActionButton variant="outline" labelWidth="w-28" className="flex-1" />
+          <SkeletonActionButton variant="danger" labelWidth="w-24" className="flex-1" />
         </div>
-      </div>
+      </SkeletonCard>
     );
   }
 
   return (
-    <div
-      role="status"
-      aria-label="Loading error notice"
-      className="mb-5 animate-pulse rounded-xl border border-line bg-surface p-3.5 shadow-xs"
-    >
+    <SkeletonCard ariaLabel="Loading error notice" className="mb-5 p-3.5 shadow-xs">
       <div className="flex items-center justify-between gap-2">
-        <div className="h-5 w-44 rounded border border-danger-border/60 bg-danger-soft/60" />
+        <SkeletonDangerBadge widthClass="w-44" />
         <SkeletonBlock className="size-6 rounded" />
       </div>
 
@@ -65,46 +61,26 @@ export function AuthErrorBannerSkeleton({
         <SkeletonBlock className="h-3 w-36" />
         <SkeletonBlock className="h-3 w-24" />
       </div>
-    </div>
+    </SkeletonCard>
   );
 }
 
 export function PostLoginPreviewSkeleton() {
   return (
-    <div
-      role="status"
-      aria-label="Loading workspace routing"
-      className="animate-pulse space-y-4 rounded-xl border border-line bg-surface p-5 shadow-[var(--shadow-glass)]"
-    >
-      <div className="flex items-center justify-between gap-2">
-        <div className="h-6 w-36 rounded-full bg-tint-mint/60" />
-        <SkeletonBlock className="h-3.5 w-28" />
-      </div>
+    <SkeletonCard ariaLabel="Loading workspace routing" className="space-y-4">
+      <SkeletonStatusCardHeader pillWidthClass="w-36" />
 
       <SkeletonHeading titleClassName="h-6 w-56" line2ClassName="w-2/3" />
 
-      <div className="space-y-2.5 rounded-lg border border-line bg-bg/60 p-3.5">
-        {SHOWCASE_ROWS.map((row) => (
-          <div key={row} className="flex items-center justify-between gap-3">
-            <SkeletonBlock className="h-3 w-20" />
-            <SkeletonBlock className="h-3 w-36" />
-          </div>
-        ))}
-      </div>
+      <SkeletonSummaryList rows={4} leftWidthClass="w-20" rightWidthClass="w-36" />
 
       <div className="space-y-2.5">
-        <div className="flex min-h-10 w-full items-center justify-center rounded-lg bg-accent/25 px-4">
-          <SkeletonBlock className="h-3.5 w-36 bg-white/35" />
-        </div>
+        <SkeletonActionButton variant="primary" labelWidth="w-36" className="w-full" />
         <div className="grid grid-cols-2 gap-2.5">
-          <div className="flex min-h-10 items-center justify-center rounded-lg border border-line-strong bg-surface px-3.5">
-            <SkeletonBlock className="h-3.5 w-16" />
-          </div>
-          <div className="flex min-h-10 items-center justify-center rounded-lg border border-line-strong bg-surface px-3.5">
-            <SkeletonBlock className="h-3.5 w-20" />
-          </div>
+          <SkeletonActionButton variant="outline" labelWidth="w-16" className="px-3.5" />
+          <SkeletonActionButton variant="outline" labelWidth="w-20" className="px-3.5" />
         </div>
       </div>
-    </div>
+    </SkeletonCard>
   );
 }

@@ -99,3 +99,17 @@ export function createRoutingResult(
   };
 }
 
+/** Builds the mock post-login routing payload when skipping 2FA in 14-day trial mode. */
+export function createTrialSkipRouting(identifier: string): PostLoginRoutingResult {
+  return createRoutingResult({
+    destinationPath: "/dashboard",
+    destinationLabel: "app.japra.com/dashboard",
+    roleLabel: "Tenant Admin (14-Day Trial)",
+    identifier,
+    tenantName: "Kopi Nusantara",
+    branchLabel: "2FA Skipped in Trial Mode · Soft-Nudge Active",
+    notes:
+      "PRD 12 §2.2: Trial Soft-Nudge allows skipping 2FA for now, but 6 sensitive actions remain hard-gated by 403 MFA_SETUP_REQUIRED.",
+  });
+}
+

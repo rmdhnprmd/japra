@@ -9,7 +9,20 @@ export interface CreateBusinessUnitPayload {
 
 export interface UpdateBusinessUnitPayload {
   name?: string;
+  brand_name?: string | null;
+  logo_data_url?: string | null;
   status?: "ACTIVE" | "ARCHIVED";
+}
+
+export interface UpdateWorkspaceProfilePayload {
+  display_name?: string;
+  logo_data_url?: string | null;
+}
+
+export interface UpdateLegalNamePayload {
+  legal_name: string;
+  online_pin: string;
+  reason?: string;
 }
 
 export interface CreateBranchPayload {
@@ -25,12 +38,24 @@ export interface CreateBranchPayload {
 
 export interface UpdateBranchPayload {
   name?: string;
-  address?: string;
-  phone_number?: string;
+  address?: string | null;
+  phone_number?: string | null;
   timezone?: string;
   tax_scheme?: string;
   active_modules?: string[];
   status?: "ACTIVE" | "ARCHIVED";
+}
+
+export async function updateWorkspaceProfile(
+  payload: UpdateWorkspaceProfilePayload,
+): Promise<ApiResponse<Record<string, unknown>>> {
+  return patchJson("/api/workspace/profile", payload);
+}
+
+export async function updateWorkspaceLegalName(
+  payload: UpdateLegalNamePayload,
+): Promise<ApiResponse<Record<string, unknown>>> {
+  return patchJson("/api/workspace/profile/legal-name", payload);
 }
 
 export async function fetchUnitsAndBranches(): Promise<ApiResponse<UnitsIndexResponseDto>> {

@@ -15,10 +15,12 @@ interface SegmentedTabsProps<T extends string> {
   value: T;
   options: ReadonlyArray<SegmentedTabOption<T>>;
   onChange: (next: T) => void;
-  size?: "sm" | "md" | "lg";
+  size?: "xs" | "sm" | "md" | "lg";
+  layout?: "full" | "inline";
 }
 
 const SIZE_CLASSES = {
+  xs: "px-2.5 py-1 text-[11.5px]",
   sm: "min-h-8 gap-1.5 px-2 text-[12px]",
   md: "min-h-9 gap-1.5 px-2.5 text-[12.5px]",
   lg: "min-h-9 px-3 text-[13px]",
@@ -30,12 +32,18 @@ export function SegmentedTabs<T extends string>({
   options,
   onChange,
   size = "md",
+  layout = "full",
 }: SegmentedTabsProps<T>) {
+  const isInline = layout === "inline";
+
   return (
     <div
       role="tablist"
       aria-label={ariaLabel}
-      className="grid grid-cols-2 rounded-lg border border-line bg-surface-2 p-1"
+      className={cn(
+        "border border-line bg-surface-2",
+        isInline ? "inline-flex rounded-md p-0.5" : "grid grid-cols-2 rounded-lg p-1",
+      )}
     >
       {options.map((option) => {
         const selected = option.id === value;
@@ -49,10 +57,14 @@ export function SegmentedTabs<T extends string>({
             onMouseEnter={option.onPrefetch}
             onFocus={option.onPrefetch}
             className={cn(
-              "inline-flex items-center justify-center rounded-md transition-colors",
+              "inline-flex items-center justify-center transition-colors",
+              isInline ? "rounded" : "rounded-md",
               SIZE_CLASSES[size],
               selected
-                ? "border border-line bg-surface font-semibold text-ink shadow-xs"
+                ? cn(
+                    "bg-surface font-semibold text-ink shadow-xs",
+                    !isInline && "border border-line",
+                  )
                 : "font-medium text-muted hover:text-ink",
             )}
           >
@@ -64,4 +76,3 @@ export function SegmentedTabs<T extends string>({
     </div>
   );
 }
-

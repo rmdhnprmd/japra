@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { PlatformAdminLoginWorkspace } from "@/components/auth/PlatformAdminLoginWorkspace";
+import { PlatformAdminLoginWorkspace } from "@/components/auth/platform-admin/PlatformAdminLoginWorkspace";
 
 export const metadata: Metadata = {
   title: "Platform Super Admin Sign In",

@@ -24,21 +24,21 @@ export function AuditorOversightCard({ token }: AuditorOversightCardProps) {
   } = useAuditorOversight(token);
 
   return (
-    <div className="relative mx-auto w-full max-w-[40rem] overflow-hidden rounded-2xl border border-line/60 bg-surface shadow-lg shadow-black/20 ring-1 ring-accent/[0.08]">
+    <div className="relative mx-auto w-full max-w-[40rem] overflow-hidden rounded-[22px] border border-line bg-[var(--glass-strong)] shadow-[var(--shadow-card)] backdrop-blur-xl ring-1 ring-accent/[0.08]">
       {/* Top accent bar */}
-      <div className="h-1 w-full bg-gradient-to-r from-accent/60 via-accent to-accent/60" />
+      <div className="h-1 w-full bg-gradient-to-r from-accent/50 via-accent to-[var(--erp-lime)]/60" />
 
       <div className="p-6 sm:p-8">
         {/* Header */}
         <div className="flex items-start gap-3 pb-5">
-          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent/10 ring-1 ring-accent/20">
-            <ShieldCheck className="size-5 text-accent" aria-hidden />
+          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-tint-lavender text-[var(--tint-ink-lavender)]">
+            <ShieldCheck className="size-5" aria-hidden />
           </div>
           <div className="min-w-0">
-            <p className="font-mono text-[10px] uppercase tracking-widest text-muted">
+            <span className="inline-flex rounded-full bg-tint-lavender px-2.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-[0.06em] text-[var(--tint-ink-lavender)]">
               External Auditor Oversight
-            </p>
-            <h1 className="font-display text-lg font-semibold leading-snug text-ink sm:text-xl">
+            </span>
+            <h1 className="mt-1.5 font-display text-lg font-normal leading-snug tracking-[-0.02em] text-ink sm:text-xl">
               Owner Payroll Sub-Batch Authorization
             </h1>
           </div>

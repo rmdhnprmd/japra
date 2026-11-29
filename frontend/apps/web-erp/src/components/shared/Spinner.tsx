@@ -12,4 +12,3 @@ export function Spinner({ className = "size-4" }: { className?: string }) {
     </span>
   );
 }
-

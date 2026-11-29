@@ -1,8 +1,5 @@
-import type { AuthTab } from "@/lib/auth/types";
-import type { useLoginFlow } from "../hooks/useLoginFlow";
+import type { AuthErrorPayload, AuthStep, AuthTab } from "@/lib/auth/types";
 import type { ShowcaseVariant } from "./AuthShowcasePanel";
-
-type LoginFlow = ReturnType<typeof useLoginFlow>;
 
 export interface ShowcaseConfig {
   variant: ShowcaseVariant;
@@ -11,9 +8,9 @@ export interface ShowcaseConfig {
 
 /** Resolves showcase variant and animation key for the active auth step. */
 export function getShowcaseConfig(
-  step: LoginFlow["step"],
+  step: AuthStep,
   tab: AuthTab,
-  error: LoginFlow["error"],
+  error: AuthErrorPayload | null,
 ): ShowcaseConfig {
   let variant: ShowcaseVariant = "auth-01";
   if (step === "mfa-challenge" || step === "mfa-setup") {
@@ -30,4 +27,3 @@ export function getShowcaseConfig(
     motionKey,
   };
 }
-

@@ -1,12 +1,11 @@
 "use client";
 
-import { useSearchParams } from "next/navigation";
-import { Suspense, useEffect } from "react";
 import type { AuthTab } from "@/lib/auth/types";
 import { AuthErrorBanner } from "./feedback/AuthErrorBanner";
 import { AuthMethodTabs } from "./forms/AuthMethodTabs";
 import { useLoginFlow } from "./hooks/useLoginFlow";
 import { AuthShell } from "./layout/AuthShell";
+import { SearchParamSync } from "./layout/SearchParamSync";
 import { AuthPreviewBar, preloadStaffIdForm } from "./lazyAuthComponents";
 import { LoginStepContent } from "./LoginStepContent";
 import { AuthShowcasePanel } from "./showcase/AuthShowcasePanel";
@@ -14,29 +13,20 @@ import { getShowcaseConfig } from "./showcase/showcaseConfig";
 import { AuthErrorBannerSkeleton } from "./skeletons/FeedbackSkeletons";
 import { AuthShowcasePanelSkeleton } from "./skeletons/ShowcaseSkeleton";
 
-/** Isolated query-string reader so /login stays statically pre-rendered under Suspense. */
-function LoginTabQuerySync({ onStaffQuery }: { onStaffQuery: () => void }) {
-  const searchParams = useSearchParams();
-  const isStaff = searchParams.get("tab") === "staff";
-
-  useEffect(() => {
-    if (isStaff) {
-      onStaffQuery();
-    }
-  }, [isStaff, onStaffQuery]);
-
-  return null;
-}
-
 export function LoginWorkspace({ initialTab = "email" }: { initialTab?: AuthTab }) {
   const flow = useLoginFlow(initialTab);
   const showcase = getShowcaseConfig(flow.step, flow.tab, flow.error);
 
   return (
     <>
-      <Suspense fallback={null}>
-        <LoginTabQuerySync onStaffQuery={flow.handleStaffQuery} />
-      </Suspense>
+      <SearchParamSync
+        paramName="tab"
+        onResolve={(value) => {
+          if (value === "staff") {
+            flow.handleStaffQuery();
+          }
+        }}
+      />
 
       <AuthShell
         showBackToSignIn={flow.step !== "sign-in"}

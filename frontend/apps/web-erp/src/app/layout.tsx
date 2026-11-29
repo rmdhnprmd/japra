@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Funnel_Display, JetBrains_Mono } from "next/font/google";
+import { Funnel_Display, JetBrains_Mono, Urbanist } from "next/font/google";
 import { PublicPointerEffects } from "@/components/landing/pointer/PublicPointerEffects";
 import { AgentationDev } from "@/components/landing/primitives/AgentationDev";
 import { PageTransitionProvider } from "@/components/landing/transition/PageTransitionProvider";
@@ -18,6 +18,13 @@ const jetbrainsMono = JetBrains_Mono({
   variable: "--font-jetbrains-mono",
   subsets: ["latin"],
   weight: ["400", "500"],
+  display: "swap",
+});
+
+const urbanist = Urbanist({
+  variable: "--font-urbanist",
+  subsets: ["latin"],
+  weight: ["200", "300", "400", "500", "600"],
   display: "swap",
 });
 
@@ -120,7 +127,7 @@ export default function RootLayout({
       lang="en"
       data-scroll-behavior="smooth"
       suppressHydrationWarning
-      className={`dark ${funnel.variable} ${jetbrainsMono.variable} antialiased`}
+      className={`dark ${funnel.variable} ${jetbrainsMono.variable} ${urbanist.variable} antialiased`}
     >
       <head>
         <link rel="preconnect" href="https://api.fontshare.com" crossOrigin="anonymous" />

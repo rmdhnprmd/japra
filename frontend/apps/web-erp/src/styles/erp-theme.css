@@ -1,0 +1,214 @@
+/*
+ * Scoped ERP Workspace Design System (.erp-theme)
+ * High-contrast dark mode (default) & clean light mode (.light .erp-theme).
+ * Strictly isolated from public landing pages (/, /about, /pricing) and /onboarding/*.
+ */
+
+.erp-theme {
+  --app-font-sans: var(--font-urbanist), ui-sans-serif, system-ui, sans-serif;
+  --app-font-display: var(--font-urbanist), ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--app-font-sans);
+
+  --bg: #050507;
+  --surface: #0e0f13;
+  --surface-2: #16181f;
+  --surface-3: #1f222c;
+  --sidebar-bg: #090a0d;
+  --sidebar-active-bg: rgba(213, 145, 254, 0.14);
+  --glass: rgba(12, 13, 17, 0.78);
+  --glass-strong: rgba(14, 15, 19, 0.9);
+  --border: rgba(255, 255, 255, 0.1);
+  --border-strong: rgba(255, 255, 255, 0.2);
+  --text: #f8fafc;
+  --muted: #9ca3af;
+  --accent: #d591fe;
+  --accent-hover: #e4b8ff;
+  --accent-ink: #09050e;
+  --accent-soft: rgba(213, 145, 254, 0.15);
+  --cta-bg: #f8fafc;
+  --cta-hover: #e2e8f0;
+  --cta-ink: #050507;
+  --erp-frame-px: 1rem;
+  --erp-hero-base: #0a0b10;
+  --erp-hero-gradient: linear-gradient(
+    90deg,
+    rgba(213, 145, 254, 0.14) 0%,
+    rgba(16, 18, 28, 0.35) 34%,
+    rgba(122, 245, 96, 0.08) 64%,
+    rgba(255, 132, 75, 0.11) 100%
+  );
+  --erp-lime: #7af560;
+  --erp-lime-ink: #081905;
+  --erp-coral: #ff5252;
+  --erp-coral-ink: #ffffff;
+  --erp-tangerine: #ff844b;
+  --erp-tangerine-ink: #1c0b04;
+  --erp-sky: #56a8ee;
+  --erp-sky-ink: #061524;
+  --erp-chartreuse: #e7fb60;
+  --tint-lavender: rgba(213, 145, 254, 0.16);
+  --tint-ink-lavender: #e5beff;
+  --tint-mint: rgba(122, 245, 96, 0.14);
+  --tint-ink-mint: #98f884;
+  --tint-peach: rgba(255, 132, 75, 0.16);
+  --tint-ink-peach: #ffaa82;
+  --tint-sky: rgba(86, 168, 238, 0.16);
+  --tint-ink-sky: #8ec7f8;
+  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 10px 30px -18px rgba(0, 0, 0, 0.85);
+  --shadow-dock: 0 16px 40px -10px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(255, 255, 255, 0.12);
+  --shadow-frame:
+    0 0 0 1px rgba(255, 255, 255, 0.04),
+    0 18px 44px -22px rgba(0, 0, 0, 0.9);
+  --erp-sticky-shadow: 0 12px 28px -16px rgba(0, 0, 0, 0.85);
+
+  --erp-r-shell: 24px;
+  --erp-r-card: 20px;
+  --erp-r-tile: 14px;
+  --erp-r-squircle: 12px;
+  --erp-r-input: 12px;
+  --erp-r-pill: 9999px;
+
+  color: var(--text);
+  background-color: var(--bg);
+}
+
+.light .erp-theme {
+  --bg: #f4f5f6;
+  --surface: #ffffff;
+  --surface-2: #f1f2f4;
+  --surface-3: #e7e9ed;
+  --sidebar-bg: #f3f4f5;
+  --sidebar-active-bg: #ffffff;
+  --glass: rgba(255, 255, 255, 0.78);
+  --glass-strong: rgba(255, 255, 255, 0.86);
+  --border: #eaecef;
+  --border-strong: #d4d8df;
+  --text: #111215;
+  --muted: #636975;
+  --accent: #7c3aed;
+  --accent-hover: #6d28d9;
+  --accent-ink: #ffffff;
+  --accent-soft: #f3ebff;
+  --cta-bg: #141518;
+  --cta-hover: #272930;
+  --cta-ink: #ffffff;
+  --erp-hero-base: #f5f6fa;
+  --erp-hero-gradient: linear-gradient(
+    90deg,
+    rgba(218, 198, 255, 0.34) 0%,
+    rgba(241, 245, 252, 0.55) 28%,
+    rgba(222, 249, 232, 0.32) 54%,
+    rgba(255, 228, 204, 0.42) 82%,
+    rgba(255, 240, 214, 0.36) 100%
+  );
+  --erp-lime: #7af560;
+  --erp-lime-ink: #0e220a;
+  --erp-coral: #ff4747;
+  --erp-coral-ink: #ffffff;
+  --erp-tangerine: #ff7a47;
+  --erp-tangerine-ink: #ffffff;
+  --erp-sky: #529edf;
+  --erp-sky-ink: #ffffff;
+  --erp-chartreuse: #dff555;
+  --tint-lavender: #f3ebff;
+  --tint-ink-lavender: #6d28d9;
+  --tint-mint: #ecfdf3;
+  --tint-ink-mint: #047857;
+  --tint-peach: #fff4ed;
+  --tint-ink-peach: #c2410c;
+  --tint-sky: #eff6ff;
+  --tint-ink-sky: #1d4ed8;
+  --shadow-card: 0 1px 2px rgba(17, 18, 21, 0.04), 0 8px 24px -16px rgba(17, 18, 21, 0.08);
+  --shadow-dock: 0 14px 36px -8px rgba(17, 18, 21, 0.16), 0 0 0 1px rgba(17, 18, 21, 0.06);
+  --shadow-frame:
+    0 1px 3px rgba(17, 18, 21, 0.04),
+    0 14px 36px -22px rgba(17, 18, 21, 0.12);
+  --erp-sticky-shadow: 0 10px 24px -16px rgba(17, 18, 21, 0.16);
+}
+
+@layer base {
+  .erp-theme :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .erp-theme * {
+    scrollbar-color: var(--border-strong) transparent;
+    scrollbar-width: thin;
+  }
+
+  .erp-theme table thead th {
+    background-color: var(--surface-2);
+  }
+}
+
+@media (min-width: 1024px) {
+  .erp-theme {
+    --erp-frame-px: 2rem;
+  }
+
+  .erp-theme .erp-topbar {
+    background-color: var(--erp-hero-base);
+    background-image: var(--erp-hero-gradient);
+  }
+}
+
+@media (min-width: 1280px) {
+  .erp-theme {
+    --erp-frame-px: 2.5rem;
+  }
+}
+
+.erp-theme .erp-hero-surface {
+  background-color: var(--erp-hero-base);
+  background-image: var(--erp-hero-gradient);
+}
+
+/* Seamless fusion when a folder tab bar follows ErpPageHeader */
+.erp-theme .erp-page-header + .erp-folder-tabbar,
+.erp-theme .erp-page-header + div > .erp-folder-tabbar:first-child {
+  margin-top: 0 !important;
+  margin-block-start: 0 !important;
+}
+
+.erp-theme .erp-page-header:has(+ .erp-folder-tabbar),
+.erp-theme .erp-page-header:has(+ div > .erp-folder-tabbar:first-child) {
+  margin-bottom: 0 !important;
+  margin-block-end: 0 !important;
+  border-bottom-width: 0;
+  padding-bottom: 1.75rem;
+}
+
+.erp-theme .erp-folder-tabbar {
+  top: var(--erp-mobile-top-h, 3.5rem);
+}
+
+@media (min-width: 1024px) {
+  .erp-theme .erp-folder-tabbar {
+    top: calc(var(--erp-banner-h, 0px) + var(--erp-page-header-h, 0px) - 0.5px);
+  }
+
+  .erp-theme .erp-page-header:not([data-compact="true"]):has(+ .erp-folder-tabbar),
+  .erp-theme .erp-page-header:not([data-compact="true"]):has(+ div > .erp-folder-tabbar:first-child) {
+    padding-bottom: 2.25rem;
+  }
+
+  .erp-theme .erp-page-header[data-compact="true"]:has(+ .erp-folder-tabbar),
+  .erp-theme .erp-page-header[data-compact="true"]:has(+ div > .erp-folder-tabbar:first-child) {
+    padding-bottom: 0.625rem;
+  }
+
+  .erp-theme .erp-page-header[data-compact="true"]:not(:has(+ .erp-folder-tabbar)):not(:has(+ div > .erp-folder-tabbar:first-child)) {
+    box-shadow: var(--erp-sticky-shadow);
+  }
+}
+
+@media (max-width: 1023px) {
+  .erp-theme .erp-topbar[data-compact="true"] {
+    box-shadow: var(--erp-sticky-shadow);
+  }
+}
+
+.erp-theme .erp-folder-tabbar[data-compact="true"] {
+  box-shadow: var(--erp-sticky-shadow);
+}

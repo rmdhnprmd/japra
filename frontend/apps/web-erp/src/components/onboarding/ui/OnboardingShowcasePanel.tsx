@@ -14,8 +14,7 @@ import {
   Users,
 } from "lucide-react";
 import type { CSSProperties } from "react";
-import "@/styles/auth.css";
-import { DOT_GRID_STYLE } from "@/components/auth/showcase/showcaseData";
+import { LiveStatusPill, ShowcasePanelShell } from "@/components/shared/ShowcasePanelShell";
 import { HoloCard } from "@/components/ui/HoloCard";
 import {
   BUSINESS_UNIT_OPTIONS,
@@ -62,42 +61,39 @@ export function OnboardingShowcasePanel({
 
   const stepChecklist = [1, 2, 3, 4, ...(totalSteps === 7 ? [5] : []), 6, 7];
 
-  return (
-    <aside
-      aria-label="Live workspace preview"
-      className="relative hidden min-w-0 overflow-hidden rounded-[14px] border border-line bg-[var(--band)] p-8 lg:flex lg:h-full lg:flex-col lg:justify-between xl:p-9"
-    >
-      {/* Dot grid surface */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0 opacity-60"
-        style={DOT_GRID_STYLE}
-      />
+  const statusText = launched
+    ? "Workspace Live · Portal Ready"
+    : `Auto-Save On · Step ${displayStepNumber} of ${totalSteps}`;
 
-      {/* Top live status pill */}
-      <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex w-fit items-center gap-2 rounded-full border border-line bg-surface px-3.5 py-1.5 text-[12px] font-medium text-muted shadow-xs">
-          <span className="relative flex size-2 shrink-0" aria-hidden>
-            <span className="ping-dot absolute inline-flex size-full animate-ping rounded-full bg-positive opacity-60 motion-reduce:hidden" />
-            <span className="relative inline-flex size-2 rounded-full bg-positive" />
-          </span>
-          <span>
-            {launched
-              ? "Workspace Live · Portal Ready"
-              : `Auto-Save On · Step ${displayStepNumber} of ${totalSteps}`}
+  return (
+    <ShowcasePanelShell
+      ariaLabel="Live workspace preview"
+      asideClassName="p-8 xl:p-9"
+      contentClassName="my-5"
+      motionKey={`${step}-${step1.entityType}-${step2.unitType}-${launched}`}
+      statusSlot={
+        <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
+          <LiveStatusPill text={statusText} className="z-auto" />
+
+          <span className="rounded-md border border-line bg-surface-2 px-2.5 py-1 font-mono text-[10.5px] font-semibold text-accent">
+            {step1.entityType} · {step1.sodProfile} SoD
           </span>
         </div>
-
-        <span className="rounded-md border border-line bg-surface-2 px-2.5 py-1 font-mono text-[10.5px] font-semibold text-accent">
-          {step1.entityType} · {step1.sodProfile} SoD
-        </span>
-      </div>
-
-      {/* Center stacked HoloCard blueprint */}
-      <div
-        key={`${step}-${step1.entityType}-${step2.unitType}-${launched}`}
-        className="relative z-10 mx-auto my-5 w-full max-w-[540px] space-y-4"
-      >
+      }
+      quoteSlot={
+        <figure className="relative z-10 space-y-2.5">
+          <Quote className="size-4.5 text-accent" aria-hidden />
+          <blockquote className="text-[14px] leading-[1.45] font-medium text-ink">
+            Each step saves automatically. You can switch between 1-Approver Fast Setup and
+            Multi-Approver Control anytime without losing branch data.
+          </blockquote>
+          <figcaption className="flex items-center justify-between gap-3 pt-0.5 text-[11.5px] text-muted">
+            <span>JapraERP Multi-Branch Cloud · Tax Vault Encrypted</span>
+            <span className="font-mono text-[10.5px] text-accent">14-Day Free Trial</span>
+          </figcaption>
+        </figure>
+      }
+    >
         {/* Primary Live Blueprint Card */}
         <HoloCard className="auth-card-enter w-[92%]" surfaceClassName="shadow-sm">
           <div className="flex items-center justify-between gap-2 border-b border-line pb-3">
@@ -236,20 +232,6 @@ export function OnboardingShowcasePanel({
             </div>
           )}
         </HoloCard>
-      </div>
-
-      {/* Bottom operator note */}
-      <figure className="relative z-10 space-y-2.5">
-        <Quote className="size-4.5 text-accent" aria-hidden />
-        <blockquote className="text-[14px] leading-[1.45] font-medium text-ink">
-          Each step saves automatically. You can switch between 1-Approver Fast Setup and
-          Multi-Approver Control anytime without losing branch data.
-        </blockquote>
-        <figcaption className="flex items-center justify-between gap-3 pt-0.5 text-[11.5px] text-muted">
-          <span>JapraERP Multi-Branch Cloud · Tax Vault Encrypted</span>
-          <span className="font-mono text-[10.5px] text-accent">14-Day Free Trial</span>
-        </figcaption>
-      </figure>
-    </aside>
+    </ShowcasePanelShell>
   );
 }

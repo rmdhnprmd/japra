@@ -1,5 +1,5 @@
 import type { StructuredBlockPayload, WorkspaceContextDto } from "@japra/api-contract";
-import { apiRequest, type ApiResponse } from "@/lib/apiClient";
+import { apiRequest, getApiBaseUrl, type ApiResponse } from "@/lib/apiClient";
 
 export function postJson<TResponse = Record<string, unknown>>(
   path: string,
@@ -78,4 +78,49 @@ export async function fetchWorkspaceContext(): Promise<ApiResponse<WorkspaceCont
 
 export async function logoutWorkspaceSession(): Promise<ApiResponse<{ status: string }>> {
   return postJson<{ status: string }>("/api/auth/logout");
+}
+
+export async function downloadPdfBlobFile(
+  path: string,
+  filename: string,
+  fallbackError: string,
+): Promise<{ ok: boolean; error?: string }> {
+  const url = `${getApiBaseUrl()}${path}`;
+  try {
+    const response = await fetch(url, {
+      method: "GET",
+      headers: { Accept: "application/pdf, application/json" },
+      credentials: "include",
+      cache: "no-store",
+    });
+
+    if (!response.ok) {
+      let message = fallbackError;
+      try {
+        const body = (await response.json()) as { message?: string };
+        if (typeof body.message === "string" && body.message.trim().length > 0) {
+          message = body.message;
+        }
+      } catch {
+        // fallback message
+      }
+      return { ok: false, error: message };
+    }
+
+    const blob = await response.blob();
+    const objectUrl = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = objectUrl;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    return { ok: true };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : fallbackError,
+    };
+  }
 }

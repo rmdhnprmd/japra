@@ -1,6 +1,6 @@
 import { AuthShell } from "@/components/auth/layout/AuthShell";
-import { SignupShowcasePanelSkeleton } from "@/components/auth/signup/SignupShowcaseSkeleton";
-import { SignupFormSkeleton } from "@/components/auth/signup/SignupSkeletons";
+import { SignupShowcasePanelSkeleton } from "@/components/auth/skeletons/ShowcaseSkeleton";
+import { SignupFormSkeleton } from "@/components/auth/skeletons/SignupSkeletons";
 
 export default function SignupLoading() {
   return (

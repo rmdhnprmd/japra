@@ -4,11 +4,7 @@ import {
   createBridgeDomSync,
   LINE_MORPH_START,
 } from "./bridge/bridgeDomSync";
-import {
-  measureFrameMetrics,
-  metricsDiffer,
-  type FrameMetrics,
-} from "./bridge/bridgeMetrics";
+import { measureFrameMetrics } from "./bridge/bridgeMetrics";
 import {
   scheduleBridgePhase1HeroExit,
   scheduleBridgePhase2DockAndTheme,
@@ -100,12 +96,20 @@ export function buildBridgeTimeline(
       lineMorphProxy.value = 0;
       updateHeroBridgeOverlay(lineOverlayEl, metrics.heroGrid, 0);
     }
+    // Defensive top-of-page guard: never allow stale Phase 4 curtain transforms to linger at rest.
+    if (progress <= 0.002) {
+      if (Number(gsap.getProperty(curtainEl, "yPercent")) !== 0) {
+        gsap.set(curtainEl, { yPercent: 0 });
+      }
+      if (refs.curtainInnerEl && Number(gsap.getProperty(refs.curtainInnerEl, "yPercent")) !== 0) {
+        gsap.set(refs.curtainInnerEl, { yPercent: 0 });
+      }
+    }
     syncDomAttributes(progress);
   };
 
   syncVisibilityState(0);
 
-  let prevMetricsBeforeRefresh: FrameMetrics | null = null;
   let tl: gsap.core.Timeline | null = null;
 
   const isTouchDevice = window.matchMedia(MQ.touch).matches;
@@ -123,25 +127,29 @@ export function buildBridgeTimeline(
       end: () => `+=${Math.round(getStableViewportHeight() * (pinPercent / 100))}`,
       pin: true,
       pinSpacing: true,
-      anticipatePin: 1,
-      // Lenis already smooths pointer scrolling; use 1:1 scrub to avoid double-damping GPU tails.
-      scrub: isTouchDevice ? BRIDGE_TIMING.mobileScrub : true,
+      // On touch devices native inertia already smooths scrolling; avoid premature fixed-pin
+      // anticipation flips and async scrubTween lag during high-velocity upward flings.
+      anticipatePin: isTouchDevice ? 0 : 1,
+      scrub: true,
       invalidateOnRefresh: true,
       refreshPriority: BRIDGE_TIMING.refreshPriority,
-      // Update metrics ONCE BEFORE ScrollTrigger's invalidateOnRefresh re-evaluates tween getters.
+      onUpdate: (self) => {
+        syncVisibilityState(tl ? tl.progress() : self.progress);
+      },
+      onEnterBack: (self) => {
+        syncVisibilityState(tl ? tl.progress() : self.progress);
+      },
+      onLeaveBack: () => {
+        syncVisibilityState(0);
+      },
+      // Update metrics ONCE BEFORE ScrollTrigger's invalidateOnRefresh reverts & re-evaluates getters.
       onRefreshInit: () => {
-        prevMetricsBeforeRefresh = metrics;
         metrics = refreshMetrics();
       },
       onRefresh: (self) => {
-        const baseline = prevMetricsBeforeRefresh ?? metrics;
-        prevMetricsBeforeRefresh = null;
-        if (metricsDiffer(metrics, baseline)) {
-          if (tl) {
-            tl.invalidate();
-            tl.progress(self.progress);
-          }
-        }
+        // ScrollTrigger's `invalidateOnRefresh: true` already reverted & re-evaluated tween getters.
+        // Never call bare `tl.invalidate()` here without reverting first, or Phase 4 `yPercent: -100`
+        // would stay frozen offscreen when returning to `progress = 0`.
         const activeProgress = tl ? tl.progress() : self.progress;
         syncVisibilityState(activeProgress);
         const clampedMorph = activeProgress <= LINE_MORPH_START ? 0 : lineMorphProxy.value;

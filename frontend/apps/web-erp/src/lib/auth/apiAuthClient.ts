@@ -1,4 +1,5 @@
 import { apiRequest } from "../apiClient";
+import { IS_MOCK_AUTH } from "./authMode";
 import { buildNetworkAuthError, mapOutcome, type NetworkAuthErrorOptions } from "./authMappers";
 import {
   activateTwoFactorSetup as mockActivateMfa,
@@ -16,7 +17,7 @@ import type {
   StaffSignInInput,
 } from "./types";
 
-const USE_MOCK_AUTH = process.env.NEXT_PUBLIC_AUTH_MODE === "mock";
+const USE_MOCK_AUTH = IS_MOCK_AUTH;
 
 const API_UNREACHABLE_ERROR: NetworkAuthErrorOptions = {
   httpStatus: 400,

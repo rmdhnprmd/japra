@@ -1,11 +1,12 @@
 import { apiRequest } from "../apiClient";
+import { IS_MOCK_AUTH } from "./authMode";
 import type {
   SignupErrorPayload,
   TenantSignupInput,
   TenantSignupOutcome,
 } from "./signupTypes";
 
-const USE_MOCK_AUTH = process.env.NEXT_PUBLIC_AUTH_MODE === "mock";
+const USE_MOCK_AUTH = IS_MOCK_AUTH;
 
 function mapSignupError(status: number, raw: Record<string, unknown>): SignupErrorPayload {
   const ruleCode = String(raw.rule_code ?? raw.code ?? "");

@@ -1,13 +1,10 @@
 import type {
-  CreditNoteDto,
   CustomerDto,
-  ReturnCondition,
-  SalesInvoiceDto,
   SalesOrderDto,
   SalesQuotationDto,
 } from "@japra/api-contract";
 import { apiRequest, type ApiResponse } from "@/lib/apiClient";
-import { buildQueryString, patchJson, postJson } from "./helpers";
+import { buildQueryString, downloadPdfBlobFile, patchJson, postJson } from "./helpers";
 
 export function fetchCustomers(
   q?: string,
@@ -97,6 +94,58 @@ export function convertQuotationToSalesOrder(
   );
 }
 
+export interface SendSalesQuotationEmailPayload {
+  recipient_email?: string;
+  custom_message?: string;
+}
+
+export function sendSalesQuotationEmail(
+  quotationId: string,
+  payload: SendSalesQuotationEmailPayload,
+): Promise<ApiResponse<{ data: SalesQuotationDto; recipient_email: string }>> {
+  return postJson<{ data: SalesQuotationDto; recipient_email: string }>(
+    `/api/sales/quotations/${quotationId}/send-email`,
+    payload,
+  );
+}
+
+export interface CreateSalesQuotationWhatsappLinkPayload {
+  recipient_phone?: string;
+  custom_message?: string;
+  expires_in_days?: number;
+}
+
+export interface SalesQuotationWhatsappLinkResult {
+  data: SalesQuotationDto;
+  signed_pdf_url: string;
+  expires_at: string;
+  whatsapp_url: string | null;
+  message_text: string;
+  recipient_phone: string | null;
+  filename: string;
+}
+
+export function createSalesQuotationWhatsappLink(
+  quotationId: string,
+  payload: CreateSalesQuotationWhatsappLinkPayload,
+): Promise<ApiResponse<SalesQuotationWhatsappLinkResult>> {
+  return postJson<SalesQuotationWhatsappLinkResult>(
+    `/api/sales/quotations/${quotationId}/whatsapp-link`,
+    payload,
+  );
+}
+
+export async function downloadSalesQuotationPdf(
+  quotationId: string,
+  filename: string,
+): Promise<{ ok: boolean; error?: string }> {
+  return downloadPdfBlobFile(
+    `/api/sales/quotations/${quotationId}/pdf`,
+    filename,
+    "Failed to download Sales Quotation PDF.",
+  );
+}
+
 export function fetchSalesOrders(
   params: {
     branch_id?: string | null;
@@ -144,103 +193,4 @@ export function submitSalesOrder(
   );
 }
 
-export function fetchSalesInvoices(
-  branchId?: string | null,
-): Promise<ApiResponse<{ data: SalesInvoiceDto[] }>> {
-  const qs = buildQueryString({ branch_id: branchId });
-  return apiRequest<{ data: SalesInvoiceDto[] }>(`/api/sales/invoices${qs}`, {
-    method: "GET",
-  });
-}
-
-export function createSalesInvoice(payload: {
-  branch_id?: string;
-  sales_order_id?: string;
-  delivery_order_id?: string;
-  customer_id?: string;
-  due_date: string;
-  tax_invoice_no?: string;
-  notes?: string;
-  lines?: Array<{
-    product_id?: string;
-    description: string;
-    qty: number;
-    unit_price: number;
-    tax_rate?: number;
-  }>;
-}): Promise<ApiResponse<{ data: SalesInvoiceDto }>> {
-  return postJson<{ data: SalesInvoiceDto }>("/api/sales/invoices", payload);
-}
-
-export function verifyInvoiceAr(
-  invoiceId: string,
-  payload: {
-    amount?: number;
-    cash_bank_account_id: string;
-    payment_date?: string;
-    transfer_reference: string;
-    notes?: string;
-  },
-): Promise<ApiResponse<{ data: SalesInvoiceDto; owner_approved: boolean }>> {
-  return postJson<{ data: SalesInvoiceDto; owner_approved: boolean }>(
-    `/api/sales/invoices/${invoiceId}/verify-ar`,
-    payload,
-  );
-}
-
-export function requestArVerification(
-  invoiceId: string,
-  payload: {
-    amount?: number;
-    cash_bank_account_id?: string;
-    payment_date?: string;
-    transfer_reference?: string;
-    notes?: string;
-  },
-): Promise<ApiResponse<{ approval_item: Record<string, unknown> }>> {
-  return postJson(
-    `/api/sales/invoices/${invoiceId}/request-ar-verification`,
-    payload,
-  );
-}
-
-export function fetchCreditNotes(
-  branchId?: string | null,
-): Promise<ApiResponse<{ data: CreditNoteDto[] }>> {
-  const qs = buildQueryString({ branch_id: branchId });
-  return apiRequest<{ data: CreditNoteDto[] }>(`/api/sales/credit-notes${qs}`, {
-    method: "GET",
-  });
-}
-
-export function createCreditNote(payload: {
-  branch_id?: string;
-  sales_invoice_id: string;
-  reason: string;
-  notes?: string;
-  lines: Array<{
-    product_id?: string;
-    return_condition: ReturnCondition;
-    qty: number;
-    unit_price: number;
-    tax_rate?: number;
-  }>;
-}): Promise<ApiResponse<{ data: CreditNoteDto }>> {
-  return postJson<{ data: CreditNoteDto }>("/api/sales/credit-notes", payload);
-}
-
-export function submitCreditNote(
-  cnId: string,
-): Promise<ApiResponse<{ data: CreditNoteDto; approval_item_id: string }>> {
-  return postJson<{ data: CreditNoteDto; approval_item_id: string }>(
-    `/api/sales/credit-notes/${cnId}/submit`,
-  );
-}
-
-export function postCreditNoteReversal(
-  cnId: string,
-): Promise<ApiResponse<{ data: CreditNoteDto }>> {
-  return postJson<{ data: CreditNoteDto }>(
-    `/api/sales/credit-notes/${cnId}/post`,
-  );
-}
+export * from "./salesInvoicesClient";

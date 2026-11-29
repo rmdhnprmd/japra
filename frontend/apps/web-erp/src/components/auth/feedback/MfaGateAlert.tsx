@@ -2,6 +2,10 @@
 
 import { Clock, ShieldAlert } from "lucide-react";
 import type { AuthErrorPayload } from "@/lib/auth/types";
+import { AuthButton } from "../primitives/AuthButton";
+import { AuthCard } from "../primitives/AuthCard";
+import { AuthInfoCallout } from "../primitives/AuthInfoCallout";
+import { ErrorStatusBadge, formatHttpErrorBadge } from "../primitives/DismissibleErrorAlert";
 
 interface MfaGateAlertProps {
   error: AuthErrorPayload;
@@ -17,15 +21,13 @@ export function MfaGateAlert({
   onStartMfaSetup,
 }: MfaGateAlertProps) {
   return (
-    <div
-      role="alert"
-      className="mb-5 rounded-xl border border-line bg-surface p-4 shadow-[var(--shadow-glass)]"
-    >
+    <AuthCard role="alert" className="mb-5 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1.5 rounded border border-danger-border bg-danger-soft px-2 py-0.5 font-mono text-[10.5px] font-semibold text-danger">
-          <ShieldAlert className="size-3" aria-hidden />
-          {error.httpStatus} {error.code}
-        </span>
+        <ErrorStatusBadge
+          text={formatHttpErrorBadge(error.httpStatus, error.code)}
+          icon={ShieldAlert}
+          className="text-[10.5px]"
+        />
         <span className="font-mono text-[10px] font-semibold tracking-wide text-muted">
           HARD-ENFORCED GATE
         </span>
@@ -35,38 +37,38 @@ export function MfaGateAlert({
       <p className="mt-1.5 text-[12.5px] leading-relaxed text-muted">{error.message}</p>
 
       {error.pinCooling ? (
-        <div className="mt-3 rounded-lg border border-warning/25 bg-tint-peach p-3">
-          <div className="flex items-center gap-1.5 font-mono text-[10.5px] font-semibold text-[var(--tint-ink-peach)]">
-            <Clock className="size-3.5 shrink-0" aria-hidden />
-            <span>
-              {error.pinCooling.code} ({error.pinCooling.remainingLabel})
-            </span>
-          </div>
-          <p className="mt-1 text-[11.5px] leading-relaxed text-[var(--tint-ink-peach)]">
-            {error.pinCooling.description}
-          </p>
-        </div>
+        <AuthInfoCallout
+          tone="peach"
+          density="compact"
+          className="mt-3"
+          titleClassName="flex items-center gap-1.5 font-mono text-[10.5px]"
+          descriptionClassName="mt-1 leading-relaxed"
+          title={
+            <>
+              <Clock className="size-3.5 shrink-0" aria-hidden />
+              <span>
+                {error.pinCooling.code} ({error.pinCooling.remainingLabel})
+              </span>
+            </>
+          }
+          description={error.pinCooling.description}
+        />
       ) : null}
 
       <div className="mt-4 flex flex-wrap gap-2.5">
-        <button
-          type="button"
+        <AuthButton
+          variant="secondary"
           onClick={onReturnToWorkspace ?? onDismiss}
-          className="inline-flex min-h-10 flex-1 items-center justify-center rounded-lg border border-line-strong bg-surface px-3 text-[12.5px] font-medium text-ink transition-colors hover:bg-surface-2"
+          className="flex-1 px-3"
         >
           Return to Workspace
-        </button>
+        </AuthButton>
         {error.allowsMfaSetup && onStartMfaSetup ? (
-          <button
-            type="button"
-            onClick={onStartMfaSetup}
-            className="inline-flex min-h-10 flex-1 items-center justify-center rounded-lg bg-danger px-3 text-[12.5px] font-semibold text-white transition-opacity hover:opacity-90"
-          >
+          <AuthButton variant="danger" onClick={onStartMfaSetup} className="flex-1 px-3">
             Set Up 2FA Now
-          </button>
+          </AuthButton>
         ) : null}
       </div>
-    </div>
+    </AuthCard>
   );
 }
-

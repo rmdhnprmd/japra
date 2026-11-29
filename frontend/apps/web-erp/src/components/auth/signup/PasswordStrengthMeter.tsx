@@ -2,7 +2,7 @@
 
 import { Check, Circle } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { PasswordPolicyEvaluation } from "./passwordPolicy";
+import { PASSWORD_SCORE_TONES, type PasswordPolicyEvaluation } from "./passwordPolicy";
 
 interface PasswordStrengthMeterProps {
   evaluation: PasswordPolicyEvaluation;
@@ -11,18 +11,31 @@ interface PasswordStrengthMeterProps {
 
 const BAR_INDICES = [1, 2, 3, 4] as const;
 
+/** Inline strength status label rendered next to the password field label. */
+export function PasswordStrengthLabel({
+  passwordLength,
+  evaluation,
+}: {
+  passwordLength: number;
+  evaluation: PasswordPolicyEvaluation;
+}) {
+  if (passwordLength === 0) return null;
+
+  const { textClass } = PASSWORD_SCORE_TONES[evaluation.score];
+  return (
+    <span className={cn("font-mono text-[11px] font-semibold", textClass)}>
+      {evaluation.isValid
+        ? `${evaluation.label} · ${passwordLength} chars`
+        : `${evaluation.label} · ${evaluation.missingHint}`}
+    </span>
+  );
+}
+
 export function PasswordStrengthMeter({
   evaluation,
   showChecklist,
 }: PasswordStrengthMeterProps) {
-  const barTone =
-    evaluation.score === 4
-      ? "bg-positive"
-      : evaluation.score === 3
-        ? "bg-accent"
-        : evaluation.score === 2
-          ? "bg-warning"
-          : "bg-danger";
+  const { barClass } = PASSWORD_SCORE_TONES[evaluation.score];
 
   const rules = [
     { key: "length", label: "10+ characters", met: evaluation.minLength },
@@ -47,7 +60,7 @@ export function PasswordStrengthMeter({
             key={step}
             className={cn(
               "h-1 rounded-full transition-colors",
-              evaluation.score >= step ? barTone : "bg-line",
+              evaluation.score >= step ? barClass : "bg-line",
             )}
           />
         ))}
@@ -74,4 +87,3 @@ export function PasswordStrengthMeter({
     </div>
   );
 }
-

@@ -2,7 +2,7 @@
 
 import type { AuditorOversightSummaryDto } from "@japra/api-contract";
 import { CheckCircle2, Clock, FileCheck2, XCircle } from "lucide-react";
-import { TurnstileWidget } from "@/components/auth/signup/TurnstileWidget";
+import { TurnstileWidget } from "@/components/shared/TurnstileWidget";
 import type { AuditorDecision } from "./useAuditorOversight";
 
 interface AuditorDecisionFormProps {

@@ -1,73 +1,80 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { HelpCircle } from "lucide-react";
+import { useDismissibleLayer } from "@/components/shared/useDismissibleLayer";
+import { AuthButton } from "../primitives/AuthButton";
+import { AuthCard } from "../primitives/AuthCard";
+
+export interface AuthHelpItem {
+  highlight: string;
+  description: string;
+}
+
+const DEFAULT_HELP_ITEMS: ReadonlyArray<AuthHelpItem> = [
+  {
+    highlight: "budi@kopinusantara.co.id",
+    description: "triggers AUTH-03 TOTP / Passkey challenge",
+  },
+  {
+    highlight: "trial@kopinusantara.co.id",
+    description: "opens Trial Soft-Nudge 2FA setup",
+  },
+  {
+    highlight: "KASIR-01 · kopi-nusantara",
+    description: "POS handoff ticket",
+  },
+  {
+    highlight: "LOCKED-01 / SUSPENDED-01",
+    description: "error guards",
+  },
+];
+
+interface AuthHelpMenuProps {
+  title?: string;
+  items?: ReadonlyArray<AuthHelpItem>;
+}
 
 /** Isolated popover state so toggling help does not re-render the form or showcase panel. */
-export function AuthHelpMenu() {
+export function AuthHelpMenu({
+  title = "Portal & Demo Credentials",
+  items = DEFAULT_HELP_ITEMS,
+}: AuthHelpMenuProps) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const handleClose = useCallback(() => setOpen(false), []);
 
-  useEffect(() => {
-    if (!open) return;
-
-    const handlePointerDown = (event: PointerEvent) => {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
-        setOpen(false);
-      }
-    };
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
-    };
-
-    document.addEventListener("pointerdown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [open]);
+  useDismissibleLayer(open, containerRef, handleClose);
 
   return (
     <div ref={containerRef} className="relative hidden sm:block">
-      <button
-        type="button"
+      <AuthButton
+        variant="ghost"
+        size="sm"
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
-        className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 text-[12.5px] text-muted transition-colors hover:bg-surface-2 hover:text-ink"
+        className="gap-1.5 font-normal"
       >
         <HelpCircle className="size-3.5" aria-hidden />
         <span>Need help?</span>
-      </button>
+      </AuthButton>
 
       {open ? (
-        <div
+        <AuthCard
           role="region"
-          aria-label="Sign-in assistance"
-          className="absolute top-11 right-0 z-30 w-80 rounded-xl border border-line bg-surface p-4 text-[12px] shadow-[var(--shadow-glass)]"
+          ariaLabel="Sign-in assistance"
+          className="absolute top-11 right-0 z-30 w-80 p-4 text-[12px]"
         >
-          <p className="font-semibold text-ink">Portal &amp; Demo Credentials</p>
+          <p className="font-semibold text-ink">{title}</p>
           <ul className="mt-2 space-y-1.5 text-muted">
-            <li>
-              <span className="font-mono text-ink">budi@kopinusantara.co.id</span> — triggers AUTH-03
-              TOTP / Passkey challenge
-            </li>
-            <li>
-              <span className="font-mono text-ink">trial@kopinusantara.co.id</span> — opens Trial
-              Soft-Nudge 2FA setup
-            </li>
-            <li>
-              <span className="font-mono text-ink">KASIR-01</span> on{" "}
-              <span className="font-mono text-ink">kopi-nusantara</span> — POS handoff ticket
-            </li>
-            <li>
-              <span className="font-mono text-ink">LOCKED-01</span> /{" "}
-              <span className="font-mono text-ink">SUSPENDED-01</span> — error guards
-            </li>
+            {items.map((item) => (
+              <li key={item.highlight}>
+                <span className="font-mono text-ink">{item.highlight}</span> — {item.description}
+              </li>
+            ))}
           </ul>
-        </div>
+        </AuthCard>
       ) : null}
     </div>
   );
 }
-

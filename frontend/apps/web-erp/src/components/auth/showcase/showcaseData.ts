@@ -1,10 +1,5 @@
 export type ShowcaseVariant = "auth-01" | "auth-02" | "auth-03";
 
-export const DOT_GRID_STYLE = {
-  backgroundImage: "radial-gradient(var(--border-strong) 1px, transparent 1px)",
-  backgroundSize: "18px 18px",
-} as const;
-
 export const AUTH01_TIMELINE = [
   { time: "14:02", dot: "bg-danger", text: "PO #4021 exceeds Manager Limit (Rp 12,5 Jt)" },
   { time: "14:04", dot: "bg-warning", text: "Escalated to Tenant Admin · SoD verified" },
@@ -37,6 +32,27 @@ export const AUTH03_ROWS = [
   { tag: "SOD", text: "PT Strict profile · 2FA mandatory on override" },
   { tag: "COOLING", text: "24h PIN reset guard armed for high-risk ops" },
 ] as const;
+
+export const SIGNUP_PROVISIONING_STEPS = [
+  { code: "01", title: "Create account & accept UU PDP", status: "Ready" },
+  { code: "02", title: "Verify unique workspace email", status: "1 Email = 1 Tenant" },
+  { code: "03", title: "Launch guided setup wizard", status: "60s Handoff" },
+] as const;
+
+export const SIGNUP_WORKSPACE_SPECS = [
+  { key: "Guided Setup", value: "6 steps for UMKM or 7 steps for PT/CV" },
+  { key: "Business Modes", value: "Retail, Services, Manufacturing, and Agency" },
+  { key: "Live Sandbox", value: "SANDBOX-POS-01 with sample data" },
+  { key: "Session Guard", value: "Strict no-referrer · HttpOnly cookie" },
+] as const;
+
+export const SIGNUP_QUOTE = {
+  quote:
+    "We opened three retail branches in under 15 minutes. POS, inventory, and approval limits worked from day one.",
+  initials: "RK",
+  name: "Rina Kartika",
+  role: "Founder · Kopi Nusantara Group (5 Branches)",
+} as const;
 
 export const SHOWCASE_QUOTES: Record<
   ShowcaseVariant,
@@ -73,4 +89,3 @@ export const SHOWCASE_QUOTES: Record<
     role: "Finance Controller · Kopi Nusantara",
   },
 };
-

@@ -1,9 +1,10 @@
 import type { CSSProperties } from "react";
+import { StatusBadge } from "@/components/shared/StatusBadge";
 import { cn } from "@/lib/utils";
-import { HoloCard } from "@/components/ui/HoloCard";
 import { AUTH01_TIMELINE } from "../showcaseData";
 import { AnimatedRevenueValue } from "./AnimatedRevenueValue";
 import { RevenueSparkline } from "./RevenueSparkline";
+import { ShowcaseFeatureCard } from "./ShowcaseFeatureCard";
 import { ShowcaseStatusCard } from "./ShowcaseStatusCard";
 
 const REVENUE_TARGET_IDR = 1_480_000_000;
@@ -11,11 +12,9 @@ const REVENUE_TARGET_IDR = 1_480_000_000;
 export function Auth01Cards() {
   return (
     <>
-      <HoloCard className="auth-card-enter w-[82%]" surfaceClassName="shadow-sm">
-        <div className="flex items-center justify-between gap-3">
-          <span className="font-mono text-[10.5px] font-semibold tracking-wide text-muted">
-            CONSOLIDATED REVENUE · 30D
-          </span>
+      <ShowcaseFeatureCard
+        eyebrow="CONSOLIDATED REVENUE · 30D"
+        headerRight={
           <div className="flex items-center gap-3 font-mono text-[10px]">
             <span className="inline-flex items-center gap-1 text-ink">
               <span className="size-1.5 rounded-full bg-accent" aria-hidden />
@@ -26,15 +25,16 @@ export function Auth01Cards() {
               prior
             </span>
           </div>
-        </div>
+        }
+      >
         <div className="mt-2 flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
           <AnimatedRevenueValue target={REVENUE_TARGET_IDR} />
-          <span className="auth-kpi-badge rounded-full bg-tint-mint px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--tint-ink-mint)]">
+          <StatusBadge tone="mint" className="auth-kpi-badge px-2 text-[11px]">
             +18.4%
-          </span>
+          </StatusBadge>
         </div>
         <RevenueSparkline />
-      </HoloCard>
+      </ShowcaseFeatureCard>
 
       <ShowcaseStatusCard
         title="APR-2291 · Multi-Branch Approval"
@@ -56,4 +56,3 @@ export function Auth01Cards() {
     </>
   );
 }
-

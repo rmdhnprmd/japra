@@ -2,52 +2,54 @@
 
 @import "lenis/dist/lenis.css";
 
-@media (prefers-reduced-motion: no-preference) {
-  html {
-    scroll-behavior: smooth;
+@layer base {
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
   }
-}
 
-html.lenis,
-html.lenis body {
-  /* Lenis drives smooth scrolling on pointer devices; native smooth scroll would fight it. */
-  scroll-behavior: auto !important;
-}
+  html.lenis,
+  html.lenis body {
+    /* Lenis drives smooth scrolling on pointer devices; native smooth scroll would fight it. */
+    scroll-behavior: auto !important;
+  }
 
-body {
-  background: var(--bg);
-  color: var(--text);
-  font-family: var(--font-sans);
-  font-size: 1rem;
-  line-height: 1.6;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-}
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    font-size: 1rem;
+    line-height: 1.6;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+  }
 
-::selection {
-  background: var(--accent);
-  color: var(--accent-ink);
-}
+  ::selection {
+    background: var(--accent);
+    color: var(--accent-ink);
+  }
 
-:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
-  border-radius: 6px;
-}
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+    border-radius: 6px;
+  }
 
-html {
-  scrollbar-color: var(--border-strong) transparent;
-  scrollbar-width: thin;
-  caret-color: var(--accent);
-}
+  html {
+    scrollbar-color: var(--border-strong) transparent;
+    scrollbar-width: thin;
+    caret-color: var(--accent);
+  }
 
-a {
-  text-underline-offset: 0.2em;
-  text-decoration-thickness: 1px;
-}
+  a {
+    text-underline-offset: 0.2em;
+    text-decoration-thickness: 1px;
+  }
 
-[id] {
-  scroll-margin-top: 88px;
+  [id] {
+    scroll-margin-top: 88px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

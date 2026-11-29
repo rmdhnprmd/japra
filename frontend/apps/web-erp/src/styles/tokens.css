@@ -79,6 +79,8 @@
   --role-pos-cashier: #a3e635;
 
   /* Layout & type scale */
+  --app-font-sans: "Switzer", ui-sans-serif, system-ui, sans-serif;
+  --app-font-display: "Switzer", var(--font-funnel), ui-sans-serif, sans-serif;
   --container: 82rem;
   --gutter: clamp(1.25rem, 4vw, 2.5rem);
   --section-y: clamp(5.5rem, 12vw, 10rem);
@@ -203,8 +205,8 @@
   --color-tint-peach: var(--tint-peach);
   --color-tint-sky: var(--tint-sky);
 
-  --font-sans: "Switzer", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Switzer", var(--font-funnel), ui-sans-serif, sans-serif;
+  --font-sans: var(--app-font-sans);
+  --font-display: var(--app-font-display);
   --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
 
   --radius-card: var(--r-card);

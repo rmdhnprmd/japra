@@ -1,12 +1,15 @@
 "use client";
 
-import { cn } from "@/lib/utils";
-import { Spinner } from "./Spinner";
+import type { ReactNode } from "react";
+import { Spinner } from "@/components/shared/Spinner";
+import { AuthButton } from "./AuthButton";
 
 interface SubmitButtonProps {
   isPending: boolean;
   label: string;
   pendingLabel: string;
+  rightIcon?: ReactNode;
+  size?: "md" | "lg";
   className?: string;
 }
 
@@ -14,20 +17,24 @@ export function SubmitButton({
   isPending,
   label,
   pendingLabel,
+  rightIcon,
+  size = "lg",
   className,
 }: SubmitButtonProps) {
+  const spinnerSize = size === "md" ? "size-3.5" : "size-4";
+
   return (
-    <button
+    <AuthButton
       type="submit"
+      variant="primary"
+      size={size}
+      fullWidth={size === "lg"}
       disabled={isPending}
-      className={cn(
-        "inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[var(--cta-bg)] px-4 text-[13.5px] font-semibold text-[var(--cta-ink)] shadow-[var(--shadow-cta)] transition-colors hover:bg-[var(--cta-hover)] disabled:opacity-60",
-        className,
-      )}
+      className={className}
     >
-      {isPending ? <Spinner className="size-4" /> : null}
+      {isPending ? <Spinner className={spinnerSize} /> : null}
       <span>{isPending ? pendingLabel : label}</span>
-    </button>
+      {!isPending ? rightIcon : null}
+    </AuthButton>
   );
 }
-

@@ -1,11 +1,16 @@
 "use client";
 
-import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import type { EmailSignInInput, SsoProvider } from "@/lib/auth/types";
+import { useValidationError } from "../hooks/useValidationError";
+import { AuthButton, AuthLinkButton } from "../primitives/AuthButton";
+import { AuthCheckbox } from "../primitives/AuthCheckbox";
+import { AuthDivider, AuthFormFooterNote, AuthFormHeader } from "../primitives/AuthFormHeader";
 import { AuthTextField } from "../primitives/AuthTextField";
+import { FormValidationError } from "../primitives/FormValidationError";
 import { PasswordField } from "../primitives/PasswordField";
 import { SubmitButton } from "../primitives/SubmitButton";
+import { DEMO_SIGNIN_DEFAULTS, validateEmailSignIn } from "./loginValidation";
 import { SsoProviderButtons } from "./SsoProviderButtons";
 
 interface EmailSignInFormProps {
@@ -17,7 +22,7 @@ interface EmailSignInFormProps {
 }
 
 export function EmailSignInForm({
-  initialEmail = "budi@kopinusantara.co.id",
+  initialEmail = DEMO_SIGNIN_DEFAULTS.email,
   isPending,
   onSubmitEmail,
   onSelectSso,
@@ -26,45 +31,30 @@ export function EmailSignInForm({
   const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState("");
   const [rememberDevice, setRememberDevice] = useState(true);
-  const [validationError, setValidationError] = useState<string | null>(null);
+  const { validationError, setValidationError, clearValidationError, bindClearError } =
+    useValidationError();
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const trimmedEmail = email.trim();
-    if (!trimmedEmail || !trimmedEmail.includes("@")) {
-      setValidationError("Enter a valid work email address.");
+    const result = validateEmailSignIn({ email, password, rememberDevice });
+    if (!result.ok) {
+      setValidationError(result.error);
       return;
     }
-    if (password.length < 8) {
-      setValidationError("Password must be at least 8 characters (10+ for Tenant Admins).");
-      return;
-    }
-    setValidationError(null);
-    onSubmitEmail({
-      email: trimmedEmail,
-      password,
-      rememberDevice,
-    });
+    clearValidationError();
+    onSubmitEmail(result.payload);
   };
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="font-display text-[28px] leading-[1.15] font-semibold tracking-[-0.025em] text-ink">
-          Welcome back
-        </h1>
-        <p className="mt-1.5 text-[13.5px] leading-relaxed text-muted">
-          Multi-branch ERP, POS &amp; Separation of Duties for modern operations.
-        </p>
-      </div>
+      <AuthFormHeader
+        title="Welcome back"
+        description="Multi-branch ERP, POS & Separation of Duties for modern operations."
+      />
 
       <SsoProviderButtons disabled={isPending} onSelectSso={onSelectSso} />
 
-      <div className="flex items-center gap-3" aria-hidden>
-        <div className="h-px flex-1 bg-line" />
-        <span className="font-mono text-[10px] tracking-wider text-muted">OR WITH WORK EMAIL</span>
-        <div className="h-px flex-1 bg-line" />
-      </div>
+      <AuthDivider label="OR WITH WORK EMAIL" />
 
       <form onSubmit={handleSubmit} className="space-y-4" noValidate>
         <AuthTextField
@@ -76,55 +66,36 @@ export function EmailSignInForm({
           required
           disabled={isPending}
           value={email}
-          onChange={(next) => {
-            setEmail(next);
-            if (validationError) setValidationError(null);
-          }}
+          onChange={bindClearError(setEmail)}
           placeholder="name@company.co.id"
         />
 
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between gap-2">
-            <label htmlFor="auth-password" className="block text-[12.5px] font-medium text-ink">
-              Password
-            </label>
-            <button
-              type="button"
+        <PasswordField
+          id="auth-password"
+          name="password"
+          label="Password"
+          labelAction={
+            <AuthButton
+              variant="ghost"
+              size="xs"
               onClick={onForgotPassword}
-              className="text-[12px] font-medium text-muted transition-colors hover:text-accent"
+              className="hover:bg-transparent hover:text-accent"
             >
               Forgot password?
-            </button>
-          </div>
-          <PasswordField
-            id="auth-password"
-            name="password"
-            required
-            disabled={isPending}
-            value={password}
-            onChange={(next) => {
-              setPassword(next);
-              if (validationError) setValidationError(null);
-            }}
-            placeholder="Your password"
-          />
-        </div>
+            </AuthButton>
+          }
+          required
+          disabled={isPending}
+          value={password}
+          onChange={bindClearError(setPassword)}
+          placeholder="Your password"
+        />
 
-        {validationError ? (
-          <p role="alert" className="text-[12px] font-medium text-danger">
-            {validationError}
-          </p>
-        ) : null}
+        <FormValidationError message={validationError} />
 
-        <label className="flex cursor-pointer items-center gap-2.5 text-[12.5px] text-muted select-none">
-          <input
-            type="checkbox"
-            checked={rememberDevice}
-            onChange={(event) => setRememberDevice(event.target.checked)}
-            className="size-4 rounded border-line-strong accent-[var(--accent)]"
-          />
-          <span>Keep me signed in on this device</span>
-        </label>
+        <AuthCheckbox checked={rememberDevice} onChange={setRememberDevice}>
+          Keep me signed in on this device
+        </AuthCheckbox>
 
         <SubmitButton
           isPending={isPending}
@@ -133,15 +104,12 @@ export function EmailSignInForm({
         />
       </form>
 
-      <p className="text-center text-[12.5px] text-muted">
+      <AuthFormFooterNote>
         New to JapraERP?{" "}
-        <Link
-          href="/signup"
-          className="font-medium text-accent transition-colors hover:underline"
-        >
+        <AuthLinkButton href="/signup" variant="link" size="xs" className="text-[12.5px]">
           Start 14-day free trial
-        </Link>
-      </p>
+        </AuthLinkButton>
+      </AuthFormFooterNote>
     </div>
   );
 }
