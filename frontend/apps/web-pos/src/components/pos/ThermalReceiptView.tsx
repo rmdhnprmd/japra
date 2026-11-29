@@ -1,11 +1,15 @@
 "use client";
 
 import type { PosOrderDto } from "@japra/api-contract";
+import { formatPaymentMethodLabel } from "@/lib/pos/paymentMethodLabel";
 import { formatIdr } from "@japra/shared";
 
 interface ThermalReceiptViewProps {
   storeName: string;
   branchName: string;
+  logoDataUrl?: string | null;
+  branchAddress?: string | null;
+  branchPhone?: string | null;
   order: PosOrderDto | null;
   cashTendered?: number;
   changeAmount?: number;
@@ -14,17 +18,49 @@ interface ThermalReceiptViewProps {
 export function ThermalReceiptView({
   storeName,
   branchName,
+  logoDataUrl,
+  branchAddress,
+  branchPhone,
   order,
   cashTendered,
   changeAmount,
 }: ThermalReceiptViewProps) {
   if (!order) return null;
 
+  const trimmedAddress = branchAddress?.trim();
+  const trimmedPhone = branchPhone?.trim();
+
   return (
     <div className="print-only-sheet hidden">
+      {logoDataUrl ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={logoDataUrl}
+          alt={storeName}
+          style={{
+            maxHeight: "42px",
+            maxWidth: "140px",
+            margin: "0 auto 4px",
+            objectFit: "contain",
+            filter: "grayscale(100%) contrast(120%)",
+          }}
+        />
+      ) : null}
       <div style={{ textAlign: "center", fontWeight: 700, fontSize: "13px" }}>{storeName}</div>
-      <div style={{ textAlign: "center", marginBottom: "6px" }}>{branchName}</div>
-      <div>--------------------------------</div>
+      <div style={{ textAlign: "center", marginBottom: trimmedAddress || trimmedPhone ? "2px" : "6px" }}>
+        {branchName}
+      </div>
+      {trimmedAddress ? (
+        <div style={{ textAlign: "center", fontSize: "10px", marginBottom: trimmedPhone ? "2px" : "6px" }}>
+          {trimmedAddress}
+        </div>
+      ) : null}
+      {trimmedPhone ? (
+        <div style={{ textAlign: "center", fontSize: "10px", marginBottom: "6px" }}>
+          Tel: {trimmedPhone}
+        </div>
+      ) : null}
+      <div style={{ borderTop: "1px dashed #000000", margin: "4px 0" }} />
       <div>No : {order.receipt_number}</div>
       <div>
         Tgl: {order.transaction_timestamp ? new Date(order.transaction_timestamp).toLocaleString("id-ID") : "-"}
@@ -41,10 +77,10 @@ export function ThermalReceiptView({
       ) : null}
       {order.order_label ? <div>Label: {order.order_label}</div> : null}
       <div>
-        Bayar: {order.payment_method}
+        Bayar: {formatPaymentMethodLabel(order.payment_method)}
         {order.is_offline_origin ? " [OFFLINE]" : ""}
       </div>
-      <div>--------------------------------</div>
+      <div style={{ borderTop: "1px dashed #000000", margin: "4px 0" }} />
       {order.lines.map((l) => (
         <div key={l.id} style={{ marginBottom: "3px" }}>
           <div>{l.product_name ?? l.sku}</div>
@@ -61,7 +97,7 @@ export function ThermalReceiptView({
           ) : null}
         </div>
       ))}
-      <div>--------------------------------</div>
+      <div style={{ borderTop: "1px dashed #000000", margin: "4px 0" }} />
       <div style={{ display: "flex", justifyContent: "space-between" }}>
         <span>Subtotal</span>
         <span>{formatIdr(order.subtotal_amount)}</span>
@@ -92,7 +128,7 @@ export function ThermalReceiptView({
           </div>
         </>
       ) : null}
-      <div>--------------------------------</div>
+      <div style={{ borderTop: "1px dashed #000000", margin: "4px 0" }} />
       <div style={{ textAlign: "center", marginTop: "6px" }}>Terima kasih telah berbelanja</div>
     </div>
   );

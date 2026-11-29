@@ -7,6 +7,9 @@ import { formatIdr } from "@japra/shared";
 interface ShiftSummaryPrintViewProps {
   storeName: string;
   branchName: string;
+  logoDataUrl?: string | null;
+  branchAddress?: string | null;
+  branchPhone?: string | null;
   shift: OfflineShiftRecord;
   shiftOrders: readonly OfflineOrderRecord[];
   pendingQueueCount: number;
@@ -15,6 +18,9 @@ interface ShiftSummaryPrintViewProps {
 export function ShiftSummaryPrintView({
   storeName,
   branchName,
+  logoDataUrl,
+  branchAddress,
+  branchPhone,
   shift,
   shiftOrders,
   pendingQueueCount,
@@ -36,10 +42,39 @@ export function ShiftSummaryPrintView({
     .reduce((sum, m) => sum + m.amount, 0);
   const expectedCash = computeExpectedShiftClosingCash(shift, shiftOrders);
 
+  const trimmedAddress = branchAddress?.trim();
+  const trimmedPhone = branchPhone?.trim();
+
   return (
     <div className="print-only-sheet hidden">
+      {logoDataUrl ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={logoDataUrl}
+          alt={storeName}
+          style={{
+            maxHeight: "42px",
+            maxWidth: "140px",
+            margin: "0 auto 4px",
+            objectFit: "contain",
+            filter: "grayscale(100%) contrast(120%)",
+          }}
+        />
+      ) : null}
       <div style={{ textAlign: "center", fontWeight: 700, fontSize: "13px" }}>{storeName}</div>
-      <div style={{ textAlign: "center", marginBottom: "4px" }}>{branchName}</div>
+      <div style={{ textAlign: "center", marginBottom: trimmedAddress || trimmedPhone ? "2px" : "4px" }}>
+        {branchName}
+      </div>
+      {trimmedAddress ? (
+        <div style={{ textAlign: "center", fontSize: "10px", marginBottom: trimmedPhone ? "2px" : "4px" }}>
+          {trimmedAddress}
+        </div>
+      ) : null}
+      {trimmedPhone ? (
+        <div style={{ textAlign: "center", fontSize: "10px", marginBottom: "4px" }}>
+          Tel: {trimmedPhone}
+        </div>
+      ) : null}
       <div style={{ textAlign: "center", fontWeight: 700, marginBottom: "6px" }}>RINGKASAN SHIFT (X-REPORT)</div>
       <div>--------------------------------</div>
       <div>Shift : {shift.shift_number}</div>

@@ -5,7 +5,7 @@ import { cn } from "@japra/ui";
 import { LogOut, Unlock } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { PinKeypadGrid } from "./PinKeypadGrid";
-import { getActorInitials } from "./shell/posFormatters";
+import { formatPosRoleLabel, getActorInitials } from "./shell/posFormatters";
 import { PosAlert, PosButton, PosModal } from "./ui";
 import { usePosMessages } from "./usePosLocale";
 
@@ -20,7 +20,9 @@ export function IdleLockOverlay() {
   const [shake, setShake] = useState(false);
 
   const actorName = pos.bootstrap?.actor.full_name ?? "Kasir POS";
-  const staffId = pos.bootstrap?.actor.staff_id ?? (pos.bootstrap?.actor.roles.join(", ") || "-");
+  const staffId =
+    pos.bootstrap?.actor.staff_id ??
+    (pos.bootstrap?.actor.roles.map(formatPosRoleLabel).join(", ") || "-");
 
   const submitPin = useCallback(
     async (pinValue: string) => {

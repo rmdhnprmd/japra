@@ -3,6 +3,7 @@
 import { PosBadge, PosButton, PosCard } from "@/components/pos/ui";
 import { usePosMessages } from "@/components/pos/usePosLocale";
 import type { OfflineOrderRecord } from "@/lib/pos/indexedDb";
+import { formatPaymentMethodLabel } from "@/lib/pos/paymentMethodLabel";
 import { formatIdr } from "@japra/shared";
 import { CheckCircle2, Clock, Printer, RotateCcw, ShieldOff, Tag } from "lucide-react";
 
@@ -37,7 +38,9 @@ export function OrderReceiptCard({
             {order.shift_number ? (
               <PosBadge tone="neutral">{order.shift_number}</PosBadge>
             ) : null}
-            <PosBadge tone="neutral">{order.payment_method}</PosBadge>
+            <PosBadge tone="neutral" mono={false}>
+              {formatPaymentMethodLabel(order.payment_method)}
+            </PosBadge>
             {orderTypeLabel ? (
               <PosBadge tone="info" mono={false}>
                 {orderTypeLabel}

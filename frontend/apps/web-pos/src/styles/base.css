@@ -1,37 +1,39 @@
 /* ---------- POS Base, Warm Glow Canvas, Scrollbar & Print ---------- */
 
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-}
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
 
-html {
-  scrollbar-color: var(--border-strong) transparent;
-  scrollbar-width: thin;
-  caret-color: var(--accent);
-}
+  html {
+    scrollbar-color: var(--border-strong) transparent;
+    scrollbar-width: thin;
+    caret-color: var(--accent);
+  }
 
-body {
-  margin: 0;
-  background-color: var(--bg);
-  color: var(--text);
-  font-family: var(--font-sans);
-  font-size: 1rem;
-  line-height: 1.5;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-}
+  body {
+    margin: 0;
+    background-color: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    font-size: 1rem;
+    line-height: 1.5;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+  }
 
-::selection {
-  background: var(--accent);
-  color: var(--accent-ink);
-}
+  ::selection {
+    background: var(--accent);
+    color: var(--accent-ink);
+  }
 
-:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-  border-radius: 10px;
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: 10px;
+  }
 }
 
 .tabular-nums {
@@ -111,7 +113,10 @@ body {
     margin: 2mm;
   }
 
+  html,
   body {
+    min-height: 0 !important;
+    height: auto !important;
     background: #ffffff !important;
     color: #000000 !important;
   }
@@ -123,6 +128,7 @@ body {
   .print-only-sheet {
     display: block !important;
     width: 54mm;
+    max-width: 100%;
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     font-size: 11px;
     line-height: 1.35;

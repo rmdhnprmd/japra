@@ -1,6 +1,7 @@
 "use client";
 
 import { PosThemeToggle } from "@/components/pos/theme/PosThemeToggle";
+import { PosAuthBackdrop } from "./PosAuthBackdrop";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -8,7 +9,8 @@ export function PosAuthShell({ children }: { children: ReactNode }) {
   return (
     <div className="relative flex min-h-svh flex-col bg-bg text-ink">
       <div className="pos-warm-glow" aria-hidden="true" />
-      <header className="flex items-center justify-between px-4 py-4 sm:px-8">
+      <PosAuthBackdrop />
+      <header className="relative z-10 flex items-center justify-between px-4 py-4 sm:px-8">
         <Link
           href="/pos/register"
           prefetch={false}
@@ -28,7 +30,7 @@ export function PosAuthShell({ children }: { children: ReactNode }) {
         <PosThemeToggle />
       </header>
 
-      <main className="flex flex-1 items-center justify-center px-4 pb-10 pt-2">
+      <main className="relative z-10 flex flex-1 items-center justify-center px-4 pb-10 pt-2">
         {children}
       </main>
     </div>

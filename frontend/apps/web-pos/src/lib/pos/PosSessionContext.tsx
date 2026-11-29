@@ -547,7 +547,18 @@ export function PosSessionProvider({ children }: { children: React.ReactNode }) 
       setLastPrintedReceipt({ order, cashTendered, changeAmount });
       if (bootstrap) {
         window.setTimeout(() => {
-          void printThermalReceipt({ storeName: bootstrap.tenant.display_name, branchName: bootstrap.branch.name, order, cashTendered, changeAmount }, true);
+          void printThermalReceipt(
+            {
+              storeName: bootstrap.branch.brand_name || bootstrap.tenant.display_name || "JapraPOS",
+              branchName: bootstrap.branch.name,
+              branchAddress: bootstrap.branch.address ?? null,
+              branchPhone: bootstrap.branch.phone_number ?? null,
+              order,
+              cashTendered,
+              changeAmount,
+            },
+            true,
+          );
         }, 60);
       }
     },

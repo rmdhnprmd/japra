@@ -1,9 +1,12 @@
 import type { PosOrderDto } from "@japra/api-contract";
+import { formatPaymentMethodLabel } from "@/lib/pos/paymentMethodLabel";
 import { formatIdr } from "@japra/shared";
 
 export interface ThermalReceiptModel {
   storeName: string;
   branchName: string;
+  branchAddress?: string | null;
+  branchPhone?: string | null;
   order: PosOrderDto;
   cashTendered?: number;
   changeAmount?: number;
@@ -18,15 +21,19 @@ const ORDER_TYPE_RECEIPT_LABELS: Record<string, string> = {
 export function buildEscPosPlainText(model: ThermalReceiptModel): string {
   const { order } = model;
   const orderTypeLabel = order.order_type ? ORDER_TYPE_RECEIPT_LABELS[order.order_type] : null;
+  const addressLine = model.branchAddress?.trim();
+  const phoneLine = model.branchPhone?.trim();
   const lines = [
     model.storeName.toUpperCase(),
     model.branchName,
+    ...(addressLine ? [addressLine] : []),
+    ...(phoneLine ? [`Tel: ${phoneLine}`] : []),
     "--------------------------------",
     `No Struk : ${order.receipt_number}`,
     `Waktu    : ${order.transaction_timestamp ? new Date(order.transaction_timestamp).toLocaleString("id-ID") : "-"}`,
     ...(orderTypeLabel ? [`Tipe     : ${orderTypeLabel}`] : []),
     ...(order.order_label ? [`Label    : ${order.order_label}`] : []),
-    `Metode   : ${order.payment_method}${order.is_offline_origin ? " [OFFLINE]" : ""}`,
+    `Metode   : ${formatPaymentMethodLabel(order.payment_method)}${order.is_offline_origin ? " [OFFLINE]" : ""}`,
     "--------------------------------",
     ...order.lines.flatMap((l) => {
       const baseLine = `${l.product_name ?? l.sku ?? "Item"} (${l.qty} ${l.uom_name}) = ${formatIdr(l.line_total)}`;

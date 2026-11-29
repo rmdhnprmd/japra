@@ -23,15 +23,18 @@ export function PosAppShell({ children }: { children: React.ReactNode }) {
     pos.leaseState.clock_tampered || (pos.isIdleLocked && pos.bootstrap),
   );
   const isRegisterRoute = pathname === "/pos/register";
-  const storeName = pos.bootstrap?.tenant.display_name ?? "JapraPOS";
+  const storeName = pos.bootstrap?.branch.brand_name || pos.bootstrap?.tenant.display_name || "JapraPOS";
   const branchName = pos.bootstrap?.branch.name ?? "";
+  const logoDataUrl = pos.bootstrap?.branch.logo_data_url || pos.bootstrap?.tenant.logo_data_url || null;
+  const branchAddress = pos.bootstrap?.branch.address ?? null;
+  const branchPhone = pos.bootstrap?.branch.phone_number ?? null;
 
   return (
-    <div className="relative min-h-svh text-ink">
-      <div className="pos-warm-glow" aria-hidden="true" />
+    <div className="relative min-h-svh text-ink print:min-h-0">
+      <div className="pos-warm-glow no-print" aria-hidden="true" />
       <div
         inert={isSecurityBlocked}
-        className="flex min-h-svh"
+        className="no-print flex min-h-svh"
       >
           <PosIconRail pathname={pathname} pos={pos} />
 
@@ -83,6 +86,9 @@ export function PosAppShell({ children }: { children: React.ReactNode }) {
           <ShiftSummaryPrintView
             storeName={storeName}
             branchName={branchName}
+            logoDataUrl={logoDataUrl}
+            branchAddress={branchAddress}
+            branchPhone={branchPhone}
             shift={pos.activeShift}
             shiftOrders={pos.shiftOrders}
             pendingQueueCount={pos.pendingQueueCount}
@@ -91,6 +97,9 @@ export function PosAppShell({ children }: { children: React.ReactNode }) {
           <ThermalReceiptView
             storeName={storeName}
             branchName={branchName}
+            logoDataUrl={logoDataUrl}
+            branchAddress={branchAddress}
+            branchPhone={branchPhone}
             order={pos.lastPrintedReceipt?.order ?? null}
             cashTendered={pos.lastPrintedReceipt?.cashTendered}
             changeAmount={pos.lastPrintedReceipt?.changeAmount}
