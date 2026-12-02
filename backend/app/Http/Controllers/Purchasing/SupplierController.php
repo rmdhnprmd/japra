@@ -52,22 +52,28 @@ final class SupplierController extends Controller
             ->get();
 
         return response()->json([
-            'data' => $suppliers->map(static fn (Supplier $s): array => [
-                'id' => $s->id,
-                'code' => $s->code,
-                'name' => $s->name,
-                'contact_email' => $s->contact_email,
-                'phone_number' => $s->phone_number,
-                'tax_id_npwp' => $s->tax_id_npwp,
-                'payment_terms_days' => $s->payment_terms_days,
-                'bank_code' => $s->bank_code,
-                'bank_account_number' => $s->bank_account_number,
-                'bank_account_holder' => $s->bank_account_holder,
-                'bank_change_status' => $s->bank_change_status,
-                'pending_bank_payload' => $s->pending_bank_payload,
-                'is_sample_data' => $s->is_sample_data,
-            ])->values()->all(),
+            'data' => $suppliers->map(fn (Supplier $s): array => $this->formatSupplier($s))->values()->all(),
         ]);
+    }
+
+    /** @return array<string, mixed> */
+    private function formatSupplier(Supplier $s): array
+    {
+        return [
+            'id' => $s->id,
+            'code' => $s->code,
+            'name' => $s->name,
+            'contact_email' => $s->contact_email,
+            'phone_number' => $s->phone_number,
+            'tax_id_npwp' => $s->tax_id_npwp,
+            'payment_terms_days' => (int) $s->payment_terms_days,
+            'bank_code' => $s->bank_code,
+            'bank_account_number' => $s->bank_account_number,
+            'bank_account_holder' => $s->bank_account_holder,
+            'bank_change_status' => $s->bank_change_status,
+            'pending_bank_payload' => $s->pending_bank_payload,
+            'is_sample_data' => (bool) $s->is_sample_data,
+        ];
     }
 
     public function store(StoreSupplierRequest $request): JsonResponse
@@ -97,7 +103,7 @@ final class SupplierController extends Controller
         $branch = $auth['branch'];
         $supplier = $this->upsertSupplier->create($tenant, $branch, $actor, $data, $request->ip());
 
-        return response()->json(['data' => $supplier], Response::HTTP_CREATED);
+        return response()->json(['data' => $this->formatSupplier($supplier)], Response::HTTP_CREATED);
     }
 
     public function update(UpdateSupplierRequest $request, string $supplierId): JsonResponse
@@ -131,7 +137,7 @@ final class SupplierController extends Controller
         }
 
         return response()->json([
-            'data' => $result['supplier'],
+            'data' => $this->formatSupplier($result['supplier']),
             'bank_change_submitted' => $result['bank_change_submitted'],
         ]);
     }

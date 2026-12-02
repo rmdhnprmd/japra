@@ -45,4 +45,16 @@ return [
         'base_url' => env('XENDIT_BASE_URL', 'https://api.xendit.co'),
     ],
 
+    'channels' => [
+        'shopee' => [
+            'webhook_secret' => env('SHOPEE_WEBHOOK_SECRET', 'japra_shopee_dev_secret'),
+        ],
+        'tokopedia' => [
+            'webhook_secret' => env('TOKOPEDIA_WEBHOOK_SECRET', 'japra_tokopedia_dev_secret'),
+        ],
+        'tiktok_shop' => [
+            'webhook_secret' => env('TIKTOK_SHOP_WEBHOOK_SECRET', 'japra_tiktok_shop_dev_secret'),
+        ],
+    ],
+
 ];

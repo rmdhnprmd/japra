@@ -58,9 +58,9 @@ final class ManageJournalEntryAction
         $normalizedLines = [];
 
         foreach ($data['lines'] as $row) {
-            $coa = $this->resolveCoa($tenant->id, $row['coa_id'] ?? null, $row['coa_code'] ?? null);
+            $coa = $this->resolveCoa($tenant->id, $branch->id, $row['coa_id'] ?? null, $row['coa_code'] ?? null);
             if (! $coa instanceof ChartOfAccount) {
-                return ['ok' => false, 'status' => Response::HTTP_UNPROCESSABLE_ENTITY, 'error' => 'COA_NOT_FOUND', 'message' => 'One or more COA accounts were not found.'];
+                return ['ok' => false, 'status' => Response::HTTP_UNPROCESSABLE_ENTITY, 'error' => 'COA_NOT_FOUND', 'message' => 'One or more COA accounts were not found in the active branch scope.'];
             }
 
             $debit = round((float) ($row['debit'] ?? 0), 4);
@@ -89,6 +89,24 @@ final class ManageJournalEntryAction
                 'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
                 'error' => 'UNBALANCED_JOURNAL_ENTRY',
                 'message' => sprintf('Manual journal must balance (Debit %.2f != Credit %.2f) and have at least 2 lines.', $debitSum, $creditSum),
+            ];
+        }
+
+        $netByCoa = [];
+        foreach ($normalizedLines as $line) {
+            $coaId = $line['coa_id'];
+            $netByCoa[$coaId] = ($netByCoa[$coaId] ?? 0.0) + $line['debit'] - $line['credit'];
+        }
+        $nonZeroNetAccounts = array_filter(
+            $netByCoa,
+            static fn (float $net): bool => abs($net) > 0.0001,
+        );
+        if (count($netByCoa) < 2 || count($nonZeroNetAccounts) < 2) {
+            return [
+                'ok' => false,
+                'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                'error' => 'SELF_OFFSETTING_JOURNAL_ENTRY',
+                'message' => 'Manual journal must involve at least two distinct accounts with non-zero net debit/credit impact.',
             ];
         }
 
@@ -166,39 +184,58 @@ final class ManageJournalEntryAction
             return ['ok' => false, 'status' => Response::HTTP_UNPROCESSABLE_ENTITY, 'error' => 'BRANCH_MISMATCH', 'message' => 'Journal belongs to another branch.'];
         }
 
-        $alreadyReversed = JournalEntry::query()
-            ->where('tenant_id', $tenant->id)
-            ->where('reversal_of_journal_id', $original->id)
-            ->exists();
-
-        if ($alreadyReversed) {
-            return ['ok' => false, 'status' => Response::HTTP_UNPROCESSABLE_ENTITY, 'error' => 'JOURNAL_ALREADY_REVERSED', 'message' => "Journal {$original->journal_number} has already been reversed."];
-        }
-
-        $original->loadMissing('lines.account');
-        $reversedLines = $original->lines->map(static fn ($line): array => [
-            'coa_id' => $line->coa_id,
-            'debit' => (float) $line->credit,
-            'credit' => (float) $line->debit,
-            'memo' => "Reversal of {$original->journal_number}: ".($line->memo ?? ''),
-        ])->all();
-
         $postingDate = ! empty($data['posting_date'])
             ? Carbon::parse((string) $data['posting_date'])
             : now();
 
         try {
-            $reversal = DB::transaction(function () use ($tenant, $branch, $actor, $original, $reversedLines, $postingDate, $data, $ipAddress): JournalEntry {
+            return DB::transaction(function () use ($tenant, $branch, $actor, $original, $postingDate, $data, $ipAddress): array {
+                // journal_entries is append-only in PostgreSQL 9-role RBAC (no UPDATE privilege for FOR UPDATE),
+                // so serialize concurrent reversal attempts using a transaction-scoped advisory lock.
+                DB::statement(
+                    "SELECT pg_advisory_xact_lock(('x' || substr(md5(?), 1, 15))::bit(60)::bigint)",
+                    ["journal_reversal:{$original->id}"],
+                );
+
+                $lockedOriginal = JournalEntry::query()
+                    ->where('tenant_id', $tenant->id)
+                    ->find($original->id);
+
+                if (! $lockedOriginal instanceof JournalEntry) {
+                    return ['ok' => false, 'status' => Response::HTTP_NOT_FOUND, 'error' => 'JOURNAL_NOT_FOUND', 'message' => 'Journal entry not found.'];
+                }
+
+                if ($lockedOriginal->branch_id !== $branch->id) {
+                    return ['ok' => false, 'status' => Response::HTTP_UNPROCESSABLE_ENTITY, 'error' => 'BRANCH_MISMATCH', 'message' => 'Journal belongs to another branch.'];
+                }
+
+                $alreadyReversed = JournalEntry::query()
+                    ->where('tenant_id', $tenant->id)
+                    ->where('reversal_of_journal_id', $lockedOriginal->id)
+                    ->exists();
+
+                if ($alreadyReversed) {
+                    return ['ok' => false, 'status' => Response::HTTP_UNPROCESSABLE_ENTITY, 'error' => 'JOURNAL_ALREADY_REVERSED', 'message' => "Journal {$lockedOriginal->journal_number} has already been reversed."];
+                }
+
+                $lockedOriginal->loadMissing('lines.account');
+                $reversedLines = $lockedOriginal->lines->map(static fn ($line): array => [
+                    'coa_id' => $line->coa_id,
+                    'debit' => (float) $line->credit,
+                    'credit' => (float) $line->debit,
+                    'memo' => "Reversal of {$lockedOriginal->journal_number}: ".($line->memo ?? ''),
+                ])->all();
+
                 $je = $this->ledger->post(
                     tenantId: $tenant->id,
                     branchId: $branch->id,
                     actorId: $actor->id,
                     sourceType: 'REVERSAL',
-                    sourceId: $original->id,
-                    description: sprintf('Reversal of %s (%s)', $original->journal_number, trim((string) $data['reason'])),
+                    sourceId: $lockedOriginal->id,
+                    description: sprintf('Reversal of %s (%s)', $lockedOriginal->journal_number, trim((string) $data['reason'])),
                     lines: $reversedLines,
                     postingDate: $postingDate,
-                    reversalOfJournalId: $original->id,
+                    reversalOfJournalId: $lockedOriginal->id,
                 );
 
                 $this->auditLogger->logTenantEvent(
@@ -209,30 +246,34 @@ final class ManageJournalEntryAction
                     targetType: 'journal_entry',
                     targetId: $je->id,
                     auditMetadata: [
-                        'original_journal_id' => $original->id,
-                        'original_journal_number' => $original->journal_number,
+                        'original_journal_id' => $lockedOriginal->id,
+                        'original_journal_number' => $lockedOriginal->journal_number,
                         'reversal_journal_number' => $je->journal_number,
                         'reason' => trim((string) $data['reason']),
                     ],
                     ipAddress: $ipAddress,
                 );
 
-                return $je;
+                return ['ok' => true, 'reversal' => $je];
             });
         } catch (DomainBlockException $e) {
             return ['ok' => false, 'status' => $e->httpStatus, 'block' => $e->payload];
         }
-
-        return ['ok' => true, 'reversal' => $reversal];
     }
 
-    private function resolveCoa(string $tenantId, ?string $coaId, ?string $coaCode): ?ChartOfAccount
+    private function resolveCoa(string $tenantId, string $branchId, ?string $coaId, ?string $coaCode): ?ChartOfAccount
     {
+        $scopedQuery = ChartOfAccount::query()
+            ->where('tenant_id', $tenantId)
+            ->where(static function ($q) use ($branchId): void {
+                $q->whereNull('branch_id')->orWhere('branch_id', $branchId);
+            });
+
         if ($coaId !== null && $coaId !== '') {
-            return ChartOfAccount::query()->where('tenant_id', $tenantId)->find($coaId);
+            return (clone $scopedQuery)->find($coaId);
         }
         if ($coaCode !== null && $coaCode !== '') {
-            return ChartOfAccount::query()->where('tenant_id', $tenantId)->where('code', strtoupper(trim($coaCode)))->first();
+            return (clone $scopedQuery)->where('code', strtoupper(trim($coaCode)))->first();
         }
 
         return null;

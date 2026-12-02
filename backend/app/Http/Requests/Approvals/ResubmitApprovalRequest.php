@@ -20,6 +20,7 @@ class ResubmitApprovalRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'version' => ['required', 'integer', 'min:1'],
             'amount' => SharedRules::monetaryAmount(required: false),
             'subject_summary' => ['sometimes', 'string', 'max:500'],
             'resubmit_notes' => ['nullable', 'string', 'max:500'],

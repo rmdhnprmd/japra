@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Actions\Workspace\Members;
 
+use App\Models\Branch;
+use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\SecurityAuditLogger;
@@ -115,10 +117,38 @@ final class UpdateMemberAction
             }
         }
 
-        DB::transaction(function () use ($tenant, $actor, $member, $validated, $roles, $emailChanged, $newEmail, $previousEmail, $ipAddress): void {
+        // 1 Account = 1 Branch: demoting a branchless Co-Admin to branch operational roles
+        // must assign exactly one active branch, otherwise the member ends up as a non-TA user
+        // without any branch scope.
+        $assignBranch = null;
+        if ($roles !== null && $member->branch_id === null) {
+            $resultIsAdmin = $roles->contains(static fn (Role $r): bool => in_array($r->code, ['TENANT_ADMIN', 'CO_ADMIN'], true));
+            if (! $resultIsAdmin) {
+                $assignBranch = empty($validated['branch_id'])
+                    ? null
+                    : Branch::where('tenant_id', $tenant->id)->where('status', 'ACTIVE')->find($validated['branch_id']);
+
+                if (! $assignBranch instanceof Branch) {
+                    return [
+                        'ok' => false,
+                        'http_status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                        'body' => [
+                            'status' => 'error',
+                            'code' => 'BRANCH_ASSIGNMENT_REQUIRED',
+                            'message' => 'Branch operational roles must be assigned to exactly one active branch (1 Account = 1 Branch).',
+                        ],
+                    ];
+                }
+            }
+        }
+
+        DB::transaction(function () use ($tenant, $actor, $member, $validated, $roles, $emailChanged, $newEmail, $previousEmail, $ipAddress, $assignBranch): void {
             if ($roles !== null) {
                 $this->guards->syncMemberRoles($tenant->id, $member->id, $roles);
                 $member->context_version = (int) $member->context_version + 1;
+            }
+            if ($assignBranch instanceof Branch) {
+                $member->branch_id = $assignBranch->id;
             }
 
             if (isset($validated['full_name'])) {

@@ -108,6 +108,13 @@ final class ApprovalWorkflowService
      */
     public function evaluateBulkEligibility(ApprovalItem $item, float $managerLimit): array
     {
+        if (! in_array($item->status, ['PENDING', 'ESCALATED'], true)) {
+            return [
+                'eligible' => false,
+                'reason' => sprintf('Only active PENDING or ESCALATED items can be bulk approved (current status: %s).', $item->status),
+            ];
+        }
+
         $maxBulkAmount = $managerLimit * 0.10;
         if ((float) $item->amount > $maxBulkAmount) {
             return [

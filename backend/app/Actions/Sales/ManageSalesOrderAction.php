@@ -47,12 +47,33 @@ final class ManageSalesOrderAction
         ?string $idempotencyKey = null,
         ?string $ipAddress = null,
     ): array {
+        $validIdempotencyKey = $idempotencyKey && Uuid::isValid($idempotencyKey) ? $idempotencyKey : null;
+        if ($validIdempotencyKey !== null) {
+            $existing = SalesOrder::query()
+                ->where('tenant_id', $tenant->id)
+                ->where('idempotency_key', $validIdempotencyKey)
+                ->first();
+            if ($existing instanceof SalesOrder) {
+                return ['ok' => true, 'order' => $existing->load(['branch', 'customer', 'creator', 'approver', 'lines.product'])];
+            }
+        }
+
         $customer = Customer::query()->where('tenant_id', $tenant->id)->find($data['customer_id']);
         if (! $customer instanceof Customer) {
             return ['ok' => false, 'status' => Response::HTTP_NOT_FOUND, 'error' => 'CUSTOMER_NOT_FOUND', 'message' => 'Customer not found.'];
         }
 
-        $order = DB::transaction(function () use ($tenant, $branch, $actor, $customer, $data, $idempotencyKey, $ipAddress): SalesOrder {
+        $order = DB::transaction(function () use ($tenant, $branch, $actor, $customer, $data, $validIdempotencyKey, $ipAddress): SalesOrder {
+            if ($validIdempotencyKey !== null) {
+                $existing = SalesOrder::query()
+                    ->where('tenant_id', $tenant->id)
+                    ->where('idempotency_key', $validIdempotencyKey)
+                    ->first();
+                if ($existing instanceof SalesOrder) {
+                    return $existing->load(['branch', 'customer', 'creator', 'approver', 'lines.product']);
+                }
+            }
+
             $so = SalesOrder::create([
                 'id' => Uuid::v7()->toRfc4122(),
                 'tenant_id' => $tenant->id,
@@ -65,7 +86,7 @@ final class ManageSalesOrderAction
                 'has_special_discount' => (bool) ($data['has_special_discount'] ?? false),
                 'total_amount' => '0.0000',
                 'notes' => $data['notes'] ?? null,
-                'idempotency_key' => $idempotencyKey && Uuid::isValid($idempotencyKey) ? $idempotencyKey : null,
+                'idempotency_key' => $validIdempotencyKey,
                 'created_by' => $actor->id,
                 'is_sample_data' => false,
             ]);
@@ -208,10 +229,25 @@ final class ManageSalesOrderAction
 
         try {
             $result = DB::transaction(function () use ($tenant, $branch, $actor, $so, $requiresApproval, $orderTotal, $ipAddress): array {
-                $this->reserveCommittedStock($tenant->id, $branch->id, $so);
+                $lockedSo = SalesOrder::query()
+                    ->with(['customer', 'lines'])
+                    ->where('tenant_id', $tenant->id)
+                    ->lockForUpdate()
+                    ->find($so->id);
+
+                if (! $lockedSo instanceof SalesOrder || $lockedSo->status !== 'DRAFT') {
+                    return [
+                        'ok' => false,
+                        'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                        'error' => 'SO_NOT_SUBMITTABLE',
+                        'message' => 'Only DRAFT Sales Orders can be submitted.',
+                    ];
+                }
+
+                $this->reserveCommittedStock($tenant->id, $branch->id, $lockedSo);
 
                 if (! $requiresApproval) {
-                    $so->forceFill([
+                    $lockedSo->forceFill([
                         'status' => 'CONFIRMED',
                         'submitted_at' => now(),
                         'confirmed_at' => now(),
@@ -224,23 +260,23 @@ final class ManageSalesOrderAction
                         actorId: $actor->id,
                         eventType: 'SALES_ORDER_CONFIRMED',
                         targetType: 'sales_order',
-                        targetId: $so->id,
-                        auditMetadata: ['so_number' => $so->so_number, 'mode' => 'SELF_CONFIRM_CASH'],
+                        targetId: $lockedSo->id,
+                        auditMetadata: ['so_number' => $lockedSo->so_number, 'mode' => 'SELF_CONFIRM_CASH'],
                         ipAddress: $ipAddress,
                     );
 
-                    return ['ok' => true, 'order' => $so->fresh(['branch', 'customer', 'creator', 'approver', 'lines.product']), 'approval_item_id' => null];
+                    return ['ok' => true, 'order' => $lockedSo->fresh(['branch', 'customer', 'creator', 'approver', 'lines.product']), 'approval_item_id' => null];
                 }
 
                 $approvalRes = $this->approvalWorkflow->submit($tenant, $actor, $branch, [
                     'subject_type' => 'SO',
-                    'subject_id' => $so->id,
-                    'subject_reference' => $so->so_number,
+                    'subject_id' => $lockedSo->id,
+                    'subject_reference' => $lockedSo->so_number,
                     'subject_summary' => sprintf(
                         'Sales Order %s (%s) — %s',
-                        $so->so_number,
-                        $so->payment_terms_type,
-                        $so->customer?->name ?? 'Customer',
+                        $lockedSo->so_number,
+                        $lockedSo->payment_terms_type,
+                        $lockedSo->customer?->name ?? 'Customer',
                     ),
                     'amount' => $orderTotal,
                 ], $ipAddress);
@@ -252,14 +288,14 @@ final class ManageSalesOrderAction
                 /** @var ApprovalItem $approvalItem */
                 $approvalItem = $approvalRes['item'];
 
-                $so->forceFill([
+                $lockedSo->forceFill([
                     'status' => 'PENDING_APPROVAL',
                     'submitted_at' => now(),
                 ])->save();
 
                 return [
                     'ok' => true,
-                    'order' => $so->fresh(['branch', 'customer', 'creator', 'approver', 'lines.product']),
+                    'order' => $lockedSo->fresh(['branch', 'customer', 'creator', 'approver', 'lines.product']),
                     'approval_item_id' => $approvalItem->id,
                 ];
             });

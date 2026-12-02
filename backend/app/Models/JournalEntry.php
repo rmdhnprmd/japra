@@ -34,6 +34,8 @@ class JournalEntry extends Model
         'status',
         'description',
         'idempotency_key',
+        'currency_code',
+        'exchange_rate',
         'created_by',
         'is_sample_data',
     ];

@@ -45,81 +45,105 @@ final class RecordGrnAction
      */
     public function execute(Tenant $tenant, Branch $branch, User $actor, array $data, ?string $ipAddress = null): array
     {
-        $po = PurchaseOrder::query()
-            ->with('lines')
-            ->where('tenant_id', $tenant->id)
-            ->find($data['purchase_order_id']);
-
-        if (! $po instanceof PurchaseOrder) {
-            return [
-                'ok' => false,
-                'status' => Response::HTTP_NOT_FOUND,
-                'error' => 'PO_NOT_FOUND',
-                'message' => 'Purchase Order was not found.',
-            ];
+        $hasPositiveQty = false;
+        foreach ($data['lines'] as $row) {
+            if (round((float) $row['received_qty'], 4) > 0.0 || round((float) ($row['damaged_qty'] ?? 0), 4) > 0.0) {
+                $hasPositiveQty = true;
+                break;
+            }
         }
 
-        if ($po->branch_id !== $branch->id) {
-            return [
-                'ok' => false,
-                'status' => Response::HTTP_FORBIDDEN,
-                'block' => $this->sodEngine->branchContextMismatch($branch->id, $po->branch_id),
-            ];
-        }
-
-        if (! in_array($po->status, ['APPROVED', 'PARTIALLY_RECEIVED'], true)) {
+        if (! $hasPositiveQty) {
             return [
                 'ok' => false,
                 'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
-                'error' => 'PO_NOT_RECEIVABLE',
-                'message' => "Purchase Order {$po->po_number} must be APPROVED or PARTIALLY_RECEIVED before recording GRN (current: {$po->status}).",
+                'error' => 'GRN_EMPTY_QUANTITIES',
+                'message' => 'At least one GRN line must have a positive received or damaged quantity.',
             ];
-        }
-
-        if ($po->created_by === $actor->id) {
-            return [
-                'ok' => false,
-                'status' => Response::HTTP_FORBIDDEN,
-                'block' => $this->sodEngine->selfApprovalGuard($po->created_by, $actor->id),
-            ];
-        }
-
-        /** @var array<string, PurchaseOrderLine> $poLinesById */
-        $poLinesById = $po->lines->keyBy('id')->all();
-
-        foreach ($data['lines'] as $row) {
-            $poLine = $poLinesById[$row['purchase_order_line_id']] ?? null;
-            if (! $poLine instanceof PurchaseOrderLine) {
-                return [
-                    'ok' => false,
-                    'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
-                    'error' => 'INVALID_PO_LINE',
-                    'message' => 'One or more GRN lines do not belong to the specified Purchase Order.',
-                ];
-            }
-
-            $goodQty = round((float) $row['received_qty'], 4);
-            $remaining = round((float) $poLine->ordered_qty - (float) $poLine->received_qty, 4);
-
-            // Only accepted good quantity updates PO received_qty & stock; damaged_qty is RTV and remains open for replacement.
-            if ($goodQty > ($remaining + 0.0001)) {
-                return [
-                    'ok' => false,
-                    'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
-                    'error' => 'GRN_OVER_RECEIVED_BLOCKED',
-                    'message' => sprintf(
-                        'Over-received quantity blocked: accepted good quantity (%.4f) exceeds remaining open PO quantity (%.4f).',
-                        $goodQty,
-                        $remaining,
-                    ),
-                ];
-            }
         }
 
         $cogsVarianceTotal = 0.0;
 
         try {
-            $grn = DB::transaction(function () use ($tenant, $branch, $actor, $po, $poLinesById, $data, $ipAddress, &$cogsVarianceTotal): GoodsReceivedNote {
+            return DB::transaction(function () use ($tenant, $branch, $actor, $data, $ipAddress, &$cogsVarianceTotal): array {
+                $po = PurchaseOrder::query()
+                    ->where('tenant_id', $tenant->id)
+                    ->lockForUpdate()
+                    ->find($data['purchase_order_id']);
+
+                if (! $po instanceof PurchaseOrder) {
+                    return [
+                        'ok' => false,
+                        'status' => Response::HTTP_NOT_FOUND,
+                        'error' => 'PO_NOT_FOUND',
+                        'message' => 'Purchase Order was not found.',
+                    ];
+                }
+
+                if ($po->branch_id !== $branch->id) {
+                    return [
+                        'ok' => false,
+                        'status' => Response::HTTP_FORBIDDEN,
+                        'block' => $this->sodEngine->branchContextMismatch($branch->id, $po->branch_id),
+                    ];
+                }
+
+                if (! in_array($po->status, ['APPROVED', 'PARTIALLY_RECEIVED'], true)) {
+                    return [
+                        'ok' => false,
+                        'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                        'error' => 'PO_NOT_RECEIVABLE',
+                        'message' => "Purchase Order {$po->po_number} must be APPROVED or PARTIALLY_RECEIVED before recording GRN (current: {$po->status}).",
+                    ];
+                }
+
+                if ($po->created_by === $actor->id) {
+                    return [
+                        'ok' => false,
+                        'status' => Response::HTTP_FORBIDDEN,
+                        'block' => $this->sodEngine->selfApprovalGuard($po->created_by, $actor->id),
+                    ];
+                }
+
+                /** @var array<string, PurchaseOrderLine> $poLinesById */
+                $poLinesById = PurchaseOrderLine::query()
+                    ->where('purchase_order_id', $po->id)
+                    ->lockForUpdate()
+                    ->get()
+                    ->keyBy('id')
+                    ->all();
+
+                $requestedGoodByLineId = [];
+                foreach ($data['lines'] as $row) {
+                    $poLine = $poLinesById[$row['purchase_order_line_id']] ?? null;
+                    if (! $poLine instanceof PurchaseOrderLine) {
+                        return [
+                            'ok' => false,
+                            'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                            'error' => 'INVALID_PO_LINE',
+                            'message' => 'One or more GRN lines do not belong to the specified Purchase Order.',
+                        ];
+                    }
+
+                    $goodQty = round((float) $row['received_qty'], 4);
+                    $requestedGoodByLineId[$poLine->id] = round(($requestedGoodByLineId[$poLine->id] ?? 0.0) + $goodQty, 4);
+                    $remaining = round((float) $poLine->ordered_qty - (float) $poLine->received_qty, 4);
+
+                    // Only accepted good quantity updates PO received_qty & stock; damaged_qty is RTV and remains open for replacement.
+                    if ($requestedGoodByLineId[$poLine->id] > ($remaining + 0.0001)) {
+                        return [
+                            'ok' => false,
+                            'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                            'error' => 'GRN_OVER_RECEIVED_BLOCKED',
+                            'message' => sprintf(
+                                'Over-received quantity blocked: accepted good quantity (%.4f) exceeds remaining open PO quantity (%.4f).',
+                                $requestedGoodByLineId[$poLine->id],
+                                $remaining,
+                            ),
+                        ];
+                    }
+                }
+
                 $grn = GoodsReceivedNote::create([
                     'id' => Uuid::v7()->toRfc4122(),
                     'tenant_id' => $tenant->id,
@@ -186,12 +210,18 @@ final class RecordGrnAction
                     }
                 }
 
-                // Refresh PO lines to compute PARTIALLY_RECEIVED vs FULLY_RECEIVED
+                // Refresh PO lines to compute APPROVED vs PARTIALLY_RECEIVED vs FULLY_RECEIVED
                 $po->load('lines');
                 $allReceived = $po->lines->every(
                     static fn (PurchaseOrderLine $l): bool => ((float) $l->received_qty + 0.0001) >= (float) $l->ordered_qty,
                 );
-                $po->forceFill(['status' => $allReceived ? 'FULLY_RECEIVED' : 'PARTIALLY_RECEIVED'])->save();
+                $anyReceived = $po->lines->some(
+                    static fn (PurchaseOrderLine $l): bool => (float) $l->received_qty > 0.0001,
+                );
+                $nextPoStatus = $allReceived
+                    ? 'FULLY_RECEIVED'
+                    : ($anyReceived ? 'PARTIALLY_RECEIVED' : 'APPROVED');
+                $po->forceFill(['status' => $nextPoStatus])->save();
 
                 $this->postGrnJournal(
                     tenantId: $tenant->id,
@@ -219,13 +249,15 @@ final class RecordGrnAction
                     ipAddress: $ipAddress,
                 );
 
-                return $grn->load(['branch', 'purchaseOrder.supplier', 'receiver', 'lines.product']);
+                return [
+                    'ok' => true,
+                    'grn' => $grn->load(['branch', 'purchaseOrder.supplier', 'receiver', 'lines.product']),
+                    'cogs_variance_total' => round($cogsVarianceTotal, 4),
+                ];
             });
         } catch (DomainBlockException $e) {
             return ['ok' => false, 'status' => $e->httpStatus, 'block' => $e->payload];
         }
-
-        return ['ok' => true, 'grn' => $grn, 'cogs_variance_total' => round($cogsVarianceTotal, 4)];
     }
 
     private function postGrnJournal(

@@ -58,6 +58,26 @@ class ApprovalItemResource extends JsonResource
             ? round($item->first_submitted_at->diffInMinutes($now) / 60, 1)
             : 0.0;
 
+        $isBm = ! $this->isTa && ! $this->isDeputy && $this->actor->hasRole('BRANCH_MANAGER');
+        $hasApprovalAuthority = $this->isTa || $this->isDeputy || $isBm;
+        $canApproveTier = $this->isTa || $this->isDeputy || ($isBm && (int) $item->tier_level === 1);
+        $branchMatches = $this->isTa || $this->isDeputy || ($isBm && $this->actor->branch_id === $item->branch_id);
+        $isReadOnlyTenant = $this->tenant->status === 'SUSPENDED_READ_ONLY';
+
+        $actorBulkIneligibleReason = match (true) {
+            $isReadOnlyTenant => 'Subscription is in read-only mode.',
+            ! $hasApprovalAuthority => 'Your role does not have approval authority.',
+            ! $branchMatches => 'Item belongs to a different branch.',
+            ! $canApproveTier => 'Escalated Tier 2 items require Tenant Admin or Deputy authority.',
+            $isMaker => 'Maker cannot bulk-approve own transaction.',
+            default => null,
+        };
+
+        $bulkIneligibleReason = $this->bulkCheck['reason'] ?? $actorBulkIneligibleReason;
+        $bulkEligible = $isActive
+            && $this->bulkCheck['eligible']
+            && $actorBulkIneligibleReason === null;
+
         return [
             'id' => $item->id,
             'branch_id' => $item->branch_id,
@@ -95,13 +115,15 @@ class ApprovalItemResource extends JsonResource
                 'auditor_challenge_expires_at' => $actionPayload['auditor_challenge_expires_at'] ?? null,
                 'dev_auditor_token' => $actionPayload['dev_auditor_token'] ?? null,
             ] : null,
-            'bulk_eligible' => $isActive && $this->bulkCheck['eligible'] && ! $isMaker,
-            'bulk_ineligible_reason' => $this->bulkCheck['reason'] ?? ($isMaker ? 'Maker cannot bulk-approve own transaction.' : null),
+            'bulk_eligible' => $bulkEligible,
+            'bulk_ineligible_reason' => $bulkEligible ? null : $bulkIneligibleReason,
             'is_maker' => $isMaker,
             'can_approve' => $isActive
-                && $this->tenant->status !== 'SUSPENDED_READ_ONLY'
+                && ! $isReadOnlyTenant
                 && (! $isMaker || $canSingleOwnerOverride || $canSoloPayrollOwnerApprove)
-                && ($this->isTa || $this->isDeputy || ((int) $item->tier_level === 1 && $this->actor->hasRole('BRANCH_MANAGER'))),
+                && $hasApprovalAuthority
+                && $canApproveTier
+                && $branchMatches,
             'can_resubmit' => $isMaker && $item->status === 'REQUEST_CHANGES',
             'subject_details' => $this->subjectDetails,
             'timeline' => is_array($item->timeline) ? $item->timeline : [],

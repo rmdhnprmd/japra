@@ -52,27 +52,25 @@ final class ApprovalInboxQuery
         bool $isTa,
         ?DeputyAssignment $deputy,
         bool $isBm,
+        string $requestedBranchId = '',
     ): array {
         $needsDecision = ($isTa || $deputy !== null)
-            ? $this->countForTab('needs_my_decision', $tenant->id, $actor, $isTa, $deputy)
+            ? $this->countForTab('needs_my_decision', $tenant->id, $actor, $isTa, $deputy, $requestedBranchId)
             : 0;
 
         $payrollFinal = ($isTa || ($deputy !== null && $deputy->grant_payroll_final))
-            ? $this->countForTab('payroll_final', $tenant->id, $actor, $isTa, $deputy)
+            ? $this->countForTab('payroll_final', $tenant->id, $actor, $isTa, $deputy, $requestedBranchId)
             : 0;
 
         $pending = ($isTa || $isBm)
-            ? $this->countForTab('pending', $tenant->id, $actor, $isTa, $deputy)
+            ? $this->countForTab('pending', $tenant->id, $actor, $isTa, $deputy, $requestedBranchId)
             : 0;
 
         $escalated = ($isTa || $isBm)
-            ? $this->countForTab('escalated', $tenant->id, $actor, $isTa, $deputy)
+            ? $this->countForTab('escalated', $tenant->id, $actor, $isTa, $deputy, $requestedBranchId)
             : 0;
 
-        $mySubmissions = $this->baseQuery($tenant->id)
-            ->where('maker_user_id', $actor->id)
-            ->whereIn('status', ['PENDING', 'ESCALATED', 'REQUEST_CHANGES'])
-            ->count();
+        $mySubmissions = $this->countForTab('my_submissions', $tenant->id, $actor, $isTa, $deputy, $requestedBranchId);
 
         return [
             'needs_my_decision' => $needsDecision,
@@ -97,9 +95,10 @@ final class ApprovalInboxQuery
         User $actor,
         bool $isTa,
         ?DeputyAssignment $deputy,
+        string $requestedBranchId = '',
     ): int {
         $query = $this->baseQuery($tenantId);
-        $this->applyTabScope($query, $tab, $actor, $isTa, $deputy, '');
+        $this->applyTabScope($query, $tab, $actor, $isTa, $deputy, $requestedBranchId);
 
         return $query->count();
     }
@@ -175,7 +174,8 @@ final class ApprovalInboxQuery
 
             case 'my_submissions':
             default:
-                $query->where('maker_user_id', $actor->id);
+                $query->where('maker_user_id', $actor->id)
+                    ->whereIn('status', ['PENDING', 'ESCALATED', 'REQUEST_CHANGES']);
 
                 return 'my_submissions';
         }

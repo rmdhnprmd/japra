@@ -34,39 +34,44 @@ final class DispatchBranchTransferAction
      */
     public function execute(Tenant $tenant, User $actor, BranchTransfer $transfer, ?string $ipAddress = null): array
     {
-        if ($transfer->status !== 'DRAFT') {
-            return [
-                'ok' => false,
-                'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
-                'error' => 'TRANSFER_NOT_DISPATCHABLE',
-                'message' => 'Only DRAFT (or approved-to-dispatch) transfers can be dispatched.',
-            ];
-        }
-
-        if (! $actor->isTenantAdmin() && $actor->branch_id !== $transfer->origin_branch_id) {
-            return [
-                'ok' => false,
-                'status' => Response::HTTP_FORBIDDEN,
-                'error' => 'ORIGIN_BRANCH_ONLY',
-                'message' => 'Only staff assigned to the origin branch may dispatch this transfer.',
-            ];
-        }
-
         try {
-            DB::transaction(function () use ($tenant, $actor, $transfer, $ipAddress): void {
-                $transfer->load('lines');
+            $result = DB::transaction(function () use ($tenant, $actor, $transfer, $ipAddress): array {
+                $locked = BranchTransfer::query()
+                    ->where('tenant_id', $tenant->id)
+                    ->lockForUpdate()
+                    ->find($transfer->id);
+
+                if (! $locked instanceof BranchTransfer || $locked->status !== 'DRAFT') {
+                    return [
+                        'ok' => false,
+                        'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                        'error' => 'TRANSFER_NOT_DISPATCHABLE',
+                        'message' => 'Only DRAFT (or approved-to-dispatch) transfers can be dispatched.',
+                    ];
+                }
+
+                if (! $actor->isTenantAdmin() && $actor->branch_id !== $locked->origin_branch_id) {
+                    return [
+                        'ok' => false,
+                        'status' => Response::HTTP_FORBIDDEN,
+                        'error' => 'ORIGIN_BRANCH_ONLY',
+                        'message' => 'Only staff assigned to the origin branch may dispatch this transfer.',
+                    ];
+                }
+
+                $locked->load('lines');
                 $totalTransferValue = 0.0;
 
-                foreach ($transfer->lines as $line) {
+                foreach ($locked->lines as $line) {
                     $qty = (float) $line->requested_qty;
                     $out = $this->valuation->recordOutbound(
                         tenantId: $tenant->id,
-                        branchId: $transfer->origin_branch_id,
+                        branchId: $locked->origin_branch_id,
                         productId: $line->product_id,
                         outQty: $qty,
                         movementType: 'TRANSFER_OUT',
                         referenceType: 'BRANCH_TRANSFER',
-                        referenceId: $transfer->id,
+                        referenceId: $locked->id,
                         allowNegative: false,
                     );
 
@@ -75,7 +80,7 @@ final class DispatchBranchTransferAction
                         'unit_cost_snapshot' => number_format($out['unit_cost'], 4, '.', ''),
                     ])->save();
 
-                    $destStock = $this->valuation->lockOrCreateStock($tenant->id, $transfer->destination_branch_id, $line->product_id);
+                    $destStock = $this->valuation->lockOrCreateStock($tenant->id, $locked->destination_branch_id, $line->product_id);
                     $destStock->forceFill([
                         'in_transit_qty' => number_format((float) $destStock->in_transit_qty + $qty, 4, '.', ''),
                     ])->save();
@@ -83,7 +88,7 @@ final class DispatchBranchTransferAction
                     $totalTransferValue += $out['total_cost'];
                 }
 
-                $transfer->forceFill([
+                $locked->forceFill([
                     'status' => 'IN_TRANSIT',
                     'dispatched_by' => $actor->id,
                     'dispatched_at' => now(),
@@ -93,46 +98,48 @@ final class DispatchBranchTransferAction
                     $amount = round($totalTransferValue, 4);
                     $this->ledger->post(
                         tenantId: $tenant->id,
-                        branchId: $transfer->origin_branch_id,
+                        branchId: $locked->origin_branch_id,
                         actorId: $actor->id,
                         sourceType: 'BRANCH_TRANSFER_DISPATCH',
-                        sourceId: $transfer->id,
-                        description: "Inter-branch transfer dispatch {$transfer->transfer_number} (0% markup)",
+                        sourceId: $locked->id,
+                        description: "Inter-branch transfer dispatch {$locked->transfer_number} (0% markup)",
                         lines: [
-                            ['coa_code' => SystemCoaCatalog::INTERBRANCH_DUE_FROM, 'debit' => $amount, 'memo' => "Due From destination {$transfer->transfer_number}"],
-                            ['coa_code' => SystemCoaCatalog::INVENTORY, 'credit' => $amount, 'memo' => "Inventory out {$transfer->transfer_number}"],
+                            ['coa_code' => SystemCoaCatalog::INTERBRANCH_DUE_FROM, 'debit' => $amount, 'memo' => "Due From destination {$locked->transfer_number}"],
+                            ['coa_code' => SystemCoaCatalog::INVENTORY, 'credit' => $amount, 'memo' => "Inventory out {$locked->transfer_number}"],
                         ],
                     );
                 }
 
                 $this->auditLogger->logTenantEvent(
                     tenantId: $tenant->id,
-                    branchId: $transfer->origin_branch_id,
+                    branchId: $locked->origin_branch_id,
                     actorId: $actor->id,
                     eventType: 'BRANCH_TRANSFER_DISPATCHED',
                     targetType: 'branch_transfer',
-                    targetId: $transfer->id,
+                    targetId: $locked->id,
                     auditMetadata: [
-                        'transfer_number' => $transfer->transfer_number,
+                        'transfer_number' => $locked->transfer_number,
                         'total_transfer_value' => round($totalTransferValue, 4),
                     ],
                     ipAddress: $ipAddress,
                 );
 
-                $originName = $transfer->originBranch?->name ?? 'cabang asal';
-                $this->notifications->notifyBranchMembers($tenant->id, $transfer->destination_branch_id, [
+                $originName = $locked->originBranch?->name ?? 'cabang asal';
+                $this->notifications->notifyBranchMembers($tenant->id, $locked->destination_branch_id, [
                     'category' => 'INVENTORY',
                     'severity' => 'INFO',
-                    'title' => "Transfer Stok Masuk Dikirim: {$transfer->transfer_number}",
+                    'title' => "Transfer Stok Masuk Dikirim: {$locked->transfer_number}",
                     'body' => "Pengiriman stok dari {$originName} sedang dalam perjalanan menuju cabang Anda.",
                     'action_url' => null,
                     'target_type' => 'branch_transfer',
-                    'target_id' => $transfer->id,
+                    'target_id' => $locked->id,
                     'metadata' => [
-                        'transfer_number' => $transfer->transfer_number,
-                        'origin_branch_id' => $transfer->origin_branch_id,
+                        'transfer_number' => $locked->transfer_number,
+                        'origin_branch_id' => $locked->origin_branch_id,
                     ],
                 ], excludeUserId: $actor->id);
+
+                return ['ok' => true, 'transfer' => $locked->fresh(['originBranch', 'destinationBranch', 'lines.product'])];
             });
         } catch (DomainBlockException $e) {
             return ['ok' => false, 'status' => $e->httpStatus, 'block' => $e->payload];
@@ -140,6 +147,6 @@ final class DispatchBranchTransferAction
             return ['ok' => false, 'status' => Response::HTTP_UNPROCESSABLE_ENTITY, 'error' => 'INSUFFICIENT_STOCK', 'message' => $e->getMessage()];
         }
 
-        return ['ok' => true, 'transfer' => $transfer->fresh(['originBranch', 'destinationBranch', 'lines.product'])];
+        return $result;
     }
 }

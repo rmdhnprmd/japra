@@ -41,32 +41,6 @@ final class ReceiveBranchTransferAction
      */
     public function execute(Tenant $tenant, User $actor, BranchTransfer $transfer, array $data, ?string $ipAddress = null): array
     {
-        if ($transfer->status !== 'IN_TRANSIT') {
-            return [
-                'ok' => false,
-                'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
-                'error' => 'TRANSFER_NOT_IN_TRANSIT',
-                'message' => 'Only IN_TRANSIT branch transfers can be received.',
-            ];
-        }
-
-        if (! $actor->isTenantAdmin() && $actor->branch_id !== $transfer->destination_branch_id) {
-            return [
-                'ok' => false,
-                'status' => Response::HTTP_FORBIDDEN,
-                'error' => 'DESTINATION_BRANCH_ONLY',
-                'message' => 'Only staff assigned to the destination branch may receive this transfer.',
-            ];
-        }
-
-        if ($transfer->dispatched_by !== null && $transfer->dispatched_by === $actor->id) {
-            return [
-                'ok' => false,
-                'status' => Response::HTTP_FORBIDDEN,
-                'block' => $this->sodEngine->selfApprovalGuard($transfer->dispatched_by, $actor->id),
-            ];
-        }
-
         $receivedByLine = [];
         foreach ($data['lines'] as $row) {
             $receivedByLine[$row['line_id']] = round((float) $row['received_qty'], 4);
@@ -76,7 +50,39 @@ final class ReceiveBranchTransferAction
         $overResolution = isset($data['over_receive_resolution']) ? strtoupper((string) $data['over_receive_resolution']) : null;
 
         try {
-            DB::transaction(function () use ($tenant, $actor, $transfer, $receivedByLine, $shortageResolution, $overResolution, $data, $ipAddress): void {
+            $result = DB::transaction(function () use ($tenant, $actor, $transfer, $receivedByLine, $shortageResolution, $overResolution, $data, $ipAddress): array {
+                $locked = BranchTransfer::query()
+                    ->where('tenant_id', $tenant->id)
+                    ->lockForUpdate()
+                    ->find($transfer->id);
+
+                if (! $locked instanceof BranchTransfer || $locked->status !== 'IN_TRANSIT') {
+                    return [
+                        'ok' => false,
+                        'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                        'error' => 'TRANSFER_NOT_IN_TRANSIT',
+                        'message' => 'Only IN_TRANSIT branch transfers can be received.',
+                    ];
+                }
+
+                if (! $actor->isTenantAdmin() && $actor->branch_id !== $locked->destination_branch_id) {
+                    return [
+                        'ok' => false,
+                        'status' => Response::HTTP_FORBIDDEN,
+                        'error' => 'DESTINATION_BRANCH_ONLY',
+                        'message' => 'Only staff assigned to the destination branch may receive this transfer.',
+                    ];
+                }
+
+                if ($locked->dispatched_by !== null && $locked->dispatched_by === $actor->id) {
+                    return [
+                        'ok' => false,
+                        'status' => Response::HTTP_FORBIDDEN,
+                        'block' => $this->sodEngine->selfApprovalGuard($locked->dispatched_by, $actor->id),
+                    ];
+                }
+
+                $transfer = $locked;
                 $transfer->load('lines');
 
                 $hasShortage = false;
@@ -212,12 +218,13 @@ final class ReceiveBranchTransferAction
                         ],
                     ], branchId: $transfer->origin_branch_id, excludeUserId: $actor->id, includeTenantAdmins: true);
                 }
+                return ['ok' => true, 'transfer' => $transfer->fresh(['originBranch', 'destinationBranch', 'lines.product'])];
             });
         } catch (DomainBlockException $e) {
             return ['ok' => false, 'status' => $e->httpStatus, 'block' => $e->payload];
         }
 
-        return ['ok' => true, 'transfer' => $transfer->fresh(['originBranch', 'destinationBranch', 'lines.product'])];
+        return $result;
     }
 
     private function postDestinationJournal(

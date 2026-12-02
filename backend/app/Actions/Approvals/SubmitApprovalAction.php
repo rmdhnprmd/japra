@@ -64,12 +64,14 @@ final class SubmitApprovalAction
             }
         }
 
-        // 2. Branch-scoped makers can only submit for their own branch
-        if (! $maker->isTenantAdmin() && $maker->branch_id !== null && $maker->branch_id !== $branch->id) {
+        // 2. Branch-scoped makers can only submit for their own branch.
+        //    A non-TA maker without a branch assignment has no branch scope at all (1 Account = 1 Branch),
+        //    so they must not be able to submit for an arbitrary branch (parity with OperationalAccessGuard).
+        if (! $maker->isTenantAdmin() && ($maker->branch_id === null || $maker->branch_id !== $branch->id)) {
             return [
                 'ok' => false,
                 'status' => Response::HTTP_FORBIDDEN,
-                'block' => $this->sodEngine->branchContextMismatch($maker->branch_id, $branch->id),
+                'block' => $this->sodEngine->branchContextMismatch((string) ($maker->branch_id ?? ''), $branch->id),
             ];
         }
 

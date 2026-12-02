@@ -291,7 +291,7 @@ final class DecideApprovalAction
 
     /**
      * @param  array<string, mixed>  $input
-     * @return array{ok: true, item: ApprovalItem}|array{ok: false, status: int, error: string, message: string}
+     * @return array{ok: true, item: ApprovalItem}|array{ok: false, status: int, block?: StructuredBlockPayload, error?: string, message?: string}
      */
     private function applyRejectOrRequestChanges(
         Tenant $tenant,
@@ -303,6 +303,14 @@ final class DecideApprovalAction
         ?DeputyAssignment $deputy,
         ?string $ipAddress,
     ): array {
+        if ($selfBlock = $this->sodEngine->selfApprovalGuard($item->maker_user_id, $actor->id)) {
+            return [
+                'ok' => false,
+                'status' => Response::HTTP_FORBIDDEN,
+                'block' => $selfBlock,
+            ];
+        }
+
         $notes = trim((string) ($input['decision_notes'] ?? ''));
         if ($notes === '') {
             return [

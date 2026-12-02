@@ -75,5 +75,10 @@ class SalesQuotation extends Model
     {
         return $this->hasMany(SalesQuotationLine::class, 'sales_quotation_id');
     }
+
+    public function convertedSalesOrder(): BelongsTo
+    {
+        return $this->belongsTo(SalesOrder::class, 'converted_sales_order_id');
+    }
 }
 

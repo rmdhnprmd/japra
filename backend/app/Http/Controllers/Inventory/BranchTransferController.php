@@ -16,6 +16,7 @@ use App\Services\Rbac\OperationalAccessGuard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Uid\Uuid;
 
 final class BranchTransferController extends Controller
 {
@@ -147,6 +148,10 @@ final class BranchTransferController extends Controller
     public function dispatch(Request $request, string $transferId): JsonResponse
     {
         [$actor, $tenant] = $this->resolveTenant($request);
+        if (! Uuid::isValid($transferId)) {
+            return response()->json(['error' => 'TRANSFER_NOT_FOUND', 'message' => 'Branch transfer not found.'], Response::HTTP_NOT_FOUND);
+        }
+
         $transfer = BranchTransfer::query()->where('tenant_id', $tenant->id)->find($transferId);
         if (! $transfer instanceof BranchTransfer) {
             return response()->json(['error' => 'TRANSFER_NOT_FOUND', 'message' => 'Branch transfer not found.'], Response::HTTP_NOT_FOUND);
@@ -176,6 +181,10 @@ final class BranchTransferController extends Controller
     public function receive(ReceiveBranchTransferRequest $request, string $transferId): JsonResponse
     {
         [$actor, $tenant] = $this->resolveTenant($request);
+        if (! Uuid::isValid($transferId)) {
+            return response()->json(['error' => 'TRANSFER_NOT_FOUND', 'message' => 'Branch transfer not found.'], Response::HTTP_NOT_FOUND);
+        }
+
         $transfer = BranchTransfer::query()->where('tenant_id', $tenant->id)->find($transferId);
         if (! $transfer instanceof BranchTransfer) {
             return response()->json(['error' => 'TRANSFER_NOT_FOUND', 'message' => 'Branch transfer not found.'], Response::HTTP_NOT_FOUND);

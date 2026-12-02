@@ -59,43 +59,67 @@ final class ManageCreditNoteAction
             return ['ok' => false, 'status' => Response::HTTP_UNPROCESSABLE_ENTITY, 'error' => 'INVOICE_NOT_CREDITABLE', 'message' => 'Cannot create Credit Note on DRAFT or VOIDED invoice.'];
         }
 
-        $cn = DB::transaction(function () use ($tenant, $branch, $actor, $invoice, $data, $ipAddress): CreditNote {
+        $preparedLines = [];
+        $total = 0.0;
+        foreach ($data['lines'] as $row) {
+            $qty = round((float) $row['qty'], 4);
+            $price = round((float) $row['unit_price'], 4);
+            $taxRate = (float) ($row['tax_rate'] ?? 0.11);
+            $calc = $this->support->calculateLineTotals($qty, $price, 0.0, $taxRate);
+            $total += $calc['total'];
+            $preparedLines[] = [
+                'product_id' => $row['product_id'] ?? null,
+                'return_condition' => strtoupper((string) $row['return_condition']),
+                'qty' => number_format($qty, 4, '.', ''),
+                'unit_price' => number_format($price, 4, '.', ''),
+                'tax_rate' => number_format($taxRate, 4, '.', ''),
+                'line_total' => number_format($calc['total'], 4, '.', ''),
+            ];
+        }
+        $total = round($total, 4);
+
+        return DB::transaction(function () use ($tenant, $branch, $actor, $invoice, $data, $preparedLines, $total, $ipAddress): array {
+            $lockedInvoice = SalesInvoice::query()
+                ->where('tenant_id', $tenant->id)
+                ->lockForUpdate()
+                ->find($invoice->id);
+
+            if (! $lockedInvoice instanceof SalesInvoice || in_array($lockedInvoice->status, ['DRAFT', 'VOIDED'], true)) {
+                return ['ok' => false, 'status' => Response::HTTP_UNPROCESSABLE_ENTITY, 'error' => 'INVOICE_NOT_CREDITABLE', 'message' => 'Cannot create Credit Note on DRAFT or VOIDED invoice.'];
+            }
+
+            $remaining = $this->remainingCreditableBalance($tenant->id, $lockedInvoice);
+            if ($total > $remaining + 0.0001) {
+                return [
+                    'ok' => false,
+                    'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                    'error' => 'CREDIT_NOTE_EXCEEDS_INVOICE_BALANCE',
+                    'message' => sprintf('Credit Note total (%.2f) exceeds remaining creditable invoice balance (%.2f).', $total, $remaining),
+                ];
+            }
+
             $cn = CreditNote::create([
                 'id' => Uuid::v7()->toRfc4122(),
                 'tenant_id' => $tenant->id,
                 'branch_id' => $branch->id,
-                'sales_invoice_id' => $invoice->id,
+                'sales_invoice_id' => $lockedInvoice->id,
                 'cn_number' => $this->numberGenerator->next($tenant->id, 'credit_notes', 'cn_number', 'CN'),
                 'status' => 'DRAFT',
-                'total_amount' => '0.0000',
+                'total_amount' => number_format($total, 4, '.', ''),
                 'reason' => trim((string) $data['reason']),
                 'notes' => $data['notes'] ?? null,
                 'created_by' => $actor->id,
                 'is_sample_data' => false,
             ]);
 
-            $total = 0.0;
-            foreach ($data['lines'] as $row) {
-                $qty = round((float) $row['qty'], 4);
-                $price = round((float) $row['unit_price'], 4);
-                $taxRate = (float) ($row['tax_rate'] ?? 0.11);
-                $calc = $this->support->calculateLineTotals($qty, $price, 0.0, $taxRate);
-                $total += $calc['total'];
-
+            foreach ($preparedLines as $line) {
                 CreditNoteLine::create([
                     'id' => Uuid::v7()->toRfc4122(),
                     'tenant_id' => $tenant->id,
                     'credit_note_id' => $cn->id,
-                    'product_id' => $row['product_id'] ?? null,
-                    'return_condition' => strtoupper((string) $row['return_condition']),
-                    'qty' => number_format($qty, 4, '.', ''),
-                    'unit_price' => number_format($price, 4, '.', ''),
-                    'tax_rate' => number_format($taxRate, 4, '.', ''),
-                    'line_total' => number_format($calc['total'], 4, '.', ''),
+                    ...$line,
                 ]);
             }
-
-            $cn->forceFill(['total_amount' => number_format(round($total, 4), 4, '.', '')])->save();
 
             $this->auditLogger->logTenantEvent(
                 tenantId: $tenant->id,
@@ -104,14 +128,12 @@ final class ManageCreditNoteAction
                 eventType: 'CREDIT_NOTE_DRAFT_CREATED',
                 targetType: 'credit_note',
                 targetId: $cn->id,
-                auditMetadata: ['cn_number' => $cn->cn_number, 'total_amount' => round($total, 4)],
+                auditMetadata: ['cn_number' => $cn->cn_number, 'total_amount' => $total],
                 ipAddress: $ipAddress,
             );
 
-            return $cn->load(['branch', 'salesInvoice.customer', 'creator', 'approver', 'lines.product']);
+            return ['ok' => true, 'credit_note' => $cn->load(['branch', 'salesInvoice.customer', 'creator', 'approver', 'lines.product'])];
         });
-
-        return ['ok' => true, 'credit_note' => $cn];
     }
 
     /**
@@ -123,27 +145,70 @@ final class ManageCreditNoteAction
             return ['ok' => false, 'status' => Response::HTTP_UNPROCESSABLE_ENTITY, 'error' => 'CN_NOT_SUBMITTABLE', 'message' => 'Only DRAFT Credit Notes can be submitted for approval.'];
         }
 
-        $res = $this->approvalWorkflow->submit($tenant, $actor, $branch, [
-            'subject_type' => 'CREDIT_NOTE',
-            'subject_id' => $cn->id,
-            'subject_reference' => $cn->cn_number,
-            'subject_summary' => "Credit Note {$cn->cn_number}: {$cn->reason}",
-            'amount' => (float) $cn->total_amount,
-        ], $ipAddress);
+        return DB::transaction(function () use ($tenant, $branch, $actor, $cn, $ipAddress): array {
+            $lockedCn = CreditNote::query()
+                ->where('tenant_id', $tenant->id)
+                ->lockForUpdate()
+                ->find($cn->id);
 
-        if (! $res['ok']) {
-            return ['ok' => false, 'status' => $res['status'], 'block' => $res['block']];
-        }
+            if (! $lockedCn instanceof CreditNote || $lockedCn->status !== 'DRAFT') {
+                return ['ok' => false, 'status' => Response::HTTP_UNPROCESSABLE_ENTITY, 'error' => 'CN_NOT_SUBMITTABLE', 'message' => 'Only DRAFT Credit Notes can be submitted for approval.'];
+            }
 
-        /** @var ApprovalItem $item */
-        $item = $res['item'];
-        $cn->forceFill(['status' => 'PENDING_APPROVAL'])->save();
+            $lockedInvoice = SalesInvoice::query()
+                ->where('tenant_id', $tenant->id)
+                ->lockForUpdate()
+                ->find($lockedCn->sales_invoice_id);
 
-        return [
-            'ok' => true,
-            'credit_note' => $cn->fresh(['branch', 'salesInvoice.customer', 'creator', 'approver', 'lines.product']),
-            'approval_item_id' => $item->id,
-        ];
+            if (! $lockedInvoice instanceof SalesInvoice || in_array($lockedInvoice->status, ['DRAFT', 'VOIDED'], true)) {
+                return ['ok' => false, 'status' => Response::HTTP_UNPROCESSABLE_ENTITY, 'error' => 'INVOICE_NOT_CREDITABLE', 'message' => 'Cannot submit Credit Note on DRAFT or VOIDED invoice.'];
+            }
+
+            $remaining = $this->remainingCreditableBalance($tenant->id, $lockedInvoice, $lockedCn->id);
+            $cnTotal = round((float) $lockedCn->total_amount, 4);
+            if ($cnTotal > $remaining + 0.0001) {
+                return [
+                    'ok' => false,
+                    'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                    'error' => 'CREDIT_NOTE_EXCEEDS_INVOICE_BALANCE',
+                    'message' => sprintf('Credit Note total (%.2f) exceeds remaining creditable invoice balance (%.2f).', $cnTotal, $remaining),
+                ];
+            }
+
+            $res = $this->approvalWorkflow->submit($tenant, $actor, $branch, [
+                'subject_type' => 'CREDIT_NOTE',
+                'subject_id' => $lockedCn->id,
+                'subject_reference' => $lockedCn->cn_number,
+                'subject_summary' => "Credit Note {$lockedCn->cn_number}: {$lockedCn->reason}",
+                'amount' => (float) $lockedCn->total_amount,
+            ], $ipAddress);
+
+            if (! $res['ok']) {
+                return ['ok' => false, 'status' => $res['status'], 'block' => $res['block']];
+            }
+
+            /** @var ApprovalItem $item */
+            $item = $res['item'];
+            $lockedCn->forceFill(['status' => 'PENDING_APPROVAL'])->save();
+
+            return [
+                'ok' => true,
+                'credit_note' => $lockedCn->fresh(['branch', 'salesInvoice.customer', 'creator', 'approver', 'lines.product']),
+                'approval_item_id' => $item->id,
+            ];
+        });
+    }
+
+    private function remainingCreditableBalance(string $tenantId, SalesInvoice $invoice, ?string $excludeCreditNoteId = null): float
+    {
+        $existingTotal = (float) CreditNote::query()
+            ->where('tenant_id', $tenantId)
+            ->where('sales_invoice_id', $invoice->id)
+            ->whereNotIn('status', ['VOIDED', 'REJECTED', 'CANCELLED'])
+            ->when($excludeCreditNoteId !== null, fn ($query) => $query->where('id', '!=', $excludeCreditNoteId))
+            ->sum('total_amount');
+
+        return max(0.0, round((float) $invoice->total_amount - $existingTotal, 4));
     }
 
     /**
@@ -265,10 +330,20 @@ final class ManageCreditNoteAction
         }
 
         try {
-            DB::transaction(function () use ($tenant, $branch, $actor, $cn, $ipAddress): void {
+            $result = DB::transaction(function () use ($tenant, $branch, $actor, $cn, $ipAddress): array {
+                $lockedCn = CreditNote::query()
+                    ->with(['lines', 'salesInvoice'])
+                    ->where('tenant_id', $tenant->id)
+                    ->lockForUpdate()
+                    ->find($cn->id);
+
+                if (! $lockedCn instanceof CreditNote || $lockedCn->status !== 'APPROVED') {
+                    return ['ok' => false, 'status' => Response::HTTP_UNPROCESSABLE_ENTITY, 'error' => 'CN_NOT_APPROVED', 'message' => 'Credit Note must be APPROVED before posting AR reversal.'];
+                }
+
                 $subtotal = 0.0;
                 $total = 0.0;
-                foreach ($cn->lines as $line) {
+                foreach ($lockedCn->lines as $line) {
                     $sub = round((float) $line->qty * (float) $line->unit_price, 4);
                     $subtotal += $sub;
                     $total += (float) $line->line_total;
@@ -283,13 +358,13 @@ final class ManageCreditNoteAction
 
                 $glLines = [];
                 if ($subtotal >= 0.0001) {
-                    $glLines[] = ['coa_code' => SystemCoaCatalog::SALES_RETURNS, 'debit' => $subtotal, 'memo' => "Sales return {$cn->cn_number}"];
+                    $glLines[] = ['coa_code' => SystemCoaCatalog::SALES_RETURNS, 'debit' => $subtotal, 'memo' => "Sales return {$lockedCn->cn_number}"];
                 }
                 if ($tax >= 0.0001) {
-                    $glLines[] = ['coa_code' => SystemCoaCatalog::VAT_OUTPUT, 'debit' => $tax, 'memo' => "VAT output reversal {$cn->cn_number}"];
+                    $glLines[] = ['coa_code' => SystemCoaCatalog::VAT_OUTPUT, 'debit' => $tax, 'memo' => "VAT output reversal {$lockedCn->cn_number}"];
                 }
                 if ($total >= 0.0001) {
-                    $glLines[] = ['coa_code' => SystemCoaCatalog::AR, 'credit' => $total, 'memo' => "AR credit note {$cn->cn_number}"];
+                    $glLines[] = ['coa_code' => SystemCoaCatalog::AR, 'credit' => $total, 'memo' => "AR credit note {$lockedCn->cn_number}"];
                 }
 
                 $je = count($glLines) >= 2
@@ -298,27 +373,33 @@ final class ManageCreditNoteAction
                         branchId: $branch->id,
                         actorId: $actor->id,
                         sourceType: 'CREDIT_NOTE',
-                        sourceId: $cn->id,
-                        description: "Credit Note AR reversal {$cn->cn_number}",
+                        sourceId: $lockedCn->id,
+                        description: "Credit Note AR reversal {$lockedCn->cn_number}",
                         lines: $glLines,
                     )
                     : null;
 
-                $cn->forceFill([
+                $lockedCn->forceFill([
                     'status' => 'POSTED',
                     'posted_by' => $actor->id,
                     'posted_at' => now(),
                     'reversal_journal_entry_id' => $je?->id,
                 ])->save();
 
-                if ($cn->salesInvoice instanceof SalesInvoice) {
-                    $inv = $cn->salesInvoice;
-                    $newCredited = round((float) $inv->credited_amount + $total, 4);
-                    $settled = ($newCredited + (float) $inv->paid_amount + 0.0001) >= (float) $inv->total_amount;
-                    $inv->forceFill([
-                        'credited_amount' => number_format($newCredited, 4, '.', ''),
-                        'status' => $settled && $inv->status !== 'VOIDED' ? 'PAID' : $inv->status,
-                    ])->save();
+                if ($lockedCn->sales_invoice_id !== null) {
+                    $inv = SalesInvoice::query()
+                        ->where('tenant_id', $tenant->id)
+                        ->lockForUpdate()
+                        ->find($lockedCn->sales_invoice_id);
+
+                    if ($inv instanceof SalesInvoice) {
+                        $newCredited = round((float) $inv->credited_amount + $total, 4);
+                        $settled = ($newCredited + (float) $inv->paid_amount + 0.0001) >= (float) $inv->total_amount;
+                        $inv->forceFill([
+                            'credited_amount' => number_format($newCredited, 4, '.', ''),
+                            'status' => $settled && $inv->status !== 'VOIDED' ? 'PAID' : $inv->status,
+                        ])->save();
+                    }
                 }
 
                 $this->auditLogger->logTenantEvent(
@@ -327,16 +408,18 @@ final class ManageCreditNoteAction
                     actorId: $actor->id,
                     eventType: 'CREDIT_NOTE_POSTED',
                     targetType: 'credit_note',
-                    targetId: $cn->id,
-                    auditMetadata: ['cn_number' => $cn->cn_number, 'total_amount' => $total, 'journal_entry_id' => $je?->id],
+                    targetId: $lockedCn->id,
+                    auditMetadata: ['cn_number' => $lockedCn->cn_number, 'total_amount' => $total, 'journal_entry_id' => $je?->id],
                     ipAddress: $ipAddress,
                 );
+
+                return ['ok' => true, 'credit_note' => $lockedCn->fresh(['branch', 'salesInvoice.customer', 'creator', 'approver', 'lines.product'])];
             });
         } catch (DomainBlockException $e) {
             return ['ok' => false, 'status' => $e->httpStatus, 'block' => $e->payload];
         }
 
-        return ['ok' => true, 'credit_note' => $cn->fresh(['branch', 'salesInvoice.customer', 'creator', 'approver', 'lines.product'])];
+        return $result;
     }
 }
 

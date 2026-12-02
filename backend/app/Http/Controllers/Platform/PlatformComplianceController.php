@@ -25,6 +25,53 @@ final class PlatformComplianceController extends Controller
         private readonly SecurityAuditLogger $auditLogger,
     ) {}
 
+    public function listPeriodReopens(Request $request): JsonResponse
+    {
+        $rows = DB::connection('pgsql_super_admin')
+            ->table('accounting_periods as ap')
+            ->join('tenants as t', 't.id', '=', 'ap.tenant_id')
+            ->join('branches as b', 'b.id', '=', 'ap.branch_id')
+            ->where(static function ($q): void {
+                $q->where('ap.reopen_count', '>=', 2)
+                    ->orWhereNotNull('ap.compliance_clearance_status');
+            })
+            ->select([
+                'ap.id',
+                'ap.tenant_id',
+                't.legal_name as tenant_legal_name',
+                't.slug as tenant_slug',
+                'ap.branch_id',
+                'b.name as branch_name',
+                'ap.period_year_month',
+                'ap.status',
+                'ap.reopen_count',
+                'ap.compliance_clearance_status',
+                'ap.compliance_clearance_notes',
+                'ap.updated_at',
+            ])
+            ->orderByDesc('ap.updated_at')
+            ->limit(100)
+            ->get()
+            ->map(static fn (object $r): array => [
+                'id' => (string) $r->id,
+                'tenant_id' => (string) $r->tenant_id,
+                'tenant_legal_name' => (string) $r->tenant_legal_name,
+                'tenant_slug' => (string) $r->tenant_slug,
+                'branch_id' => (string) $r->branch_id,
+                'branch_name' => (string) $r->branch_name,
+                'period_year_month' => (string) $r->period_year_month,
+                'status' => (string) $r->status,
+                'reopen_count' => (int) $r->reopen_count,
+                'compliance_clearance_status' => $r->compliance_clearance_status !== null ? (string) $r->compliance_clearance_status : null,
+                'compliance_clearance_notes' => $r->compliance_clearance_notes !== null ? (string) $r->compliance_clearance_notes : null,
+                'sla_business_days' => 2,
+                'updated_at' => (string) $r->updated_at,
+            ])
+            ->all();
+
+        return response()->json(['period_reopens' => $rows]);
+    }
+
     public function decidePeriodReopen(Request $request, string $periodId): JsonResponse
     {
         /** @var PlatformUser|null $platformUser */

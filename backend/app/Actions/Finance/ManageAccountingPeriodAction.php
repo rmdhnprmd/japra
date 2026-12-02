@@ -102,22 +102,38 @@ final class ManageAccountingPeriodAction
         AccountingPeriod $period,
         ?string $ipAddress = null,
     ): array {
-        if (! in_array($period->status, ['OPEN', 'REOPENED_48H'], true)) {
-            return [
-                'ok' => false,
-                'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
-                'error' => 'PERIOD_NOT_LOCKABLE',
-                'message' => "Period {$period->period_year_month} in status {$period->status} cannot be locked.",
-            ];
-        }
+        /** @var array{ok: true, period: AccountingPeriod}|array{ok: false, status: int, block?: StructuredBlockPayload, error?: string, message?: string} $result */
+        $result = DB::transaction(function () use ($tenant, $branch, $actor, $period, $ipAddress): array {
+            $locked = AccountingPeriod::query()
+                ->where('tenant_id', $tenant->id)
+                ->where('branch_id', $branch->id)
+                ->lockForUpdate()
+                ->find($period->id);
 
-        $guard = $this->preLockGuard->validatePreLock($tenant->id, $branch->id, $period->period_year_month);
-        if (! $guard['ok']) {
-            return $guard;
-        }
+            if (! $locked instanceof AccountingPeriod) {
+                return [
+                    'ok' => false,
+                    'status' => Response::HTTP_NOT_FOUND,
+                    'error' => 'PERIOD_NOT_FOUND',
+                    'message' => 'Accounting period not found.',
+                ];
+            }
 
-        DB::transaction(function () use ($tenant, $branch, $actor, $period, $ipAddress): void {
-            $period->forceFill([
+            if (! in_array($locked->status, ['OPEN', 'REOPENED_48H'], true)) {
+                return [
+                    'ok' => false,
+                    'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                    'error' => 'PERIOD_NOT_LOCKABLE',
+                    'message' => "Period {$locked->period_year_month} in status {$locked->status} cannot be locked.",
+                ];
+            }
+
+            $guard = $this->preLockGuard->validatePreLock($tenant->id, $branch->id, $locked->period_year_month);
+            if (! $guard['ok']) {
+                return $guard;
+            }
+
+            $locked->forceFill([
                 'status' => 'LOCKED',
                 'locked_by' => $actor->id,
                 'locked_at' => now(),
@@ -130,57 +146,108 @@ final class ManageAccountingPeriodAction
                 actorId: $actor->id,
                 eventType: 'ACCOUNTING_PERIOD_LOCKED',
                 targetType: 'accounting_period',
-                targetId: $period->id,
-                auditMetadata: ['period_year_month' => $period->period_year_month],
+                targetId: $locked->id,
+                auditMetadata: ['period_year_month' => $locked->period_year_month],
                 ipAddress: $ipAddress,
             );
 
             $this->notifications->notifyBranchMembers($tenant->id, $branch->id, [
                 'category' => 'SYSTEM',
                 'severity' => 'INFO',
-                'title' => "Periode Akuntansi Dikunci: {$period->period_year_month}",
-                'body' => "Periode {$period->period_year_month} cabang {$branch->name} dikunci oleh {$actor->full_name}. Transaksi periode ini tidak lagi dapat diubah.",
+                'title' => "Periode Akuntansi Dikunci: {$locked->period_year_month}",
+                'body' => "Periode {$locked->period_year_month} cabang {$branch->name} dikunci oleh {$actor->full_name}. Transaksi periode ini tidak lagi dapat diubah.",
                 'action_url' => '/dashboard',
                 'target_type' => 'accounting_period',
-                'target_id' => $period->id,
+                'target_id' => $locked->id,
                 'metadata' => [
-                    'period_year_month' => $period->period_year_month,
+                    'period_year_month' => $locked->period_year_month,
                     'branch_name' => $branch->name,
                 ],
             ], excludeUserId: $actor->id);
+
+            return ['ok' => true, 'period' => $locked->fresh('branch')];
         });
 
-        return ['ok' => true, 'period' => $period->fresh('branch')];
+        return $result;
     }
 
     /**
      * Branch Manager in 0-Accountant branch submits Lock request to Tenant Admin Approval Inbox.
      *
-     * @return array{ok: true, approval_item: ApprovalItem}|array{ok: false, status: int, block: StructuredBlockPayload}
+     * @return array{ok: true, approval_item: ApprovalItem}|array{ok: false, status: int, block?: StructuredBlockPayload, error?: string, message?: string}
      */
     public function requestLock(Tenant $tenant, Branch $branch, User $actor, AccountingPeriod $period, ?string $ipAddress = null): array
     {
-        $res = $this->approvalWorkflow->submit($tenant, $actor, $branch, [
-            'subject_type' => 'PERIOD_LOCK',
-            'subject_id' => $period->id,
-            'subject_reference' => $period->period_year_month,
-            'subject_summary' => "Lock Accounting Period {$period->period_year_month} ({$branch->name})",
-            'amount' => 0,
-        ], $ipAddress);
+        try {
+            /** @var array{ok: true, approval_item: ApprovalItem}|array{ok: false, status: int, error: string, message: string} $result */
+            $result = DB::transaction(function () use ($tenant, $branch, $actor, $period, $ipAddress): array {
+                $locked = AccountingPeriod::query()
+                    ->where('tenant_id', $tenant->id)
+                    ->where('branch_id', $branch->id)
+                    ->lockForUpdate()
+                    ->find($period->id);
 
-        if (! $res['ok']) {
-            return ['ok' => false, 'status' => $res['status'], 'block' => $res['block']];
+                if (! $locked instanceof AccountingPeriod) {
+                    return [
+                        'ok' => false,
+                        'status' => Response::HTTP_NOT_FOUND,
+                        'error' => 'PERIOD_NOT_FOUND',
+                        'message' => 'Accounting period not found.',
+                    ];
+                }
+
+                if (! in_array($locked->status, ['OPEN', 'REOPENED_48H'], true)) {
+                    return [
+                        'ok' => false,
+                        'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                        'error' => 'PERIOD_NOT_LOCKABLE',
+                        'message' => "Period {$locked->period_year_month} in status {$locked->status} cannot be locked.",
+                    ];
+                }
+
+                $hasActiveRequest = ApprovalItem::query()
+                    ->where('tenant_id', $tenant->id)
+                    ->where('subject_type', 'PERIOD_LOCK')
+                    ->where('subject_id', $locked->id)
+                    ->whereIn('status', ['PENDING', 'ESCALATED', 'REQUEST_CHANGES'])
+                    ->exists();
+
+                if ($hasActiveRequest) {
+                    return [
+                        'ok' => false,
+                        'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                        'error' => 'PERIOD_LOCK_ALREADY_PENDING',
+                        'message' => "A pending Period Lock request already exists for {$locked->period_year_month}.",
+                    ];
+                }
+
+                $res = $this->approvalWorkflow->submit($tenant, $actor, $branch, [
+                    'subject_type' => 'PERIOD_LOCK',
+                    'subject_id' => $locked->id,
+                    'subject_reference' => $locked->period_year_month,
+                    'subject_summary' => "Lock Accounting Period {$locked->period_year_month} ({$branch->name})",
+                    'amount' => 0,
+                ], $ipAddress);
+
+                if (! $res['ok']) {
+                    throw new DomainBlockException($res['block'], $res['status']);
+                }
+
+                /** @var ApprovalItem $item */
+                $item = $res['item'];
+                $item->forceFill([
+                    'tier_level' => 2,
+                    'status' => 'ESCALATED',
+                    'rule_code' => RuleCode::SOD_NO_INDEPENDENT_CHECKER->value,
+                ])->save();
+
+                return ['ok' => true, 'approval_item' => $item->fresh(['branch', 'maker', 'decider'])];
+            });
+        } catch (DomainBlockException $e) {
+            return ['ok' => false, 'status' => $e->httpStatus, 'block' => $e->payload];
         }
 
-        /** @var ApprovalItem $item */
-        $item = $res['item'];
-        $item->forceFill([
-            'tier_level' => 2,
-            'status' => 'ESCALATED',
-            'rule_code' => RuleCode::SOD_NO_INDEPENDENT_CHECKER->value,
-        ])->save();
-
-        return ['ok' => true, 'approval_item' => $item->fresh(['branch', 'maker', 'decider'])];
+        return $result;
     }
 
     /**
@@ -199,68 +266,99 @@ final class ManageAccountingPeriodAction
         string $reason,
         ?string $ipAddress = null,
     ): array {
-        if ($period->status === 'REOPEN_REJECTED_BY_COMPLIANCE') {
-            return [
-                'ok' => false,
-                'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
-                'error' => 'REOPEN_REJECTED_BY_COMPLIANCE',
-                'message' => 'This accounting period was permanently locked by Platform Compliance veto. Post retrospective adjustment entries in the current open period instead.',
-            ];
-        }
-
-        if ($period->status !== 'LOCKED') {
-            return [
-                'ok' => false,
-                'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
-                'error' => 'PERIOD_NOT_LOCKED',
-                'message' => "Only LOCKED periods can be reopened (current status: {$period->status}).",
-            ];
-        }
-
         $cleanReason = trim($reason);
-        $isThirdOrMore = (int) $period->reopen_count >= 2;
-
-        if ($isThirdOrMore) {
-            DB::transaction(function () use ($tenant, $branch, $actor, $period, $cleanReason, $ipAddress): void {
-                $period->forceFill([
-                    'status' => 'PENDING_COMPLIANCE_CLEARANCE',
-                    'reopen_reason' => $cleanReason,
-                    'reopen_requested_by' => $actor->id,
-                    'reopen_requested_at' => now(),
-                    'compliance_clearance_status' => 'PENDING',
-                ])->save();
-
-                $this->auditLogger->logTenantEvent(
-                    tenantId: $tenant->id,
-                    branchId: $branch->id,
-                    actorId: $actor->id,
-                    eventType: 'PERIOD_REOPEN_COMPLIANCE_ESCALATED',
-                    targetType: 'accounting_period',
-                    targetId: $period->id,
-                    auditMetadata: [
-                        'period_year_month' => $period->period_year_month,
-                        'reopen_count' => (int) $period->reopen_count,
-                        'reason' => $cleanReason,
-                    ],
-                    ipAddress: $ipAddress,
-                );
-            });
-
-            return [
-                'ok' => true,
-                'period' => $period->fresh('branch'),
-                'compliance_clearance_required' => true,
-                'approval_item_id' => null,
-            ];
-        }
 
         try {
-            $approvalItem = DB::transaction(function () use ($tenant, $branch, $actor, $period, $cleanReason, $ipAddress): ApprovalItem {
+            /** @var array{ok: true, period: AccountingPeriod, compliance_clearance_required: bool, approval_item_id: ?string}|array{ok: false, status: int, error: string, message: string} $result */
+            $result = DB::transaction(function () use ($tenant, $branch, $actor, $period, $cleanReason, $ipAddress): array {
+                $locked = AccountingPeriod::query()
+                    ->where('tenant_id', $tenant->id)
+                    ->where('branch_id', $branch->id)
+                    ->lockForUpdate()
+                    ->find($period->id);
+
+                if (! $locked instanceof AccountingPeriod) {
+                    return [
+                        'ok' => false,
+                        'status' => Response::HTTP_NOT_FOUND,
+                        'error' => 'PERIOD_NOT_FOUND',
+                        'message' => 'Accounting period not found.',
+                    ];
+                }
+
+                if ($locked->status === 'REOPEN_REJECTED_BY_COMPLIANCE') {
+                    return [
+                        'ok' => false,
+                        'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                        'error' => 'REOPEN_REJECTED_BY_COMPLIANCE',
+                        'message' => 'This accounting period was permanently locked by Platform Compliance veto. Post retrospective adjustment entries in the current open period instead.',
+                    ];
+                }
+
+                if ($locked->status !== 'LOCKED') {
+                    return [
+                        'ok' => false,
+                        'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                        'error' => 'PERIOD_NOT_LOCKED',
+                        'message' => "Only LOCKED periods can be reopened (current status: {$locked->status}).",
+                    ];
+                }
+
+                $hasActiveReopen = ApprovalItem::query()
+                    ->where('tenant_id', $tenant->id)
+                    ->where('subject_type', 'PERIOD_REOPEN')
+                    ->where('subject_id', $locked->id)
+                    ->whereIn('status', ['PENDING', 'ESCALATED', 'REQUEST_CHANGES'])
+                    ->exists();
+
+                if ($hasActiveReopen) {
+                    return [
+                        'ok' => false,
+                        'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                        'error' => 'PERIOD_REOPEN_ALREADY_PENDING',
+                        'message' => "A pending Period Reopen request already exists for {$locked->period_year_month}.",
+                    ];
+                }
+
+                $isThirdOrMore = (int) $locked->reopen_count >= 2;
+
+                if ($isThirdOrMore) {
+                    $locked->forceFill([
+                        'status' => 'PENDING_COMPLIANCE_CLEARANCE',
+                        'reopen_reason' => $cleanReason,
+                        'reopen_requested_by' => $actor->id,
+                        'reopen_requested_at' => now(),
+                        'compliance_clearance_status' => 'PENDING',
+                    ])->save();
+
+                    $this->auditLogger->logTenantEvent(
+                        tenantId: $tenant->id,
+                        branchId: $branch->id,
+                        actorId: $actor->id,
+                        eventType: 'PERIOD_REOPEN_COMPLIANCE_ESCALATED',
+                        targetType: 'accounting_period',
+                        targetId: $locked->id,
+                        auditMetadata: [
+                            'period_year_month' => $locked->period_year_month,
+                            'reopen_count' => (int) $locked->reopen_count,
+                            'reason' => $cleanReason,
+                        ],
+                        ipAddress: $ipAddress,
+                    );
+
+                    return [
+                        'ok' => true,
+                        'period' => $locked->fresh('branch'),
+                        'compliance_clearance_required' => true,
+                        'approval_item_id' => null,
+                    ];
+                }
+
                 $res = $this->approvalWorkflow->submit($tenant, $actor, $branch, [
                     'subject_type' => 'PERIOD_REOPEN',
-                    'subject_id' => $period->id,
-                    'subject_reference' => $period->period_year_month,
-                    'subject_summary' => "Reopen Closed Period {$period->period_year_month}: {$cleanReason}",
+                    'subject_id' => $locked->id,
+                    'subject_reference' => $locked->period_year_month,
+                    'subject_summary' => "Reopen Closed Period {$locked->period_year_month}: {$cleanReason}",
                     'amount' => 0,
                     'is_period_reopen' => true,
                 ], $ipAddress);
@@ -269,30 +367,30 @@ final class ManageAccountingPeriodAction
                     throw new DomainBlockException($res['block'], $res['status']);
                 }
 
-                $period->forceFill([
+                $locked->forceFill([
                     'reopen_reason' => $cleanReason,
                     'reopen_requested_by' => $actor->id,
                     'reopen_requested_at' => now(),
                 ])->save();
 
-                return $res['item'];
+                return [
+                    'ok' => true,
+                    'period' => $locked->fresh('branch'),
+                    'compliance_clearance_required' => false,
+                    'approval_item_id' => $res['item']->id,
+                ];
             });
         } catch (DomainBlockException $e) {
             return ['ok' => false, 'status' => $e->httpStatus, 'block' => $e->payload];
         }
 
-        return [
-            'ok' => true,
-            'period' => $period->fresh('branch'),
-            'compliance_clearance_required' => false,
-            'approval_item_id' => $approvalItem->id,
-        ];
+        return $result;
     }
 
     /**
      * Platform Compliance Clearance for Reopen #3+ (APPROVE queues Tier 2 TA PIN confirmation; REJECT vetoes permanently).
      *
-     * @return array{ok: true, period: AccountingPeriod, approval_item_id: ?string}|array{ok: false, status: int, error: string, message: string}
+     * @return array{ok: true, period: AccountingPeriod, approval_item_id: ?string}|array{ok: false, status: int, block?: StructuredBlockPayload, error?: string, message?: string}
      */
     public function decideComplianceClearance(
         Tenant $tenant,
@@ -301,83 +399,153 @@ final class ManageAccountingPeriodAction
         string $decision,
         string $notes,
     ): array {
-        if ($period->status !== 'PENDING_COMPLIANCE_CLEARANCE') {
+        $decisionUpper = strtoupper($decision);
+
+        try {
+            /** @var array{ok: true, period: AccountingPeriod, approval_item_id: ?string}|array{ok: false, status: int, error: string, message: string} $result */
+            $result = DB::transaction(function () use ($tenant, $period, $platformUserId, $decisionUpper, $notes): array {
+                $locked = AccountingPeriod::query()
+                    ->where('tenant_id', $tenant->id)
+                    ->lockForUpdate()
+                    ->find($period->id);
+
+                if (! $locked instanceof AccountingPeriod || $locked->status !== 'PENDING_COMPLIANCE_CLEARANCE') {
+                    return [
+                        'ok' => false,
+                        'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                        'error' => 'NOT_PENDING_COMPLIANCE_CLEARANCE',
+                        'message' => 'This period is not awaiting Platform Compliance Clearance.',
+                    ];
+                }
+
+                if ($decisionUpper === 'REJECT') {
+                    $locked->forceFill([
+                        'status' => 'REOPEN_REJECTED_BY_COMPLIANCE',
+                        'compliance_clearance_status' => 'REJECTED',
+                        'compliance_clearance_notes' => $notes,
+                        'compliance_decided_by' => $platformUserId,
+                        'compliance_decided_at' => now(),
+                    ])->save();
+
+                    $this->auditLogger->logTenantEvent(
+                        tenantId: $tenant->id,
+                        branchId: $locked->branch_id,
+                        actorId: null,
+                        eventType: 'PERIOD_REOPEN_COMPLIANCE_DECIDED',
+                        targetType: 'accounting_period',
+                        targetId: $locked->id,
+                        auditMetadata: [
+                            'platform_user_id' => $platformUserId,
+                            'decision' => 'REJECT',
+                            'notes' => $notes,
+                        ],
+                    );
+
+                    return ['ok' => true, 'period' => $locked->fresh('branch'), 'approval_item_id' => null];
+                }
+
+                $requesterId = $locked->reopen_requested_by ?? $locked->locked_by;
+                $requester = $requesterId ? User::query()->where('tenant_id', $tenant->id)->find($requesterId) : null;
+                if (! $requester instanceof User) {
+                    return [
+                        'ok' => false,
+                        'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                        'error' => 'COMPLIANCE_REQUESTER_NOT_FOUND',
+                        'message' => 'Cannot approve compliance clearance without a valid tenant requester to queue Tier 2 TA approval.',
+                    ];
+                }
+
+                /** @var Branch $branch */
+                $branch = Branch::query()->where('tenant_id', $tenant->id)->findOrFail($locked->branch_id);
+
+                $res = $this->approvalWorkflow->submit($tenant, $requester, $branch, [
+                    'subject_type' => 'PERIOD_REOPEN',
+                    'subject_id' => $locked->id,
+                    'subject_reference' => $locked->period_year_month,
+                    'subject_summary' => "Compliance-Cleared Period Reopen {$locked->period_year_month}: ".($locked->reopen_reason ?? $notes),
+                    'amount' => 0,
+                    'is_period_reopen' => true,
+                ]);
+
+                if (! $res['ok']) {
+                    throw new DomainBlockException($res['block'], $res['status']);
+                }
+
+                $approvalItemId = $res['item']->id;
+
+                $locked->forceFill([
+                    'status' => 'LOCKED',
+                    'compliance_clearance_status' => 'APPROVED',
+                    'compliance_clearance_notes' => $notes,
+                    'compliance_decided_by' => $platformUserId,
+                    'compliance_decided_at' => now(),
+                ])->save();
+
+                $this->auditLogger->logTenantEvent(
+                    tenantId: $tenant->id,
+                    branchId: $locked->branch_id,
+                    actorId: null,
+                    eventType: 'PERIOD_REOPEN_COMPLIANCE_DECIDED',
+                    targetType: 'accounting_period',
+                    targetId: $locked->id,
+                    auditMetadata: [
+                        'platform_user_id' => $platformUserId,
+                        'decision' => 'APPROVE',
+                        'notes' => $notes,
+                        'approval_item_id' => $approvalItemId,
+                    ],
+                );
+
+                return ['ok' => true, 'period' => $locked->fresh('branch'), 'approval_item_id' => $approvalItemId];
+            });
+        } catch (DomainBlockException $e) {
             return [
                 'ok' => false,
-                'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
-                'error' => 'NOT_PENDING_COMPLIANCE_CLEARANCE',
-                'message' => 'This period is not awaiting Platform Compliance Clearance.',
+                'status' => $e->httpStatus,
+                'block' => $e->payload,
+                'error' => $e->payload->ruleCode->value,
+                'message' => $e->payload->userMessage,
             ];
         }
 
-        $decisionUpper = strtoupper($decision);
-        if ($decisionUpper === 'REJECT') {
-            $period->forceFill([
-                'status' => 'REOPEN_REJECTED_BY_COMPLIANCE',
-                'compliance_clearance_status' => 'REJECTED',
-                'compliance_clearance_notes' => $notes,
-                'compliance_decided_by' => $platformUserId,
-                'compliance_decided_at' => now(),
-            ])->save();
-
-            return ['ok' => true, 'period' => $period->fresh('branch'), 'approval_item_id' => null];
-        }
-
-        $requesterId = $period->reopen_requested_by ?? $period->locked_by;
-        $requester = $requesterId ? User::query()->where('tenant_id', $tenant->id)->find($requesterId) : null;
-        /** @var Branch $branch */
-        $branch = Branch::query()->where('tenant_id', $tenant->id)->findOrFail($period->branch_id);
-
-        $approvalItemId = null;
-        if ($requester instanceof User) {
-            $res = $this->approvalWorkflow->submit($tenant, $requester, $branch, [
-                'subject_type' => 'PERIOD_REOPEN',
-                'subject_id' => $period->id,
-                'subject_reference' => $period->period_year_month,
-                'subject_summary' => "Compliance-Cleared Period Reopen {$period->period_year_month}: ".($period->reopen_reason ?? $notes),
-                'amount' => 0,
-                'is_period_reopen' => true,
-            ]);
-            if ($res['ok']) {
-                $approvalItemId = $res['item']->id;
-            }
-        }
-
-        $period->forceFill([
-            'status' => 'LOCKED',
-            'compliance_clearance_status' => 'APPROVED',
-            'compliance_clearance_notes' => $notes,
-            'compliance_decided_by' => $platformUserId,
-            'compliance_decided_at' => now(),
-        ])->save();
-
-        return ['ok' => true, 'period' => $period->fresh('branch'), 'approval_item_id' => $approvalItemId];
+        return $result;
     }
 
     public function openReopenWindow(AccountingPeriod $period, User $taActor): void
     {
-        $period->forceFill([
-            'status' => 'REOPENED_48H',
-            'reopen_count' => (int) $period->reopen_count + 1,
-            'reopen_window_ends_at' => now()->addHours(48),
-        ])->save();
+        DB::transaction(function () use ($period, $taActor): void {
+            $locked = AccountingPeriod::query()
+                ->where('tenant_id', $period->tenant_id)
+                ->lockForUpdate()
+                ->find($period->id);
 
-        if ($period->branch_id !== null && $period->branch_id !== '') {
-            $branchName = $period->branch?->name ?? 'Cabang';
-            $this->notifications->notifyBranchMembers($period->tenant_id, $period->branch_id, [
-                'category' => 'SYSTEM',
-                'severity' => 'WARNING',
-                'title' => "Periode Dibuka Kembali (48 Jam): {$period->period_year_month}",
-                'body' => "Periode {$period->period_year_month} ({$branchName}) dibuka sementara selama 48 jam oleh {$taActor->full_name}.",
-                'action_url' => '/dashboard',
-                'target_type' => 'accounting_period',
-                'target_id' => $period->id,
-                'metadata' => [
-                    'period_year_month' => $period->period_year_month,
-                    'branch_name' => $branchName,
-                ],
-            ], excludeUserId: $taActor->id);
-        }
+            if (! $locked instanceof AccountingPeriod || $locked->status !== 'LOCKED') {
+                return;
+            }
+
+            $locked->forceFill([
+                'status' => 'REOPENED_48H',
+                'reopen_count' => (int) $locked->reopen_count + 1,
+                'reopen_window_ends_at' => now()->addHours(48),
+            ])->save();
+
+            if ($locked->branch_id !== null && $locked->branch_id !== '') {
+                $branchName = $locked->branch?->name ?? 'Cabang';
+                $this->notifications->notifyBranchMembers($locked->tenant_id, $locked->branch_id, [
+                    'category' => 'SYSTEM',
+                    'severity' => 'WARNING',
+                    'title' => "Periode Dibuka Kembali (48 Jam): {$locked->period_year_month}",
+                    'body' => "Periode {$locked->period_year_month} ({$branchName}) dibuka sementara selama 48 jam oleh {$taActor->full_name}.",
+                    'action_url' => '/dashboard',
+                    'target_type' => 'accounting_period',
+                    'target_id' => $locked->id,
+                    'metadata' => [
+                        'period_year_month' => $locked->period_year_month,
+                        'branch_name' => $branchName,
+                    ],
+                ], excludeUserId: $taActor->id);
+            }
+        });
     }
 }
 

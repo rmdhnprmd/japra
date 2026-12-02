@@ -88,5 +88,10 @@ class SalesInvoice extends Model
     {
         return $this->hasMany(SalesInvoiceLine::class, 'sales_invoice_id');
     }
+
+    public function creditNotes(): HasMany
+    {
+        return $this->hasMany(CreditNote::class, 'sales_invoice_id');
+    }
 }
 

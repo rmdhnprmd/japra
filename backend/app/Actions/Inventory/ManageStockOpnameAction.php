@@ -67,22 +67,39 @@ final class ManageStockOpnameAction
      */
     public function recordLines(Tenant $tenant, User $actor, StockOpname $opname, array $lines, ?string $ipAddress = null): array
     {
-        if ($opname->status !== 'IN_PROGRESS') {
-            return [
-                'ok' => false,
-                'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
-                'error' => 'OPNAME_NOT_EDITABLE',
-                'message' => 'Stock Opname lines can only be recorded while status is IN_PROGRESS.',
-            ];
-        }
+        return DB::transaction(function () use ($tenant, $actor, $opname, $lines, $ipAddress): array {
+            $locked = StockOpname::query()
+                ->where('tenant_id', $tenant->id)
+                ->lockForUpdate()
+                ->find($opname->id);
 
-        DB::transaction(function () use ($tenant, $actor, $opname, $lines, $ipAddress): void {
+            if (! $locked instanceof StockOpname || $locked->status !== 'IN_PROGRESS') {
+                return [
+                    'ok' => false,
+                    'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                    'error' => 'OPNAME_NOT_EDITABLE',
+                    'message' => 'Stock Opname lines can only be recorded while status is IN_PROGRESS.',
+                ];
+            }
+
+            $productIds = array_values(array_unique(array_column($lines, 'product_id')));
+
+            $stocksByProduct = BranchProductStock::query()
+                ->where('tenant_id', $tenant->id)
+                ->where('branch_id', $locked->branch_id)
+                ->whereIn('product_id', $productIds)
+                ->get()
+                ->keyBy('product_id');
+
+            $existingByProduct = StockOpnameLine::query()
+                ->where('tenant_id', $tenant->id)
+                ->where('stock_opname_id', $locked->id)
+                ->whereIn('product_id', $productIds)
+                ->get()
+                ->keyBy('product_id');
+
             foreach ($lines as $line) {
-                $stock = BranchProductStock::query()
-                    ->where('tenant_id', $tenant->id)
-                    ->where('branch_id', $opname->branch_id)
-                    ->where('product_id', $line['product_id'])
-                    ->first();
+                $stock = $stocksByProduct->get($line['product_id']);
 
                 $snapshotQty = $stock instanceof BranchProductStock ? (float) $stock->on_hand_qty : 0.0;
                 $unitCost = $stock instanceof BranchProductStock ? (float) $stock->avg_unit_cost : 0.0;
@@ -92,11 +109,7 @@ final class ManageStockOpnameAction
                     ? Carbon::parse($line['counted_at'])
                     : now();
 
-                $existing = StockOpnameLine::query()
-                    ->where('tenant_id', $tenant->id)
-                    ->where('stock_opname_id', $opname->id)
-                    ->where('product_id', $line['product_id'])
-                    ->first();
+                $existing = $existingByProduct->get($line['product_id']);
 
                 $payload = [
                     'counted_at_snapshot_qty' => number_format($snapshotQty, 4, '.', ''),
@@ -110,29 +123,30 @@ final class ManageStockOpnameAction
                 if ($existing instanceof StockOpnameLine) {
                     $existing->forceFill($payload)->save();
                 } else {
-                    StockOpnameLine::create([
+                    $created = StockOpnameLine::create([
                         'id' => Uuid::v7()->toRfc4122(),
                         'tenant_id' => $tenant->id,
-                        'stock_opname_id' => $opname->id,
+                        'stock_opname_id' => $locked->id,
                         'product_id' => $line['product_id'],
                         ...$payload,
                     ]);
+                    $existingByProduct->put($line['product_id'], $created);
                 }
             }
 
             $this->auditLogger->logTenantEvent(
                 tenantId: $tenant->id,
-                branchId: $opname->branch_id,
+                branchId: $locked->branch_id,
                 actorId: $actor->id,
                 eventType: 'STOCK_OPNAME_LINES_RECORDED',
                 targetType: 'stock_opname',
-                targetId: $opname->id,
+                targetId: $locked->id,
                 auditMetadata: ['line_count' => count($lines)],
                 ipAddress: $ipAddress,
             );
-        });
 
-        return ['ok' => true, 'opname' => $opname->fresh(['branch', 'creator', 'lines.product'])];
+            return ['ok' => true, 'opname' => $locked->fresh(['branch', 'creator', 'lines.product'])];
+        });
     }
 
     /**
@@ -142,55 +156,62 @@ final class ManageStockOpnameAction
      */
     public function submit(Tenant $tenant, Branch $branch, User $actor, StockOpname $opname, ?string $ipAddress = null): array
     {
-        if ($opname->status !== 'IN_PROGRESS') {
+        return DB::transaction(function () use ($tenant, $branch, $actor, $opname, $ipAddress): array {
+            $locked = StockOpname::query()
+                ->where('tenant_id', $tenant->id)
+                ->lockForUpdate()
+                ->find($opname->id);
+
+            if (! $locked instanceof StockOpname || $locked->status !== 'IN_PROGRESS') {
+                return [
+                    'ok' => false,
+                    'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                    'error' => 'OPNAME_NOT_SUBMITTABLE',
+                    'message' => 'Only IN_PROGRESS stock opnames can be submitted for approval.',
+                ];
+            }
+
+            $locked->load('lines');
+            if ($locked->lines->isEmpty()) {
+                return [
+                    'ok' => false,
+                    'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                    'error' => 'OPNAME_EMPTY_LINES',
+                    'message' => 'Record at least one counted SKU before submitting the stock opname.',
+                ];
+            }
+
+            $totalAbsVarianceValue = $locked->lines->sum(
+                static fn (StockOpnameLine $l): float => abs((float) $l->adjustment_variance * (float) $l->unit_cost_snapshot),
+            );
+
+            $approval = $this->approvalWorkflow->submit($tenant, $actor, $branch, [
+                'subject_type' => 'STOCK_OPNAME',
+                'subject_id' => $locked->id,
+                'subject_reference' => $locked->opname_number,
+                'subject_summary' => sprintf(
+                    'Stock Opname %s (%d SKUs, abs variance Rp %s)',
+                    $locked->opname_number,
+                    $locked->lines->count(),
+                    number_format($totalAbsVarianceValue, 0, ',', '.'),
+                ),
+                'amount' => round($totalAbsVarianceValue, 2),
+            ], $ipAddress);
+
+            if (! $approval['ok']) {
+                return $approval;
+            }
+
+            $locked->forceFill([
+                'status' => 'PENDING_APPROVAL',
+                'submitted_at' => now(),
+            ])->save();
+
             return [
-                'ok' => false,
-                'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
-                'error' => 'OPNAME_NOT_SUBMITTABLE',
-                'message' => 'Only IN_PROGRESS stock opnames can be submitted for approval.',
+                'ok' => true,
+                'opname' => $locked->fresh(['branch', 'creator', 'lines.product']),
+                'approval_item' => $approval['item'],
             ];
-        }
-
-        $opname->load('lines');
-        if ($opname->lines->isEmpty()) {
-            return [
-                'ok' => false,
-                'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
-                'error' => 'OPNAME_EMPTY_LINES',
-                'message' => 'Record at least one counted SKU before submitting the stock opname.',
-            ];
-        }
-
-        $totalAbsVarianceValue = $opname->lines->sum(
-            static fn (StockOpnameLine $l): float => abs((float) $l->adjustment_variance * (float) $l->unit_cost_snapshot),
-        );
-
-        $approval = $this->approvalWorkflow->submit($tenant, $actor, $branch, [
-            'subject_type' => 'STOCK_OPNAME',
-            'subject_id' => $opname->id,
-            'subject_reference' => $opname->opname_number,
-            'subject_summary' => sprintf(
-                'Stock Opname %s (%d SKUs, abs variance Rp %s)',
-                $opname->opname_number,
-                $opname->lines->count(),
-                number_format($totalAbsVarianceValue, 0, ',', '.'),
-            ),
-            'amount' => round($totalAbsVarianceValue, 2),
-        ], $ipAddress);
-
-        if (! $approval['ok']) {
-            return $approval;
-        }
-
-        $opname->forceFill([
-            'status' => 'PENDING_APPROVAL',
-            'submitted_at' => now(),
-        ])->save();
-
-        return [
-            'ok' => true,
-            'opname' => $opname->fresh(['branch', 'creator', 'lines.product']),
-            'approval_item' => $approval['item'],
-        ];
+        });
     }
 }

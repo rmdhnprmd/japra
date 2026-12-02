@@ -74,8 +74,8 @@ final class TaxAmendmentController extends Controller
         $validated = $request->validate([
             'branch_id' => ['nullable', 'uuid'],
             'pos_order_id' => ['nullable', 'uuid'],
-            'original_period_ym' => ['required', 'regex:/^\d{4}-\d{2}$/'],
-            'amended_period_ym' => ['nullable', 'regex:/^\d{4}-\d{2}$/'],
+            'original_period_ym' => ['required', 'regex:/^\d{4}-(0[1-9]|1[0-2])$/'],
+            'amended_period_ym' => ['nullable', 'regex:/^\d{4}-(0[1-9]|1[0-2])$/'],
             'tax_type' => ['nullable', 'string', 'in:PPN,PB1,PPH21,PPH23'],
             'dpp_amount' => ['required', 'numeric', 'min:0'],
             'tax_amount' => ['required', 'numeric', 'min:0'],
@@ -150,10 +150,6 @@ final class TaxAmendmentController extends Controller
 
         if (! $auth['ok']) {
             return $this->respondFailure($auth, $request, $actor, 'tax_amendment_record', $record->id);
-        }
-
-        if ($record->status === 'TAX_RETROACTIVE_AMENDMENT_REQUIRED') {
-            $record->forceFill(['status' => 'EXPORTED_DRAFT'])->save();
         }
 
         return response()->streamDownload(static function () use ($record): void {

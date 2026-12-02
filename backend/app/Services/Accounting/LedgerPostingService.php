@@ -38,6 +38,8 @@ final class LedgerPostingService
         ?CarbonInterface $postingDate = null,
         ?string $idempotencyKey = null,
         ?string $reversalOfJournalId = null,
+        string $currencyCode = 'IDR',
+        float $exchangeRate = 1.0,
     ): JournalEntry {
         $effectiveDate = $postingDate ?? Carbon::now();
 
@@ -91,12 +93,14 @@ final class LedgerPostingService
             'status' => 'POSTED',
             'description' => $description,
             'idempotency_key' => $idempotencyKey !== null && Uuid::isValid($idempotencyKey) ? $idempotencyKey : null,
+            'currency_code' => strtoupper(trim($currencyCode ?: 'IDR')),
+            'exchange_rate' => number_format($exchangeRate > 0 ? $exchangeRate : 1.0, 6, '.', ''),
             'created_by' => $actorId,
             'is_sample_data' => false,
         ]);
 
         foreach ($normalized as $line) {
-            $coa = $this->resolveAccount($tenantId, $line['coa_id'], $line['coa_code']);
+            $coa = $this->resolveAccount($tenantId, $branchId, $line['coa_id'], $line['coa_code']);
 
             JournalEntryLine::create([
                 'id' => Uuid::v7()->toRfc4122(),
@@ -113,20 +117,39 @@ final class LedgerPostingService
         return $journal->load('lines.account');
     }
 
-    private function resolveAccount(string $tenantId, ?string $coaId, ?string $coaCode): ChartOfAccount
+    private function resolveAccount(string $tenantId, string $branchId, ?string $coaId, ?string $coaCode): ChartOfAccount
     {
         if ($coaId !== null && $coaId !== '') {
             $byId = ChartOfAccount::query()
                 ->where('tenant_id', $tenantId)
+                ->where(static function ($q) use ($branchId): void {
+                    $q->whereNull('branch_id')->orWhere('branch_id', $branchId);
+                })
                 ->find($coaId);
 
             if ($byId instanceof ChartOfAccount) {
                 return $byId;
             }
+
+            throw new \InvalidArgumentException("Chart of account [{$coaId}] was not found in the active branch scope.");
         }
 
         if ($coaCode !== null && $coaCode !== '') {
-            return $this->coaCatalog->ensureAccount($tenantId, $coaCode);
+            $normalizedCode = strtoupper(trim($coaCode));
+            $existing = ChartOfAccount::query()
+                ->where('tenant_id', $tenantId)
+                ->where('code', $normalizedCode)
+                ->first();
+
+            if ($existing instanceof ChartOfAccount) {
+                if ($existing->branch_id !== null && $existing->branch_id !== $branchId) {
+                    throw new \InvalidArgumentException("Chart of account [{$normalizedCode}] belongs to another branch.");
+                }
+
+                return $existing;
+            }
+
+            return $this->coaCatalog->ensureAccount($tenantId, $normalizedCode);
         }
 
         throw new \InvalidArgumentException('Each journal entry line requires a valid coa_id or coa_code.');

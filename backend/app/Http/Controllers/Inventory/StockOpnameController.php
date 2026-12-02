@@ -14,6 +14,7 @@ use App\Services\Rbac\OperationalAccessGuard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Uid\Uuid;
 
 final class StockOpnameController extends Controller
 {
@@ -105,6 +106,10 @@ final class StockOpnameController extends Controller
     public function recordLines(StoreOpnameLinesRequest $request, string $opnameId): JsonResponse
     {
         [$actor, $tenant] = $this->resolveTenant($request);
+        if (! Uuid::isValid($opnameId)) {
+            return response()->json(['error' => 'OPNAME_NOT_FOUND', 'message' => 'Stock opname not found.'], Response::HTTP_NOT_FOUND);
+        }
+
         $opname = StockOpname::query()->where('tenant_id', $tenant->id)->find($opnameId);
         if (! $opname instanceof StockOpname) {
             return response()->json(['error' => 'OPNAME_NOT_FOUND', 'message' => 'Stock opname not found.'], Response::HTTP_NOT_FOUND);
@@ -134,6 +139,10 @@ final class StockOpnameController extends Controller
     public function submit(Request $request, string $opnameId): JsonResponse
     {
         [$actor, $tenant] = $this->resolveTenant($request);
+        if (! Uuid::isValid($opnameId)) {
+            return response()->json(['error' => 'OPNAME_NOT_FOUND', 'message' => 'Stock opname not found.'], Response::HTTP_NOT_FOUND);
+        }
+
         $opname = StockOpname::query()->where('tenant_id', $tenant->id)->find($opnameId);
         if (! $opname instanceof StockOpname) {
             return response()->json(['error' => 'OPNAME_NOT_FOUND', 'message' => 'Stock opname not found.'], Response::HTTP_NOT_FOUND);

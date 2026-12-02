@@ -33,11 +33,18 @@ final class FinancialReportController extends Controller
             return $this->respondFailure($auth, $request, $actor, 'financial_report');
         }
 
+        $validated = $request->validate([
+            'date_from' => ['nullable', 'date_format:Y-m-d'],
+            'date_to' => $request->filled('date_from')
+                ? ['nullable', 'date_format:Y-m-d', 'after_or_equal:date_from']
+                : ['nullable', 'date_format:Y-m-d'],
+        ]);
+
         return response()->json($this->reports->trialBalance(
             tenantId: $tenant->id,
             branch: $auth['branch'],
-            dateFrom: $request->query('date_from') ? (string) $request->query('date_from') : null,
-            dateTo: $request->query('date_to') ? (string) $request->query('date_to') : null,
+            dateFrom: isset($validated['date_from']) ? (string) $validated['date_from'] : null,
+            dateTo: isset($validated['date_to']) ? (string) $validated['date_to'] : null,
         ));
     }
 
@@ -57,11 +64,18 @@ final class FinancialReportController extends Controller
             return $this->respondFailure($auth, $request, $actor, 'financial_report');
         }
 
+        $validated = $request->validate([
+            'date_from' => ['nullable', 'date_format:Y-m-d'],
+            'date_to' => $request->filled('date_from')
+                ? ['nullable', 'date_format:Y-m-d', 'after_or_equal:date_from']
+                : ['nullable', 'date_format:Y-m-d'],
+        ]);
+
         return response()->json($this->reports->profitAndLoss(
             tenantId: $tenant->id,
             branch: $auth['branch'],
-            dateFrom: $request->query('date_from') ? (string) $request->query('date_from') : null,
-            dateTo: $request->query('date_to') ? (string) $request->query('date_to') : null,
+            dateFrom: isset($validated['date_from']) ? (string) $validated['date_from'] : null,
+            dateTo: isset($validated['date_to']) ? (string) $validated['date_to'] : null,
         ));
     }
 
@@ -81,10 +95,14 @@ final class FinancialReportController extends Controller
             return $this->respondFailure($auth, $request, $actor, 'financial_report');
         }
 
+        $validated = $request->validate([
+            'as_of_date' => ['nullable', 'date_format:Y-m-d'],
+        ]);
+
         return response()->json($this->reports->balanceSheet(
             tenantId: $tenant->id,
             branch: $auth['branch'],
-            asOfDate: $request->query('as_of_date') ? (string) $request->query('as_of_date') : null,
+            asOfDate: isset($validated['as_of_date']) ? (string) $validated['as_of_date'] : null,
         ));
     }
 }

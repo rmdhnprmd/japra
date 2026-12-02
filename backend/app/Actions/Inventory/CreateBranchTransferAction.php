@@ -91,84 +91,97 @@ final class CreateBranchTransferAction
         }
 
         $requiresApproval = $scope !== 'INTERNAL_UNIT' || (bool) ($data['submit_for_approval'] ?? false);
+        $failedApproval = null;
 
-        $transfer = DB::transaction(function () use ($tenant, $originBranch, $destBranch, $actor, $data, $scope, $requiresApproval, $ipAddress): BranchTransfer {
-            $transfer = BranchTransfer::create([
-                'id' => Uuid::v7()->toRfc4122(),
-                'tenant_id' => $tenant->id,
-                'transfer_number' => $this->numberGenerator->next($tenant->id, 'branch_transfers', 'transfer_number', 'TRF'),
-                'transfer_scope' => $scope,
-                'origin_branch_id' => $originBranch->id,
-                'destination_branch_id' => $destBranch->id,
-                'status' => $requiresApproval ? 'PENDING_APPROVAL' : 'DRAFT',
-                'bap_attachment_key' => isset($data['bap_attachment_key']) ? trim((string) $data['bap_attachment_key']) ?: null : null,
-                'notes' => $data['notes'] ?? null,
-                'created_by' => $actor->id,
-            ]);
-
-            foreach ($data['lines'] as $line) {
-                $stock = BranchProductStock::query()
-                    ->where('tenant_id', $tenant->id)
-                    ->where('branch_id', $originBranch->id)
-                    ->where('product_id', $line['product_id'])
-                    ->first();
-
-                $unitCost = $stock instanceof BranchProductStock ? (float) $stock->avg_unit_cost : 0.0;
-
-                BranchTransferLine::create([
+        try {
+            $transfer = DB::transaction(function () use ($tenant, $originBranch, $destBranch, $actor, $data, $scope, $requiresApproval, $ipAddress, &$failedApproval): BranchTransfer {
+                $transfer = BranchTransfer::create([
                     'id' => Uuid::v7()->toRfc4122(),
                     'tenant_id' => $tenant->id,
-                    'branch_transfer_id' => $transfer->id,
-                    'product_id' => $line['product_id'],
-                    'requested_qty' => number_format((float) $line['requested_qty'], 4, '.', ''),
-                    'dispatched_qty' => '0.0000',
-                    'received_qty' => '0.0000',
-                    'unit_cost_snapshot' => number_format($unitCost, 4, '.', ''),
-                    'notes' => $line['notes'] ?? null,
-                ]);
-            }
-
-            $this->auditLogger->logTenantEvent(
-                tenantId: $tenant->id,
-                branchId: $originBranch->id,
-                actorId: $actor->id,
-                eventType: 'BRANCH_TRANSFER_CREATED',
-                targetType: 'branch_transfer',
-                targetId: $transfer->id,
-                auditMetadata: [
-                    'transfer_number' => $transfer->transfer_number,
+                    'transfer_number' => $this->numberGenerator->next($tenant->id, 'branch_transfers', 'transfer_number', 'TRF'),
                     'transfer_scope' => $scope,
+                    'origin_branch_id' => $originBranch->id,
                     'destination_branch_id' => $destBranch->id,
-                ],
-                ipAddress: $ipAddress,
-            );
+                    'status' => $requiresApproval ? 'PENDING_APPROVAL' : 'DRAFT',
+                    'bap_attachment_key' => isset($data['bap_attachment_key']) ? trim((string) $data['bap_attachment_key']) ?: null : null,
+                    'notes' => $data['notes'] ?? null,
+                    'created_by' => $actor->id,
+                ]);
 
-            return $transfer->load(['originBranch', 'destinationBranch', 'lines.product']);
-        });
+                $productIds = array_values(array_unique(array_column($data['lines'], 'product_id')));
+                $stocksByProduct = BranchProductStock::query()
+                    ->where('tenant_id', $tenant->id)
+                    ->where('branch_id', $originBranch->id)
+                    ->whereIn('product_id', $productIds)
+                    ->get()
+                    ->keyBy('product_id');
 
-        if ($requiresApproval) {
-            $estimatedValue = $transfer->lines->sum(
-                static fn (BranchTransferLine $l): float => (float) $l->requested_qty * (float) $l->unit_cost_snapshot,
-            );
-            $approval = $this->approvalWorkflow->submit($tenant, $actor, $originBranch, [
-                'subject_type' => 'BRANCH_TRANSFER',
-                'subject_id' => $transfer->id,
-                'subject_reference' => $transfer->transfer_number,
-                'subject_summary' => sprintf(
-                    'Branch Transfer %s (%s -> %s, scope: %s)',
-                    $transfer->transfer_number,
-                    $originBranch->name,
-                    $destBranch->name,
-                    $scope,
-                ),
-                'amount' => round($estimatedValue, 2),
-            ], $ipAddress);
+                foreach ($data['lines'] as $line) {
+                    $stock = $stocksByProduct->get($line['product_id']);
+                    $unitCost = $stock instanceof BranchProductStock ? (float) $stock->avg_unit_cost : 0.0;
 
-            if (! $approval['ok']) {
-                $transfer->forceFill(['status' => 'DRAFT'])->save();
+                    BranchTransferLine::create([
+                        'id' => Uuid::v7()->toRfc4122(),
+                        'tenant_id' => $tenant->id,
+                        'branch_transfer_id' => $transfer->id,
+                        'product_id' => $line['product_id'],
+                        'requested_qty' => number_format((float) $line['requested_qty'], 4, '.', ''),
+                        'dispatched_qty' => '0.0000',
+                        'received_qty' => '0.0000',
+                        'unit_cost_snapshot' => number_format($unitCost, 4, '.', ''),
+                        'notes' => $line['notes'] ?? null,
+                    ]);
+                }
 
-                return $approval;
+                $this->auditLogger->logTenantEvent(
+                    tenantId: $tenant->id,
+                    branchId: $originBranch->id,
+                    actorId: $actor->id,
+                    eventType: 'BRANCH_TRANSFER_CREATED',
+                    targetType: 'branch_transfer',
+                    targetId: $transfer->id,
+                    auditMetadata: [
+                        'transfer_number' => $transfer->transfer_number,
+                        'transfer_scope' => $scope,
+                        'destination_branch_id' => $destBranch->id,
+                    ],
+                    ipAddress: $ipAddress,
+                );
+
+                $loaded = $transfer->load(['originBranch', 'destinationBranch', 'lines.product']);
+
+                if ($requiresApproval) {
+                    $estimatedValue = $loaded->lines->sum(
+                        static fn (BranchTransferLine $l): float => (float) $l->requested_qty * (float) $l->unit_cost_snapshot,
+                    );
+                    $approval = $this->approvalWorkflow->submit($tenant, $actor, $originBranch, [
+                        'subject_type' => 'BRANCH_TRANSFER',
+                        'subject_id' => $loaded->id,
+                        'subject_reference' => $loaded->transfer_number,
+                        'subject_summary' => sprintf(
+                            'Branch Transfer %s (%s -> %s, scope: %s)',
+                            $loaded->transfer_number,
+                            $originBranch->name,
+                            $destBranch->name,
+                            $scope,
+                        ),
+                        'amount' => round($estimatedValue, 2),
+                    ], $ipAddress);
+
+                    if (! $approval['ok']) {
+                        $failedApproval = $approval;
+                        throw new \RuntimeException('__APPROVAL_SUBMISSION_FAILED__');
+                    }
+                }
+
+                return $loaded;
+            });
+        } catch (\RuntimeException $e) {
+            if ($e->getMessage() === '__APPROVAL_SUBMISSION_FAILED__' && $failedApproval !== null) {
+                return $failedApproval;
             }
+
+            throw $e;
         }
 
         return ['ok' => true, 'transfer' => $transfer->fresh(['originBranch', 'destinationBranch', 'lines.product'])];

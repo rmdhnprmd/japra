@@ -75,6 +75,16 @@ class CreditNote extends Model
         return $this->belongsTo(User::class, 'approved_by');
     }
 
+    public function returnReceiver(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'return_received_by');
+    }
+
+    public function poster(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'posted_by');
+    }
+
     public function lines(): HasMany
     {
         return $this->hasMany(CreditNoteLine::class, 'credit_note_id');

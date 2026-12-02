@@ -40,6 +40,8 @@ class UpdateMemberRequest extends FormRequest
             'full_name' => ['sometimes', 'string', 'min:2', 'max:150'],
             'email' => ['sometimes', 'required', 'email', 'max:255'],
             'has_export_permission' => ['sometimes', 'boolean'],
+            // Only used when demoting a branchless Co-Admin to branch operational roles.
+            'branch_id' => ['sometimes', 'nullable', 'uuid'],
             ...SharedRules::roleSelection(minOne: false),
         ];
     }

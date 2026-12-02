@@ -12,6 +12,7 @@ use App\Models\ChartOfAccount;
 use App\Models\JournalEntry;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Accounting\AccountingPeriodGuard;
 use App\Services\Accounting\LedgerPostingService;
 use App\Services\Accounting\SystemCoaCatalog;
 use App\Services\Approvals\ApprovalWorkflowService;
@@ -29,6 +30,7 @@ final class ManageCoaAndOpeningBalanceAction
 {
     public function __construct(
         private readonly SystemCoaCatalog $coaCatalog,
+        private readonly AccountingPeriodGuard $periodGuard,
         private readonly LedgerPostingService $ledger,
         private readonly ApprovalWorkflowService $approvalWorkflow,
         private readonly SecurityAuditLogger $auditLogger,
@@ -93,6 +95,12 @@ final class ManageCoaAndOpeningBalanceAction
         array $data,
         ?string $ipAddress = null,
     ): array {
+        $postingDateObj = Carbon::parse((string) $data['posting_date']);
+        $periodCheck = $this->periodGuard->assertPostingAllowed($tenant->id, $branch->id, $postingDateObj);
+        if (! $periodCheck['ok']) {
+            return ['ok' => false, 'status' => $periodCheck['status'], 'block' => $periodCheck['block']];
+        }
+
         $this->coaCatalog->ensureAllSystemAccounts($tenant->id);
         $entries = $this->extractEntries($data);
 
@@ -110,13 +118,13 @@ final class ManageCoaAndOpeningBalanceAction
         $creditSum = 0.0;
 
         foreach ($entries as $entry) {
-            $coa = $this->resolveCoa($tenant->id, $entry['coa_id'] ?? null, $entry['coa_code'] ?? null);
+            $coa = $this->resolveCoa($tenant->id, $branch->id, $entry['coa_id'] ?? null, $entry['coa_code'] ?? null);
             if (! $coa instanceof ChartOfAccount) {
                 return [
                     'ok' => false,
                     'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
                     'error' => 'COA_NOT_FOUND',
-                    'message' => sprintf('Chart of Account [%s] was not found.', (string) ($entry['coa_code'] ?? $entry['coa_id'] ?? '')),
+                    'message' => sprintf('Chart of Account [%s] was not found in the active branch scope.', (string) ($entry['coa_code'] ?? $entry['coa_id'] ?? '')),
                 ];
             }
 
@@ -158,7 +166,7 @@ final class ManageCoaAndOpeningBalanceAction
         }
 
         $totalMagnitude = round(max($debitSum, $creditSum), 4);
-        $postingDate = (string) $data['posting_date'];
+        $postingDate = $postingDateObj->toDateString();
         $description = trim((string) ($data['description'] ?? "Opening Balances ({$branch->code})"));
 
         $approvalRes = $this->approvalWorkflow->submit($tenant, $actor, $branch, [
@@ -278,13 +286,19 @@ final class ManageCoaAndOpeningBalanceAction
         return $parsed;
     }
 
-    private function resolveCoa(string $tenantId, ?string $coaId, ?string $coaCode): ?ChartOfAccount
+    private function resolveCoa(string $tenantId, string $branchId, ?string $coaId, ?string $coaCode): ?ChartOfAccount
     {
+        $scopedQuery = ChartOfAccount::query()
+            ->where('tenant_id', $tenantId)
+            ->where(static function ($q) use ($branchId): void {
+                $q->whereNull('branch_id')->orWhere('branch_id', $branchId);
+            });
+
         if ($coaId !== null && $coaId !== '') {
-            return ChartOfAccount::query()->where('tenant_id', $tenantId)->find($coaId);
+            return (clone $scopedQuery)->find($coaId);
         }
         if ($coaCode !== null && $coaCode !== '') {
-            return ChartOfAccount::query()->where('tenant_id', $tenantId)->where('code', strtoupper(trim($coaCode)))->first();
+            return (clone $scopedQuery)->where('code', strtoupper(trim($coaCode)))->first();
         }
 
         return null;

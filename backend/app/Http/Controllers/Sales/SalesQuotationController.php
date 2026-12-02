@@ -15,6 +15,7 @@ use App\Models\SalesQuotation;
 use App\Models\Tenant;
 use App\Services\Rbac\OperationalAccessGuard;
 use App\Services\Rbac\PermissionCatalog;
+use App\Services\Sales\SalesDocumentTraceService;
 use App\Services\Workspace\BrandIdentityResolver;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -27,6 +28,7 @@ final class SalesQuotationController extends Controller
         private readonly OperationalAccessGuard $accessGuard,
         private readonly ManageSalesQuotationAction $manageQuotation,
         private readonly BrandIdentityResolver $brandResolver,
+        private readonly SalesDocumentTraceService $traceService,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -64,6 +66,20 @@ final class SalesQuotationController extends Controller
         return response()->json([
             'data' => $quotations->map(fn (SalesQuotation $sq): array => $this->serializeQuotation($tenant, $sq))->values()->all(),
         ]);
+    }
+
+    public function show(Request $request, string $quotationId): JsonResponse
+    {
+        $resolved = $this->findAndAuthorize($request, $quotationId, ['sales.view', 'sales.create_order'], false);
+        if ($resolved instanceof JsonResponse) {
+            return $resolved;
+        }
+        [$actor, $tenant, $sq] = $resolved;
+
+        $payload = $this->serializeQuotation($tenant, $sq);
+        $payload['trace'] = $this->traceService->forQuotation($sq, $actor);
+
+        return response()->json(['data' => $payload]);
     }
 
     public function store(StoreSalesQuotationRequest $request): JsonResponse

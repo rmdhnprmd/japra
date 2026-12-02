@@ -83,7 +83,41 @@ final class PayApAction
         }
 
         try {
-            $updated = DB::transaction(function () use ($tenant, $branch, $actor, $bill, $data, $payAmount, $ipAddress): SupplierBill {
+            $result = DB::transaction(function () use ($tenant, $branch, $actor, $bill, $data, $path, $ipAddress): array {
+                $lockedBill = SupplierBill::query()
+                    ->where('tenant_id', $tenant->id)
+                    ->lockForUpdate()
+                    ->find($bill->id);
+
+                if (! $lockedBill instanceof SupplierBill || $lockedBill->branch_id !== $branch->id) {
+                    return [
+                        'ok' => false,
+                        'status' => Response::HTTP_NOT_FOUND,
+                        'error' => 'BILL_NOT_FOUND',
+                        'message' => 'Supplier Bill not found in branch context.',
+                    ];
+                }
+
+                if (! in_array($lockedBill->status, ['APPROVED', 'PARTIALLY_PAID'], true)) {
+                    return [
+                        'ok' => false,
+                        'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                        'error' => 'BILL_NOT_PAYABLE',
+                        'message' => "Supplier Bill {$lockedBill->bill_number} must be APPROVED or PARTIALLY_PAID before payment (current: {$lockedBill->status}).",
+                    ];
+                }
+
+                $lockedOpenAmount = max(0.0, round((float) $lockedBill->total_amount - (float) $lockedBill->paid_amount, 4));
+                $lockedPayAmount = isset($data['amount']) ? round((float) $data['amount'], 4) : $lockedOpenAmount;
+                if ($lockedPayAmount <= 0.0 || $lockedPayAmount > ($lockedOpenAmount + 0.0001)) {
+                    return [
+                        'ok' => false,
+                        'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                        'error' => 'INVALID_AP_PAYMENT_AMOUNT',
+                        'message' => sprintf('Payment amount (Rp %s) must be > 0 and <= open AP (Rp %s).', number_format($lockedPayAmount, 0, ',', '.'), number_format($lockedOpenAmount, 0, ',', '.')),
+                    ];
+                }
+
                 $account = CashBankAccount::query()
                     ->where('tenant_id', $tenant->id)
                     ->where('branch_id', $branch->id)
@@ -94,18 +128,20 @@ final class PayApAction
                     throw new \InvalidArgumentException('Cash/Bank account not found in this branch.');
                 }
 
-                return $this->applyPayment(
+                $updated = $this->applyPayment(
                     tenant: $tenant,
                     actor: $actor,
-                    bill: $bill,
+                    bill: $lockedBill,
                     account: $account,
-                    payAmount: $payAmount,
+                    payAmount: $lockedPayAmount,
                     paymentDate: (string) ($data['payment_date'] ?? now()->toDateString()),
                     reference: (string) $data['transfer_reference'],
                     notes: $data['notes'] ?? null,
                     isEmergencyTaSettlement: false,
                     ipAddress: $ipAddress,
                 );
+
+                return ['ok' => true, 'bill' => $updated, 'sod_path' => $path['path_code']];
             });
         } catch (DomainBlockException $e) {
             return ['ok' => false, 'status' => $e->httpStatus, 'block' => $e->payload];
@@ -113,7 +149,7 @@ final class PayApAction
             return ['ok' => false, 'status' => Response::HTTP_UNPROCESSABLE_ENTITY, 'error' => 'AP_PAYMENT_BLOCKED', 'message' => $e->getMessage()];
         }
 
-        return ['ok' => true, 'bill' => $updated, 'sod_path' => $path['path_code']];
+        return $result;
     }
 
     /**
@@ -130,42 +166,103 @@ final class PayApAction
         array $data,
         ?string $ipAddress = null,
     ): array {
-        if (! in_array($bill->status, ['APPROVED', 'PARTIALLY_PAID'], true)) {
-            return [
-                'ok' => false,
-                'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
-                'error' => 'BILL_NOT_PAYABLE',
-                'message' => 'Only APPROVED or PARTIALLY_PAID bills can request TA Executive Emergency Settlement.',
-            ];
+        return DB::transaction(function () use ($tenant, $branch, $actor, $bill, $data, $ipAddress): array {
+            $lockedBill = SupplierBill::query()
+                ->where('tenant_id', $tenant->id)
+                ->lockForUpdate()
+                ->find($bill->id);
+
+            if (! $lockedBill instanceof SupplierBill) {
+                return [
+                    'ok' => false,
+                    'status' => Response::HTTP_NOT_FOUND,
+                    'error' => 'BILL_NOT_FOUND',
+                    'message' => 'Supplier Bill not found.',
+                ];
+            }
+
+            if ($lockedBill->branch_id !== $branch->id) {
+                return ['ok' => false, 'status' => Response::HTTP_FORBIDDEN, 'block' => $this->sodEngine->branchContextMismatch($branch->id, $lockedBill->branch_id)];
+            }
+
+            if (! in_array($lockedBill->status, ['APPROVED', 'PARTIALLY_PAID'], true)) {
+                return [
+                    'ok' => false,
+                    'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                    'error' => 'BILL_NOT_PAYABLE',
+                    'message' => 'Only APPROVED or PARTIALLY_PAID bills can request TA Executive Emergency Settlement.',
+                ];
+            }
+
+            if ($this->hasActiveSettlement($tenant->id, $lockedBill)) {
+                return [
+                    'ok' => false,
+                    'status' => Response::HTTP_CONFLICT,
+                    'error' => 'SETTLEMENT_ALREADY_PENDING',
+                    'message' => "Supplier Bill {$lockedBill->bill_number} already has an active TA Emergency Settlement request awaiting review.",
+                ];
+            }
+
+            $openAmount = max(0.0, round((float) $lockedBill->total_amount - (float) $lockedBill->paid_amount, 4));
+            $payAmount = isset($data['amount']) ? round((float) $data['amount'], 4) : $openAmount;
+            if ($payAmount <= 0.0 || $payAmount > ($openAmount + 0.0001)) {
+                return [
+                    'ok' => false,
+                    'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                    'error' => 'INVALID_AP_PAYMENT_AMOUNT',
+                    'message' => sprintf('Settlement amount (Rp %s) must be > 0 and <= open AP (Rp %s).', number_format($payAmount, 0, ',', '.'), number_format($openAmount, 0, ',', '.')),
+                ];
+            }
+
+            $res = $this->approvalWorkflow->submit($tenant, $actor, $branch, [
+                'subject_type' => 'AP_SETTLEMENT',
+                'subject_id' => $lockedBill->id,
+                'subject_reference' => $lockedBill->bill_number,
+                'subject_summary' => "Executive Emergency Settlement for {$lockedBill->bill_number}",
+                'amount' => $payAmount,
+            ], $ipAddress);
+
+            if (! $res['ok']) {
+                return ['ok' => false, 'status' => $res['status'], 'block' => $res['block']];
+            }
+
+            /** @var ApprovalItem $item */
+            $item = $res['item'];
+            $item->forceFill([
+                'tier_level' => 2,
+                'status' => 'ESCALATED',
+                'rule_code' => RuleCode::SOD_NO_INDEPENDENT_CHECKER->value,
+                'action_payload' => ['amount' => $payAmount],
+            ])->save();
+
+            $lockedBill->forceFill(['settlement_approval_item_id' => $item->id])->save();
+
+            return ['ok' => true, 'approval_item' => $item->fresh(['branch', 'maker', 'decider'])];
+        });
+    }
+
+    private function hasActiveSettlement(string $tenantId, SupplierBill $bill): bool
+    {
+        $hasActiveBySubject = ApprovalItem::query()
+            ->where('tenant_id', $tenantId)
+            ->where('subject_type', 'AP_SETTLEMENT')
+            ->where('subject_id', $bill->id)
+            ->whereIn('status', ['PENDING', 'ESCALATED', 'REQUEST_CHANGES'])
+            ->exists();
+
+        if ($hasActiveBySubject) {
+            return true;
         }
 
-        $openAmount = max(0.0, round((float) $bill->total_amount - (float) $bill->paid_amount, 4));
-        $payAmount = isset($data['amount']) ? round((float) $data['amount'], 4) : $openAmount;
-
-        $res = $this->approvalWorkflow->submit($tenant, $actor, $branch, [
-            'subject_type' => 'AP_SETTLEMENT',
-            'subject_id' => $bill->id,
-            'subject_reference' => $bill->bill_number,
-            'subject_summary' => "Executive Emergency Settlement for {$bill->bill_number}",
-            'amount' => $payAmount,
-        ], $ipAddress);
-
-        if (! $res['ok']) {
-            return ['ok' => false, 'status' => $res['status'], 'block' => $res['block']];
+        if ($bill->settlement_approval_item_id === null) {
+            return false;
         }
 
-        /** @var ApprovalItem $item */
-        $item = $res['item'];
-        $item->forceFill([
-            'tier_level' => 2,
-            'status' => 'ESCALATED',
-            'rule_code' => RuleCode::SOD_NO_INDEPENDENT_CHECKER->value,
-            'action_payload' => ['amount' => $payAmount],
-        ])->save();
-
-        $bill->forceFill(['settlement_approval_item_id' => $item->id])->save();
-
-        return ['ok' => true, 'approval_item' => $item->fresh(['branch', 'maker', 'decider'])];
+        return ApprovalItem::query()
+            ->where('tenant_id', $tenantId)
+            ->where('id', $bill->settlement_approval_item_id)
+            ->whereIn('status', ['PENDING', 'ESCALATED', 'REQUEST_CHANGES'])
+            ->exists();
     }
 
     public function applyPayment(

@@ -420,12 +420,6 @@ final class ManageSalesQuotationAction
 
         DB::transaction(function () use ($tenant, $actor, $sq, $normalizedPhone, $now, $expiresAt, $customMessage, $ipAddress): void {
             $updates = [];
-            if ($sq->status === 'DRAFT') {
-                $updates['status'] = 'SENT';
-                if ($sq->sent_at === null) {
-                    $updates['sent_at'] = $now;
-                }
-            }
             if ($normalizedPhone !== null) {
                 $updates['last_whatsapp_sent_at'] = $now;
                 $updates['last_whatsapp_sent_to'] = $normalizedPhone;

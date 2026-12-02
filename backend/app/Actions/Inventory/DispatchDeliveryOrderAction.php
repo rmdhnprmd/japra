@@ -50,51 +50,6 @@ final class DispatchDeliveryOrderAction
         ?string $idempotencyKey = null,
         ?string $ipAddress = null,
     ): array {
-        $so = SalesOrder::query()
-            ->with(['lines.product', 'customer'])
-            ->where('tenant_id', $tenant->id)
-            ->find($data['sales_order_id']);
-
-        if (! $so instanceof SalesOrder) {
-            return ['ok' => false, 'status' => Response::HTTP_NOT_FOUND, 'error' => 'SO_NOT_FOUND', 'message' => 'Sales Order not found.'];
-        }
-
-        if ($so->branch_id !== $branch->id) {
-            return [
-                'ok' => false,
-                'status' => Response::HTTP_FORBIDDEN,
-                'block' => $this->sodEngine->branchContextMismatch($branch->id, $so->branch_id),
-            ];
-        }
-
-        if (! in_array($so->status, ['CONFIRMED', 'PARTIALLY_DELIVERED'], true)) {
-            return [
-                'ok' => false,
-                'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
-                'error' => 'SO_NOT_DISPATCHABLE',
-                'message' => "Sales Order {$so->so_number} must be CONFIRMED or PARTIALLY_DELIVERED before dispatch (current: {$so->status}).",
-            ];
-        }
-
-        // Anti-Self-Dispatch SoD (dual-role Sales + Warehouse cannot dispatch own SO)
-        if ($so->created_by === $actor->id) {
-            return [
-                'ok' => false,
-                'status' => Response::HTTP_FORBIDDEN,
-                'block' => $this->sodEngine->selfApprovalGuard($so->created_by, $actor->id),
-            ];
-        }
-
-        $requestedMap = $this->buildRequestedLineMap($so, $data['lines'] ?? null);
-        if ($requestedMap === []) {
-            return [
-                'ok' => false,
-                'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
-                'error' => 'NO_DELIVERABLE_LINES',
-                'message' => 'All lines on this Sales Order have already been delivered or no valid quantities were provided.',
-            ];
-        }
-
         $resolutionMode = strtoupper((string) ($data['resolution_mode'] ?? 'NORMAL'));
         $cogsTotal = 0.0;
 
@@ -103,14 +58,58 @@ final class DispatchDeliveryOrderAction
                 $tenant,
                 $branch,
                 $actor,
-                $so,
-                $requestedMap,
-                $resolutionMode,
                 $data,
+                $resolutionMode,
                 $idempotencyKey,
                 $ipAddress,
                 &$cogsTotal,
             ): array {
+                $so = SalesOrder::query()
+                    ->with(['lines.product', 'customer'])
+                    ->where('tenant_id', $tenant->id)
+                    ->lockForUpdate()
+                    ->find($data['sales_order_id']);
+
+                if (! $so instanceof SalesOrder) {
+                    return ['ok' => false, 'status' => Response::HTTP_NOT_FOUND, 'error' => 'SO_NOT_FOUND', 'message' => 'Sales Order not found.'];
+                }
+
+                if ($so->branch_id !== $branch->id) {
+                    return [
+                        'ok' => false,
+                        'status' => Response::HTTP_FORBIDDEN,
+                        'block' => $this->sodEngine->branchContextMismatch($branch->id, $so->branch_id),
+                    ];
+                }
+
+                if (! in_array($so->status, ['CONFIRMED', 'PARTIALLY_DELIVERED'], true)) {
+                    return [
+                        'ok' => false,
+                        'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                        'error' => 'SO_NOT_DISPATCHABLE',
+                        'message' => "Sales Order {$so->so_number} must be CONFIRMED or PARTIALLY_DELIVERED before dispatch (current: {$so->status}).",
+                    ];
+                }
+
+                // Anti-Self-Dispatch SoD (dual-role Sales + Warehouse cannot dispatch own SO)
+                if ($so->created_by === $actor->id) {
+                    return [
+                        'ok' => false,
+                        'status' => Response::HTTP_FORBIDDEN,
+                        'block' => $this->sodEngine->selfApprovalGuard($so->created_by, $actor->id),
+                    ];
+                }
+
+                $requestedMap = $this->buildRequestedLineMap($so, $data['lines'] ?? null);
+                if ($requestedMap === []) {
+                    return [
+                        'ok' => false,
+                        'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                        'error' => 'NO_DELIVERABLE_LINES',
+                        'message' => 'All lines on this Sales Order have already been delivered or no valid quantities were provided.',
+                    ];
+                }
+
                 $conflicts = [];
                 $plan = [];
 
@@ -185,7 +184,7 @@ final class DispatchDeliveryOrderAction
                     $soLine = $row['line'];
                     $reqQty = $row['req_qty'];
                     $conversion = (float) $soLine->conversion_to_base;
-                    $maxDeliverableUom = $conversion > 0 ? round($row['on_hand_base'] / $conversion, 4) : 0.0;
+                    $maxDeliverableUom = $conversion > 0 ? floor(($row['on_hand_base'] / $conversion) * 10000) / 10000 : 0.0;
                     $dispatchQty = $conflicts !== [] ? min($reqQty, max(0.0, $maxDeliverableUom)) : $reqQty;
                     $backorderQty = max(0.0, round($reqQty - $dispatchQty, 4));
                     $baseDispatchQty = round($dispatchQty * $conversion, 4);

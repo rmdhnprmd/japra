@@ -37,6 +37,15 @@ final class FinancialReportService
             $creditTotal += $row['credit'];
         }
 
+        if ($isConsolidated && $eliminated !== []) {
+            $residual = $this->buildInterbranchInTransitRow($eliminated);
+            if ($residual !== null) {
+                $filtered[] = $residual;
+                $debitTotal += $residual['debit'];
+                $creditTotal += $residual['credit'];
+            }
+        }
+
         return [
             'view_scope' => $isConsolidated ? 'CONSOLIDATED' : 'BRANCH',
             'branch_id' => $branch?->id,
@@ -117,8 +126,6 @@ final class FinancialReportService
     {
         $isConsolidated = $branch === null;
         $rows = $this->aggregateAccountBalances($tenantId, $branch?->id, null, $asOfDate);
-        $pl = $this->profitAndLoss($tenantId, $branch, null, $asOfDate);
-        $currentNetProfit = (float) $pl['summary']['net_profit'];
 
         $assets = [];
         $liabilities = [];
@@ -127,6 +134,9 @@ final class FinancialReportService
         $assetTotal = 0.0;
         $liabilityTotal = 0.0;
         $equityTotal = 0.0;
+        $revenueTotal = 0.0;
+        $cogsTotal = 0.0;
+        $expenseTotal = 0.0;
 
         foreach ($rows as $row) {
             if ($isConsolidated && $row['is_interbranch_clearing']) {
@@ -147,9 +157,32 @@ final class FinancialReportService
                 $bal = round($row['credit'] - $row['debit'], 4);
                 $equity[] = [...$row, 'balance' => $bal];
                 $equityTotal += $bal;
+            } elseif ($row['account_type'] === 'REVENUE') {
+                $revenueTotal += round($row['credit'] - $row['debit'], 4);
+            } elseif ($row['account_type'] === 'COGS') {
+                $cogsTotal += round($row['debit'] - $row['credit'], 4);
+            } elseif ($row['account_type'] === 'EXPENSE') {
+                $expenseTotal += round($row['debit'] - $row['credit'], 4);
             }
         }
 
+        if ($isConsolidated && $eliminated !== []) {
+            $residual = $this->buildInterbranchInTransitRow($eliminated);
+            if ($residual !== null) {
+                if ($residual['account_type'] === 'ASSET') {
+                    $bal = round($residual['debit'] - $residual['credit'], 4);
+                    $assets[] = [...$residual, 'balance' => $bal];
+                    $assetTotal += $bal;
+                } else {
+                    $bal = round($residual['credit'] - $residual['debit'], 4);
+                    $liabilities[] = [...$residual, 'balance' => $bal];
+                    $liabilityTotal += $bal;
+                }
+            }
+        }
+
+        $grossProfit = round($revenueTotal - $cogsTotal, 4);
+        $currentNetProfit = round($grossProfit - $expenseTotal, 4);
         $totalLiabAndEquity = round($liabilityTotal + $equityTotal + $currentNetProfit, 4);
 
         return [
@@ -171,6 +204,55 @@ final class FinancialReportService
                 'total_liabilities_and_equity' => $totalLiabAndEquity,
                 'is_balanced' => abs($assetTotal - $totalLiabAndEquity) < 0.01,
             ],
+        ];
+    }
+
+    /**
+     * Eliminates only the matched reciprocal offset `min(total_debit, total_credit)` across interbranch clearing
+     * accounts and retains any uneliminated net in-transit delta so consolidated TB & BS always remain balanced.
+     *
+     * @param  list<array{coa_id: string, code: string, name: string, account_type: string, is_interbranch_clearing: bool, debit: float, credit: float, net_balance: float}>  $eliminated
+     * @return array{coa_id: string, code: string, name: string, account_type: string, is_interbranch_clearing: bool, debit: float, credit: float, net_balance: float}|null
+     */
+    private function buildInterbranchInTransitRow(array $eliminated): ?array
+    {
+        $totalDebit = 0.0;
+        $totalCredit = 0.0;
+
+        foreach ($eliminated as $row) {
+            $totalDebit += $row['debit'];
+            $totalCredit += $row['credit'];
+        }
+
+        $netDelta = round($totalDebit - $totalCredit, 4);
+        if (abs($netDelta) < 0.0001) {
+            return null;
+        }
+
+        if ($netDelta > 0) {
+            return [
+                'coa_id' => 'interbranch-in-transit',
+                'code' => 'IB-TRANSIT',
+                'name' => 'Interbranch In-Transit Clearing (Net Uneliminated)',
+                'account_type' => 'ASSET',
+                'is_interbranch_clearing' => true,
+                'debit' => $netDelta,
+                'credit' => 0.0,
+                'net_balance' => $netDelta,
+            ];
+        }
+
+        $absDelta = round(abs($netDelta), 4);
+
+        return [
+            'coa_id' => 'interbranch-in-transit',
+            'code' => 'IB-TRANSIT',
+            'name' => 'Interbranch In-Transit Clearing (Net Uneliminated)',
+            'account_type' => 'LIABILITY',
+            'is_interbranch_clearing' => true,
+            'debit' => 0.0,
+            'credit' => $absDelta,
+            'net_balance' => -$absDelta,
         ];
     }
 

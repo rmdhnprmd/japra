@@ -69,7 +69,7 @@ final class AccountingPeriodController extends Controller
         [$actor, $tenant] = $this->resolveTenant($request);
         $validated = $request->validate([
             'branch_id' => ['nullable', 'uuid'],
-            'period_year_month' => ['required', 'regex:/^\d{4}-\d{2}$/'],
+            'period_year_month' => ['required', 'regex:/^\d{4}-(0[1-9]|1[0-2])$/'],
         ]);
 
         $auth = $this->accessGuard->authorize(

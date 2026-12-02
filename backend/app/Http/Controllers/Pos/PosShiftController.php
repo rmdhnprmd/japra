@@ -14,6 +14,7 @@ use App\Models\Branch;
 use App\Models\PosDevice;
 use App\Models\PosShift;
 use App\Services\Pos\PosDeviceAuthService;
+use App\Services\Pos\PosShiftQueryService;
 use App\Services\Rbac\OperationalAccessGuard;
 use App\Services\Sod\SodRuleEngine;
 use Illuminate\Http\JsonResponse;
@@ -31,6 +32,7 @@ final class PosShiftController extends Controller
         private readonly OperationalAccessGuard $accessGuard,
         private readonly PosDeviceAuthService $deviceAuth,
         private readonly ManagePosShiftAction $manageShift,
+        private readonly PosShiftQueryService $shiftQuery,
         private readonly SodRuleEngine $sodEngine,
     ) {}
 
@@ -50,66 +52,17 @@ final class PosShiftController extends Controller
             return $this->respondFailure($auth, $request, $actor, 'pos_shift');
         }
 
-        $branch = $auth['branch'];
-        $shifts = PosShift::query()
-            ->with(['branch:id,code,name', 'device:id,device_name,is_sandbox,status', 'cashier:id,full_name,staff_id', 'closer:id,full_name', 'events'])
-            ->where('tenant_id', $tenant->id)
-            ->when($branch instanceof Branch, static fn ($q) => $q->where('branch_id', $branch->id))
-            ->when($request->query('status'), static fn ($q, $status) => $q->where('status', strtoupper((string) $status)))
-            ->orderByDesc('opened_at')
-            ->limit(60)
-            ->get();
+        $status = $request->query('status') ? (string) $request->query('status') : null;
 
         return response()->json([
-            'data' => $shifts->map(function (PosShift $s) use ($tenant): array {
-                $expectedCash = $s->status === 'OPEN'
-                    ? $this->manageShift->computeExpectedClosingCash($tenant->id, $s)
-                    : (float) ($s->expected_closing_cash ?? 0);
-
-                return [
-                    'id' => $s->id,
-                    'branch_id' => $s->branch_id,
-                    'branch_name' => $s->branch?->name,
-                    'device_id' => $s->device_id,
-                    'device_name' => $s->device?->device_name,
-                    'shift_number' => $s->shift_number,
-                    'cashier_user_id' => $s->cashier_user_id,
-                    'cashier_name' => $s->cashier?->full_name,
-                    'is_cover_shift' => (bool) $s->is_cover_shift,
-                    'cover_shift_reason' => $s->cover_shift_reason,
-                    'cover_shift_expires_at' => $s->cover_shift_expires_at?->toIso8601String(),
-                    'status' => $s->status,
-                    'opening_cash_float' => (float) $s->opening_cash_float,
-                    'expected_closing_cash' => $expectedCash,
-                    'actual_closing_cash' => $s->actual_closing_cash !== null ? (float) $s->actual_closing_cash : null,
-                    'closing_cash_variance' => $s->closing_cash_variance !== null ? (float) $s->closing_cash_variance : null,
-                    'variance_resolution' => $s->variance_resolution,
-                    'opened_at' => $s->opened_at?->toIso8601String(),
-                    'closed_at' => $s->closed_at?->toIso8601String(),
-                    'closed_by_name' => $s->closer?->full_name,
-                    'events' => $s->events->map(static fn ($e): array => [
-                        'id' => $e->id,
-                        'event_type' => $e->event_type,
-                        'amount' => (float) $e->amount,
-                        'notes' => $e->notes,
-                        'created_at' => $e->created_at?->toIso8601String(),
-                    ])->values()->all(),
-                ];
-            })->values()->all(),
+            'data' => $this->shiftQuery->listShifts($tenant, $auth['branch'], $status),
         ]);
     }
 
     public function open(OpenPosShiftRequest $request): JsonResponse
     {
         [$actor, $tenant] = $this->resolveTenant($request);
-        $auth = $this->accessGuard->authorize(
-            tenant: $tenant,
-            actor: $actor,
-            requiredPermissions: ['pos.operate_register', 'pos.manage_shifts'],
-            requestedBranchId: null,
-            isMutation: true,
-            requireBranch: true,
-        );
+        $auth = $this->accessGuard->authorize($tenant, $actor, ['pos.operate_register', 'pos.manage_shifts'], null, true, true);
         if (! $auth['ok'] || ! $auth['branch'] instanceof Branch) {
             return $this->respondFailure($auth, $request, $actor, 'pos_shift');
         }
@@ -144,14 +97,7 @@ final class PosShiftController extends Controller
             return $shift;
         }
 
-        $auth = $this->accessGuard->authorize(
-            tenant: $tenant,
-            actor: $actor,
-            requiredPermissions: ['pos.operate_register', 'pos.manage_shifts'],
-            requestedBranchId: $shift->branch_id,
-            isMutation: true,
-            requireBranch: true,
-        );
+        $auth = $this->accessGuard->authorize($tenant, $actor, ['pos.operate_register', 'pos.manage_shifts'], $shift->branch_id, true, true);
         if (! $auth['ok']) {
             return $this->respondFailure($auth, $request, $actor, 'pos_shift', $shift->id);
         }
@@ -172,14 +118,7 @@ final class PosShiftController extends Controller
             return $shift;
         }
 
-        $auth = $this->accessGuard->authorize(
-            tenant: $tenant,
-            actor: $actor,
-            requiredPermissions: ['pos.operate_register', 'pos.manage_shifts'],
-            requestedBranchId: $shift->branch_id,
-            isMutation: true,
-            requireBranch: true,
-        );
+        $auth = $this->accessGuard->authorize($tenant, $actor, ['pos.operate_register', 'pos.manage_shifts'], $shift->branch_id, true, true);
         if (! $auth['ok']) {
             return $this->respondFailure($auth, $request, $actor, 'pos_shift', $shift->id);
         }
@@ -189,10 +128,7 @@ final class PosShiftController extends Controller
             return $this->respondFailure($result, $request, $actor, 'pos_shift', $shift->id);
         }
 
-        return response()->json([
-            'data' => $result['shift'],
-            'approval_item_id' => $result['approval_item_id'],
-        ]);
+        return response()->json(['data' => $result['shift'], 'approval_item_id' => $result['approval_item_id']]);
     }
 
     public function forceCloseByDevice(ClosePosShiftRequest $request, string $deviceId): JsonResponse
@@ -222,18 +158,9 @@ final class PosShiftController extends Controller
             }
         }
 
-        $shift = PosShift::query()
-            ->where('tenant_id', $tenant->id)
-            ->where('device_id', $device->id)
-            ->where('status', 'OPEN')
-            ->latest('opened_at')
-            ->first();
-
+        $shift = PosShift::query()->where('tenant_id', $tenant->id)->where('device_id', $device->id)->where('status', 'OPEN')->latest('opened_at')->first();
         if (! $shift instanceof PosShift) {
-            return response()->json([
-                'error' => 'NO_OPEN_SHIFT_ON_DEVICE',
-                'message' => "Device {$device->device_name} has no active OPEN shift.",
-            ], Response::HTTP_NOT_FOUND);
+            return response()->json(['error' => 'NO_OPEN_SHIFT_ON_DEVICE', 'message' => "Device {$device->device_name} has no active OPEN shift."], Response::HTTP_NOT_FOUND);
         }
 
         $result = $this->manageShift->closeShift($tenant, $actor, $shift, $request->validated(), true, $request->ip());
@@ -241,10 +168,7 @@ final class PosShiftController extends Controller
             return $this->respondFailure($result, $request, $actor, 'pos_shift', $shift->id);
         }
 
-        return response()->json([
-            'data' => $result['shift'],
-            'approval_item_id' => $result['approval_item_id'],
-        ]);
+        return response()->json(['data' => $result['shift'], 'approval_item_id' => $result['approval_item_id']]);
     }
 
     private function findShiftOr404(string $tenantId, string $shiftId): PosShift|JsonResponse

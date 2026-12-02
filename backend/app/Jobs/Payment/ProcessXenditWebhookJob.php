@@ -14,6 +14,7 @@ use App\Models\PosOrderAnomalyAudit;
 use App\Services\Accounting\LedgerPostingService;
 use App\Services\Accounting\SystemCoaCatalog;
 use App\Services\Auth\TenantSessionService;
+use App\Services\Payment\XenditPayoutWebhookReconciler;
 use App\Services\Pos\PosStockAndLedgerHelper;
 use App\Services\SecurityAuditLogger;
 use App\Services\Shared\DocumentNumberGenerator;
@@ -48,6 +49,7 @@ final class ProcessXenditWebhookJob implements ShouldQueue
         LedgerPostingService $ledger,
         DocumentNumberGenerator $numberGenerator,
         SecurityAuditLogger $auditLogger,
+        XenditPayoutWebhookReconciler $payoutReconciler,
     ): void {
         $event = PaymentWebhookEvent::on('pgsql_write')->find($this->webhookEventId);
         if (! $event instanceof PaymentWebhookEvent || $event->status === 'PROCESSED') {
@@ -93,6 +95,7 @@ final class ProcessXenditWebhookJob implements ShouldQueue
             $ledger,
             $numberGenerator,
             $auditLogger,
+            $payoutReconciler,
         ): void {
             $tx = PaymentTransaction::query()
                 ->where('tenant_id', $tenantId)
@@ -108,9 +111,16 @@ final class ProcessXenditWebhookJob implements ShouldQueue
                 ->first();
 
             if (! $tx instanceof PaymentTransaction) {
+                $reconciledPayout = $payoutReconciler->tryReconcile(
+                    tenantId: $tenantId,
+                    externalId: $externalId !== null ? (string) $externalId : null,
+                    providerTxId: $providerTxId !== null ? (string) $providerTxId : null,
+                    data: $data,
+                );
+
                 $event->forceFill([
-                    'status' => 'IGNORED',
-                    'failure_reason' => 'No matching payment_transactions row found.',
+                    'status' => $reconciledPayout ? 'PROCESSED' : 'IGNORED',
+                    'failure_reason' => $reconciledPayout ? null : 'No matching payment_transactions or payout_batch_items row found.',
                     'processed_at' => now(),
                 ])->save();
 

@@ -46,6 +46,7 @@ final class ManagePurchaseOrderAction
 
     /**
      * @param  array<string, mixed>  $data
+     * @return array{ok: true, po: PurchaseOrder}|array{ok: false, status: int, error: string, message: string}
      */
     public function create(
         Tenant $tenant,
@@ -54,13 +55,26 @@ final class ManagePurchaseOrderAction
         array $data,
         ?string $idempotencyKey = null,
         ?string $ipAddress = null,
-    ): PurchaseOrder {
-        return DB::transaction(function () use ($tenant, $branch, $actor, $data, $idempotencyKey, $ipAddress): PurchaseOrder {
+    ): array {
+        $supplier = Supplier::query()
+            ->where('tenant_id', $tenant->id)
+            ->find($data['supplier_id']);
+
+        if (! $supplier instanceof Supplier) {
+            return [
+                'ok' => false,
+                'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                'error' => 'SUPPLIER_NOT_FOUND',
+                'message' => 'Selected supplier was not found or has been deleted.',
+            ];
+        }
+
+        $po = DB::transaction(function () use ($tenant, $branch, $actor, $supplier, $data, $idempotencyKey, $ipAddress): PurchaseOrder {
             $po = PurchaseOrder::create([
                 'id' => Uuid::v7()->toRfc4122(),
                 'tenant_id' => $tenant->id,
                 'branch_id' => $branch->id,
-                'supplier_id' => $data['supplier_id'],
+                'supplier_id' => $supplier->id,
                 'po_number' => $this->numberGenerator->next($tenant->id, 'purchase_orders', 'po_number', 'PO'),
                 'status' => 'DRAFT',
                 'total_amount' => '0.0000',
@@ -89,6 +103,8 @@ final class ManagePurchaseOrderAction
 
             return $po->load(['branch', 'supplier', 'creator', 'lines.product']);
         });
+
+        return ['ok' => true, 'po' => $po];
     }
 
     /**
@@ -97,30 +113,44 @@ final class ManagePurchaseOrderAction
      */
     public function updateDraft(Tenant $tenant, User $actor, PurchaseOrder $po, array $data, ?string $ipAddress = null): array
     {
-        if ($po->status !== 'DRAFT') {
-            return [
-                'ok' => false,
-                'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
-                'error' => 'PO_NOT_EDITABLE',
-                'message' => 'Only DRAFT Purchase Orders can be modified.',
-            ];
-        }
-
-        if (array_key_exists('supplier_id', $data)) {
-            $supplier = Supplier::query()
+        return DB::transaction(function () use ($tenant, $actor, $po, $data, $ipAddress): array {
+            $lockedPo = PurchaseOrder::query()
                 ->where('tenant_id', $tenant->id)
-                ->find($data['supplier_id']);
-            if (! $supplier instanceof Supplier) {
+                ->lockForUpdate()
+                ->find($po->id);
+
+            if (! $lockedPo instanceof PurchaseOrder) {
+                return [
+                    'ok' => false,
+                    'status' => Response::HTTP_NOT_FOUND,
+                    'error' => 'PO_NOT_FOUND',
+                    'message' => 'Purchase Order not found.',
+                ];
+            }
+
+            if ($lockedPo->status !== 'DRAFT') {
                 return [
                     'ok' => false,
                     'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
-                    'error' => 'SUPPLIER_NOT_FOUND',
-                    'message' => 'Selected supplier was not found or has been deleted.',
+                    'error' => 'PO_NOT_EDITABLE',
+                    'message' => 'Only DRAFT Purchase Orders can be modified.',
                 ];
             }
-        }
 
-        DB::transaction(function () use ($tenant, $actor, $po, $data, $ipAddress): void {
+            if (array_key_exists('supplier_id', $data)) {
+                $supplier = Supplier::query()
+                    ->where('tenant_id', $tenant->id)
+                    ->find($data['supplier_id']);
+                if (! $supplier instanceof Supplier) {
+                    return [
+                        'ok' => false,
+                        'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                        'error' => 'SUPPLIER_NOT_FOUND',
+                        'message' => 'Selected supplier was not found or has been deleted.',
+                    ];
+                }
+            }
+
             $updates = [];
             if (array_key_exists('supplier_id', $data)) {
                 $updates['supplier_id'] = $data['supplier_id'];
@@ -132,31 +162,31 @@ final class ManagePurchaseOrderAction
                 $updates['notes'] = $data['notes'];
             }
             if (isset($data['lines']) && is_array($data['lines'])) {
-                $totalAmount = $this->replaceLines($tenant->id, $po->id, $data['lines']);
+                $totalAmount = $this->replaceLines($tenant->id, $lockedPo->id, $data['lines']);
                 $updates['total_amount'] = number_format($totalAmount, 4, '.', '');
             }
-            if ($actor->signature_data_url && ($actor->id === $po->created_by || $po->creator_signature === null)) {
+            if ($actor->signature_data_url && ($actor->id === $lockedPo->created_by || $lockedPo->creator_signature === null)) {
                 $updates['creator_signature'] = $actor->signature_data_url;
                 $updates['creator_signed_at'] = now();
             }
 
             if ($updates !== []) {
-                $po->forceFill($updates)->save();
+                $lockedPo->forceFill($updates)->save();
             }
 
             $this->auditLogger->logTenantEvent(
                 tenantId: $tenant->id,
-                branchId: $po->branch_id,
+                branchId: $lockedPo->branch_id,
                 actorId: $actor->id,
                 eventType: 'PURCHASE_ORDER_UPDATED',
                 targetType: 'purchase_order',
-                targetId: $po->id,
-                auditMetadata: ['po_number' => $po->po_number],
+                targetId: $lockedPo->id,
+                auditMetadata: ['po_number' => $lockedPo->po_number],
                 ipAddress: $ipAddress,
             );
-        });
 
-        return ['ok' => true, 'po' => $po->fresh(['branch', 'supplier', 'creator', 'lines.product'])];
+            return ['ok' => true, 'po' => $lockedPo->fresh(['branch', 'supplier', 'creator', 'lines.product'])];
+        });
     }
 
     /**
@@ -164,31 +194,45 @@ final class ManagePurchaseOrderAction
      */
     public function cancel(Tenant $tenant, User $actor, PurchaseOrder $po, ?string $ipAddress = null): array
     {
-        if ($po->status !== 'DRAFT') {
-            return [
-                'ok' => false,
-                'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
-                'error' => 'PO_NOT_CANCELLABLE',
-                'message' => 'Only DRAFT Purchase Orders can be cancelled.',
-            ];
-        }
+        return DB::transaction(function () use ($tenant, $actor, $po, $ipAddress): array {
+            $lockedPo = PurchaseOrder::query()
+                ->where('tenant_id', $tenant->id)
+                ->lockForUpdate()
+                ->find($po->id);
 
-        DB::transaction(function () use ($tenant, $actor, $po, $ipAddress): void {
-            $po->forceFill(['status' => 'CANCELLED'])->save();
+            if (! $lockedPo instanceof PurchaseOrder) {
+                return [
+                    'ok' => false,
+                    'status' => Response::HTTP_NOT_FOUND,
+                    'error' => 'PO_NOT_FOUND',
+                    'message' => 'Purchase Order not found.',
+                ];
+            }
+
+            if ($lockedPo->status !== 'DRAFT') {
+                return [
+                    'ok' => false,
+                    'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                    'error' => 'PO_NOT_CANCELLABLE',
+                    'message' => 'Only DRAFT Purchase Orders can be cancelled.',
+                ];
+            }
+
+            $lockedPo->forceFill(['status' => 'CANCELLED'])->save();
 
             $this->auditLogger->logTenantEvent(
                 tenantId: $tenant->id,
-                branchId: $po->branch_id,
+                branchId: $lockedPo->branch_id,
                 actorId: $actor->id,
                 eventType: 'PURCHASE_ORDER_CANCELLED',
                 targetType: 'purchase_order',
-                targetId: $po->id,
-                auditMetadata: ['po_number' => $po->po_number],
+                targetId: $lockedPo->id,
+                auditMetadata: ['po_number' => $lockedPo->po_number],
                 ipAddress: $ipAddress,
             );
-        });
 
-        return ['ok' => true, 'po' => $po->fresh(['branch', 'supplier', 'creator', 'lines.product'])];
+            return ['ok' => true, 'po' => $lockedPo->fresh(['branch', 'supplier', 'creator', 'lines.product'])];
+        });
     }
 
     /**
@@ -196,57 +240,73 @@ final class ManagePurchaseOrderAction
      */
     public function submit(Tenant $tenant, Branch $branch, User $actor, PurchaseOrder $po, ?string $ipAddress = null): array
     {
-        if ($po->status !== 'DRAFT') {
-            return [
-                'ok' => false,
-                'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
-                'error' => 'PO_NOT_SUBMITTABLE',
-                'message' => 'Only DRAFT Purchase Orders can be submitted for approval.',
+        return DB::transaction(function () use ($tenant, $branch, $actor, $po, $ipAddress): array {
+            $lockedPo = PurchaseOrder::query()
+                ->where('tenant_id', $tenant->id)
+                ->lockForUpdate()
+                ->find($po->id);
+
+            if (! $lockedPo instanceof PurchaseOrder) {
+                return [
+                    'ok' => false,
+                    'status' => Response::HTTP_NOT_FOUND,
+                    'error' => 'PO_NOT_FOUND',
+                    'message' => 'Purchase Order not found.',
+                ];
+            }
+
+            if ($lockedPo->status !== 'DRAFT') {
+                return [
+                    'ok' => false,
+                    'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                    'error' => 'PO_NOT_SUBMITTABLE',
+                    'message' => 'Only DRAFT Purchase Orders can be submitted for approval.',
+                ];
+            }
+
+            $lockedPo->load(['supplier', 'lines']);
+            if ($lockedPo->lines->isEmpty()) {
+                return [
+                    'ok' => false,
+                    'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                    'error' => 'PO_EMPTY_LINES',
+                    'message' => 'Purchase Order requires at least one line item.',
+                ];
+            }
+
+            $approval = $this->approvalWorkflow->submit($tenant, $actor, $branch, [
+                'subject_type' => 'PO',
+                'subject_id' => $lockedPo->id,
+                'subject_reference' => $lockedPo->po_number,
+                'subject_summary' => sprintf(
+                    'PO %s to %s (%d items)',
+                    $lockedPo->po_number,
+                    $lockedPo->supplier?->name ?? 'Supplier',
+                    $lockedPo->lines->count(),
+                ),
+                'amount' => round((float) $lockedPo->total_amount, 2),
+            ], $ipAddress);
+
+            if (! $approval['ok']) {
+                return $approval;
+            }
+
+            $submitUpdates = [
+                'status' => 'PENDING_APPROVAL',
+                'submitted_at' => now(),
             ];
-        }
+            if ($actor->signature_data_url && ($actor->id === $lockedPo->created_by || $lockedPo->creator_signature === null)) {
+                $submitUpdates['creator_signature'] = $actor->signature_data_url;
+                $submitUpdates['creator_signed_at'] = now();
+            }
+            $lockedPo->forceFill($submitUpdates)->save();
 
-        $po->load(['supplier', 'lines']);
-        if ($po->lines->isEmpty()) {
             return [
-                'ok' => false,
-                'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
-                'error' => 'PO_EMPTY_LINES',
-                'message' => 'Purchase Order requires at least one line item.',
+                'ok' => true,
+                'po' => $lockedPo->fresh(['branch', 'supplier', 'creator', 'lines.product']),
+                'approval_item' => $approval['item'],
             ];
-        }
-
-        $approval = $this->approvalWorkflow->submit($tenant, $actor, $branch, [
-            'subject_type' => 'PO',
-            'subject_id' => $po->id,
-            'subject_reference' => $po->po_number,
-            'subject_summary' => sprintf(
-                'PO %s to %s (%d items)',
-                $po->po_number,
-                $po->supplier?->name ?? 'Supplier',
-                $po->lines->count(),
-            ),
-            'amount' => round((float) $po->total_amount, 2),
-        ], $ipAddress);
-
-        if (! $approval['ok']) {
-            return $approval;
-        }
-
-        $submitUpdates = [
-            'status' => 'PENDING_APPROVAL',
-            'submitted_at' => now(),
-        ];
-        if ($actor->signature_data_url && ($actor->id === $po->created_by || $po->creator_signature === null)) {
-            $submitUpdates['creator_signature'] = $actor->signature_data_url;
-            $submitUpdates['creator_signed_at'] = now();
-        }
-        $po->forceFill($submitUpdates)->save();
-
-        return [
-            'ok' => true,
-            'po' => $po->fresh(['branch', 'supplier', 'creator', 'lines.product']),
-            'approval_item' => $approval['item'],
-        ];
+        });
     }
 
     /**

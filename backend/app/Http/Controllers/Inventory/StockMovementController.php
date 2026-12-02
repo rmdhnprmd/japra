@@ -10,6 +10,7 @@ use App\Models\StockMovement;
 use App\Services\Rbac\OperationalAccessGuard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Symfony\Component\Uid\Uuid;
 
 final class StockMovementController extends Controller
 {
@@ -34,16 +35,22 @@ final class StockMovementController extends Controller
         }
 
         $branch = $auth['branch'];
-        $productId = $request->query('product_id') ? (string) $request->query('product_id') : null;
-        $movementType = $request->query('movement_type') ? strtoupper((string) $request->query('movement_type')) : null;
+        $productId = $request->query('product_id') ? trim((string) $request->query('product_id')) : null;
+        $movementType = $request->query('movement_type') ? strtoupper(trim((string) $request->query('movement_type'))) : null;
         $limit = min(200, max(10, (int) $request->query('limit', 50)));
 
         $movements = StockMovement::query()
             ->with(['branch:id,code,name', 'product:id,sku,name,base_uom'])
             ->where('tenant_id', $tenant->id)
             ->when($branch instanceof Branch, static fn ($q) => $q->where('branch_id', $branch->id))
-            ->when($productId !== null, static fn ($q) => $q->where('product_id', $productId))
-            ->when($movementType !== null, static fn ($q) => $q->where('movement_type', $movementType))
+            ->when($productId !== null && $productId !== '', static function ($q) use ($productId): void {
+                if (Uuid::isValid($productId)) {
+                    $q->where('product_id', $productId);
+                } else {
+                    $q->whereRaw('1 = 0');
+                }
+            })
+            ->when($movementType !== null && $movementType !== '', static fn ($q) => $q->where('movement_type', $movementType))
             ->orderByDesc('occurred_at')
             ->orderByDesc('created_at')
             ->limit($limit)

@@ -90,12 +90,19 @@ it('generates valid A4 PDF with accurate right alignment and centered watermark 
     expect($pdf)->not->toContain('BM - BM');
     expect($pdf)->not->toContain('Owner - Owner');
 
-    // Verify PURCHASE ORDER (16pt Helvetica-Bold) starts around ~401pt so its right edge stays at RIGHT_X (553.28),
-    // not ~441pt where it previously overflowed near the page edge (595.28).
+    // Verify embedded Urbanist & JetBrains Mono TrueType fonts
+    expect($pdf)->toContain('/Subtype /TrueType');
+    expect($pdf)->toContain('/BaseFont /Urbanist-Regular');
+    expect($pdf)->toContain('/BaseFont /Urbanist-Bold');
+    expect($pdf)->toContain('/BaseFont /JetBrainsMono-Regular');
+    expect($pdf)->toContain('/BaseFont /JetBrainsMono-Bold');
+    expect($pdf)->toContain('/FontFile2 ');
+
+    // Verify PURCHASE ORDER (16.5pt Urbanist-Bold) right-aligns cleanly to RIGHT_X (553.28)
     preg_match('/1 0 0 1 ([0-9.]+) [0-9.]+ Tm\n\(PURCHASE ORDER\) Tj/', $pdf, $matches);
     expect($matches)->toHaveCount(2);
     $xOrigin = (float) $matches[1];
-    expect($xOrigin)->toBeGreaterThan(395.0)->toBeLessThan(410.0);
+    expect($xOrigin)->toBeGreaterThan(400.0)->toBeLessThan(425.0);
 });
 
 it('generates clean approved PDF without watermark and embeds valid signatures', function (): void {

@@ -458,6 +458,7 @@ it('manages Trial Sandbox SANDBOX-POS-01, hardware pairing quota, EOEK rotation,
 
 it('processes Durable Inbox 202 ACK, duplicate batch idempotency, partial failure isolation, negative stock, concurrent opname review, locked-period SPT amendment & cover shift sync escalation', function (): void {
     Event::fake([PosBatchCommittedEvent::class]);
+    $this->travelTo(now()->startOfMonth()->addDays(10)->setTime(12, 0));
 
     $env = bootstrapSprint5PosWorkspace($this, 's5b');
     $kopiId = seedProductWithStock($this, $env, 'SKU-KOPI', 'Kopi Arabica', 50000, 10, 20000);

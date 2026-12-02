@@ -8,6 +8,7 @@ use App\Actions\Finance\PayApAction;
 use App\Actions\Finance\VerifyThreeWayMatchAction;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Finance\PayApRequest;
+use App\Http\Requests\Finance\RequestApSettlementRequest;
 use App\Models\Branch;
 use App\Models\CashBankAccount;
 use App\Models\SupplierBill;
@@ -47,8 +48,10 @@ final class ApController extends Controller
             ->with([
                 'branch:id,code,name',
                 'supplier:id,code,name,bank_code,bank_account_number,bank_account_holder',
-                'purchaseOrder:id,po_number',
+                'purchaseOrder:id,tenant_id,po_number',
+                'purchaseOrder.lines',
                 'creator:id,full_name',
+                'creator.roles:id,code',
                 'verifier:id,full_name',
                 'approver:id,full_name',
                 'payer:id,full_name',
@@ -60,6 +63,8 @@ final class ApController extends Controller
             ->limit(150)
             ->get();
 
+        $batchContext = $this->apRouting->buildBatchContext($tenant->id, $bills);
+
         $accounts = CashBankAccount::query()
             ->with('account:id,code,name')
             ->where('tenant_id', $tenant->id)
@@ -69,9 +74,9 @@ final class ApController extends Controller
             ->get();
 
         return response()->json([
-            'data' => $bills->map(function (SupplierBill $bill) use ($tenant): array {
-                $path = $this->apRouting->resolvePath($tenant->id, $bill);
-                $match = $this->apRouting->evaluateThreeWayMatch($bill);
+            'data' => $bills->map(function (SupplierBill $bill) use ($tenant, $batchContext): array {
+                $path = $this->apRouting->resolvePath($tenant->id, $bill, $batchContext);
+                $match = $this->apRouting->evaluateThreeWayMatch($bill, $batchContext);
 
                 return [
                     'id' => $bill->id,
@@ -234,7 +239,7 @@ final class ApController extends Controller
         ]);
     }
 
-    public function requestSettlement(Request $request, string $billId): JsonResponse
+    public function requestSettlement(RequestApSettlementRequest $request, string $billId): JsonResponse
     {
         [$actor, $tenant] = $this->resolveTenant($request);
         $bill = SupplierBill::query()->where('tenant_id', $tenant->id)->find($billId);
@@ -257,7 +262,7 @@ final class ApController extends Controller
 
         /** @var Branch $branch */
         $branch = $auth['branch'];
-        $result = $this->payApAction->requestSettlement($tenant, $branch, $actor, $bill, $request->all(), $request->ip());
+        $result = $this->payApAction->requestSettlement($tenant, $branch, $actor, $bill, $request->validated(), $request->ip());
         if (! $result['ok']) {
             return $this->respondFailure($result, $request, $actor, 'supplier_bill', $bill->id);
         }

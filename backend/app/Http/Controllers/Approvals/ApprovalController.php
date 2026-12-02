@@ -16,12 +16,14 @@ use App\Models\ApprovalItem;
 use App\Models\Branch;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Approvals\ApprovalDocumentTraceService;
 use App\Services\Approvals\ApprovalInboxQuery;
 use App\Services\Approvals\ApprovalSubjectDetailsResolver;
 use App\Services\Approvals\ApprovalWorkflowService;
 use App\Services\Sod\SodRuleEngine;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -37,6 +39,7 @@ class ApprovalController extends Controller
         private readonly BulkApproveAction $bulkApproveAction,
         private readonly SodRuleEngine $sodEngine,
         private readonly ApprovalSubjectDetailsResolver $subjectDetailsResolver,
+        private readonly ApprovalDocumentTraceService $traceService,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -67,7 +70,7 @@ class ApprovalController extends Controller
             );
         }
 
-        $counts = $this->inboxQuery->tabCounts($tenant, $actor, $isTa, $deputy, $isBm);
+        $counts = $this->inboxQuery->tabCounts($tenant, $actor, $isTa, $deputy, $isBm, $requestedBranchId);
         $fetched = $this->inboxQuery->fetchTabItems($tenant, $actor, $isTa, $deputy, $tab, $requestedBranchId);
         $detailsMap = $this->subjectDetailsResolver->resolveMany($tenant->id, $fetched['items']);
 
@@ -100,6 +103,77 @@ class ApprovalController extends Controller
             'is_deputy' => $deputy !== null,
             'items' => $formatted,
         ]);
+    }
+
+    public function show(Request $request, string $approvalId): JsonResponse
+    {
+        if (! Str::isUuid($approvalId)) {
+            return response()->json([
+                'error' => 'APPROVAL_NOT_FOUND',
+                'message' => 'Approval item not found.',
+            ], Response::HTTP_NOT_FOUND);
+        }
+
+        [$actor, $tenant] = $this->resolveTenant($request);
+        $actor->loadMissing('roles');
+
+        $isTa = $actor->isTenantAdmin();
+        $deputy = ! $isTa ? $this->workflow->activeDeputyFor($actor) : null;
+
+        $item = ApprovalItem::query()
+            ->with(['branch:id,name,code,timezone', 'maker:id,full_name,email', 'decider:id,full_name,email'])
+            ->where('tenant_id', $tenant->id)
+            ->find($approvalId);
+
+        if (! $item instanceof ApprovalItem || ! $this->canViewApprovalItem($item, $actor, $isTa, $deputy)) {
+            return response()->json([
+                'error' => 'APPROVAL_NOT_FOUND',
+                'message' => 'Approval item not found or outside your branch scope.',
+            ], Response::HTTP_NOT_FOUND);
+        }
+
+        $rule = $this->workflow->resolveRule($tenant->id, $item->subject_type);
+        $managerLimit = $rule !== null
+            ? (float) $rule->manager_limit
+            : ApprovalWorkflowService::DEFAULT_MANAGER_LIMIT;
+
+        return response()->json([
+            'item' => $this->serializeItem(
+                $request,
+                $item,
+                $tenant,
+                $actor,
+                $isTa,
+                $deputy !== null,
+                $managerLimit,
+            ),
+            'subscription_read_only' => $tenant->status === 'SUSPENDED_READ_ONLY',
+            'is_deputy' => $deputy !== null,
+            'trace' => $this->traceService->forApprovalItem($item),
+        ]);
+    }
+
+    private function canViewApprovalItem(
+        ApprovalItem $item,
+        User $actor,
+        bool $isTa,
+        ?\App\Models\DeputyAssignment $deputy,
+    ): bool {
+        if ($isTa || $item->maker_user_id === $actor->id) {
+            return true;
+        }
+
+        if ($item->is_payroll_final) {
+            return $deputy !== null
+                && $deputy->grant_payroll_final
+                && $item->payroll_sub_batch === 'REGULAR';
+        }
+
+        if ($deputy !== null) {
+            return true;
+        }
+
+        return $actor->branch_id === null || $item->branch_id === $actor->branch_id;
     }
 
     public function submit(SubmitApprovalRequest $request): JsonResponse

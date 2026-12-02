@@ -40,10 +40,17 @@ final class JournalController extends Controller
             return $this->respondFailure($auth, $request, $actor, 'journal_entry');
         }
 
+        $validated = $request->validate([
+            'date_from' => ['nullable', 'date_format:Y-m-d'],
+            'date_to' => $request->filled('date_from')
+                ? ['nullable', 'date_format:Y-m-d', 'after_or_equal:date_from']
+                : ['nullable', 'date_format:Y-m-d'],
+        ]);
+
         $branch = $auth['branch'];
         $sourceType = $request->query('source_type') ? strtoupper((string) $request->query('source_type')) : null;
-        $dateFrom = $request->query('date_from') ? (string) $request->query('date_from') : null;
-        $dateTo = $request->query('date_to') ? (string) $request->query('date_to') : null;
+        $dateFrom = isset($validated['date_from']) ? (string) $validated['date_from'] : null;
+        $dateTo = isset($validated['date_to']) ? (string) $validated['date_to'] : null;
 
         $entries = JournalEntry::query()
             ->with(['branch:id,code,name', 'creator:id,full_name', 'lines.account:id,code,name,account_type'])

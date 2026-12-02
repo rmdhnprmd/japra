@@ -23,8 +23,8 @@ class StoreManualJournalRequest extends FormRequest
             'lines' => ['required', 'array', 'min:2'],
             'lines.*.coa_id' => ['required_without:lines.*.coa_code', 'nullable', 'uuid'],
             'lines.*.coa_code' => ['required_without:lines.*.coa_id', 'nullable', 'string', 'max:30'],
-            'lines.*.debit' => ['nullable', 'numeric', 'min:0'],
-            'lines.*.credit' => ['nullable', 'numeric', 'min:0'],
+            'lines.*.debit' => ['nullable', 'numeric', 'min:0', 'max:999999999999'],
+            'lines.*.credit' => ['nullable', 'numeric', 'min:0', 'max:999999999999'],
             'lines.*.memo' => ['nullable', 'string', 'max:255'],
         ];
     }

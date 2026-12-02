@@ -93,4 +93,9 @@ class PurchaseOrder extends Model
     {
         return $this->hasMany(GoodsReceivedNote::class, 'purchase_order_id');
     }
+
+    public function supplierBills(): HasMany
+    {
+        return $this->hasMany(SupplierBill::class, 'purchase_order_id');
+    }
 }

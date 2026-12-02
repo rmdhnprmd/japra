@@ -413,23 +413,32 @@ it('enforces Approval Inbox Primary Read, Tier 1/2 routing, optimistic lock 409,
 
     // 5. Request Changes x 2 -> 2nd resubmit auto-escalates with APPROVAL_RESUBMIT_LIMIT_ESCALATED
     $mediumId = (string) $mediumPo->json('item.id');
-    $this->withHeaders(['Host' => 'app.japra.com'])
+    $reqChanges1 = $this->withHeaders(['Host' => 'app.japra.com'])
         ->postJson("https://app.japra.com/api/approvals/{$mediumId}/request-changes", [
             'version' => 1,
             'decision_notes' => 'Lampirkan penawaran vendor pembanding.',
-        ])
-        ->assertStatus(200)
+        ]);
+    $reqChanges1->assertStatus(200)
         ->assertJsonPath('item.status', 'REQUEST_CHANGES');
 
-    // Purchasing resubmits #1 -> back to Tier 1 PENDING
+    // Purchasing resubmits #1 -> stale version is rejected (409 APPROVAL_STATE_CONFLICT), current version succeeds
     $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/auth/logout')->assertStatus(200);
     $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/auth/login/email', [
         'email' => 'po.alpha@ptalpha.co.id',
         'password' => $poTempPass,
     ])->assertStatus(200);
 
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson("https://app.japra.com/api/approvals/{$mediumId}/resubmit", [
+            'version' => 1,
+            'resubmit_notes' => 'Stale version attempt.',
+        ])
+        ->assertStatus(409)
+        ->assertJsonPath('error', 'APPROVAL_STATE_CONFLICT');
+
     $resub1 = $this->withHeaders(['Host' => 'app.japra.com'])
         ->postJson("https://app.japra.com/api/approvals/{$mediumId}/resubmit", [
+            'version' => (int) $reqChanges1->json('item.version'),
             'resubmit_notes' => 'Sudah melampirkan 2 penawaran.',
         ]);
     $resub1->assertStatus(200)
@@ -443,12 +452,12 @@ it('enforces Approval Inbox Primary Read, Tier 1/2 routing, optimistic lock 409,
         'password' => $bmTempPass,
     ])->assertStatus(200);
 
-    $this->withHeaders(['Host' => 'app.japra.com'])
+    $reqChanges2 = $this->withHeaders(['Host' => 'app.japra.com'])
         ->postJson("https://app.japra.com/api/approvals/{$mediumId}/request-changes", [
             'version' => (int) $resub1->json('item.version'),
             'decision_notes' => 'Masih perlu revisi termin pembayaran.',
-        ])
-        ->assertStatus(200);
+        ]);
+    $reqChanges2->assertStatus(200);
 
     // Purchasing resubmits #2 -> auto-escalated to Tier 2 TA with APPROVAL_RESUBMIT_LIMIT_ESCALATED!
     $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/auth/logout')->assertStatus(200);
@@ -459,6 +468,7 @@ it('enforces Approval Inbox Primary Read, Tier 1/2 routing, optimistic lock 409,
 
     $this->withHeaders(['Host' => 'app.japra.com'])
         ->postJson("https://app.japra.com/api/approvals/{$mediumId}/resubmit", [
+            'version' => (int) $reqChanges2->json('item.version'),
             'resubmit_notes' => 'Termin sudah diubah menjadi NET 30.',
         ])
         ->assertStatus(200)
@@ -736,4 +746,623 @@ it('serves Activity Log keyset pagination, #[StreamedRoute] CSV export with Basi
         ->getJson("https://app.japra.com/api/dashboard/summary?branch_id={$unassignedBranchId}")
         ->assertStatus(403)
         ->assertJsonPath('rule_code', 'BRANCH_CONTEXT_MISMATCH');
+});
+
+it('blocks branchless non-TA members from submitting approvals for arbitrary branches and requires a branch when assigning branch roles to a branchless member', function (): void {
+    $ctx = bootstrapSprint2BTenant($this, 'ta.branchless@ptgamma.co.id', 'PT Gamma Niaga', 'BUSINESS', 'PT', 'STRICT');
+
+    $rolesResp = $this->withHeaders(['Host' => 'app.japra.com'])->getJson('https://app.japra.com/api/workspace/roles');
+    $purchasingRoleId = collect($rolesResp->json('roles'))->firstWhere('code', 'PURCHASING')['id'];
+
+    $poCreate = $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/workspace/members', [
+        'full_name' => 'Purchasing Gamma',
+        'branch_id' => $ctx['branch_id'],
+        'credential_method' => 'EMAIL',
+        'email' => 'po.gamma@ptgamma.co.id',
+        'password' => 'PoGamma#2026',
+        'role_ids' => [$purchasingRoleId],
+    ]);
+    $poCreate->assertStatus(201);
+    $poId = (string) $poCreate->json('member.id');
+
+    // Simulate a non-TA account that lost its branch assignment (e.g. legacy data / demoted Co-Admin).
+    DB::connection('pgsql_super_admin')->table('users')->where('id', $poId)->update(['branch_id' => null]);
+
+    // 1 Account = 1 Branch: assigning branch roles to a branchless member requires a branch.
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->patchJson("https://app.japra.com/api/workspace/members/{$poId}", [
+            'role_ids' => [$purchasingRoleId],
+        ])
+        ->assertStatus(422)
+        ->assertJsonPath('code', 'BRANCH_ASSIGNMENT_REQUIRED');
+
+    expect(DB::connection('pgsql_super_admin')->table('users')->where('id', $poId)->value('branch_id'))->toBeNull();
+
+    // Assigning the branch together with the roles restores a branchless member's scope.
+    $po2Create = $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/workspace/members', [
+        'full_name' => 'Purchasing Gamma Dua',
+        'branch_id' => $ctx['branch_id'],
+        'credential_method' => 'EMAIL',
+        'email' => 'po2.gamma@ptgamma.co.id',
+        'password' => 'PoGamma#2026',
+        'role_ids' => [$purchasingRoleId],
+    ]);
+    $po2Create->assertStatus(201);
+    $po2Id = (string) $po2Create->json('member.id');
+    DB::connection('pgsql_super_admin')->table('users')->where('id', $po2Id)->update(['branch_id' => null]);
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->patchJson("https://app.japra.com/api/workspace/members/{$po2Id}", [
+            'role_ids' => [$purchasingRoleId],
+            'branch_id' => $ctx['branch_id'],
+        ])
+        ->assertStatus(200);
+
+    expect(DB::connection('pgsql_super_admin')->table('users')->where('id', $po2Id)->value('branch_id'))->toBe($ctx['branch_id']);
+
+    // Log in as the branchless Purchasing user: submitting for any branch must be blocked.
+    $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/auth/logout')->assertStatus(200);
+    $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/auth/login/email', [
+        'email' => 'po.gamma@ptgamma.co.id',
+        'password' => 'PoGamma#2026',
+    ])->assertStatus(200);
+
+    foreach ([['branch_id' => $ctx['branch_id']], []] as $branchInput) {
+        $this->withHeaders(['Host' => 'app.japra.com'])
+            ->postJson('https://app.japra.com/api/approvals/submit', [
+                ...$branchInput,
+                'subject_type' => 'PURCHASE_ORDER',
+                'subject_reference' => 'PO-BRANCHLESS-'.count($branchInput),
+                'subject_summary' => 'Branchless maker draft',
+                'amount' => 500000,
+            ])
+            ->assertStatus(403)
+            ->assertJsonPath('rule_code', 'BRANCH_CONTEXT_MISMATCH');
+    }
+
+    expect(DB::connection('pgsql_super_admin')->table('approval_items')->where('tenant_id', $ctx['tenant_id'])->count())->toBe(0);
+});
+
+it('scopes TA inbox tab counts by branch_id, keeps My Submissions active-only, and blocks duplicate AP_SETTLEMENT requests', function (): void {
+    $ctx = bootstrapSprint2BTenant($this, 'ta.scope@ptdelta.co.id', 'PT Delta Scope', 'BUSINESS', 'PT', 'STRICT');
+
+    $rolesResp = $this->withHeaders(['Host' => 'app.japra.com'])->getJson('https://app.japra.com/api/workspace/roles');
+    $purchasingRoleId = collect($rolesResp->json('roles'))->firstWhere('code', 'PURCHASING')['id'];
+    $bmRoleId = collect($rolesResp->json('roles'))->firstWhere('code', 'BRANCH_MANAGER')['id'];
+    $accountantRoleId = collect($rolesResp->json('roles'))->firstWhere('code', 'ACCOUNTANT')['id'];
+
+    $otherBranchId = Uuid::v7()->toRfc4122();
+    DB::connection('pgsql_super_admin')->table('branches')->insert([
+        'id' => $otherBranchId,
+        'tenant_id' => $ctx['tenant_id'],
+        'business_unit_id' => $ctx['unit_id'],
+        'code' => 'SUB-02',
+        'name' => 'Cabang Kedua',
+        'timezone' => 'Asia/Jakarta',
+        'status' => 'ACTIVE',
+    ]);
+
+    $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/workspace/members', [
+        'full_name' => 'Purchasing Delta',
+        'branch_id' => $ctx['branch_id'],
+        'credential_method' => 'EMAIL',
+        'email' => 'po.delta@ptdelta.co.id',
+        'password' => 'PoDelta#2026',
+        'role_ids' => [$purchasingRoleId],
+    ])->assertStatus(201);
+
+    $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/workspace/members', [
+        'full_name' => 'BM Delta',
+        'branch_id' => $ctx['branch_id'],
+        'credential_method' => 'EMAIL',
+        'email' => 'bm.delta@ptdelta.co.id',
+        'password' => 'BmDelta#2026',
+        'role_ids' => [$bmRoleId],
+    ])->assertStatus(201);
+
+    $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/workspace/members', [
+        'full_name' => 'Accountant Delta',
+        'branch_id' => $ctx['branch_id'],
+        'credential_method' => 'EMAIL',
+        'email' => 'acc.delta@ptdelta.co.id',
+        'password' => 'AccDelta#2026',
+        'role_ids' => [$accountantRoleId],
+    ])->assertStatus(201);
+
+    // Purchasing submits 2 Tier-1 items and 1 Tier-2 item in HQ-01
+    $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/auth/logout')->assertStatus(200);
+    $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/auth/login/email', [
+        'email' => 'po.delta@ptdelta.co.id',
+        'password' => 'PoDelta#2026',
+    ])->assertStatus(200);
+
+    $approveMe = $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/approvals/submit', [
+        'subject_type' => 'PURCHASE_ORDER',
+        'subject_reference' => 'PO-DELTA-DONE',
+        'subject_summary' => 'Completed PO',
+        'amount' => 300000,
+    ])->assertStatus(201);
+
+    $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/approvals/submit', [
+        'subject_type' => 'PURCHASE_ORDER',
+        'subject_reference' => 'PO-DELTA-OPEN',
+        'subject_summary' => 'Open Tier 1 PO',
+        'amount' => 450000,
+    ])->assertStatus(201);
+
+    $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/approvals/submit', [
+        'subject_type' => 'PURCHASE_ORDER',
+        'subject_reference' => 'PO-DELTA-ESC',
+        'subject_summary' => 'Escalated Tier 2 PO',
+        'amount' => 15000000,
+    ])->assertStatus(201);
+
+    // BM approves PO-DELTA-DONE so PUR now has 1 finalized + 2 active submissions
+    $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/auth/logout')->assertStatus(200);
+    $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/auth/login/email', [
+        'email' => 'bm.delta@ptdelta.co.id',
+        'password' => 'BmDelta#2026',
+    ])->assertStatus(200);
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/approvals/'.$approveMe->json('item.id').'/approve', ['version' => 1])
+        ->assertStatus(200);
+
+    // O-06 BE: Purchasing My Submissions list must match active badge count (2), leaving approved item in History
+    $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/auth/logout')->assertStatus(200);
+    $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/auth/login/email', [
+        'email' => 'po.delta@ptdelta.co.id',
+        'password' => 'PoDelta#2026',
+    ])->assertStatus(200);
+
+    $mySubs = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/approvals?tab=my_submissions')
+        ->assertStatus(200);
+    expect($mySubs->json('counts.my_submissions'))->toBe(2);
+    expect($mySubs->json('items'))->toHaveCount(2);
+    expect(collect($mySubs->json('items'))->pluck('subject_reference')->all())
+        ->not->toContain('PO-DELTA-DONE');
+
+    // O-07: TA switching branch_id to SUB-02 must zero out branch-scoped badges while keeping needs_my_decision tenant-wide
+    $totp = app(\App\Services\Auth\TotpService::class);
+    $taSecret = $totp->generateSecret();
+    DB::connection('pgsql_super_admin')->table('users')
+        ->where('id', $ctx['user_id'])
+        ->update(['is_mfa_enabled' => true, 'mfa_secret' => $taSecret]);
+
+    $loginTa = function () use ($totp, $taSecret): void {
+        $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/auth/logout')->assertStatus(200);
+        $res = $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/auth/login/email', [
+            'email' => 'ta.scope@ptdelta.co.id',
+            'password' => 'StrongPass#2026',
+        ]);
+        $res->assertStatus(200);
+        if ($res->json('status') === 'mfa_required') {
+            $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/auth/mfa/verify', [
+                'code' => $totp->generateCode($taSecret),
+            ])->assertStatus(200);
+        }
+    };
+
+    $loginTa();
+
+    $taHq = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson("https://app.japra.com/api/approvals?tab=pending&branch_id={$ctx['branch_id']}")
+        ->assertStatus(200);
+    expect($taHq->json('counts.pending'))->toBe(1);
+    expect($taHq->json('counts.escalated'))->toBe(1);
+    expect($taHq->json('counts.needs_my_decision'))->toBe(1);
+
+    $taSub = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson("https://app.japra.com/api/approvals?tab=pending&branch_id={$otherBranchId}")
+        ->assertStatus(200);
+    expect($taSub->json('counts.pending'))->toBe(0);
+    expect($taSub->json('counts.escalated'))->toBe(0);
+    expect($taSub->json('counts.needs_my_decision'))->toBe(1);
+    expect($taSub->json('items'))->toHaveCount(0);
+
+    // O-09: Guard PayApAction::requestSettlement() against duplicate active/open AP_SETTLEMENT requests
+    $supplierId = Uuid::v7()->toRfc4122();
+    DB::connection('pgsql_super_admin')->table('suppliers')->insert([
+        'id' => $supplierId,
+        'tenant_id' => $ctx['tenant_id'],
+        'code' => 'SUP-DELTA-01',
+        'name' => 'PT Pemasok Delta',
+        'payment_terms_days' => 30,
+        'is_sample_data' => false,
+    ]);
+
+    $billId = Uuid::v7()->toRfc4122();
+    DB::connection('pgsql_super_admin')->table('supplier_bills')->insert([
+        'id' => $billId,
+        'tenant_id' => $ctx['tenant_id'],
+        'branch_id' => $ctx['branch_id'],
+        'supplier_id' => $supplierId,
+        'bill_number' => 'BILL-DELTA-01',
+        'vendor_invoice_no' => 'V-DELTA-01',
+        'status' => 'APPROVED',
+        'total_amount' => 1655000,
+        'paid_amount' => 0,
+        'due_date' => now()->addDays(7)->toDateString(),
+        'created_by' => $ctx['user_id'],
+        'is_sample_data' => false,
+    ]);
+
+    $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/auth/logout')->assertStatus(200);
+    $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/auth/login/email', [
+        'email' => 'acc.delta@ptdelta.co.id',
+        'password' => 'AccDelta#2026',
+    ])->assertStatus(200);
+
+    $firstSettle = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson("https://app.japra.com/api/finance/ap/{$billId}/request-settlement", ['amount' => 1655000])
+        ->assertStatus(200)
+        ->assertJsonPath('status', 'ESCALATED');
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson("https://app.japra.com/api/finance/ap/{$billId}/request-settlement", ['amount' => 1655000])
+        ->assertStatus(409)
+        ->assertJsonPath('error', 'SETTLEMENT_ALREADY_PENDING');
+
+    expect(
+        DB::connection('pgsql_super_admin')->table('approval_items')
+            ->where('tenant_id', $ctx['tenant_id'])
+            ->where('subject_type', 'AP_SETTLEMENT')
+            ->where('subject_id', $billId)
+            ->count()
+    )->toBe(1);
+
+    // After TA rejects the open settlement item, a fresh settlement request is allowed again
+    $loginTa();
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/approvals/'.$firstSettle->json('approval_item_id').'/reject', [
+            'version' => 1,
+            'decision_notes' => 'Perlu verifikasi ulang nominal.',
+        ])->assertStatus(200);
+
+    $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/auth/logout')->assertStatus(200);
+    $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/auth/login/email', [
+        'email' => 'acc.delta@ptdelta.co.id',
+        'password' => 'AccDelta#2026',
+    ])->assertStatus(200);
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson("https://app.japra.com/api/finance/ap/{$billId}/request-settlement", ['amount' => 1655000])
+        ->assertStatus(200);
+});
+
+it('requires version optimistic lock on resubmit and restricts bulk_eligible by status, tier authority, and SoD', function (): void {
+    $taEmail = 'ta.epsilon@ptepsilon.co.id';
+    $ctx = bootstrapSprint2BTenant($this, $taEmail, 'PT Epsilon Niaga', 'BUSINESS', 'PT', 'STRICT');
+    $branchId = $ctx['branch_id'];
+    $totp = app(\App\Services\Auth\TotpService::class);
+    $secret = $totp->generateSecret();
+
+    DB::connection('pgsql_super_admin')->table('users')
+        ->where('id', $ctx['user_id'])
+        ->update(['is_mfa_enabled' => true, 'mfa_secret' => $secret]);
+
+    $rolesResp = $this->withHeaders(['Host' => 'app.japra.com'])->getJson('https://app.japra.com/api/workspace/roles');
+    $bmRoleId = collect($rolesResp->json('roles'))->firstWhere('code', 'BRANCH_MANAGER')['id'];
+    $staffRoleId = collect($rolesResp->json('roles'))->firstWhere('code', 'PURCHASING')['id'];
+
+    $bmEmail = 'bm.epsilon@ptepsilon.co.id';
+    $bmTempPass = 'BmEps#2026';
+    $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/workspace/members', [
+        'full_name' => 'BM Epsilon',
+        'branch_id' => $branchId,
+        'credential_method' => 'EMAIL',
+        'email' => $bmEmail,
+        'password' => $bmTempPass,
+        'role_ids' => [$bmRoleId],
+    ])->assertStatus(201);
+
+    $staffEmail = 'po.epsilon@ptepsilon.co.id';
+    $staffTempPass = 'PoEps#2026';
+    $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/workspace/members', [
+        'full_name' => 'Purchasing Epsilon',
+        'branch_id' => $branchId,
+        'credential_method' => 'EMAIL',
+        'email' => $staffEmail,
+        'password' => $staffTempPass,
+        'role_ids' => [$staffRoleId],
+    ])->assertStatus(201);
+
+    $loginTa = function () use ($taEmail, $totp, $secret): void {
+        $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/auth/logout')->assertStatus(200);
+        $res = $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/auth/login/email', [
+            'email' => $taEmail,
+            'password' => 'StrongPass#2026',
+        ])->assertStatus(200);
+        if ($res->json('status') === 'mfa_required') {
+            $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/auth/mfa/verify', [
+                'code' => $totp->generateCode($secret),
+            ])->assertStatus(200);
+        }
+    };
+
+    $loginUser = function (string $email, string $password): void {
+        $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/auth/logout');
+        $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/auth/login/email', [
+            'email' => $email,
+            'password' => $password,
+        ])->assertStatus(200);
+    };
+
+    // Staff creates 2 small POs (<= 10% of 10M): one to approve, one to escalate via 2x resubmit
+    $loginUser($staffEmail, $staffTempPass);
+    $smallApprovedRes = $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/approvals/submit', [
+        'branch_id' => $branchId,
+        'subject_type' => 'PURCHASE_ORDER',
+        'subject_reference' => 'PO-EPS-001',
+        'subject_summary' => 'ATK Bulanan',
+        'amount' => 450000,
+    ])->assertStatus(201);
+    $smallApprovedId = (string) $smallApprovedRes->json('item.id');
+
+    $smallEscalatedRes = $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/approvals/submit', [
+        'branch_id' => $branchId,
+        'subject_type' => 'PURCHASE_ORDER',
+        'subject_reference' => 'PO-EPS-002',
+        'subject_summary' => 'Toner Printer',
+        'amount' => 600000,
+    ])->assertStatus(201);
+    $smallEscalatedId = (string) $smallEscalatedRes->json('item.id');
+
+    // Non-approver maker viewing own PENDING item cannot bulk approve (authority guard)
+    $staffSubmissions = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/approvals?tab=my_submissions')
+        ->assertStatus(200);
+    $staffRow = collect($staffSubmissions->json('items'))->firstWhere('id', $smallApprovedId);
+    expect($staffRow['bulk_eligible'])->toBeFalse();
+    expect($staffRow['bulk_ineligible_reason'])->toBe('Your role does not have approval authority.');
+
+    // Resubmit missing version fails 422, then escalate PO-EPS-002 via 2 cycles of request-changes + resubmit
+    $loginUser($bmEmail, $bmTempPass);
+    $rc1 = $this->withHeaders(['Host' => 'app.japra.com'])->postJson("https://app.japra.com/api/approvals/{$smallEscalatedId}/request-changes", [
+        'version' => 1,
+        'decision_notes' => 'Revise quantity.',
+    ])->assertStatus(200);
+
+    $loginUser($staffEmail, $staffTempPass);
+    $this->withHeaders(['Host' => 'app.japra.com'])->postJson("https://app.japra.com/api/approvals/{$smallEscalatedId}/resubmit", [
+        'resubmit_notes' => 'Missing version should fail validation.',
+    ])->assertStatus(422);
+
+    $resub1 = $this->withHeaders(['Host' => 'app.japra.com'])->postJson("https://app.japra.com/api/approvals/{$smallEscalatedId}/resubmit", [
+        'version' => (int) $rc1->json('item.version'),
+        'resubmit_notes' => 'Revised #1.',
+    ])->assertStatus(200);
+
+    $loginUser($bmEmail, $bmTempPass);
+    $rc2 = $this->withHeaders(['Host' => 'app.japra.com'])->postJson("https://app.japra.com/api/approvals/{$smallEscalatedId}/request-changes", [
+        'version' => (int) $resub1->json('item.version'),
+        'decision_notes' => 'Confirm unit price.',
+    ])->assertStatus(200);
+
+    $loginUser($staffEmail, $staffTempPass);
+    $this->withHeaders(['Host' => 'app.japra.com'])->postJson("https://app.japra.com/api/approvals/{$smallEscalatedId}/resubmit", [
+        'version' => (int) $rc2->json('item.version'),
+        'resubmit_notes' => 'Revised #2 -> auto escalates.',
+    ])->assertStatus(200)
+        ->assertJsonPath('item.tier_level', 2)
+        ->assertJsonPath('item.status', 'ESCALATED');
+
+    // BM approves PO-EPS-001 (so it becomes APPROVED in History), while PO-EPS-002 is ESCALATED Tier 2
+    $loginUser($bmEmail, $bmTempPass);
+    $bmPending = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/approvals?tab=pending')
+        ->assertStatus(200);
+    $bmPendingRow = collect($bmPending->json('items'))->firstWhere('id', $smallApprovedId);
+    expect($bmPendingRow['bulk_eligible'])->toBeTrue();
+    expect($bmPendingRow['bulk_ineligible_reason'])->toBeNull();
+
+    // BM cannot bulk approve Tier 2 ESCALATED item even when amount <= 10% limit
+    $bmEscalated = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/approvals?tab=escalated')
+        ->assertStatus(200);
+    $bmEscalatedRow = collect($bmEscalated->json('items'))->firstWhere('id', $smallEscalatedId);
+    expect($bmEscalatedRow)->not->toBeNull();
+    expect($bmEscalatedRow['bulk_eligible'])->toBeFalse();
+    expect($bmEscalatedRow['bulk_ineligible_reason'])->toBe('Escalated Tier 2 items require Tenant Admin or Deputy authority.');
+
+    $this->withHeaders(['Host' => 'app.japra.com'])->postJson("https://app.japra.com/api/approvals/{$smallApprovedId}/approve", [
+        'version' => 1,
+        'decision_notes' => 'Approved within limit.',
+    ])->assertStatus(200);
+
+    $loginTa();
+
+    $taHistory = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/approvals?tab=history')
+        ->assertStatus(200);
+    $approvedItem = collect($taHistory->json('items'))->firstWhere('id', $smallApprovedId);
+    expect($approvedItem)->not->toBeNull();
+    expect($approvedItem['bulk_eligible'])->toBeFalse();
+    expect($approvedItem['bulk_ineligible_reason'])->toContain('APPROVED');
+
+    $taEscalated = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/approvals?tab=escalated')
+        ->assertStatus(200);
+    $escalatedForTa = collect($taEscalated->json('items'))->firstWhere('id', $smallEscalatedId);
+    expect($escalatedForTa)->not->toBeNull();
+    expect($escalatedForTa['bulk_eligible'])->toBeTrue();
+    expect($escalatedForTa['bulk_ineligible_reason'])->toBeNull();
+
+    // Switch tenant to LIGHT so TA can submit PO-EPS-003 and only SoD self-maker blocks bulk eligibility
+    DB::connection('pgsql_super_admin')->table('tenants')
+        ->where('id', $ctx['tenant_id'])
+        ->update(['sod_profile' => 'LIGHT', 'single_owner_override_enabled' => false]);
+
+    $taSelfRes = $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/approvals/submit', [
+        'branch_id' => $branchId,
+        'subject_type' => 'PURCHASE_ORDER',
+        'subject_reference' => 'PO-EPS-003',
+        'subject_summary' => 'TA Self PO',
+        'amount' => 300000,
+    ])->assertStatus(201);
+    $taSelfId = (string) $taSelfRes->json('item.id');
+
+    $taMySubs = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/approvals?tab=my_submissions')
+        ->assertStatus(200);
+    $selfForTa = collect($taMySubs->json('items'))->firstWhere('id', $taSelfId);
+    expect($selfForTa)->not->toBeNull();
+    expect($selfForTa['bulk_eligible'])->toBeFalse();
+    expect($selfForTa['bulk_ineligible_reason'])->toBe('Maker cannot bulk-approve own transaction.');
+});
+
+it('resolves subject_details for AP_SETTLEMENT, SALES_ORDER, MANUAL_JOURNAL, ad-hoc submissions, and legacy SUPPLIER_BANK_CHANGE fallback', function (): void {
+    $taEmail = 'ta.zeta@ptzeta.co.id';
+    $ctx = bootstrapSprint2BTenant($this, $taEmail, 'PT Zeta Mandiri', 'BUSINESS', 'PT', 'LIGHT');
+    $branchId = $ctx['branch_id'];
+    $tenantId = $ctx['tenant_id'];
+    $userId = $ctx['user_id'];
+
+    $supplierId = Uuid::v7()->toRfc4122();
+    DB::connection('pgsql_super_admin')->table('suppliers')->insert([
+        'id' => $supplierId,
+        'tenant_id' => $tenantId,
+        'code' => 'SUP-ZETA-01',
+        'name' => 'PT Pemasok Zeta',
+        'payment_terms_days' => 30,
+        'bank_code' => 'MANDIRI',
+        'bank_account_number' => '8880077777',
+        'bank_account_holder' => 'PT Pemasok Zeta',
+        'bank_change_status' => 'NONE',
+        'is_sample_data' => false,
+    ]);
+
+    $billId = Uuid::v7()->toRfc4122();
+    DB::connection('pgsql_super_admin')->table('supplier_bills')->insert([
+        'id' => $billId,
+        'tenant_id' => $tenantId,
+        'branch_id' => $branchId,
+        'supplier_id' => $supplierId,
+        'bill_number' => 'BILL-ZETA-01',
+        'vendor_invoice_no' => 'V-ZETA-01',
+        'status' => 'APPROVED',
+        'total_amount' => 1500000,
+        'paid_amount' => 250000,
+        'due_date' => '2026-12-31',
+        'created_by' => $userId,
+        'is_sample_data' => false,
+    ]);
+
+    $customerId = Uuid::v7()->toRfc4122();
+    DB::connection('pgsql_super_admin')->table('customers')->insert([
+        'id' => $customerId,
+        'tenant_id' => $tenantId,
+        'code' => 'CUST-ZETA-01',
+        'name' => 'PT Pelanggan Zeta',
+        'payment_terms_days' => 14,
+        'credit_limit' => 50000000,
+        'is_sample_data' => false,
+    ]);
+
+    $soId = Uuid::v7()->toRfc4122();
+    DB::connection('pgsql_super_admin')->table('sales_orders')->insert([
+        'id' => $soId,
+        'tenant_id' => $tenantId,
+        'branch_id' => $branchId,
+        'customer_id' => $customerId,
+        'so_number' => 'SO-ZETA-01',
+        'status' => 'PENDING_APPROVAL',
+        'payment_terms_type' => 'CREDIT',
+        'discount_amount' => 50000,
+        'has_special_discount' => true,
+        'total_amount' => 945000,
+        'notes' => 'Prioritize delivery',
+        'created_by' => $userId,
+        'is_sample_data' => false,
+    ]);
+
+    $coaId = Uuid::v7()->toRfc4122();
+    DB::connection('pgsql_super_admin')->table('chart_of_accounts')->insert([
+        'id' => $coaId,
+        'tenant_id' => $tenantId,
+        'branch_id' => $branchId,
+        'code' => '6100-ZETA',
+        'name' => 'Beban Operasional Zeta',
+        'account_type' => 'EXPENSE',
+        'is_interbranch_clearing' => false,
+        'is_system_account' => false,
+    ]);
+
+    $settleItemId = Uuid::v7()->toRfc4122();
+    $soItemId = Uuid::v7()->toRfc4122();
+    $mjItemId = Uuid::v7()->toRfc4122();
+    $adhocItemId = Uuid::v7()->toRfc4122();
+    $legacyBankItemId = Uuid::v7()->toRfc4122();
+
+    $insertItem = static function (string $id, string $type, string $subjectId, string $ref, string $summary, float $amount, string $status, ?array $payload) use ($tenantId, $branchId, $userId): void {
+        DB::connection('pgsql_super_admin')->table('approval_items')->insert([
+            'id' => $id,
+            'tenant_id' => $tenantId,
+            'branch_id' => $branchId,
+            'subject_type' => $type,
+            'subject_id' => $subjectId,
+            'subject_reference' => $ref,
+            'subject_summary' => $summary,
+            'maker_user_id' => $userId,
+            'amount' => $amount,
+            'tier_level' => 1,
+            'status' => $status,
+            'rule_code' => 'STANDARD',
+            'resubmit_count' => 0,
+            'version' => 1,
+            'sla_due_at' => now()->addDay(),
+            'action_payload' => $payload !== null ? json_encode($payload) : null,
+            'timeline' => json_encode([]),
+            'is_sample_data' => false,
+        ]);
+    };
+
+    $insertItem($settleItemId, 'AP_SETTLEMENT', $billId, 'BILL-ZETA-01', 'Settle BILL-ZETA-01', 1250000, 'PENDING', ['amount' => 1250000]);
+    $insertItem($soItemId, 'SO', $soId, 'SO-ZETA-01', 'Sales Order SO-ZETA-01', 945000, 'PENDING', null);
+    $insertItem($mjItemId, 'MANUAL_JOURNAL', Uuid::v7()->toRfc4122(), 'MJ-20261130', 'Accrual adjustment', 500000, 'PENDING', [
+        'posting_date' => '2026-11-30',
+        'description' => 'Monthly accrual adjustment',
+        'lines' => [
+            ['coa_id' => $coaId, 'coa_code' => '6100-ZETA', 'debit' => 500000, 'credit' => 0, 'memo' => 'Ops cost'],
+            ['coa_id' => null, 'coa_code' => '2100', 'debit' => 0, 'credit' => 500000, 'memo' => 'Accrued payable'],
+        ],
+    ]);
+    $insertItem($adhocItemId, 'PURCHASE_ORDER', Uuid::v7()->toRfc4122(), 'PO-ADHOC-01', 'Ad-hoc purchase approval', 350000, 'PENDING', null);
+    $insertItem($legacyBankItemId, 'SUPPLIER_BANK_CHANGE', $supplierId, 'SUP-ZETA-01', 'Legacy bank switch to BCA', 0, 'APPROVED', null);
+
+    $pendingRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/approvals?tab=pending')
+        ->assertStatus(200);
+
+    $pendingById = collect($pendingRes->json('items'))->keyBy('id');
+    expect($pendingById[$settleItemId]['subject_details']['kind'])->toBe('AP_SETTLEMENT');
+    expect((float) $pendingById[$settleItemId]['subject_details']['bill_total_amount'])->toBe(1500000.0);
+    expect((float) $pendingById[$settleItemId]['subject_details']['requested_settlement_amount'])->toBe(1250000.0);
+    expect((float) $pendingById[$settleItemId]['subject_details']['remaining_after_settlement'])->toBe(0.0);
+
+    expect($pendingById[$soItemId]['subject_details']['kind'])->toBe('SALES_ORDER');
+    expect($pendingById[$soItemId]['subject_details']['so_number'])->toBe('SO-ZETA-01');
+    expect($pendingById[$soItemId]['subject_details']['customer_name'])->toBe('PT Pelanggan Zeta');
+    expect($pendingById[$soItemId]['subject_details']['payment_terms_type'])->toBe('CREDIT');
+
+    expect($pendingById[$mjItemId]['subject_details']['kind'])->toBe('MANUAL_JOURNAL');
+    expect($pendingById[$mjItemId]['subject_details']['posting_date'])->toBe('2026-11-30');
+    expect((float) $pendingById[$mjItemId]['subject_details']['total_debit'])->toBe(500000.0);
+    expect($pendingById[$mjItemId]['subject_details']['lines'][0]['coa_name'])->toBe('Beban Operasional Zeta');
+
+    expect($pendingById[$adhocItemId]['subject_details']['kind'])->toBe('GENERIC');
+    expect($pendingById[$adhocItemId]['subject_details']['subject_type'])->toBe('PURCHASE_ORDER');
+    expect($pendingById[$adhocItemId]['subject_details']['subject_reference'])->toBe('PO-ADHOC-01');
+
+    $historyRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/approvals?tab=history')
+        ->assertStatus(200);
+    $legacyBank = collect($historyRes->json('items'))->firstWhere('id', $legacyBankItemId);
+    expect($legacyBank)->not->toBeNull();
+    expect($legacyBank['subject_details']['kind'])->toBe('SUPPLIER_BANK_CHANGE');
+    expect($legacyBank['subject_details']['proposed_bank'])->toBeNull();
+    expect($legacyBank['subject_details']['proposed_bank_missing'])->toBeTrue();
+    expect($legacyBank['subject_details']['previous_bank']['bank_code'])->toBe('MANDIRI');
 });

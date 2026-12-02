@@ -110,6 +110,10 @@ final class FinanceApprovalOutcomeHandler
             return true;
         }
 
+        if ($bill->status !== 'PENDING_VERIFICATION') {
+            throw new \InvalidArgumentException("Supplier Bill {$bill->bill_number} is no longer PENDING_VERIFICATION (current: {$bill->status}).");
+        }
+
         if ($outcome === 'APPROVED') {
             $match = $this->apRouting->evaluateThreeWayMatch($bill);
             if (! $match['matched']) {
@@ -264,10 +268,14 @@ final class FinanceApprovalOutcomeHandler
         if ($outcome === 'APPROVED') {
             $this->container->make(ManageCashBankAndReconciliationAction::class)->applyApprovedAdjustment($item, $actor);
         } elseif (in_array($outcome, ['REJECTED', 'REQUEST_CHANGES'], true)) {
-            BankReconciliation::query()
+            $rec = BankReconciliation::query()
                 ->where('tenant_id', $item->tenant_id)
-                ->where('id', $item->subject_id)
-                ->update(['status' => 'DRAFT']);
+                ->lockForUpdate()
+                ->find($item->subject_id);
+
+            if ($rec instanceof BankReconciliation && $rec->status === 'PENDING_APPROVAL') {
+                $rec->forceFill(['status' => 'IN_PROGRESS'])->save();
+            }
         }
 
         return true;

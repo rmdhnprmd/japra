@@ -21,7 +21,7 @@ final class UpdateProductCategoryRequest extends FormRequest
         return [
             'name' => ['sometimes', 'string', 'max:80'],
             'slug' => ['sometimes', 'nullable', 'string', 'max:100'],
-            'icon_key' => ['sometimes', 'string', Rule::in(ProductCategory::ICON_KEYS)],
+            'icon_key' => ['sometimes', 'nullable', 'string', Rule::in(ProductCategory::ICON_KEYS)],
             'sort_order' => ['sometimes', 'integer', 'min:0', 'max:9999'],
         ];
     }

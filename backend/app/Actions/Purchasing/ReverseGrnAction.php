@@ -64,43 +64,78 @@ final class ReverseGrnAction
             ];
         }
 
-        if ($grn->status !== 'POSTED') {
-            return [
-                'ok' => false,
-                'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
-                'error' => 'GRN_NOT_REVERSABLE',
-                'message' => "Only POSTED GRNs can be reversed (current status: {$grn->status}).",
-            ];
-        }
-
-        $grn->load(['purchaseOrder.lines', 'lines.purchaseOrderLine', 'lines.product']);
-        $po = $grn->purchaseOrder;
-        if (! $po instanceof PurchaseOrder) {
-            return [
-                'ok' => false,
-                'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
-                'error' => 'PO_NOT_FOUND',
-                'message' => 'Parent Purchase Order for this GRN could not be found.',
-            ];
-        }
-
-        $billGuard = $this->guardAgainstActiveBills($tenant->id, $po, $grn);
-        if ($billGuard !== null) {
-            return $billGuard;
-        }
-
         $cleanReason = trim($reason);
-        $reversalJournalNumber = null;
 
         try {
-            $reversedGrn = DB::transaction(function () use ($tenant, $branch, $actor, $grn, $po, $cleanReason, $ipAddress, &$reversalJournalNumber): GoodsReceivedNote {
-                foreach ($grn->lines as $line) {
+            return DB::transaction(function () use ($tenant, $branch, $actor, $grn, $cleanReason, $ipAddress): array {
+                $lockedGrn = GoodsReceivedNote::query()
+                    ->where('tenant_id', $tenant->id)
+                    ->lockForUpdate()
+                    ->find($grn->id);
+
+                if (! $lockedGrn instanceof GoodsReceivedNote) {
+                    return [
+                        'ok' => false,
+                        'status' => Response::HTTP_NOT_FOUND,
+                        'error' => 'GRN_NOT_FOUND',
+                        'message' => 'Goods Received Note not found.',
+                    ];
+                }
+
+                if ($lockedGrn->branch_id !== $branch->id) {
+                    return [
+                        'ok' => false,
+                        'status' => Response::HTTP_FORBIDDEN,
+                        'block' => $this->sodEngine->branchContextMismatch($branch->id, $lockedGrn->branch_id),
+                    ];
+                }
+
+                if ($lockedGrn->status !== 'POSTED') {
+                    return [
+                        'ok' => false,
+                        'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                        'error' => 'GRN_NOT_REVERSABLE',
+                        'message' => "Only POSTED GRNs can be reversed (current status: {$lockedGrn->status}).",
+                    ];
+                }
+
+                $lockedPo = PurchaseOrder::query()
+                    ->where('tenant_id', $tenant->id)
+                    ->lockForUpdate()
+                    ->find($lockedGrn->purchase_order_id);
+
+                if (! $lockedPo instanceof PurchaseOrder) {
+                    return [
+                        'ok' => false,
+                        'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                        'error' => 'PO_NOT_FOUND',
+                        'message' => 'Parent Purchase Order for this GRN could not be found.',
+                    ];
+                }
+
+                $billGuard = $this->guardAgainstActiveBills($tenant->id, $lockedPo, $lockedGrn);
+                if ($billGuard !== null) {
+                    return $billGuard;
+                }
+
+                /** @var array<string, PurchaseOrderLine> $poLinesById */
+                $poLinesById = PurchaseOrderLine::query()
+                    ->where('tenant_id', $tenant->id)
+                    ->where('purchase_order_id', $lockedPo->id)
+                    ->lockForUpdate()
+                    ->get()
+                    ->keyBy('id')
+                    ->all();
+
+                $lockedGrn->load(['lines.product']);
+
+                foreach ($lockedGrn->lines as $line) {
                     $goodQty = round((float) $line->received_qty, 4);
                     if ($goodQty <= 0.0) {
                         continue;
                     }
 
-                    $poLine = $line->purchaseOrderLine;
+                    $poLine = $poLinesById[$line->purchase_order_line_id] ?? null;
                     if ($poLine instanceof PurchaseOrderLine) {
                         $nextReceived = max(0.0, round((float) $poLine->received_qty - $goodQty, 4));
                         $poLine->forceFill([
@@ -118,16 +153,16 @@ final class ReverseGrnAction
                         outQty: $baseGoodQty,
                         movementType: 'GRN_REVERSAL',
                         referenceType: 'GOODS_RECEIVED_NOTE',
-                        referenceId: $grn->id,
+                        referenceId: $lockedGrn->id,
                         allowNegative: false,
                     );
                 }
 
-                $po->load('lines');
-                $allReceived = $po->lines->every(
+                $lockedPo->load('lines');
+                $allReceived = $lockedPo->lines->every(
                     static fn (PurchaseOrderLine $l): bool => ((float) $l->received_qty + 0.0001) >= (float) $l->ordered_qty,
                 );
-                $anyReceived = $po->lines->some(
+                $anyReceived = $lockedPo->lines->some(
                     static fn (PurchaseOrderLine $l): bool => (float) $l->received_qty > 0.0001,
                 );
 
@@ -135,12 +170,12 @@ final class ReverseGrnAction
                     ? 'FULLY_RECEIVED'
                     : ($anyReceived ? 'PARTIALLY_RECEIVED' : 'APPROVED');
 
-                $po->forceFill(['status' => $nextPoStatus])->save();
+                $lockedPo->forceFill(['status' => $nextPoStatus])->save();
 
-                $reversalJe = $this->postReversalJournal($tenant->id, $branch->id, $actor->id, $grn, $cleanReason);
+                $reversalJe = $this->postReversalJournal($tenant->id, $branch->id, $actor->id, $lockedGrn, $cleanReason);
                 $reversalJournalNumber = $reversalJe?->journal_number;
 
-                $grn->forceFill([
+                $lockedGrn->forceFill([
                     'status' => 'REVERSED',
                     'reversed_by' => $actor->id,
                     'reversed_at' => now(),
@@ -153,10 +188,10 @@ final class ReverseGrnAction
                     actorId: $actor->id,
                     eventType: 'GRN_REVERSED',
                     targetType: 'goods_received_note',
-                    targetId: $grn->id,
+                    targetId: $lockedGrn->id,
                     auditMetadata: [
-                        'grn_number' => $grn->grn_number,
-                        'po_number' => $po->po_number,
+                        'grn_number' => $lockedGrn->grn_number,
+                        'po_number' => $lockedPo->po_number,
                         'po_status_after' => $nextPoStatus,
                         'reversal_journal_number' => $reversalJournalNumber,
                         'reason' => $cleanReason,
@@ -164,7 +199,11 @@ final class ReverseGrnAction
                     ipAddress: $ipAddress,
                 );
 
-                return $grn->fresh(['branch', 'purchaseOrder.supplier', 'receiver', 'reverser', 'lines.product']);
+                return [
+                    'ok' => true,
+                    'grn' => $lockedGrn->fresh(['branch', 'purchaseOrder.supplier', 'receiver', 'reverser', 'lines.product']),
+                    'reversal_journal_number' => $reversalJournalNumber,
+                ];
             });
         } catch (DomainBlockException $e) {
             return ['ok' => false, 'status' => $e->httpStatus, 'block' => $e->payload];
@@ -176,12 +215,6 @@ final class ReverseGrnAction
                 'message' => $e->getMessage(),
             ];
         }
-
-        return [
-            'ok' => true,
-            'grn' => $reversedGrn,
-            'reversal_journal_number' => $reversalJournalNumber,
-        ];
     }
 
     /**

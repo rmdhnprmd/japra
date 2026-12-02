@@ -16,6 +16,7 @@ use App\Services\Rbac\OperationalAccessGuard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Uid\Uuid;
 
 final class DeliveryOrderController extends Controller
 {
@@ -131,6 +132,10 @@ final class DeliveryOrderController extends Controller
     public function receiveReturn(ReceiveSalesReturnRequest $request, string $creditNoteId): JsonResponse
     {
         [$actor, $tenant] = $this->resolveTenant($request);
+        if (! Uuid::isValid($creditNoteId)) {
+            return response()->json(['error' => 'CN_NOT_FOUND', 'message' => 'Credit Note not found.'], Response::HTTP_NOT_FOUND);
+        }
+
         $cn = CreditNote::query()->where('tenant_id', $tenant->id)->find($creditNoteId);
         if (! $cn instanceof CreditNote) {
             return response()->json(['error' => 'CN_NOT_FOUND', 'message' => 'Credit Note not found.'], Response::HTTP_NOT_FOUND);

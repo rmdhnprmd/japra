@@ -108,9 +108,32 @@ final class VerifyThreeWayMatchAction
 
         try {
             $result = DB::transaction(function () use ($tenant, $branch, $actor, $bill, $path, $match, $ipAddress): array {
-                $this->postAccrualJournal($tenant->id, $branch->id, $actor->id, $bill, $match);
+                $lockedBill = SupplierBill::query()
+                    ->where('tenant_id', $tenant->id)
+                    ->lockForUpdate()
+                    ->find($bill->id);
 
-                $bill->forceFill([
+                if (! $lockedBill instanceof SupplierBill || $lockedBill->branch_id !== $branch->id) {
+                    return [
+                        'ok' => false,
+                        'status' => Response::HTTP_NOT_FOUND,
+                        'error' => 'BILL_NOT_FOUND',
+                        'message' => 'Supplier Bill not found in branch context.',
+                    ];
+                }
+
+                if ($lockedBill->status !== 'PENDING_VERIFICATION') {
+                    return [
+                        'ok' => false,
+                        'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                        'error' => 'BILL_NOT_PENDING_VERIFICATION',
+                        'message' => "Supplier Bill {$lockedBill->bill_number} must be PENDING_VERIFICATION (current: {$lockedBill->status}).",
+                    ];
+                }
+
+                $this->postAccrualJournal($tenant->id, $branch->id, $actor->id, $lockedBill, $match);
+
+                $lockedBill->forceFill([
                     'status' => 'VERIFIED',
                     'verified_by' => $actor->id,
                     'verified_at' => now(),
@@ -118,15 +141,15 @@ final class VerifyThreeWayMatchAction
 
                 $approvalRes = $this->approvalWorkflow->submit($tenant, $actor, $branch, [
                     'subject_type' => 'SUPPLIER_BILL',
-                    'subject_id' => $bill->id,
-                    'subject_reference' => $bill->bill_number,
+                    'subject_id' => $lockedBill->id,
+                    'subject_reference' => $lockedBill->bill_number,
                     'subject_summary' => sprintf(
                         'AP Bill %s (%s) — %s',
-                        $bill->bill_number,
+                        $lockedBill->bill_number,
                         $path['path_code'],
-                        $bill->supplier?->name ?? 'Supplier',
+                        $lockedBill->supplier?->name ?? 'Supplier',
                     ),
-                    'amount' => (float) $bill->total_amount,
+                    'amount' => (float) $lockedBill->total_amount,
                 ], $ipAddress);
 
                 if (! $approvalRes['ok']) {
@@ -158,9 +181,9 @@ final class VerifyThreeWayMatchAction
                     actorId: $actor->id,
                     eventType: 'AP_THREE_WAY_VERIFIED',
                     targetType: 'supplier_bill',
-                    targetId: $bill->id,
+                    targetId: $lockedBill->id,
                     auditMetadata: [
-                        'bill_number' => $bill->bill_number,
+                        'bill_number' => $lockedBill->bill_number,
                         'sod_path' => $path['path_code'],
                         'approval_item_id' => $item->id,
                     ],
@@ -169,7 +192,7 @@ final class VerifyThreeWayMatchAction
 
                 return [
                     'ok' => true,
-                    'bill' => $bill->fresh(['branch', 'supplier', 'purchaseOrder', 'creator', 'verifier', 'approver', 'lines']),
+                    'bill' => $lockedBill->fresh(['branch', 'supplier', 'purchaseOrder', 'creator', 'verifier', 'approver', 'lines']),
                     'approval_item_id' => $item->id,
                     'sod_path' => $path['path_code'],
                 ];
@@ -184,7 +207,7 @@ final class VerifyThreeWayMatchAction
     /**
      * Used by Path 4 Solo-BM (or TA in Approval Inbox) when no branch verifier exists.
      *
-     * @return array{ok: true, approval_item: ApprovalItem}|array{ok: false, status: int, block: StructuredBlockPayload}
+     * @return array{ok: true, approval_item: ApprovalItem}|array{ok: false, status: int, block?: StructuredBlockPayload, error?: string, message?: string}
      */
     public function escalateVerifyToApproval(
         Tenant $tenant,
@@ -193,27 +216,72 @@ final class VerifyThreeWayMatchAction
         SupplierBill $bill,
         ?string $ipAddress = null,
     ): array {
-        $res = $this->approvalWorkflow->submit($tenant, $actor, $branch, [
-            'subject_type' => 'SUPPLIER_BILL_VERIFY',
-            'subject_id' => $bill->id,
-            'subject_reference' => $bill->bill_number,
-            'subject_summary' => "Escalate 3-Way Match & Approval for {$bill->bill_number} (No Independent Verifier)",
-            'amount' => (float) $bill->total_amount,
-        ], $ipAddress);
-
-        if (! $res['ok']) {
-            return ['ok' => false, 'status' => $res['status'], 'block' => $res['block']];
+        if ($bill->branch_id !== $branch->id) {
+            return ['ok' => false, 'status' => Response::HTTP_FORBIDDEN, 'block' => $this->sodEngine->branchContextMismatch($branch->id, $bill->branch_id)];
         }
 
-        /** @var ApprovalItem $item */
-        $item = $res['item'];
-        $item->forceFill([
-            'tier_level' => 2,
-            'status' => 'ESCALATED',
-            'rule_code' => RuleCode::SOD_NO_INDEPENDENT_CHECKER->value,
-        ])->save();
+        return DB::transaction(function () use ($tenant, $branch, $actor, $bill, $ipAddress): array {
+            $lockedBill = SupplierBill::query()
+                ->where('tenant_id', $tenant->id)
+                ->lockForUpdate()
+                ->find($bill->id);
 
-        return ['ok' => true, 'approval_item' => $item->fresh(['branch', 'maker', 'decider'])];
+            if (! $lockedBill instanceof SupplierBill || $lockedBill->branch_id !== $branch->id) {
+                return [
+                    'ok' => false,
+                    'status' => Response::HTTP_NOT_FOUND,
+                    'error' => 'BILL_NOT_FOUND',
+                    'message' => 'Supplier Bill not found in branch context.',
+                ];
+            }
+
+            if ($lockedBill->status !== 'PENDING_VERIFICATION') {
+                return [
+                    'ok' => false,
+                    'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                    'error' => 'BILL_NOT_PENDING_VERIFICATION',
+                    'message' => "Supplier Bill {$lockedBill->bill_number} must be PENDING_VERIFICATION before escalating verification (current: {$lockedBill->status}).",
+                ];
+            }
+
+            $hasActiveEscalation = ApprovalItem::query()
+                ->where('tenant_id', $tenant->id)
+                ->where('subject_type', 'SUPPLIER_BILL_VERIFY')
+                ->where('subject_id', $lockedBill->id)
+                ->whereIn('status', ['PENDING', 'ESCALATED', 'REQUEST_CHANGES'])
+                ->exists();
+
+            if ($hasActiveEscalation) {
+                return [
+                    'ok' => false,
+                    'status' => Response::HTTP_CONFLICT,
+                    'error' => 'VERIFICATION_ESCALATION_ALREADY_PENDING',
+                    'message' => "Supplier Bill {$lockedBill->bill_number} already has an active verification escalation awaiting review.",
+                ];
+            }
+
+            $res = $this->approvalWorkflow->submit($tenant, $actor, $branch, [
+                'subject_type' => 'SUPPLIER_BILL_VERIFY',
+                'subject_id' => $lockedBill->id,
+                'subject_reference' => $lockedBill->bill_number,
+                'subject_summary' => "Escalate 3-Way Match & Approval for {$lockedBill->bill_number} (No Independent Verifier)",
+                'amount' => (float) $lockedBill->total_amount,
+            ], $ipAddress);
+
+            if (! $res['ok']) {
+                return ['ok' => false, 'status' => $res['status'], 'block' => $res['block']];
+            }
+
+            /** @var ApprovalItem $item */
+            $item = $res['item'];
+            $item->forceFill([
+                'tier_level' => 2,
+                'status' => 'ESCALATED',
+                'rule_code' => RuleCode::SOD_NO_INDEPENDENT_CHECKER->value,
+            ])->save();
+
+            return ['ok' => true, 'approval_item' => $item->fresh(['branch', 'maker', 'decider'])];
+        });
     }
 
     /**

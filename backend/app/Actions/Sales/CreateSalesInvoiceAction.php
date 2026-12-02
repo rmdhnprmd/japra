@@ -48,6 +48,17 @@ final class CreateSalesInvoiceAction
         ?string $idempotencyKey = null,
         ?string $ipAddress = null,
     ): array {
+        $validIdempotencyKey = $idempotencyKey && Uuid::isValid($idempotencyKey) ? $idempotencyKey : null;
+        if ($validIdempotencyKey !== null) {
+            $existing = SalesInvoice::query()
+                ->where('tenant_id', $tenant->id)
+                ->where('idempotency_key', $validIdempotencyKey)
+                ->first();
+            if ($existing instanceof SalesInvoice) {
+                return ['ok' => true, 'invoice' => $existing->load(['branch', 'customer', 'salesOrder', 'creator', 'verifier', 'lines'])];
+            }
+        }
+
         $salesOrder = null;
         if (! empty($data['sales_order_id'])) {
             $salesOrder = SalesOrder::query()
@@ -80,21 +91,53 @@ final class CreateSalesInvoiceAction
         }
 
         try {
-            $invoice = DB::transaction(function () use (
+            $result = DB::transaction(function () use (
                 $tenant,
                 $branch,
                 $actor,
                 $salesOrder,
                 $customer,
                 $data,
-                $idempotencyKey,
+                $validIdempotencyKey,
                 $ipAddress,
-            ): SalesInvoice {
+            ): array {
+                if ($validIdempotencyKey !== null) {
+                    $existing = SalesInvoice::query()
+                        ->where('tenant_id', $tenant->id)
+                        ->where('idempotency_key', $validIdempotencyKey)
+                        ->first();
+                    if ($existing instanceof SalesInvoice) {
+                        return ['ok' => true, 'invoice' => $existing->load(['branch', 'customer', 'salesOrder', 'creator', 'verifier', 'lines'])];
+                    }
+                }
+
+                $lockedSo = null;
+                if ($salesOrder instanceof SalesOrder) {
+                    $lockedSo = SalesOrder::query()
+                        ->with(['lines.product', 'customer'])
+                        ->where('tenant_id', $tenant->id)
+                        ->lockForUpdate()
+                        ->find($salesOrder->id);
+
+                    if (! $lockedSo instanceof SalesOrder) {
+                        return ['ok' => false, 'status' => Response::HTTP_NOT_FOUND, 'error' => 'SO_NOT_FOUND', 'message' => 'Sales Order not found.'];
+                    }
+
+                    if (! in_array($lockedSo->status, ['CONFIRMED', 'PARTIALLY_DELIVERED', 'DELIVERED'], true)) {
+                        return [
+                            'ok' => false,
+                            'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                            'error' => 'SO_NOT_INVOICABLE',
+                            'message' => "Sales Order {$lockedSo->so_number} cannot be invoiced from status {$lockedSo->status}.",
+                        ];
+                    }
+                }
+
                 $invoice = SalesInvoice::create([
                     'id' => Uuid::v7()->toRfc4122(),
                     'tenant_id' => $tenant->id,
                     'branch_id' => $branch->id,
-                    'sales_order_id' => $salesOrder?->id,
+                    'sales_order_id' => $lockedSo?->id,
                     'delivery_order_id' => $data['delivery_order_id'] ?? null,
                     'customer_id' => $customer->id,
                     'invoice_number' => $this->numberGenerator->next($tenant->id, 'sales_invoices', 'invoice_number', 'INV'),
@@ -105,16 +148,16 @@ final class CreateSalesInvoiceAction
                     'credited_amount' => '0.0000',
                     'due_date' => $data['due_date'],
                     'notes' => $data['notes'] ?? null,
-                    'idempotency_key' => $idempotencyKey && Uuid::isValid($idempotencyKey) ? $idempotencyKey : null,
+                    'idempotency_key' => $validIdempotencyKey,
                     'created_by' => $actor->id,
                     'is_sample_data' => false,
                 ]);
 
-                [$subtotal, $taxTotal, $grandTotal] = $this->insertLines($tenant->id, $invoice, $salesOrder, $data['lines'] ?? []);
+                [$subtotal, $taxTotal, $grandTotal] = $this->insertLines($tenant->id, $invoice, $lockedSo, $data['lines'] ?? []);
                 $invoice->forceFill(['total_amount' => number_format($grandTotal, 4, '.', '')])->save();
 
-                if ($salesOrder instanceof SalesOrder) {
-                    $salesOrder->forceFill(['status' => 'INVOICED'])->save();
+                if ($lockedSo instanceof SalesOrder) {
+                    $lockedSo->forceFill(['status' => 'INVOICED'])->save();
                 }
 
                 if ($grandTotal >= 0.0001) {
@@ -154,13 +197,13 @@ final class CreateSalesInvoiceAction
                     ipAddress: $ipAddress,
                 );
 
-                return $invoice->load(['branch', 'customer', 'salesOrder', 'creator', 'verifier', 'lines']);
+                return ['ok' => true, 'invoice' => $invoice->load(['branch', 'customer', 'salesOrder', 'creator', 'verifier', 'lines'])];
             });
         } catch (DomainBlockException $e) {
             return ['ok' => false, 'status' => $e->httpStatus, 'block' => $e->payload];
         }
 
-        return ['ok' => true, 'invoice' => $invoice];
+        return $result;
     }
 
     /**

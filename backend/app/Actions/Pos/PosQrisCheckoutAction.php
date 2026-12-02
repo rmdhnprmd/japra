@@ -7,20 +7,15 @@ namespace App\Actions\Pos;
 use App\Contracts\Payment\PaymentGatewayInterface;
 use App\Data\StructuredBlockPayload;
 use App\DTO\Payment\CreateQrisDTO;
-use App\Enums\PaymentStatus;
 use App\Enums\SecurityErrorCode;
 use App\Models\Branch;
 use App\Models\PaymentTransaction;
-use App\Models\PaymentWebhookEvent;
 use App\Models\PosDevice;
-use App\Models\PosOrder;
 use App\Models\PosShift;
 use App\Models\Tenant;
 use App\Models\TenantPaymentConfig;
 use App\Models\User;
-use App\Services\Pos\PosStockAndLedgerHelper;
 use App\Services\Shared\DocumentNumberGenerator;
-use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Uid\Uuid;
 
@@ -32,8 +27,9 @@ final class PosQrisCheckoutAction
 {
     public function __construct(
         private readonly PaymentGatewayInterface $gateway,
-        private readonly PosStockAndLedgerHelper $helper,
         private readonly DocumentNumberGenerator $numberGenerator,
+        private readonly PosQrisIntentLineResolver $lineResolver,
+        private readonly PosQrisIntentStatusChecker $statusChecker,
     ) {}
 
     /**
@@ -76,72 +72,12 @@ final class PosQrisCheckoutAction
             ];
         }
 
-        $resolvedLines = [];
-        $calcLines = [];
-
-        foreach ((array) $data['lines'] as $rawLine) {
-            $res = $this->helper->resolveProductAndUom($tenant->id, (array) $rawLine);
-            if (! $res['ok']) {
-                return [
-                    'ok' => false,
-                    'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
-                    'error' => $res['error_code'],
-                    'message' => $res['reason'],
-                ];
-            }
-
-            $qty = (float) $rawLine['qty'];
-            // Always derive price and tax rate from authoritative server catalog (prevent client price tampering).
-            $unitPrice = $this->helper->resolveCatalogUnitPrice($branch, $res['product'], $res['uom_name'], $res['conversion']);
-            $taxRate = $this->helper->resolveEffectiveTaxRate($branch, $res['product']);
-            $lineDisc = max(0.0, min(round($qty * $unitPrice), round((float) ($rawLine['discount_amount'] ?? 0))));
-            $lineTotal = max(0.0, round($qty * $unitPrice - $lineDisc, 4));
-
-            $calcLines[] = [
-                'qty' => $qty,
-                'unit_price' => $unitPrice,
-                'tax_rate' => $taxRate,
-                'discount_amount' => $lineDisc,
-            ];
-
-            $lineNote = isset($rawLine['note']) && is_string($rawLine['note']) && trim($rawLine['note']) !== ''
-                ? mb_substr(trim($rawLine['note']), 0, 160)
-                : null;
-
-            $resolvedLines[] = [
-                'product_id' => $res['product']->id,
-                'sku' => $res['product']->sku,
-                'uom_name' => $res['uom_name'],
-                'qty' => $qty,
-                'unit_price_snapshot' => $unitPrice,
-                'tax_rate_snapshot' => $taxRate,
-                'discount_amount' => $lineDisc,
-                'line_total' => $lineTotal,
-                'note' => $lineNote,
-            ];
+        $resolved = $this->lineResolver->resolveAndComputeTotals($tenant, $branch, $data);
+        if (! $resolved['ok']) {
+            return $resolved;
         }
 
-        $rawOrderType = strtoupper(trim((string) ($data['order_type'] ?? 'DIRECT')));
-        $orderType = in_array($rawOrderType, ['DIRECT', 'DINE_IN', 'TAKEAWAY', 'DELIVERY'], true) ? $rawOrderType : 'DIRECT';
-        $rawOrderLabel = isset($data['order_label']) && is_string($data['order_label']) ? trim($data['order_label']) : '';
-        $orderLabel = $rawOrderLabel !== '' ? mb_substr($rawOrderLabel, 0, 60) : null;
-
-        $computed = $this->helper->computeOrderTotals($branch, $calcLines, (float) ($data['discount_amount'] ?? 0));
-        $subtotal = $computed['subtotal_amount'];
-        $discountAmount = $computed['discount_amount'];
-        $serviceCharge = $computed['service_charge_amount'];
-        $taxAmount = $computed['tax_amount'];
-        $grossAmount = $computed['total_amount'];
-
-        if ($grossAmount <= 0.0) {
-            return [
-                'ok' => false,
-                'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
-                'error' => 'INVALID_ORDER_TOTAL',
-                'message' => 'Total pembayaran QRIS harus lebih besar dari Rp 0.',
-            ];
-        }
-
+        $grossAmount = $resolved['total_amount'];
         $intentUuid = (string) ($data['client_generated_uuid'] ?? Uuid::v7()->toRfc4122());
 
         $existing = PaymentTransaction::query()
@@ -153,7 +89,7 @@ final class PosQrisCheckoutAction
         if ($existing instanceof PaymentTransaction) {
             return [
                 'ok' => true,
-                'intent' => $this->serializeIntent($existing),
+                'intent' => $this->statusChecker->serializeIntent($existing),
             ];
         }
 
@@ -195,22 +131,22 @@ final class PosQrisCheckoutAction
                 'pos_shift_id' => $shift->id,
                 'cashier_user_id' => $actor->id,
                 'customer_id' => $data['customer_id'] ?? null,
-                'order_type' => $orderType,
-                'order_label' => $orderLabel,
+                'order_type' => $resolved['order_type'],
+                'order_label' => $resolved['order_label'],
                 'receipt_number' => $receiptNo,
-                'subtotal_amount' => round($subtotal, 4),
-                'discount_amount' => $discountAmount,
-                'tax_amount' => $taxAmount,
-                'service_charge_amount' => $serviceCharge,
+                'subtotal_amount' => round($resolved['subtotal_amount'], 4),
+                'discount_amount' => $resolved['discount_amount'],
+                'tax_amount' => $resolved['tax_amount'],
+                'service_charge_amount' => $resolved['service_charge_amount'],
                 'total_amount' => $grossAmount,
-                'lines' => $resolvedLines,
+                'lines' => $resolved['lines'],
             ],
             'raw_response' => $gatewayResult->rawResponse,
         ]);
 
         return [
             'ok' => true,
-            'intent' => $this->serializeIntent($tx),
+            'intent' => $this->statusChecker->serializeIntent($tx),
         ];
     }
 
@@ -221,49 +157,7 @@ final class PosQrisCheckoutAction
      */
     public function checkIntentStatus(Tenant $tenant, string $intentId): ?array
     {
-        $tx = PaymentTransaction::query()
-            ->where('tenant_id', $tenant->id)
-            ->where('reference_type', 'POS_CHECKOUT_INTENT')
-            ->where(static function ($q) use ($intentId): void {
-                $q->where('reference_id', $intentId)->orWhere('id', $intentId);
-            })
-            ->first();
-
-        if (! $tx instanceof PaymentTransaction) {
-            return null;
-        }
-
-        if ($tx->status === 'PENDING') {
-            $payCfg = TenantPaymentConfig::query()->where('tenant_id', $tenant->id)->first();
-            $live = $this->gateway->getPaymentStatus($tx->xendit_external_id, $payCfg?->xendit_sub_account_id);
-
-            if ($live->status === PaymentStatus::SETTLED) {
-                $event = PaymentWebhookEvent::on('pgsql_write')->create([
-                    'id' => Uuid::v7()->toRfc4122(),
-                    'provider' => 'XENDIT',
-                    'event_id' => 'requery-'.$tx->xendit_external_id.'-'.now()->timestamp,
-                    'event_type' => 'qr.payment',
-                    'resolved_tenant_id' => $tenant->id,
-                    'payload' => [
-                        'id' => $tx->xendit_id,
-                        'external_id' => $tx->xendit_external_id,
-                        'status' => 'SETTLED',
-                        'fee_amount' => (float) $tx->fee_amount,
-                    ],
-                    'status' => 'RECEIVED',
-                ]);
-
-                DB::afterCommit(static function () use ($event): void {
-                    \App\Jobs\Payment\ProcessXenditWebhookJob::dispatch($event->id);
-                });
-            } elseif ($tx->expires_at !== null && $tx->expires_at->isPast()) {
-                $tx->forceFill(['status' => 'EXPIRED'])->save();
-            }
-        }
-
-        $tx = $tx->fresh();
-
-        return $this->serializeIntent($tx);
+        return $this->statusChecker->checkIntentStatus($tenant, $intentId);
     }
 
     /**
@@ -271,25 +165,6 @@ final class PosQrisCheckoutAction
      */
     public function serializeIntent(PaymentTransaction $tx): array
     {
-        $order = $tx->pos_order_id !== null
-            ? PosOrder::query()->where('tenant_id', $tx->tenant_id)->find($tx->pos_order_id)
-            : null;
-
-        return [
-            'intent_id' => $tx->reference_id,
-            'payment_transaction_id' => $tx->id,
-            'xendit_id' => $tx->xendit_id,
-            'xendit_external_id' => $tx->xendit_external_id,
-            'status' => $tx->status,
-            'gross_amount' => (float) $tx->gross_amount,
-            'fee_amount' => (float) $tx->fee_amount,
-            'net_amount' => (float) $tx->net_amount,
-            'qr_string' => $tx->qr_string,
-            'expires_at' => $tx->expires_at?->toIso8601String(),
-            'paid_at' => $tx->paid_at?->toIso8601String(),
-            'pos_order_id' => $tx->pos_order_id,
-            'receipt_number' => $order?->receipt_number ?? ($tx->checkout_snapshot['receipt_number'] ?? null),
-            'conflict_detected' => (bool) $tx->conflict_detected,
-        ];
+        return $this->statusChecker->serializeIntent($tx);
     }
 }

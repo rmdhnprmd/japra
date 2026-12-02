@@ -18,6 +18,17 @@ final class A4PdfHelper
 
     public const RIGHT_X = 553.28;
 
+    public const FONT_SANS = 'F1';
+
+    public const FONT_SANS_BOLD = 'F2';
+
+    public const FONT_MONO = 'F3';
+
+    public const FONT_MONO_BOLD = 'F4';
+
+    /** @var array<string, ?TrueTypeFont>|null */
+    private ?array $embeddedFonts = null;
+
     /**
      * Standard Adobe Type1 Helvetica (F1) glyph widths in 1/1000 em units (ASCII 32..126).
      *
@@ -83,68 +94,68 @@ final class A4PdfHelper
         string $imageKey = 'ImBrandLogo',
     ): array {
         $stream = '';
-        $badgeBottomY = $topY - 22.0;
+        $badgeBottomY = $topY - 24.0;
         $logoImage = $this->encodeImageAsJpeg($brand['logo_data_url'] ?? null);
 
         if ($logoImage !== null) {
             $pageImages[$imageKey] = $logoImage;
-            $stream .= $this->drawImageCentered($logoImage, $imageKey, self::MARGIN_X, $badgeBottomY, 44.0, 34.0, true);
-            $brandX = self::MARGIN_X + 44.0 + 11.0;
+            $stream .= $this->drawImageCentered($logoImage, $imageKey, self::MARGIN_X, $badgeBottomY, 46.0, 36.0, true);
+            $brandX = self::MARGIN_X + 46.0 + 12.0;
         } else {
             $monogram = $this->resolveMonogram($brand['brand_name']);
-            $badgeSize = 34.0;
+            $badgeSize = 36.0;
             $stream .= $this->fillAndStrokeRoundedRect(
                 self::MARGIN_X,
                 $badgeBottomY,
                 $badgeSize,
                 $badgeSize,
-                6.0,
+                6.5,
                 '0.16 0.13 0.36',
                 '0.26 0.22 0.52',
             );
             $stream .= $this->textCenter(
                 self::MARGIN_X + ($badgeSize / 2.0),
-                $badgeBottomY + 12.5,
+                $badgeBottomY + 13.5,
                 $monogram,
-                'F2',
-                12.5,
+                self::FONT_MONO_BOLD,
+                11.5,
                 '1.00 1.00 1.00',
             );
-            $brandX = self::MARGIN_X + $badgeSize + 11.0;
+            $brandX = self::MARGIN_X + $badgeSize + 12.0;
         }
 
-        $leftY = $topY + 3.0;
-        $stream .= $this->text($brandX, $leftY, $eyebrow, 'F2', 7.0, '0.39 0.33 0.78');
-        $leftY -= 13.5;
+        $leftY = $topY + 4.0;
+        $stream .= $this->text($brandX, $leftY, $eyebrow, self::FONT_MONO_BOLD, 7.2, '0.39 0.33 0.78', 0.85);
+        $leftY -= 15.5;
 
-        foreach ($this->wrapTextByWidth($brand['brand_name'], 'F2', 13.5, 250.0) as $brandLine) {
-            $stream .= $this->text($brandX, $leftY, $brandLine, 'F2', 13.5, '0.07 0.09 0.15');
-            $leftY -= 15.0;
+        foreach ($this->wrapTextByWidth($brand['brand_name'], self::FONT_SANS_BOLD, 14.5, 250.0) as $brandLine) {
+            $stream .= $this->text($brandX, $leftY, $brandLine, self::FONT_SANS_BOLD, 14.5, '0.07 0.09 0.15');
+            $leftY -= 16.5;
         }
 
         if ($brand['show_legal_subtitle'] && trim($brand['legal_name']) !== '') {
-            foreach ($this->wrapTextByWidth($brand['legal_name'], 'F1', 8.2, 250.0) as $legalLine) {
-                $stream .= $this->text($brandX, $leftY, $legalLine, 'F1', 8.2, '0.34 0.38 0.46');
-                $leftY -= 11.0;
+            foreach ($this->wrapTextByWidth($brand['legal_name'], self::FONT_SANS, 8.6, 250.0) as $legalLine) {
+                $stream .= $this->text($brandX, $leftY, $legalLine, self::FONT_SANS, 8.6, '0.34 0.38 0.46');
+                $leftY -= 12.5;
             }
         }
 
         $branchLabel = trim(($brand['branch_name'] ?? 'Main Branch').(! empty($brand['branch_code']) ? ' ('.$brand['branch_code'].')' : ''));
-        foreach ($this->wrapTextByWidth($branchLabel, 'F2', 9.0, 250.0) as $branchLine) {
-            $stream .= $this->text($brandX, $leftY, $branchLine, 'F2', 9.0, '0.25 0.29 0.36');
-            $leftY -= 11.5;
+        foreach ($this->wrapTextByWidth($branchLabel, self::FONT_SANS_BOLD, 9.2, 250.0) as $branchLine) {
+            $stream .= $this->text($brandX, $leftY, $branchLine, self::FONT_SANS_BOLD, 9.2, '0.25 0.29 0.36');
+            $leftY -= 13.0;
         }
 
         if (! empty($brand['branch_address'])) {
-            foreach ($this->wrapTextByWidth($brand['branch_address'], 'F1', 8.0, 250.0) as $addrLine) {
-                $stream .= $this->text($brandX, $leftY, $addrLine, 'F1', 8.0, '0.40 0.44 0.52');
-                $leftY -= 10.5;
+            foreach ($this->wrapTextByWidth($brand['branch_address'], self::FONT_SANS, 8.2, 250.0) as $addrLine) {
+                $stream .= $this->text($brandX, $leftY, $addrLine, self::FONT_SANS, 8.2, '0.40 0.44 0.52');
+                $leftY -= 11.8;
             }
         }
 
         if (! empty($brand['branch_phone'])) {
-            $stream .= $this->text($brandX, $leftY, 'Tel: '.$brand['branch_phone'], 'F1', 8.0, '0.40 0.44 0.52');
-            $leftY -= 10.5;
+            $stream .= $this->text($brandX, $leftY, 'Tel: '.$brand['branch_phone'], self::FONT_MONO, 7.8, '0.40 0.44 0.52');
+            $leftY -= 11.8;
         }
 
         return [
@@ -379,25 +390,40 @@ final class A4PdfHelper
     public function drawPageFooter(string $leftText, int $pageNumber, int $totalPages): string
     {
         $footerY = 28.0;
-        $out = $this->hline(self::MARGIN_X, self::RIGHT_X, $footerY + 12.0, '0.86 0.88 0.92');
+        $out = $this->hline(self::MARGIN_X, self::RIGHT_X, $footerY + 13.0, '0.86 0.88 0.92');
         $out .= $this->text(
             self::MARGIN_X,
             $footerY,
             $leftText,
-            'F1',
-            7.5,
-            '0.48 0.52 0.58',
+            self::FONT_MONO,
+            7.0,
+            '0.54 0.57 0.63',
         );
         $out .= $this->textRight(
             self::RIGHT_X,
             $footerY,
             sprintf('Page %d of %d | Generated by JapraERP', $pageNumber, $totalPages),
-            'F1',
-            7.5,
-            '0.48 0.52 0.58',
+            self::FONT_MONO,
+            7.0,
+            '0.54 0.57 0.63',
         );
 
         return $out;
+    }
+
+    public function formatStatusLabel(string $status): string
+    {
+        $trimmed = trim($status);
+        if ($trimmed === '') {
+            return '-';
+        }
+
+        $words = preg_split('/[_\s]+/', strtolower($trimmed)) ?: [];
+
+        return implode(' ', array_map(
+            static fn (string $word): string => $word !== '' ? ucfirst($word) : '',
+            array_filter($words, static fn (string $w): bool => $w !== ''),
+        ));
     }
 
     public function vline(float $x, float $y1, float $y2, string $rgb): string
@@ -438,46 +464,86 @@ final class A4PdfHelper
         );
     }
 
-    public function text(float $x, float $y, string $text, string $font, float $size, string $rgb): string
-    {
+    public function text(
+        float $x,
+        float $y,
+        string $text,
+        string $font,
+        float $size,
+        string $rgb,
+        float $charSpacing = 0.0,
+    ): string {
         $escaped = $this->escapePdfText($text);
         $xf = number_format($x, 2, '.', '');
         $yf = number_format($y, 2, '.', '');
         $sf = number_format($size, 2, '.', '');
+        $tcOp = $charSpacing !== 0.0
+            ? number_format($charSpacing, 2, '.', '')." Tc\n"
+            : "0 Tc\n";
 
-        return "BT\n/{$font} {$sf} Tf\n{$rgb} rg\n1 0 0 1 {$xf} {$yf} Tm\n({$escaped}) Tj\nET\n";
+        return "BT\n/{$font} {$sf} Tf\n{$tcOp}{$rgb} rg\n1 0 0 1 {$xf} {$yf} Tm\n({$escaped}) Tj\nET\n";
     }
 
-    public function textRight(float $rightX, float $y, string $text, string $font, float $size, string $rgb): string
-    {
+    public function textRight(
+        float $rightX,
+        float $y,
+        string $text,
+        string $font,
+        float $size,
+        string $rgb,
+        float $charSpacing = 0.0,
+    ): string {
         $ascii = $this->toPdfSafeAscii($text);
-        $width = $this->measureTextWidth($ascii, $font, $size);
+        $width = $this->measureTextWidth($ascii, $font, $size, $charSpacing);
         $x = max(self::MARGIN_X, $rightX - $width);
 
-        return $this->text($x, $y, $ascii, $font, $size, $rgb);
+        return $this->text($x, $y, $ascii, $font, $size, $rgb, $charSpacing);
     }
 
-    public function textCenter(float $centerX, float $y, string $text, string $font, float $size, string $rgb): string
-    {
+    public function textCenter(
+        float $centerX,
+        float $y,
+        string $text,
+        string $font,
+        float $size,
+        string $rgb,
+        float $charSpacing = 0.0,
+    ): string {
         $ascii = $this->toPdfSafeAscii($text);
-        $width = $this->measureTextWidth($ascii, $font, $size);
+        $width = $this->measureTextWidth($ascii, $font, $size, $charSpacing);
         $x = max(self::MARGIN_X, $centerX - ($width / 2.0));
 
-        return $this->text($x, $y, $ascii, $font, $size, $rgb);
+        return $this->text($x, $y, $ascii, $font, $size, $rgb, $charSpacing);
     }
 
-    public function measureTextWidth(string $text, string $font, float $size): float
+    public function measureTextWidth(string $text, string $font, float $size, float $charSpacing = 0.0): float
     {
         $ascii = $this->toPdfSafeAscii($text);
-        $widths = $font === 'F2' ? self::HELVETICA_BOLD_WIDTHS : self::HELVETICA_WIDTHS;
-        $totalUnits = 0;
         $len = strlen($ascii);
-        for ($i = 0; $i < $len; $i++) {
-            $code = ord($ascii[$i]);
-            $totalUnits += $widths[$code] ?? 556;
+        if ($len === 0) {
+            return 0.0;
         }
 
-        return ($totalUnits / 1000.0) * $size;
+        $fonts = $this->loadEmbeddedFonts();
+        $ttf = $fonts[$font] ?? null;
+
+        if ($ttf !== null) {
+            $widths = $ttf->widths;
+            $fallback = $widths[32] ?? 556;
+        } elseif ($font === self::FONT_MONO || $font === self::FONT_MONO_BOLD) {
+            return ($len * 0.6 * $size) + (max(0, $len - 1) * $charSpacing);
+        } else {
+            $widths = $font === self::FONT_SANS_BOLD ? self::HELVETICA_BOLD_WIDTHS : self::HELVETICA_WIDTHS;
+            $fallback = 556;
+        }
+
+        $totalUnits = 0;
+        for ($i = 0; $i < $len; $i++) {
+            $code = ord($ascii[$i]);
+            $totalUnits += $widths[$code] ?? $fallback;
+        }
+
+        return (($totalUnits / 1000.0) * $size) + (max(0, $len - 1) * $charSpacing);
     }
 
     public function hline(float $x1, float $x2, float $y, string $rgb): string
@@ -721,6 +787,27 @@ final class A4PdfHelper
     }
 
     /**
+     * @return array<string, ?TrueTypeFont>
+     */
+    private function loadEmbeddedFonts(): array
+    {
+        if ($this->embeddedFonts !== null) {
+            return $this->embeddedFonts;
+        }
+
+        $fontsDir = dirname(__DIR__, 3).'/resources/fonts';
+
+        $this->embeddedFonts = [
+            self::FONT_SANS => TrueTypeFont::load($fontsDir.'/Urbanist-Regular.ttf', 'Urbanist-Regular', false, false),
+            self::FONT_SANS_BOLD => TrueTypeFont::load($fontsDir.'/Urbanist-Bold.ttf', 'Urbanist-Bold', true, false),
+            self::FONT_MONO => TrueTypeFont::load($fontsDir.'/JetBrainsMono-Regular.ttf', 'JetBrainsMono-Regular', false, true),
+            self::FONT_MONO_BOLD => TrueTypeFont::load($fontsDir.'/JetBrainsMono-Bold.ttf', 'JetBrainsMono-Bold', true, true),
+        ];
+
+        return $this->embeddedFonts;
+    }
+
+    /**
      * @param  list<array{stream: string, images: array<string, array{width: int, height: int, data: string}>}>  $pages
      */
     public function compilePdf(array $pages): string
@@ -728,12 +815,69 @@ final class A4PdfHelper
         $objects = [];
         $pageObjectIds = [];
 
-        // 1: Catalog, 2: Pages, 3: Helvetica Regular, 4: Helvetica Bold
+        // 1: Catalog, 2: Pages
         $objects[1] = '<< /Type /Catalog /Pages 2 0 R >>';
-        $objects[3] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>';
-        $objects[4] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>';
 
-        $nextObjId = 5;
+        $nextObjId = 3;
+        $fontResourceRefs = [];
+        $fallbackType1 = [
+            self::FONT_SANS => 'Helvetica',
+            self::FONT_SANS_BOLD => 'Helvetica-Bold',
+            self::FONT_MONO => 'Courier',
+            self::FONT_MONO_BOLD => 'Courier-Bold',
+        ];
+
+        foreach ($this->loadEmbeddedFonts() as $fontKey => $ttf) {
+            $fontObjId = $nextObjId++;
+            $fontResourceRefs[] = sprintf('/%s %d 0 R', $fontKey, $fontObjId);
+
+            if ($ttf !== null) {
+                $descriptorObjId = $nextObjId++;
+                $fontFileObjId = $nextObjId++;
+
+                $widthsList = [];
+                for ($code = 32; $code <= 126; $code++) {
+                    $widthsList[] = (string) ($ttf->widths[$code] ?? 556);
+                }
+
+                $objects[$fontObjId] = sprintf(
+                    '<< /Type /Font /Subtype /TrueType /BaseFont /%s /FirstChar 32 /LastChar 126 /Widths [%s] /FontDescriptor %d 0 R /Encoding /WinAnsiEncoding >>',
+                    $ttf->baseFont,
+                    implode(' ', $widthsList),
+                    $descriptorObjId,
+                );
+
+                $objects[$descriptorObjId] = sprintf(
+                    '<< /Type /FontDescriptor /FontName /%s /Flags %d /FontBBox [%d %d %d %d] /ItalicAngle 0 /Ascent %d /Descent %d /CapHeight %d /StemV %d /FontFile2 %d 0 R >>',
+                    $ttf->baseFont,
+                    $ttf->flags,
+                    $ttf->bbox[0],
+                    $ttf->bbox[1],
+                    $ttf->bbox[2],
+                    $ttf->bbox[3],
+                    $ttf->ascent,
+                    $ttf->descent,
+                    $ttf->capHeight,
+                    $ttf->stemV,
+                    $fontFileObjId,
+                );
+
+                $objects[$fontFileObjId] = sprintf(
+                    "<< /Length %d /Length1 %d /Filter /FlateDecode >>\nstream\n%s\nendstream",
+                    strlen($ttf->compressedData),
+                    $ttf->rawLength,
+                    $ttf->compressedData,
+                );
+            } else {
+                $objects[$fontObjId] = sprintf(
+                    '<< /Type /Font /Subtype /Type1 /BaseFont /%s >>',
+                    $fallbackType1[$fontKey] ?? 'Helvetica',
+                );
+            }
+        }
+
+        $fontDict = implode(' ', $fontResourceRefs);
+
         foreach ($pages as $page) {
             $pageObjId = $nextObjId++;
             $contentObjId = $nextObjId++;
@@ -757,9 +901,10 @@ final class A4PdfHelper
                 : '';
 
             $objects[$pageObjId] = sprintf(
-                '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %.2F %.2F] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>%s >> /Contents %d 0 R >>',
+                '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %.2F %.2F] /Resources << /Font << %s >>%s >> /Contents %d 0 R >>',
                 self::PAGE_WIDTH,
                 self::PAGE_HEIGHT,
+                $fontDict,
                 $xObjectDict,
                 $contentObjId,
             );

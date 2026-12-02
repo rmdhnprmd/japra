@@ -6,9 +6,19 @@ namespace App\Providers;
 
 use App\Auth\TenantAwareUserProvider;
 use App\Contracts\Payment\PaymentGatewayInterface;
+use App\Http\Controllers\Workspace\DocumentReminderController;
 use App\Models\Sanctum\PersonalAccessToken;
+use App\Services\Channels\ChannelAdapterRegistry;
 use App\Services\Payment\Mock\FakePaymentService;
 use App\Services\Payment\Xendit\XenditPaymentService;
+use App\Services\Purchasing\PurchasingDocumentReminderTargetResolver;
+use App\Services\Purchasing\PurchasingDocumentTraceService;
+use App\Services\Purchasing\PurchasingStageResponsibilityResolver;
+use App\Services\Rbac\OperationalAccessGuard;
+use App\Services\Sales\SalesDocumentReminderTargetResolver;
+use App\Services\Sales\SalesDocumentTraceService;
+use App\Services\Sales\SalesStageResponsibilityResolver;
+use App\Services\Shared\Documents\DocumentReminderService;
 use App\Services\TenantContext;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Foundation\Application;
@@ -23,6 +33,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(TenantContext::class);
+        $this->app->singleton(ChannelAdapterRegistry::class);
 
         $this->app->singleton(PaymentGatewayInterface::class, static function (): PaymentGatewayInterface {
             $xenditSecret = trim((string) config('services.xendit.secret_key', ''));
@@ -34,6 +45,35 @@ class AppServiceProvider extends ServiceProvider
             }
 
             return new FakePaymentService;
+        });
+
+        // Cross-module Document Trace reminder target resolvers (add future modules here)
+        $this->app->tag([
+            PurchasingDocumentReminderTargetResolver::class,
+            SalesDocumentReminderTargetResolver::class,
+        ], 'document.reminder.resolvers');
+
+        $this->app->bind(DocumentReminderController::class, static function (Application $app): DocumentReminderController {
+            return new DocumentReminderController(
+                reminderService: $app->make(DocumentReminderService::class),
+                resolvers: $app->tagged('document.reminder.resolvers'),
+            );
+        });
+
+        $this->app->bind(PurchasingDocumentTraceService::class, static function (Application $app): PurchasingDocumentTraceService {
+            return new PurchasingDocumentTraceService(
+                accessGuard: $app->make(OperationalAccessGuard::class),
+                stageResponsibilityResolver: $app->make(PurchasingStageResponsibilityResolver::class),
+                reminderService: $app->make(DocumentReminderService::class),
+            );
+        });
+
+        $this->app->bind(SalesDocumentTraceService::class, static function (Application $app): SalesDocumentTraceService {
+            return new SalesDocumentTraceService(
+                accessGuard: $app->make(OperationalAccessGuard::class),
+                stageResponsibilityResolver: $app->make(SalesStageResponsibilityResolver::class),
+                reminderService: $app->make(DocumentReminderService::class),
+            );
         });
     }
 

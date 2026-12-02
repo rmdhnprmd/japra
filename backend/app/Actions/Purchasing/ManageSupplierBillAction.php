@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Actions\Purchasing;
 
 use App\Models\Branch;
+use App\Models\Product;
 use App\Models\PurchaseOrder;
+use App\Models\PurchaseOrderLine;
 use App\Models\Supplier;
 use App\Models\SupplierBill;
 use App\Models\SupplierBillLine;
@@ -29,6 +31,7 @@ final class ManageSupplierBillAction
 
     /**
      * @param  array<string, mixed>  $data
+     * @return array{ok: true, bill: SupplierBill}|array{ok: false, status: int, error: string, message: string}
      */
     public function create(
         Tenant $tenant,
@@ -37,13 +40,29 @@ final class ManageSupplierBillAction
         array $data,
         ?string $idempotencyKey = null,
         ?string $ipAddress = null,
-    ): SupplierBill {
-        return DB::transaction(function () use ($tenant, $branch, $actor, $data, $idempotencyKey, $ipAddress): SupplierBill {
+    ): array {
+        $purchaseOrderId = isset($data['purchase_order_id']) && $data['purchase_order_id'] !== ''
+            ? (string) $data['purchase_order_id']
+            : null;
+
+        $refError = $this->validateReferences(
+            tenantId: $tenant->id,
+            branchId: $branch->id,
+            supplierId: (string) $data['supplier_id'],
+            purchaseOrderId: $purchaseOrderId,
+            validatePo: $purchaseOrderId !== null,
+            lines: is_array($data['lines'] ?? null) ? $data['lines'] : null,
+        );
+        if ($refError !== null) {
+            return $refError;
+        }
+
+        $bill = DB::transaction(function () use ($tenant, $branch, $actor, $data, $purchaseOrderId, $idempotencyKey, $ipAddress): SupplierBill {
             $bill = SupplierBill::create([
                 'id' => Uuid::v7()->toRfc4122(),
                 'tenant_id' => $tenant->id,
                 'branch_id' => $branch->id,
-                'purchase_order_id' => $data['purchase_order_id'] ?? null,
+                'purchase_order_id' => $purchaseOrderId,
                 'supplier_id' => $data['supplier_id'],
                 'bill_number' => $this->numberGenerator->next($tenant->id, 'supplier_bills', 'bill_number', 'BILL'),
                 'vendor_invoice_no' => $this->normalizeOptionalString($data['vendor_invoice_no'] ?? null),
@@ -75,6 +94,8 @@ final class ManageSupplierBillAction
 
             return $bill->load(['branch', 'supplier', 'purchaseOrder', 'creator', 'lines']);
         });
+
+        return ['ok' => true, 'bill' => $bill];
     }
 
     /**
@@ -85,51 +106,55 @@ final class ManageSupplierBillAction
      */
     public function updateDraft(Tenant $tenant, User $actor, SupplierBill $bill, array $data, ?string $ipAddress = null): array
     {
-        if ($bill->status !== 'DRAFT') {
-            return [
-                'ok' => false,
-                'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
-                'error' => 'BILL_NOT_EDITABLE',
-                'message' => 'Only DRAFT supplier bills can be modified.',
-            ];
-        }
-
-        if (array_key_exists('supplier_id', $data)) {
-            $supplier = Supplier::query()
+        return DB::transaction(function () use ($tenant, $actor, $bill, $data, $ipAddress): array {
+            $lockedBill = SupplierBill::query()
                 ->where('tenant_id', $tenant->id)
-                ->find($data['supplier_id']);
-            if (! $supplier instanceof Supplier) {
+                ->lockForUpdate()
+                ->find($bill->id);
+
+            if (! $lockedBill instanceof SupplierBill) {
+                return [
+                    'ok' => false,
+                    'status' => Response::HTTP_NOT_FOUND,
+                    'error' => 'BILL_NOT_FOUND',
+                    'message' => 'Supplier bill not found.',
+                ];
+            }
+
+            if ($lockedBill->status !== 'DRAFT') {
                 return [
                     'ok' => false,
                     'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
-                    'error' => 'SUPPLIER_NOT_FOUND',
-                    'message' => 'Selected supplier was not found or has been deleted.',
+                    'error' => 'BILL_NOT_EDITABLE',
+                    'message' => 'Only DRAFT supplier bills can be modified.',
                 ];
             }
-        }
 
-        if (array_key_exists('purchase_order_id', $data) && $data['purchase_order_id'] !== null) {
-            $po = PurchaseOrder::query()
-                ->where('tenant_id', $tenant->id)
-                ->where('branch_id', $bill->branch_id)
-                ->find($data['purchase_order_id']);
-            if (! $po instanceof PurchaseOrder) {
-                return [
-                    'ok' => false,
-                    'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
-                    'error' => 'PO_NOT_FOUND',
-                    'message' => 'Selected Purchase Order was not found in this branch.',
-                ];
+            $supplierIdToCheck = array_key_exists('supplier_id', $data) ? (string) $data['supplier_id'] : null;
+            $poKeyProvided = array_key_exists('purchase_order_id', $data);
+            $effectivePoId = $poKeyProvided
+                ? ($data['purchase_order_id'] !== null && $data['purchase_order_id'] !== '' ? (string) $data['purchase_order_id'] : null)
+                : $lockedBill->purchase_order_id;
+            $linesToCheck = isset($data['lines']) && is_array($data['lines']) ? $data['lines'] : null;
+
+            $refError = $this->validateReferences(
+                tenantId: $tenant->id,
+                branchId: $lockedBill->branch_id,
+                supplierId: $supplierIdToCheck,
+                purchaseOrderId: $effectivePoId,
+                validatePo: $poKeyProvided && $effectivePoId !== null,
+                lines: $linesToCheck,
+            );
+            if ($refError !== null) {
+                return $refError;
             }
-        }
 
-        DB::transaction(function () use ($tenant, $actor, $bill, $data, $ipAddress): void {
             $updates = [];
             if (array_key_exists('supplier_id', $data)) {
                 $updates['supplier_id'] = $data['supplier_id'];
             }
-            if (array_key_exists('purchase_order_id', $data)) {
-                $updates['purchase_order_id'] = $data['purchase_order_id'];
+            if ($poKeyProvided) {
+                $updates['purchase_order_id'] = $effectivePoId;
             }
             if (array_key_exists('vendor_invoice_no', $data)) {
                 $updates['vendor_invoice_no'] = $this->normalizeOptionalString($data['vendor_invoice_no']);
@@ -146,28 +171,28 @@ final class ManageSupplierBillAction
             if (array_key_exists('notes', $data)) {
                 $updates['notes'] = $this->normalizeOptionalString($data['notes']);
             }
-            if (isset($data['lines']) && is_array($data['lines'])) {
-                $total = $this->replaceLines($tenant->id, $bill->id, $data['lines']);
+            if ($linesToCheck !== null) {
+                $total = $this->replaceLines($tenant->id, $lockedBill->id, $linesToCheck);
                 $updates['total_amount'] = number_format($total, 4, '.', '');
             }
 
             if ($updates !== []) {
-                $bill->forceFill($updates)->save();
+                $lockedBill->forceFill($updates)->save();
             }
 
             $this->auditLogger->logTenantEvent(
                 tenantId: $tenant->id,
-                branchId: $bill->branch_id,
+                branchId: $lockedBill->branch_id,
                 actorId: $actor->id,
                 eventType: 'SUPPLIER_BILL_DRAFT_UPDATED',
                 targetType: 'supplier_bill',
-                targetId: $bill->id,
-                auditMetadata: ['bill_number' => $bill->bill_number],
+                targetId: $lockedBill->id,
+                auditMetadata: ['bill_number' => $lockedBill->bill_number],
                 ipAddress: $ipAddress,
             );
-        });
 
-        return ['ok' => true, 'bill' => $bill->fresh(['branch', 'supplier', 'purchaseOrder', 'creator', 'lines'])];
+            return ['ok' => true, 'bill' => $lockedBill->fresh(['branch', 'supplier', 'purchaseOrder', 'creator', 'lines'])];
+        });
     }
 
     /**
@@ -177,31 +202,45 @@ final class ManageSupplierBillAction
      */
     public function cancel(Tenant $tenant, User $actor, SupplierBill $bill, ?string $ipAddress = null): array
     {
-        if ($bill->status !== 'DRAFT') {
-            return [
-                'ok' => false,
-                'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
-                'error' => 'BILL_NOT_CANCELLABLE',
-                'message' => 'Only DRAFT supplier bills can be cancelled.',
-            ];
-        }
+        return DB::transaction(function () use ($tenant, $actor, $bill, $ipAddress): array {
+            $lockedBill = SupplierBill::query()
+                ->where('tenant_id', $tenant->id)
+                ->lockForUpdate()
+                ->find($bill->id);
 
-        DB::transaction(function () use ($tenant, $actor, $bill, $ipAddress): void {
-            $bill->forceFill(['status' => 'CANCELLED'])->save();
+            if (! $lockedBill instanceof SupplierBill) {
+                return [
+                    'ok' => false,
+                    'status' => Response::HTTP_NOT_FOUND,
+                    'error' => 'BILL_NOT_FOUND',
+                    'message' => 'Supplier bill not found.',
+                ];
+            }
+
+            if ($lockedBill->status !== 'DRAFT') {
+                return [
+                    'ok' => false,
+                    'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                    'error' => 'BILL_NOT_CANCELLABLE',
+                    'message' => 'Only DRAFT supplier bills can be cancelled.',
+                ];
+            }
+
+            $lockedBill->forceFill(['status' => 'CANCELLED'])->save();
 
             $this->auditLogger->logTenantEvent(
                 tenantId: $tenant->id,
-                branchId: $bill->branch_id,
+                branchId: $lockedBill->branch_id,
                 actorId: $actor->id,
                 eventType: 'SUPPLIER_BILL_DRAFT_CANCELLED',
                 targetType: 'supplier_bill',
-                targetId: $bill->id,
-                auditMetadata: ['bill_number' => $bill->bill_number],
+                targetId: $lockedBill->id,
+                auditMetadata: ['bill_number' => $lockedBill->bill_number],
                 ipAddress: $ipAddress,
             );
-        });
 
-        return ['ok' => true, 'bill' => $bill->fresh(['branch', 'supplier', 'purchaseOrder', 'creator', 'lines'])];
+            return ['ok' => true, 'bill' => $lockedBill->fresh(['branch', 'supplier', 'purchaseOrder', 'creator', 'lines'])];
+        });
     }
 
     /**
@@ -211,34 +250,153 @@ final class ManageSupplierBillAction
      */
     public function submitForVerification(Tenant $tenant, User $actor, SupplierBill $bill, ?string $ipAddress = null): array
     {
-        if ($bill->status !== 'DRAFT') {
-            return [
-                'ok' => false,
-                'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
-                'error' => 'BILL_NOT_SUBMITTABLE',
-                'message' => 'Only DRAFT supplier bills can be submitted for Finance 3-Way Match verification.',
-            ];
-        }
+        return DB::transaction(function () use ($tenant, $actor, $bill, $ipAddress): array {
+            $lockedBill = SupplierBill::query()
+                ->where('tenant_id', $tenant->id)
+                ->lockForUpdate()
+                ->find($bill->id);
 
-        DB::transaction(function () use ($tenant, $actor, $bill, $ipAddress): void {
-            $bill->forceFill([
+            if (! $lockedBill instanceof SupplierBill) {
+                return [
+                    'ok' => false,
+                    'status' => Response::HTTP_NOT_FOUND,
+                    'error' => 'BILL_NOT_FOUND',
+                    'message' => 'Supplier bill not found.',
+                ];
+            }
+
+            if ($lockedBill->status !== 'DRAFT') {
+                return [
+                    'ok' => false,
+                    'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                    'error' => 'BILL_NOT_SUBMITTABLE',
+                    'message' => 'Only DRAFT supplier bills can be submitted for Finance 3-Way Match verification.',
+                ];
+            }
+
+            $lockedBill->forceFill([
                 'status' => 'PENDING_VERIFICATION',
                 'submitted_at' => now(),
             ])->save();
 
             $this->auditLogger->logTenantEvent(
                 tenantId: $tenant->id,
-                branchId: $bill->branch_id,
+                branchId: $lockedBill->branch_id,
                 actorId: $actor->id,
                 eventType: 'SUPPLIER_BILL_SUBMITTED_FOR_VERIFICATION',
                 targetType: 'supplier_bill',
-                targetId: $bill->id,
-                auditMetadata: ['bill_number' => $bill->bill_number],
+                targetId: $lockedBill->id,
+                auditMetadata: ['bill_number' => $lockedBill->bill_number],
                 ipAddress: $ipAddress,
             );
-        });
 
-        return ['ok' => true, 'bill' => $bill->fresh(['branch', 'supplier', 'purchaseOrder', 'creator', 'lines'])];
+            return ['ok' => true, 'bill' => $lockedBill->fresh(['branch', 'supplier', 'purchaseOrder', 'creator', 'lines'])];
+        });
+    }
+
+    /**
+     * Validates tenant/branch ownership of Supplier, Purchase Order, PO lines, and Products before writing a bill.
+     *
+     * @param  array<int, array<string, mixed>>|null  $lines
+     * @return array{ok: false, status: int, error: string, message: string}|null
+     */
+    private function validateReferences(
+        string $tenantId,
+        string $branchId,
+        ?string $supplierId,
+        ?string $purchaseOrderId,
+        bool $validatePo,
+        ?array $lines,
+    ): ?array {
+        if ($supplierId !== null) {
+            $supplier = Supplier::query()
+                ->where('tenant_id', $tenantId)
+                ->find($supplierId);
+            if (! $supplier instanceof Supplier) {
+                return [
+                    'ok' => false,
+                    'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                    'error' => 'SUPPLIER_NOT_FOUND',
+                    'message' => 'Selected supplier was not found or has been deleted.',
+                ];
+            }
+        }
+
+        if ($validatePo && $purchaseOrderId !== null) {
+            $po = PurchaseOrder::query()
+                ->where('tenant_id', $tenantId)
+                ->where('branch_id', $branchId)
+                ->find($purchaseOrderId);
+            if (! $po instanceof PurchaseOrder) {
+                return [
+                    'ok' => false,
+                    'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                    'error' => 'PO_NOT_FOUND',
+                    'message' => 'Selected Purchase Order was not found in this branch.',
+                ];
+            }
+        }
+
+        if ($lines === null) {
+            return null;
+        }
+
+        $poLineIds = [];
+        $productIds = [];
+        foreach ($lines as $line) {
+            if (! empty($line['purchase_order_line_id'])) {
+                $poLineIds[] = (string) $line['purchase_order_line_id'];
+            }
+            if (! empty($line['product_id'])) {
+                $productIds[] = (string) $line['product_id'];
+            }
+        }
+
+        $uniquePoLineIds = array_values(array_unique($poLineIds));
+        if ($uniquePoLineIds !== []) {
+            if ($purchaseOrderId === null) {
+                return [
+                    'ok' => false,
+                    'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                    'error' => 'INVALID_PO_LINE',
+                    'message' => 'Purchase Order line references require a linked Purchase Order.',
+                ];
+            }
+
+            $validPoLineCount = PurchaseOrderLine::query()
+                ->where('tenant_id', $tenantId)
+                ->where('purchase_order_id', $purchaseOrderId)
+                ->whereIn('id', $uniquePoLineIds)
+                ->count();
+
+            if ($validPoLineCount !== count($uniquePoLineIds)) {
+                return [
+                    'ok' => false,
+                    'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                    'error' => 'INVALID_PO_LINE',
+                    'message' => 'One or more bill lines reference a Purchase Order line that does not belong to the selected Purchase Order.',
+                ];
+            }
+        }
+
+        $uniqueProductIds = array_values(array_unique($productIds));
+        if ($uniqueProductIds !== []) {
+            $validProductCount = Product::query()
+                ->where('tenant_id', $tenantId)
+                ->whereIn('id', $uniqueProductIds)
+                ->count();
+
+            if ($validProductCount !== count($uniqueProductIds)) {
+                return [
+                    'ok' => false,
+                    'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                    'error' => 'PRODUCT_NOT_FOUND',
+                    'message' => 'One or more bill lines reference a product that was not found.',
+                ];
+            }
+        }
+
+        return null;
     }
 
     /**

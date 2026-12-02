@@ -12,6 +12,7 @@ use App\Models\BankStatementLine;
 use App\Models\Branch;
 use App\Models\CashBankAccount;
 use App\Models\ChartOfAccount;
+use App\Models\JournalEntry;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Accounting\LedgerPostingService;
@@ -49,15 +50,26 @@ final class ManageCashBankAndReconciliationAction
 
         $coa = null;
         if (! empty($data['coa_id'])) {
-            $coa = ChartOfAccount::query()->where('tenant_id', $tenant->id)->find($data['coa_id']);
+            $coa = ChartOfAccount::query()
+                ->where('tenant_id', $tenant->id)
+                ->where(static fn ($q) => $q->whereNull('branch_id')->orWhere('branch_id', $branch->id))
+                ->find($data['coa_id']);
         } elseif (! empty($data['coa_code'])) {
-            $coa = ChartOfAccount::query()->where('tenant_id', $tenant->id)->where('code', strtoupper((string) $data['coa_code']))->first();
+            $coa = ChartOfAccount::query()
+                ->where('tenant_id', $tenant->id)
+                ->where(static fn ($q) => $q->whereNull('branch_id')->orWhere('branch_id', $branch->id))
+                ->where('code', strtoupper((string) $data['coa_code']))
+                ->first();
         } else {
             $coa = $this->coaCatalog->ensureAccount($tenant->id, $defaultCode);
         }
 
         if (! $coa instanceof ChartOfAccount) {
-            return ['ok' => false, 'status' => Response::HTTP_UNPROCESSABLE_ENTITY, 'error' => 'COA_NOT_FOUND', 'message' => 'Linked Chart of Account was not found.'];
+            return ['ok' => false, 'status' => Response::HTTP_UNPROCESSABLE_ENTITY, 'error' => 'COA_NOT_FOUND', 'message' => 'Linked Chart of Account was not found in the active branch scope.'];
+        }
+
+        if (strtoupper((string) $coa->account_type) !== 'ASSET') {
+            return ['ok' => false, 'status' => Response::HTTP_UNPROCESSABLE_ENTITY, 'error' => 'INVALID_CASH_BANK_COA_TYPE', 'message' => 'Cash/Bank account must link to an ASSET Chart of Account.'];
         }
 
         $openingBalance = round((float) ($data['opening_balance'] ?? 0), 4);
@@ -194,31 +206,68 @@ final class ManageCashBankAndReconciliationAction
             return ['ok' => false, 'status' => Response::HTTP_FORBIDDEN, 'block' => $this->sodEngine->branchContextMismatch($branch->id, $rec->branch_id)];
         }
 
-        if ($rec->status !== 'IN_PROGRESS') {
-            return ['ok' => false, 'status' => Response::HTTP_UNPROCESSABLE_ENTITY, 'error' => 'RECONCILIATION_NOT_IN_PROGRESS', 'message' => 'Only IN_PROGRESS reconciliations can be matched or finalized.'];
+        $journalIds = [];
+        foreach ($data['matches'] ?? [] as $match) {
+            if (! empty($match['journal_entry_id'])) {
+                $journalIds[] = (string) $match['journal_entry_id'];
+            }
+        }
+        $journalIds = array_values(array_unique($journalIds));
+        if ($journalIds !== []) {
+            $validJournalCount = JournalEntry::query()
+                ->where('tenant_id', $tenant->id)
+                ->where('branch_id', $branch->id)
+                ->whereIn('id', $journalIds)
+                ->count();
+
+            if ($validJournalCount !== count($journalIds)) {
+                return [
+                    'ok' => false,
+                    'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                    'error' => 'INVALID_MATCHED_JOURNAL_ENTRY',
+                    'message' => 'One or more matched journal entries do not exist in the active branch scope.',
+                ];
+            }
         }
 
-        $diff = round((float) $rec->difference_amount, 4);
         $createAdj = (bool) ($data['create_adjustment_for_diff'] ?? false);
 
-        if (abs($diff) >= 0.01 && ! $createAdj) {
-            return [
-                'ok' => false,
-                'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
-                'error' => 'RECONCILIATION_DIFFERENCE_UNRESOLVED',
-                'message' => sprintf(
-                    'Statement ending balance differs from book balance by Rp %s. Enable create_adjustment_for_diff to submit a bank fee/interest adjustment for approval.',
-                    number_format($diff, 0, ',', '.'),
-                ),
-            ];
-        }
-
         try {
-            $result = DB::transaction(function () use ($tenant, $branch, $actor, $rec, $data, $diff, $ipAddress): array {
+            $result = DB::transaction(function () use ($tenant, $branch, $actor, $rec, $data, $createAdj, $ipAddress): array {
+                $locked = BankReconciliation::query()
+                    ->where('tenant_id', $tenant->id)
+                    ->lockForUpdate()
+                    ->find($rec->id);
+
+                if (! $locked instanceof BankReconciliation) {
+                    return ['ok' => false, 'status' => Response::HTTP_NOT_FOUND, 'error' => 'RECONCILIATION_NOT_FOUND', 'message' => 'Bank reconciliation not found.'];
+                }
+
+                if ($locked->branch_id !== $branch->id) {
+                    return ['ok' => false, 'status' => Response::HTTP_FORBIDDEN, 'block' => $this->sodEngine->branchContextMismatch($branch->id, $locked->branch_id)];
+                }
+
+                if ($locked->status !== 'IN_PROGRESS') {
+                    return ['ok' => false, 'status' => Response::HTTP_UNPROCESSABLE_ENTITY, 'error' => 'RECONCILIATION_NOT_IN_PROGRESS', 'message' => 'Only IN_PROGRESS reconciliations can be matched or finalized.'];
+                }
+
+                $diff = round((float) $locked->difference_amount, 4);
+                if (abs($diff) >= 0.01 && ! $createAdj) {
+                    return [
+                        'ok' => false,
+                        'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                        'error' => 'RECONCILIATION_DIFFERENCE_UNRESOLVED',
+                        'message' => sprintf(
+                            'Statement ending balance differs from book balance by Rp %s. Enable create_adjustment_for_diff to submit a bank fee/interest adjustment for approval.',
+                            number_format($diff, 0, ',', '.'),
+                        ),
+                    ];
+                }
+
                 foreach ($data['matches'] ?? [] as $match) {
                     BankStatementLine::query()
                         ->where('tenant_id', $tenant->id)
-                        ->where('bank_reconciliation_id', $rec->id)
+                        ->where('bank_reconciliation_id', $locked->id)
                         ->where('id', $match['statement_line_id'])
                         ->update([
                             'is_matched' => true,
@@ -227,7 +276,7 @@ final class ManageCashBankAndReconciliationAction
                 }
 
                 if (abs($diff) < 0.01) {
-                    $rec->forceFill([
+                    $locked->forceFill([
                         'status' => 'RECONCILED',
                         'reconciled_by' => $actor->id,
                         'reconciled_at' => now(),
@@ -235,10 +284,10 @@ final class ManageCashBankAndReconciliationAction
 
                     CashBankAccount::query()
                         ->where('tenant_id', $tenant->id)
-                        ->where('id', $rec->cash_bank_account_id)
+                        ->where('id', $locked->cash_bank_account_id)
                         ->update([
                             'last_reconciled_at' => now(),
-                            'last_reconciled_balance' => $rec->statement_ending_balance,
+                            'last_reconciled_balance' => $locked->statement_ending_balance,
                         ]);
 
                     $this->auditLogger->logTenantEvent(
@@ -247,21 +296,21 @@ final class ManageCashBankAndReconciliationAction
                         actorId: $actor->id,
                         eventType: 'BANK_RECONCILIATION_COMPLETED',
                         targetType: 'bank_reconciliation',
-                        targetId: $rec->id,
-                        auditMetadata: ['reconciliation_number' => $rec->reconciliation_number],
+                        targetId: $locked->id,
+                        auditMetadata: ['reconciliation_number' => $locked->reconciliation_number],
                         ipAddress: $ipAddress,
                     );
 
-                    return ['ok' => true, 'reconciliation' => $rec->fresh(['branch', 'cashBankAccount.account', 'lines'])];
+                    return ['ok' => true, 'reconciliation' => $locked->fresh(['branch', 'cashBankAccount.account', 'lines'])];
                 }
 
                 $approvalRes = $this->approvalWorkflow->submit($tenant, $actor, $branch, [
                     'subject_type' => 'BANK_RECONCILIATION_ADJ',
-                    'subject_id' => $rec->id,
-                    'subject_reference' => $rec->reconciliation_number,
+                    'subject_id' => $locked->id,
+                    'subject_reference' => $locked->reconciliation_number,
                     'subject_summary' => sprintf(
                         'Bank Reconciliation adjustment (%s): diff Rp %s',
-                        $rec->reconciliation_number,
+                        $locked->reconciliation_number,
                         number_format($diff, 0, ',', '.'),
                     ),
                     'amount' => abs($diff),
@@ -280,11 +329,11 @@ final class ManageCashBankAndReconciliationAction
                     ],
                 ])->save();
 
-                $rec->forceFill(['status' => 'PENDING_APPROVAL'])->save();
+                $locked->forceFill(['status' => 'PENDING_APPROVAL'])->save();
 
                 return [
                     'ok' => true,
-                    'reconciliation' => $rec->fresh(['branch', 'cashBankAccount.account', 'lines']),
+                    'reconciliation' => $locked->fresh(['branch', 'cashBankAccount.account', 'lines']),
                     'approval_item_id' => $item->id,
                 ];
             });
@@ -297,58 +346,61 @@ final class ManageCashBankAndReconciliationAction
 
     public function applyApprovedAdjustment(ApprovalItem $item, User $approver): void
     {
-        $rec = BankReconciliation::query()
-            ->where('tenant_id', $item->tenant_id)
-            ->find($item->subject_id);
+        DB::transaction(function () use ($item, $approver): void {
+            $rec = BankReconciliation::query()
+                ->where('tenant_id', $item->tenant_id)
+                ->lockForUpdate()
+                ->find($item->subject_id);
 
-        if (! $rec instanceof BankReconciliation) {
-            return;
-        }
+            if (! $rec instanceof BankReconciliation || $rec->status !== 'PENDING_APPROVAL') {
+                return;
+            }
 
-        $account = CashBankAccount::query()
-            ->where('tenant_id', $item->tenant_id)
-            ->lockForUpdate()
-            ->find($rec->cash_bank_account_id);
+            $account = CashBankAccount::query()
+                ->where('tenant_id', $item->tenant_id)
+                ->lockForUpdate()
+                ->find($rec->cash_bank_account_id);
 
-        if (! $account instanceof CashBankAccount) {
-            return;
-        }
+            if (! $account instanceof CashBankAccount) {
+                return;
+            }
 
-        $diff = round((float) $rec->difference_amount, 4);
-        $absDiff = abs($diff);
-        if ($absDiff >= 0.01) {
-            $lines = $diff < 0
-                ? [
-                    ['coa_code' => SystemCoaCatalog::BANK_ADMIN_EXPENSE, 'debit' => $absDiff, 'memo' => "Bank fee/adj {$rec->reconciliation_number}"],
-                    ['coa_id' => $account->coa_id, 'credit' => $absDiff, 'memo' => "Reconcile {$account->name}"],
-                ]
-                : [
-                    ['coa_id' => $account->coa_id, 'debit' => $absDiff, 'memo' => "Bank interest/adj {$rec->reconciliation_number}"],
-                    ['coa_code' => SystemCoaCatalog::BANK_ADMIN_EXPENSE, 'credit' => $absDiff, 'memo' => "Reconcile credit {$rec->reconciliation_number}"],
-                ];
+            $diff = round((float) $rec->difference_amount, 4);
+            $absDiff = abs($diff);
+            if ($absDiff >= 0.01) {
+                $lines = $diff < 0
+                    ? [
+                        ['coa_code' => SystemCoaCatalog::BANK_ADMIN_EXPENSE, 'debit' => $absDiff, 'memo' => "Bank fee/adj {$rec->reconciliation_number}"],
+                        ['coa_id' => $account->coa_id, 'credit' => $absDiff, 'memo' => "Reconcile {$account->name}"],
+                    ]
+                    : [
+                        ['coa_id' => $account->coa_id, 'debit' => $absDiff, 'memo' => "Bank interest/adj {$rec->reconciliation_number}"],
+                        ['coa_code' => SystemCoaCatalog::BANK_ADMIN_EXPENSE, 'credit' => $absDiff, 'memo' => "Reconcile credit {$rec->reconciliation_number}"],
+                    ];
 
-            $this->ledger->post(
-                tenantId: $item->tenant_id,
-                branchId: $rec->branch_id,
-                actorId: $approver->id,
-                sourceType: 'BANK_RECONCILIATION',
-                sourceId: $rec->id,
-                description: "Bank Reconciliation adjustment {$rec->reconciliation_number}",
-                lines: $lines,
-            );
+                $this->ledger->post(
+                    tenantId: $item->tenant_id,
+                    branchId: $rec->branch_id,
+                    actorId: $approver->id,
+                    sourceType: 'BANK_RECONCILIATION',
+                    sourceId: $rec->id,
+                    description: "Bank Reconciliation adjustment {$rec->reconciliation_number}",
+                    lines: $lines,
+                );
 
-            $account->forceFill([
-                'balance' => number_format(round((float) $account->balance + $diff, 4), 4, '.', ''),
-                'last_reconciled_at' => now(),
-                'last_reconciled_balance' => $rec->statement_ending_balance,
+                $account->forceFill([
+                    'balance' => number_format(round((float) $account->balance + $diff, 4), 4, '.', ''),
+                    'last_reconciled_at' => now(),
+                    'last_reconciled_balance' => $rec->statement_ending_balance,
+                ])->save();
+            }
+
+            $rec->forceFill([
+                'status' => 'RECONCILED',
+                'approved_by' => $approver->id,
+                'reconciled_at' => now(),
             ])->save();
-        }
-
-        $rec->forceFill([
-            'status' => 'RECONCILED',
-            'approved_by' => $approver->id,
-            'reconciled_at' => now(),
-        ])->save();
+        });
     }
 }
 

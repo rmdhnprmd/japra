@@ -86,5 +86,15 @@ class SalesOrder extends Model
     {
         return $this->hasMany(DeliveryOrder::class, 'sales_order_id');
     }
+
+    public function salesQuotation(): BelongsTo
+    {
+        return $this->belongsTo(SalesQuotation::class, 'sales_quotation_id');
+    }
+
+    public function salesInvoices(): HasMany
+    {
+        return $this->hasMany(SalesInvoice::class, 'sales_order_id');
+    }
 }
 

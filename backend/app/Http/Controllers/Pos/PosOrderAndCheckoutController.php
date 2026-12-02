@@ -13,8 +13,8 @@ use App\Http\Requests\Pos\SubmitPosRefundRequest;
 use App\Http\Requests\Pos\VoidPosOrderRequest;
 use App\Models\Branch;
 use App\Models\PosOrder;
-use App\Models\PosRefund;
 use App\Services\Pos\PosDeviceAuthService;
+use App\Services\Pos\PosOrderQueryService;
 use App\Services\Rbac\OperationalAccessGuard;
 use App\Services\Sod\SodRuleEngine;
 use Illuminate\Http\JsonResponse;
@@ -33,6 +33,7 @@ final class PosOrderAndCheckoutController extends Controller
         private readonly PosDeviceAuthService $deviceAuth,
         private readonly PosQrisCheckoutAction $qrisCheckout,
         private readonly PosVoidAndRefundAction $voidAndRefund,
+        private readonly PosOrderQueryService $orderQuery,
         private readonly SodRuleEngine $sodEngine,
     ) {}
 
@@ -52,82 +53,18 @@ final class PosOrderAndCheckoutController extends Controller
             return $this->respondFailure($auth, $request, $actor, 'pos_order');
         }
 
-        $branch = $auth['branch'];
         $search = trim((string) $request->query('search', ''));
         $shiftId = $request->query('pos_shift_id') ? (string) $request->query('pos_shift_id') : null;
 
-        $orders = PosOrder::query()
-            ->with(['branch:id,code,name', 'shift:id,shift_number,status,is_cover_shift', 'cashier:id,full_name,staff_id', 'lines.product:id,sku,name', 'voidRecord', 'refunds'])
-            ->where('tenant_id', $tenant->id)
-            ->when($branch instanceof Branch, static fn ($q) => $q->where('branch_id', $branch->id))
-            ->when($shiftId !== null && Uuid::isValid($shiftId), static fn ($q) => $q->where('pos_shift_id', $shiftId))
-            ->when($search !== '', static fn ($q) => $q->where('receipt_number', 'ilike', "%{$search}%"))
-            ->orderByDesc('transaction_timestamp')
-            ->limit(100)
-            ->get();
-
         return response()->json([
-            'data' => $orders->map(static function (PosOrder $o): array {
-                $snap = is_array($o->snapshot) ? $o->snapshot : [];
-                $rawType = strtoupper(trim((string) ($snap['order_type'] ?? 'DIRECT')));
-                $orderType = in_array($rawType, ['DIRECT', 'DINE_IN', 'TAKEAWAY', 'DELIVERY'], true) ? $rawType : 'DIRECT';
-                $orderLabel = isset($snap['order_label']) && is_string($snap['order_label']) && trim($snap['order_label']) !== ''
-                    ? trim($snap['order_label'])
-                    : null;
-
-                return [
-                    'id' => $o->id,
-                    'branch_id' => $o->branch_id,
-                    'branch_name' => $o->branch?->name,
-                    'pos_shift_id' => $o->pos_shift_id,
-                    'shift_number' => $o->shift?->shift_number,
-                    'shift_status' => $o->shift?->status,
-                    'device_id' => $o->device_id,
-                    'cashier_user_id' => $o->cashier_user_id,
-                    'cashier_name' => $o->cashier?->full_name,
-                    'client_generated_uuid' => $o->client_generated_uuid,
-                    'receipt_number' => $o->receipt_number,
-                    'payment_method' => $o->payment_method,
-                    'order_type' => $orderType,
-                    'order_label' => $orderLabel,
-                    'subtotal_amount' => (float) $o->subtotal_amount,
-                    'discount_amount' => (float) $o->discount_amount,
-                    'tax_amount' => (float) $o->tax_amount,
-                    'service_charge_amount' => (float) $o->service_charge_amount,
-                    'total_amount' => (float) $o->total_amount,
-                    'transaction_timestamp' => $o->transaction_timestamp?->toIso8601String(),
-                    'is_offline_origin' => (bool) $o->is_offline_origin,
-                    'is_voided' => $o->voidRecord !== null,
-                    'void_reason' => $o->voidRecord?->reason,
-                    'refund_count' => $o->refunds->count(),
-                    'lines' => $o->lines->map(static fn ($l): array => [
-                        'id' => $l->id,
-                        'product_id' => $l->product_id,
-                        'sku' => $l->product?->sku,
-                        'product_name' => $l->product?->name,
-                        'uom_name' => $l->uom_name,
-                        'qty' => (float) $l->qty,
-                        'unit_price_snapshot' => (float) $l->unit_price_snapshot,
-                        'tax_rate_snapshot' => (float) $l->tax_rate_snapshot,
-                        'line_total' => (float) $l->line_total,
-                        'note' => $l->note,
-                    ])->values()->all(),
-                ];
-            })->values()->all(),
+            'data' => $this->orderQuery->listOrders($tenant, $auth['branch'], $shiftId, $search),
         ]);
     }
 
     public function createQrisIntent(CreateQrisIntentRequest $request): JsonResponse
     {
         [$actor, $tenant] = $this->resolveTenant($request);
-        $auth = $this->accessGuard->authorize(
-            tenant: $tenant,
-            actor: $actor,
-            requiredPermissions: ['pos.operate_register', 'pos.manage_shifts'],
-            requestedBranchId: null,
-            isMutation: true,
-            requireBranch: true,
-        );
+        $auth = $this->accessGuard->authorize($tenant, $actor, ['pos.operate_register', 'pos.manage_shifts'], null, true, true);
         if (! $auth['ok'] || ! $auth['branch'] instanceof Branch) {
             return $this->respondFailure($auth, $request, $actor, 'payment_transaction');
         }
@@ -225,16 +162,7 @@ final class PosOrderAndCheckoutController extends Controller
             return $this->respondFailure($auth, $request, $actor, 'pos_refund');
         }
 
-        $branch = $auth['branch'];
-        $refunds = PosRefund::query()
-            ->with(['order:id,receipt_number,payment_method', 'requester:id,full_name', 'lines.product:id,sku,name'])
-            ->where('tenant_id', $tenant->id)
-            ->when($branch instanceof Branch, static fn ($q) => $q->where('branch_id', $branch->id))
-            ->orderByDesc('created_at')
-            ->limit(100)
-            ->get();
-
-        return response()->json(['data' => $refunds]);
+        return response()->json(['data' => $this->orderQuery->listRefunds($tenant, $auth['branch'])]);
     }
 
     public function submitRefund(SubmitPosRefundRequest $request): JsonResponse
@@ -263,9 +191,6 @@ final class PosOrderAndCheckoutController extends Controller
             return $this->respondFailure($result, $request, $actor, 'pos_refund');
         }
 
-        return response()->json([
-            'data' => $result['refund'],
-            'approval_item_id' => $result['approval_item_id'],
-        ], Response::HTTP_CREATED);
+        return response()->json(['data' => $result['refund'], 'approval_item_id' => $result['approval_item_id']], Response::HTTP_CREATED);
     }
 }
