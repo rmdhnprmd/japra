@@ -9,6 +9,9 @@
 .env.production
 *.env
 
+# Root dependencies
+/node_modules/
+
 # Backend (Laravel)
 /backend/vendor/
 /backend/node_modules/
