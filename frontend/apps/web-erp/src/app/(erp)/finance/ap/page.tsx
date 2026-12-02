@@ -1,5 +1,5 @@
-import { ApWorkspace } from "@/components/erp/finance/ApWorkspace";
-import { ErpRouteGuard } from "@/components/erp/shared/ErpRouteGuard";
+import { ApWorkspace } from "@/components/erp/finance/ap/ApWorkspace";
+import { ErpRouteGuard } from "@/components/erp/shared/navigation/ErpRouteGuard";
 
 export default function FinanceApPage() {
   return (

@@ -1,5 +1,5 @@
-import { AttendanceWorkspace } from "@/components/erp/hr/AttendanceWorkspace";
-import { ErpRouteGuard } from "@/components/erp/shared/ErpRouteGuard";
+import { AttendanceWorkspace } from "@/components/erp/hr/attendance/AttendanceWorkspace";
+import { ErpRouteGuard } from "@/components/erp/shared/navigation/ErpRouteGuard";
 
 export default function HrAttendancePage() {
   return (

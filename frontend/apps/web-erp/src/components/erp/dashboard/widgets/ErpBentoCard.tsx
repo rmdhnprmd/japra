@@ -2,8 +2,8 @@
 
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
-import { ErpLinkButton } from "../../shared/ErpFormPrimitives";
-import { ErpSolidIcon, type ErpIconKey } from "../../shared/ErpSolidIcon";
+import { ErpLinkButton } from "../../shared/forms/ErpFormPrimitives";
+import { ErpSolidIcon, type ErpIconKey } from "../../shared/ui/ErpSolidIcon";
 
 interface ErpBentoIconTitleProps {
   title: string;

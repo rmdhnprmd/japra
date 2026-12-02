@@ -14,6 +14,11 @@ export interface UpdateMemberPayload {
   has_export_permission?: boolean;
   role_ids?: string[];
   role_codes?: string[];
+  /**
+   * Required by the backend (422 BRANCH_ASSIGNMENT_REQUIRED) when a branchless
+   * member (e.g. a former Co-Admin) receives branch operational roles.
+   */
+  branch_id?: string | null;
 }
 
 export interface EvaluateMemberRolesPayload {

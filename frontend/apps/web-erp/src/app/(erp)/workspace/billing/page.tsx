@@ -3,8 +3,8 @@
 import { Building2, ShieldAlert } from "lucide-react";
 import Link from "next/link";
 import { BillingOverview } from "@/components/erp/billing/BillingOverview";
-import { ErpPageHeader } from "@/components/erp/shared/ErpPageHeader";
-import { ErpRouteGuard } from "@/components/erp/shared/ErpRouteGuard";
+import { ErpPageHeader } from "@/components/erp/shared/navigation/ErpPageHeader";
+import { ErpRouteGuard } from "@/components/erp/shared/navigation/ErpRouteGuard";
 import { useWorkspaceContext } from "@/components/erp/WorkspaceContextProvider";
 
 function WorkspaceBillingContent() {

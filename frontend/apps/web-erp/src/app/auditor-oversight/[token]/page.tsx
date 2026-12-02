@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { AuditorOversightCard } from "@/components/public/AuditorOversightCard";
+import { AuditorOversightCard } from "@/components/public/auditor/AuditorOversightCard";
 import { PublicTokenShell } from "@/components/public/PublicTokenShell";
 
 export const metadata: Metadata = {

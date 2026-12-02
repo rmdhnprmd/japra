@@ -1,10 +1,18 @@
 import type {
+  CreditNoteDetailDto,
   CreditNoteDto,
   ReturnCondition,
+  SalesInvoiceDetailDto,
   SalesInvoiceDto,
 } from "@japra/api-contract";
 import { apiRequest, type ApiResponse } from "@/lib/apiClient";
-import { buildQueryString, downloadPdfBlobFile, postJson } from "./helpers";
+import {
+  buildQueryString,
+  downloadPdfBlobFile,
+  fetchPdfBlob,
+  postJson,
+  type PdfBlobResult,
+} from "./helpers";
 
 export function fetchSalesInvoices(
   branchId?: string | null,
@@ -13,6 +21,15 @@ export function fetchSalesInvoices(
   return apiRequest<{ data: SalesInvoiceDto[] }>(`/api/sales/invoices${qs}`, {
     method: "GET",
   });
+}
+
+export function fetchSalesInvoiceDetail(
+  invoiceId: string,
+): Promise<ApiResponse<{ data: SalesInvoiceDetailDto }>> {
+  return apiRequest<{ data: SalesInvoiceDetailDto }>(
+    `/api/sales/invoices/${invoiceId}`,
+    { method: "GET" },
+  );
 }
 
 export function createSalesInvoice(payload: {
@@ -66,6 +83,17 @@ export function requestArVerification(
   );
 }
 
+export function fetchSalesInvoicePdfBlob(
+  invoiceId: string,
+  signal?: AbortSignal,
+): Promise<PdfBlobResult> {
+  return fetchPdfBlob(
+    `/api/sales/invoices/${invoiceId}/pdf`,
+    "Failed to load Sales Invoice PDF.",
+    signal,
+  );
+}
+
 export async function downloadSalesInvoicePdf(
   invoiceId: string,
   filename: string,
@@ -84,6 +112,37 @@ export function fetchCreditNotes(
   return apiRequest<{ data: CreditNoteDto[] }>(`/api/sales/credit-notes${qs}`, {
     method: "GET",
   });
+}
+
+export function fetchCreditNoteDetail(
+  cnId: string,
+): Promise<ApiResponse<{ data: CreditNoteDetailDto }>> {
+  return apiRequest<{ data: CreditNoteDetailDto }>(
+    `/api/sales/credit-notes/${cnId}`,
+    { method: "GET" },
+  );
+}
+
+export function fetchCreditNotePdfBlob(
+  cnId: string,
+  signal?: AbortSignal,
+): Promise<PdfBlobResult> {
+  return fetchPdfBlob(
+    `/api/sales/credit-notes/${cnId}/pdf`,
+    "Failed to load Credit Note PDF.",
+    signal,
+  );
+}
+
+export async function downloadCreditNotePdf(
+  cnId: string,
+  filename: string,
+): Promise<{ ok: boolean; error?: string }> {
+  return downloadPdfBlobFile(
+    `/api/sales/credit-notes/${cnId}/pdf`,
+    filename,
+    "Failed to download Credit Note PDF.",
+  );
 }
 
 export function createCreditNote(payload: {

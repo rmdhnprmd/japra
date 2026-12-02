@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo } from "react";
-import { useStoredPreference } from "./shared/useStoredPreference";
+import { useStoredPreference } from "./shared/hooks/useStoredPreference";
 
 export type ErpTheme = "dark" | "light";
 

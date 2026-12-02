@@ -1,5 +1,5 @@
-import { StaffWorkspace } from "@/components/erp/hr/StaffWorkspace";
-import { ErpRouteGuard } from "@/components/erp/shared/ErpRouteGuard";
+import { StaffWorkspace } from "@/components/erp/hr/staff/StaffWorkspace";
+import { ErpRouteGuard } from "@/components/erp/shared/navigation/ErpRouteGuard";
 
 export default function HrStaffPage() {
   return (

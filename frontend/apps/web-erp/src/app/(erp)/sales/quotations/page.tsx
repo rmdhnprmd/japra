@@ -1,5 +1,5 @@
-import { QuotationsWorkspace } from "@/components/erp/sales/QuotationsWorkspace";
-import { ErpRouteGuard } from "@/components/erp/shared/ErpRouteGuard";
+import { QuotationsWorkspace } from "@/components/erp/sales/quotations/QuotationsWorkspace";
+import { ErpRouteGuard } from "@/components/erp/shared/navigation/ErpRouteGuard";
 
 export default function SalesQuotationsPage() {
   return (

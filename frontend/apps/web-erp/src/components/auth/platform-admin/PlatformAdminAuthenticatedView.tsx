@@ -1,10 +1,14 @@
 "use client";
 
+import Link from "next/link";
+import { defaultRouteForPlatformRole } from "@/components/platform/platformNavConfig";
 import { AuthStatusPill, AuthSummaryList } from "../primitives/AuthSummaryList";
 import type { PlatformAdminSessionInfo } from "./usePlatformAdminLogin";
 
 /** Post-verification session summary displayed to authenticated platform operators. */
 export function PlatformAdminAuthenticatedView({ info }: { info: PlatformAdminSessionInfo }) {
+  const consoleHref = defaultRouteForPlatformRole(info.platformRole);
+
   return (
     <div className="space-y-4">
       <AuthStatusPill label="Platform Session Established" />
@@ -25,6 +29,12 @@ export function PlatformAdminAuthenticatedView({ info }: { info: PlatformAdminSe
           { label: "Idle Lock", value: "15 minutes", valueClassName: "font-mono" },
         ]}
       />
+      <Link
+        href={consoleHref}
+        className="inline-flex w-full items-center justify-center rounded-xl bg-ink px-4 py-2.5 text-xs font-medium text-canvas transition hover:opacity-90"
+      >
+        Open Super Admin Platform Console
+      </Link>
     </div>
   );
 }

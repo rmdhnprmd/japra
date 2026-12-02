@@ -9,9 +9,9 @@ import type {
 } from "@japra/api-contract";
 import { useCallback, useMemo, useState } from "react";
 import type { ActiveBranchOption } from "@/components/erp/members/types";
-import { useOverlayTarget } from "@/components/erp/shared/ErpOverlay";
-import { useErpAsyncLoad } from "@/components/erp/shared/useErpAsyncLoad";
-import { useErpWorkspaceBootstrap } from "@/components/erp/shared/useErpWorkspaceBootstrap";
+import { useOverlayTarget } from "@/components/erp/shared/overlays/ErpOverlay";
+import { useErpAsyncLoad } from "@/components/erp/shared/hooks/useErpAsyncLoad";
+import { useErpWorkspaceBootstrap } from "@/components/erp/shared/hooks/useErpWorkspaceBootstrap";
 import {
   deactivateMember,
   fetchDeputies,
@@ -36,6 +36,7 @@ export function useMembersWorkspace() {
   const [credentialSlip, setCredentialSlip] = useState<MemberCredentialSlipDto | null>(null);
   const [movePreview, setMovePreview] = useState<MoveMemberPreviewDto | null>(null);
   const emailModal = useOverlayTarget<MemberSummaryDto>();
+  const rolesModal = useOverlayTarget<MemberSummaryDto>();
 
   const allActiveBranches: ActiveBranchOption[] = useMemo(() => {
     if (!context) return [];
@@ -95,6 +96,7 @@ export function useMembersWorkspace() {
     movePreview,
     setMovePreview,
     emailModal,
+    rolesModal,
     allActiveBranches,
     loadAll,
     handleOpenMoveModal,

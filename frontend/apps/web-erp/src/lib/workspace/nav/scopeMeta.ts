@@ -55,32 +55,21 @@ export function resolveScopeMeta(
         branchCount,
       };
     }
-
-    return {
-      scopeLabel: `All business units (${unitCount})`,
-      scopeShortLabel: "All Units",
-      unitName: null,
-      branchName: null,
-      timezone: defaultTz,
-      timezoneAbbr: formatTimezoneAbbr(defaultTz),
-      unitCount,
-      branchCount,
-    };
-  }
-
-  for (const unit of units) {
-    const found = unit.branches.find((b) => b.id === selectedScope);
-    if (found) {
-      return {
-        scopeLabel: `${unit.name} › ${found.name} (${found.code})`,
-        scopeShortLabel: found.name,
-        unitName: unit.name,
-        branchName: found.name,
-        timezone: found.timezone,
-        timezoneAbbr: formatTimezoneAbbr(found.timezone),
-        unitCount,
-        branchCount,
-      };
+  } else {
+    for (const unit of units) {
+      const found = unit.branches.find((b) => b.id === selectedScope);
+      if (found) {
+        return {
+          scopeLabel: `${unit.name} › ${found.name} (${found.code})`,
+          scopeShortLabel: found.name,
+          unitName: unit.name,
+          branchName: found.name,
+          timezone: found.timezone,
+          timezoneAbbr: formatTimezoneAbbr(found.timezone),
+          unitCount,
+          branchCount,
+        };
+      }
     }
   }
 
@@ -102,15 +91,9 @@ function splitHref(href: string): { path: string; search: string } {
   return { path: href.slice(0, qIndex), search: href.slice(qIndex + 1) };
 }
 
-function matchesQueryParams(
-  expectedSearch: string,
-  currentParams: URLSearchParams,
-): boolean {
-  const expectedParams = new URLSearchParams(expectedSearch);
-  for (const [key, value] of expectedParams.entries()) {
-    if (currentParams.get(key) !== value) {
-      return false;
-    }
+function matchesQueryParams(expectedSearch: string, currentParams: URLSearchParams): boolean {
+  for (const [key, value] of new URLSearchParams(expectedSearch).entries()) {
+    if (currentParams.get(key) !== value) return false;
   }
   return true;
 }
@@ -126,42 +109,37 @@ export function isNavSubItemActive(
   currentSearch = "",
 ): boolean {
   const { path: subPath, search: subSearch } = splitHref(sub.href);
-  const normalizedSearch = currentSearch.startsWith("?")
-    ? currentSearch.slice(1)
-    : currentSearch;
-  const currentParams = new URLSearchParams(normalizedSearch);
+  const currentParams = new URLSearchParams(
+    currentSearch.startsWith("?") ? currentSearch.slice(1) : currentSearch,
+  );
 
   if (subSearch) {
     return pathname === subPath && matchesQueryParams(subSearch, currentParams);
   }
 
-  const matchesPath = pathname === subPath || pathname.startsWith(`${subPath}/`);
-  if (!matchesPath) {
-    return false;
-  }
+  if (pathname !== subPath && !pathname.startsWith(`${subPath}/`)) return false;
 
-  const querySiblingsOnSamePath = siblings.filter((other) => {
-    if (other.key === sub.key) return false;
-    const parsed = splitHref(other.href);
-    return parsed.path === subPath && parsed.search !== "";
-  });
-
-  if (querySiblingsOnSamePath.length > 0 && pathname === subPath) {
-    const hasActiveQuerySibling = querySiblingsOnSamePath.some((other) => {
-      const { search } = splitHref(other.href);
-      return matchesQueryParams(search, currentParams);
+  const hasActiveQuerySibling =
+    pathname === subPath &&
+    siblings.some((other) => {
+      if (other.key === sub.key) return false;
+      const parsed = splitHref(other.href);
+      return parsed.path === subPath && parsed.search !== "" && matchesQueryParams(parsed.search, currentParams);
     });
-    if (hasActiveQuerySibling) {
-      return false;
-    }
-  }
 
-  return true;
+  return !hasActiveQuerySibling;
 }
 
-/**
- * Derives the topbar breadcrumb trail from resolved DDNS groups, current pathname, and query string.
- */
+const APPROVALS_TAB_BREADCRUMBS: Record<string, string> = {
+  needs_my_decision: "Needs my decision",
+  pending: "Pending",
+  escalated: "Escalated",
+  payroll_final: "Payroll final",
+  my_submissions: "My Submissions",
+  history: "History",
+};
+
+/** Derives the topbar breadcrumb trail from DDNS groups, pathname, and query string. */
 export function resolveErpBreadcrumb(
   groups: DdnsNavGroup[],
   pathname: string,
@@ -172,6 +150,14 @@ export function resolveErpBreadcrumb(
   }
   if (pathname === "/hr/payroll" || pathname.startsWith("/hr/payroll/")) {
     return { parentLabel: "HR & Payroll", currentLabel: "Payroll Runs" };
+  }
+  if (pathname === "/approvals" || pathname.startsWith("/approvals/")) {
+    const query = search.startsWith("?") ? search.slice(1) : search;
+    const tab = new URLSearchParams(query).get("tab");
+    const tabLabel = tab ? APPROVALS_TAB_BREADCRUMBS[tab] : undefined;
+    return tabLabel
+      ? { parentLabel: "Approvals", currentLabel: tabLabel }
+      : { parentLabel: "Operations", currentLabel: "Approvals" };
   }
 
   for (const group of groups) {

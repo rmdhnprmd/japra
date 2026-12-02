@@ -3,7 +3,7 @@
 import type { WorkspaceContextDto } from "@japra/api-contract";
 import { AccountIdentityCard } from "@/components/erp/security/AccountIdentityCard";
 import { ChangePasswordCard } from "@/components/erp/security/ChangePasswordCard";
-import { DigitalSignatureCard } from "@/components/erp/security/DigitalSignatureCard";
+import { DigitalSignatureCard } from "@/components/erp/security/signature/DigitalSignatureCard";
 import { MfaTotpCard } from "@/components/erp/security/MfaTotpCard";
 import { OnlinePinCard } from "@/components/erp/security/OnlinePinCard";
 import { PosPinRotationCard } from "@/components/erp/security/PosPinRotationCard";

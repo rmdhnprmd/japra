@@ -2,9 +2,9 @@
 
 import { X } from "lucide-react";
 import Link from "next/link";
-import { ErpSolidIcon } from "@/components/erp/shared/ErpSolidIcon";
-import { formatEnumLabel } from "@/lib/workspace/formatters";
-import { extractInitials } from "./sidebarUtils";
+import { ErpButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { ErpSolidIcon } from "@/components/erp/shared/ui/ErpSolidIcon";
+import { formatEnumLabel, extractInitials } from "@/lib/workspace/formatters";
 
 interface SidebarTenantHeaderProps {
   tenantName: string;
@@ -93,15 +93,16 @@ export function SidebarTenantHeader({
           />
         </Link>
         {onToggleSidebar ? (
-          <button
-            type="button"
+          <ErpButton
+            variant="ghost"
+            rounded="xl"
             onClick={onToggleSidebar}
             aria-label="Expand sidebar"
             title="Expand sidebar"
-            className="inline-flex size-8 items-center justify-center rounded-xl text-muted transition hover:bg-surface hover:text-ink"
+            className="size-8 p-0 hover:bg-surface"
           >
             <ErpSolidIcon name="sidebarToggle" solid={false} className="size-[18px]" />
-          </button>
+          </ErpButton>
         ) : null}
       </div>
     );
@@ -137,25 +138,27 @@ export function SidebarTenantHeader({
       </Link>
 
       {onToggleSidebar ? (
-        <button
-          type="button"
+        <ErpButton
+          variant="ghost"
+          rounded="xl"
           onClick={onToggleSidebar}
           aria-label="Collapse sidebar"
           title="Collapse sidebar"
-          className="hidden size-8 shrink-0 items-center justify-center rounded-xl text-muted transition hover:bg-surface hover:text-ink lg:inline-flex"
+          className="hidden size-8 shrink-0 p-0 hover:bg-surface lg:inline-flex"
         >
           <ErpSolidIcon name="sidebarToggle" solid={false} className="size-[18px]" />
-        </button>
+        </ErpButton>
       ) : null}
 
-      <button
-        type="button"
+      <ErpButton
+        variant="ghost"
+        rounded="xl"
         onClick={onCloseMobile}
         aria-label="Close navigation menu"
-        className="inline-flex size-8 shrink-0 items-center justify-center rounded-xl text-muted transition hover:bg-surface hover:text-ink lg:hidden"
+        className="size-8 shrink-0 p-0 hover:bg-surface lg:hidden"
       >
         <X className="size-4" aria-hidden />
-      </button>
+      </ErpButton>
     </div>
   );
 }

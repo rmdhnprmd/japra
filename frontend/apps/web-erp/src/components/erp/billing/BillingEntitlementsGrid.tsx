@@ -1,7 +1,7 @@
 import type { QuotaSummaryDto } from "@japra/api-contract";
 import { Building2, CheckCircle2, Lock, ReceiptText, ShieldCheck, Sparkles } from "lucide-react";
-import { ErpFormSectionCard, ErpLinkButton } from "@/components/erp/shared/ErpFormPrimitives";
-import { ErpStatusBadge } from "@/components/erp/shared/ErpStatusBadge";
+import { ErpFormSectionCard, ErpLinkButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
 import { formatEnumLabel } from "@/lib/workspace/formatters";
 
 interface EntitlementTagGroupProps {

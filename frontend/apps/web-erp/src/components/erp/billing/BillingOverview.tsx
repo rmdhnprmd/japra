@@ -4,8 +4,8 @@ import {
   QuotaProgressBar,
   getTenantStatusMeta,
 } from "@/components/erp/billing/billingOverviewUtils";
-import { ErpStatCard } from "@/components/erp/shared/ErpStatCard";
-import { ErpStatusBadge } from "@/components/erp/shared/ErpStatusBadge";
+import { ErpStatCard } from "@/components/erp/shared/ui/ErpStatCard";
+import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
 import { formatEnumLabel } from "@/lib/workspace/formatters";
 
 function QuotaRatioValue({ used, max }: { used: number; max: number | null }) {

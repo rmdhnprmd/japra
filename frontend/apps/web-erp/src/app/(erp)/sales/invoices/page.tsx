@@ -1,5 +1,5 @@
-import { InvoicesArWorkspace } from "@/components/erp/sales/InvoicesArWorkspace";
-import { ErpRouteGuard } from "@/components/erp/shared/ErpRouteGuard";
+import { InvoicesArWorkspace } from "@/components/erp/sales/invoices/InvoicesArWorkspace";
+import { ErpRouteGuard } from "@/components/erp/shared/navigation/ErpRouteGuard";
 
 export default function SalesInvoicesPage() {
   return (

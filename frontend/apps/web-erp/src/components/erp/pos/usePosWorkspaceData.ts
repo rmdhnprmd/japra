@@ -12,9 +12,9 @@ import type {
   PosSyncFailedItemDto,
 } from "@japra/api-contract";
 import { useCallback, useState } from "react";
-import { hasWorkspacePermission } from "@/components/erp/shared/erpPermissions";
-import { useErpAsyncLoad } from "@/components/erp/shared/useErpAsyncLoad";
-import { useErpWorkspaceBootstrap } from "@/components/erp/shared/useErpWorkspaceBootstrap";
+import { hasWorkspacePermission } from "@/components/erp/shared/utils/erpPermissions";
+import { useErpAsyncLoad } from "@/components/erp/shared/hooks/useErpAsyncLoad";
+import { useErpWorkspaceBootstrap } from "@/components/erp/shared/hooks/useErpWorkspaceBootstrap";
 import type { ApiResponse } from "@/lib/apiClient";
 import {
   fetchPosAnomalies,

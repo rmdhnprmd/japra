@@ -1,5 +1,5 @@
-import { CreateDeliveryOrderWorkspace } from "@/components/erp/inventory/CreateDeliveryOrderWorkspace";
-import { ErpRouteGuard } from "@/components/erp/shared/ErpRouteGuard";
+import { CreateDeliveryOrderWorkspace } from "@/components/erp/inventory/delivery-orders/CreateDeliveryOrderWorkspace";
+import { ErpRouteGuard } from "@/components/erp/shared/navigation/ErpRouteGuard";
 
 export default function CreateDeliveryOrderPage() {
   return (

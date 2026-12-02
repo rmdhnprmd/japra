@@ -1,5 +1,5 @@
-import { CashBankWorkspace } from "@/components/erp/finance/CashBankWorkspace";
-import { ErpRouteGuard } from "@/components/erp/shared/ErpRouteGuard";
+import { CashBankWorkspace } from "@/components/erp/finance/cash-bank/CashBankWorkspace";
+import { ErpRouteGuard } from "@/components/erp/shared/navigation/ErpRouteGuard";
 
 export default function FinanceCashBankPage() {
   return (

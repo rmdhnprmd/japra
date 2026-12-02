@@ -3,6 +3,7 @@
 import type { DashboardSalesTrendPointDto } from "@japra/api-contract";
 import { useState } from "react";
 import { formatIdr } from "@/lib/workspace/formatters";
+import { ErpStatusBadge } from "../../shared/ui/ErpStatusBadge";
 import { ErpBentoCard } from "./ErpBentoCard";
 
 interface ErpPillStackedBarChartProps {
@@ -18,6 +19,11 @@ const TRACK_TOP = 10;
 const TRACK_HEIGHT = 112;
 const BAR_WIDTH = 14;
 const SEGMENT_GAP = 3;
+
+const SERIES_LEGEND = [
+  { label: "B2B", dotClassName: "bg-[var(--erp-lime)]" },
+  { label: "POS", dotClassName: "bg-[var(--erp-sky)]" },
+] as const;
 
 export function ErpPillStackedBarChart({
   title,
@@ -42,14 +48,16 @@ export function ErpPillStackedBarChart({
       justifyBetween
       headerRight={
         <div className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-2 px-2.5 py-1 font-mono text-[10.5px] text-ink">
-            <span className="size-2 rounded-full bg-[var(--erp-lime)]" aria-hidden />
-            <span>B2B</span>
-          </span>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-2 px-2.5 py-1 font-mono text-[10.5px] text-ink">
-            <span className="size-2 rounded-full bg-[var(--erp-sky)]" aria-hidden />
-            <span>POS</span>
-          </span>
+          {SERIES_LEGEND.map((item) => (
+            <ErpStatusBadge
+              key={item.label}
+              tone="surface"
+              className="gap-1.5 border-line py-1 text-[10.5px] font-normal"
+            >
+              <span className={`size-2 rounded-full ${item.dotClassName}`} aria-hidden />
+              <span>{item.label}</span>
+            </ErpStatusBadge>
+          ))}
         </div>
       }
     >

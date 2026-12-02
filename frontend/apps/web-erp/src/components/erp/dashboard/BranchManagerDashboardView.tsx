@@ -1,32 +1,16 @@
 import type { DashboardSummaryDto } from "@japra/api-contract";
 import { formatIdr } from "@/lib/workspace/formatters";
-import { ErpLinkButton } from "../shared/ErpFormPrimitives";
+import { ErpLinkButton } from "../shared/forms/ErpFormPrimitives";
 import { ArApSummaryCard } from "./widgets/ArApSummaryCard";
-import { ErpActionRowCard, type ErpActionRowItem } from "./widgets/ErpActionRowCard";
 import { ErpPillStackedBarChart } from "./widgets/ErpPillStackedBarChart";
 import { ErpSegmentedHealthBar } from "./widgets/ErpSegmentedHealthBar";
+import { LowStockAlertsCard } from "./widgets/LowStockAlertsCard";
 
 type BranchManagerSummary = Extract<DashboardSummaryDto, { view_mode: "BRANCH_MANAGER" }>;
 
 export function BranchManagerDashboardView({ summary }: { summary: BranchManagerSummary }) {
   const openAr = summary.kpis.open_ar_balance ?? 0;
   const openAp = summary.kpis.open_ap_balance ?? 0;
-
-  const lowStockItems: ErpActionRowItem[] = summary.critical_stock_items.map((item) => {
-    const ratio =
-      item.min_reorder_level > 0
-        ? Math.round((item.on_hand_qty / item.min_reorder_level) * 100)
-        : 0;
-    return {
-      id: item.product_id,
-      primary: item.name,
-      secondary: item.sku,
-      value: `${item.on_hand_qty} / ${item.min_reorder_level}`,
-      toneColorVar: item.on_hand_qty <= 0 ? "var(--erp-coral)" : "var(--erp-tangerine)",
-      progressPct: ratio,
-      href: "/inventory/products",
-    };
-  });
 
   return (
     <div className="space-y-5">
@@ -116,14 +100,9 @@ export function BranchManagerDashboardView({ summary }: { summary: BranchManager
         </div>
       </div>
 
-      <ErpActionRowCard
-        title="Low Stock Alerts"
-        icon="inventory"
-        iconToneClass="bg-tint-peach text-[var(--tint-ink-peach)]"
+      <LowStockAlertsCard
         count={summary.kpis.critical_stock_count}
-        headerHref="/inventory/products"
-        items={lowStockItems}
-        emptyCaption="All tracked SKUs sit above reorder levels."
+        items={summary.critical_stock_items}
       />
     </div>
   );

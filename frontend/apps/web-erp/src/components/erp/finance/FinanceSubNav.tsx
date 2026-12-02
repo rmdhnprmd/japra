@@ -1,6 +1,6 @@
 "use client";
 
-import { DdnsModuleSubNav } from "@/components/erp/shared/ErpModuleSubNav";
+import { DdnsModuleSubNav } from "@/components/erp/shared/navigation/ErpModuleSubNav";
 
 const FINANCE_LABELS = {
   "finance-ap": "AP 3-Way Match & Pay",

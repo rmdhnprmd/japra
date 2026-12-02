@@ -3,7 +3,8 @@
 import { ChevronRight, Lock } from "lucide-react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
-import { ErpStatusBadge } from "@/components/erp/shared/ErpStatusBadge";
+import { ErpButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
 import { isNavSubItemActive } from "@/lib/workspace/ddnsNav";
 import type { DdnsNavItem } from "@/lib/workspace/nav/types";
 import { SidebarNavIcon } from "./SidebarNavIcon";
@@ -63,9 +64,13 @@ export function SidebarNavGroupItem({
         <div className="flex shrink-0 items-center gap-1 pr-1.5">
           {item.locked ? <Lock className="size-3 text-muted" aria-hidden /> : null}
           {item.pillLabel ? (
-            <span className="rounded-md bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted">
+            <ErpStatusBadge
+              tone="surface"
+              shape="rounded"
+              className="rounded-md px-1.5 font-medium text-muted"
+            >
               {item.pillLabel}
-            </span>
+            </ErpStatusBadge>
           ) : null}
           {item.badge === "Upgrade" ? (
             <ErpStatusBadge tone="lavender" className="px-2 py-0.5 text-[9.5px] font-medium">
@@ -77,19 +82,20 @@ export function SidebarNavGroupItem({
             </ErpStatusBadge>
           ) : null}
           {hasChildren ? (
-            <button
-              type="button"
+            <ErpButton
+              variant="ghost"
+              size="xs"
               onClick={() => onToggle(item.key, isOpen)}
               aria-expanded={isOpen}
               aria-controls={`sidebar-submenu-${item.key}`}
               aria-label={`Toggle ${item.label} submenu`}
-              className="rounded-lg p-1 text-muted transition-colors hover:bg-surface-2 hover:text-ink"
+              className="gap-0 rounded-lg p-1 text-muted hover:bg-surface-2 hover:text-ink"
             >
               <ChevronRight
                 className={cn("size-3.5 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]", isOpen && "rotate-90")}
                 aria-hidden
               />
-            </button>
+            </ErpButton>
           ) : null}
         </div>
       </div>

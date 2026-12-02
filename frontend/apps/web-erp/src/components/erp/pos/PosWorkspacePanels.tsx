@@ -1,10 +1,10 @@
 "use client";
 
-import { PosAnomalyAuditsPanel } from "./PosAnomalyAuditsPanel";
-import { PosDevicesPanel } from "./PosDevicesPanel";
-import { PosOrdersAndRefundsPanel } from "./PosOrdersAndRefundsPanel";
-import { PosQuarantineAndOpnamePanel } from "./PosQuarantineAndOpnamePanel";
-import { PosSyncResolutionPanel } from "./PosSyncResolutionPanel";
+import { PosAnomalyAuditsPanel } from "./sync-audit/PosAnomalyAuditsPanel";
+import { PosDevicesPanel } from "./devices/PosDevicesPanel";
+import { PosOrdersAndRefundsPanel } from "./orders/PosOrdersAndRefundsPanel";
+import { PosQuarantineAndOpnamePanel } from "./sync-audit/PosQuarantineAndOpnamePanel";
+import { PosSyncResolutionPanel } from "./sync-audit/PosSyncResolutionPanel";
 import { usePosWorkspaceActions } from "./usePosWorkspaceActions";
 import type { PosWorkspaceData } from "./usePosWorkspaceData";
 

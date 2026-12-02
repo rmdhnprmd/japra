@@ -2,15 +2,16 @@
 
 import { CheckCheck, RefreshCw } from "lucide-react";
 import { Suspense } from "react";
-import { ApprovalDetailDrawer } from "@/components/erp/approvals/ApprovalDetailDrawer";
-import { ApprovalsBanners } from "@/components/erp/approvals/ApprovalsBanners";
-import { ApprovalsTable } from "@/components/erp/approvals/ApprovalsTable";
-import { SubmitApprovalModal } from "@/components/erp/approvals/SubmitApprovalModal";
-import { useApprovalsInbox } from "@/components/erp/approvals/useApprovalsInbox";
-import { ErpPageHeader } from "@/components/erp/shared/ErpPageHeader";
-import { ErpSolidIcon } from "@/components/erp/shared/ErpSolidIcon";
-import { ErpStatusBox } from "@/components/erp/shared/ErpStatusBox";
-import { ErpTabBar } from "@/components/erp/shared/ErpTabBar";
+import { ApprovalDetailDrawer } from "@/components/erp/approvals/detail/ApprovalDetailDrawer";
+import { ApprovalsBanners } from "@/components/erp/approvals/inbox/ApprovalsBanners";
+import { ApprovalsTable } from "@/components/erp/approvals/inbox/ApprovalsTable";
+import { SubmitApprovalModal } from "@/components/erp/approvals/actions/SubmitApprovalModal";
+import { useApprovalsInbox } from "@/components/erp/approvals/inbox/useApprovalsInbox";
+import { ErpButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { ErpPageHeader } from "@/components/erp/shared/navigation/ErpPageHeader";
+import { ErpSolidIcon } from "@/components/erp/shared/ui/ErpSolidIcon";
+import { ErpStatusBox } from "@/components/erp/shared/ui/ErpStatusBox";
+import { ErpTabBar } from "@/components/erp/shared/navigation/ErpTabBar";
 
 function ApprovalsInboxContent() {
   const inbox = useApprovalsInbox();
@@ -36,25 +37,29 @@ function ApprovalsInboxContent() {
         }
         actions={
           <>
-            <button
-              type="button"
+            <ErpButton
+              variant="secondary"
+              size="sm"
+              rounded="full"
               onClick={() => inbox.loadInbox(activeTab)}
               disabled={inbox.loading || inbox.isPending}
-              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-line/80 bg-surface/85 px-3.5 text-xs font-medium text-ink shadow-xs backdrop-blur-sm transition hover:-translate-y-px hover:border-line-strong hover:bg-surface disabled:opacity-50"
+              className="h-9 border-line/80 bg-surface/85 px-3.5 shadow-xs backdrop-blur-sm hover:-translate-y-px hover:border-line-strong hover:bg-surface"
             >
               <RefreshCw className="size-3.5" aria-hidden />
               <span>Refresh</span>
-            </button>
-            <button
-              type="button"
+            </ErpButton>
+            <ErpButton
+              variant="cta"
+              size="sm"
+              rounded="full"
               onClick={() => inbox.setShowSubmitModal(true)}
-              className="inline-flex h-9 items-center gap-2 rounded-full bg-[var(--cta-bg)] pl-2 pr-4 text-xs font-semibold text-[var(--cta-ink)] shadow-[0_8px_20px_-10px_rgba(17,18,21,0.55)] transition hover:-translate-y-px hover:bg-[var(--cta-hover)] active:translate-y-0"
+              className="h-9 gap-2 pl-2 pr-4 shadow-[0_8px_20px_-10px_rgba(17,18,21,0.55)] hover:-translate-y-px hover:bg-[var(--cta-hover)] hover:opacity-100 active:translate-y-0"
             >
               <span className="inline-flex size-5 items-center justify-center rounded-full bg-[var(--erp-lime)] text-[var(--erp-lime-ink)]">
                 <ErpSolidIcon name="plus" solid={false} className="size-3.5" />
               </span>
               <span>Submit Document</span>
-            </button>
+            </ErpButton>
           </>
         }
       />
@@ -67,15 +72,17 @@ function ApprovalsInboxContent() {
         items={inbox.tabs}
         actions={
           inbox.selectedCount > 0 ? (
-            <button
-              type="button"
+            <ErpButton
+              variant="positive"
+              size="sm"
+              rounded="lg"
               disabled={inbox.isPending || Boolean(data?.subscription_read_only)}
               onClick={inbox.handleBulkApprove}
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-positive/40 bg-tint-mint px-3.5 text-xs font-semibold text-[var(--tint-ink-mint)] hover:opacity-90 disabled:opacity-50"
+              className="min-h-9 border border-positive/40 bg-tint-mint px-3.5 text-[var(--tint-ink-mint)] hover:opacity-90"
             >
               <CheckCheck className="size-4" aria-hidden />
               <span>Bulk Approve ({inbox.selectedCount})</span>
-            </button>
+            </ErpButton>
           ) : null
         }
       />

@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { PosWorkspace } from "@/components/erp/pos/PosWorkspace";
-import { ErpRouteGuard } from "@/components/erp/shared/ErpRouteGuard";
-import { ErpStatusBox } from "@/components/erp/shared/ErpStatusBox";
+import { ErpRouteGuard } from "@/components/erp/shared/navigation/ErpRouteGuard";
+import { ErpStatusBox } from "@/components/erp/shared/ui/ErpStatusBox";
 
 export default function PosPage() {
   return (

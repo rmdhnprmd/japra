@@ -7,12 +7,12 @@ import { DuplicateRoleForm } from "@/components/erp/roles/DuplicateRoleForm";
 import { BRANCH_BUILT_IN_OPTIONS, markerBadgeTone } from "@/components/erp/roles/markerStyles";
 import { RoleListSidebar } from "@/components/erp/roles/RoleListSidebar";
 import { RolePermissionInspector } from "@/components/erp/roles/RolePermissionInspector";
-import { ErpFeedbackAlerts } from "@/components/erp/shared/ErpFeedbackAlerts";
-import { ErpPageHeader } from "@/components/erp/shared/ErpPageHeader";
-import { ErpRouteGuard } from "@/components/erp/shared/ErpRouteGuard";
-import { ErpStatusBadge } from "@/components/erp/shared/ErpStatusBadge";
-import { useErpAsyncLoad } from "@/components/erp/shared/useErpAsyncLoad";
-import { useErpFeedback } from "@/components/erp/shared/useErpFeedback";
+import { ErpFeedbackAlerts } from "@/components/erp/shared/ui/ErpFeedbackAlerts";
+import { ErpPageHeader } from "@/components/erp/shared/navigation/ErpPageHeader";
+import { ErpRouteGuard } from "@/components/erp/shared/navigation/ErpRouteGuard";
+import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
+import { useErpAsyncLoad } from "@/components/erp/shared/hooks/useErpAsyncLoad";
+import { useErpFeedback } from "@/components/erp/shared/hooks/useErpFeedback";
 import {
   deleteCustomRole,
   fetchRolesAndPermissions,

@@ -12,10 +12,10 @@ import {
 } from "./ErpShellStatusStates";
 import { ErpSidebar } from "./ErpSidebar";
 import { useWorkspaceContext } from "./WorkspaceContextProvider";
-import { ErpCommandPalette } from "./header/ErpCommandPalette";
+import { ErpCommandPalette } from "./header/command-palette/ErpCommandPalette";
 import { TopSystemBannerBar } from "./header/TopSystemBannerBar";
 import { ErpMobileBottomNav } from "./mobile/ErpMobileBottomNav";
-import { useStoredPreference } from "./shared/useStoredPreference";
+import { useStoredPreference } from "./shared/hooks/useStoredPreference";
 import { useErpShellLayoutOffsets } from "./useErpShellLayoutOffsets";
 
 const SIDEBAR_COLLAPSED_STORAGE_KEY = "japra:erp:sidebar-collapsed";
@@ -68,6 +68,7 @@ export function ErpAppShell({ children }: { children: React.ReactNode }) {
   const sidebarCollapsed = collapsedFlag === "1";
 
   const openCommandPalette = useCallback(() => setCommandOpen(true), []);
+  const openMobileMenu = useCallback(() => setMobileOpen(true), []);
   const shellActionsValue = useMemo(
     () => ({ openCommandPalette, isHeaderCompact }),
     [openCommandPalette, isHeaderCompact],
@@ -143,7 +144,6 @@ export function ErpAppShell({ children }: { children: React.ReactNode }) {
               context={context}
               selectedScope={selectedScope}
               currentSearch={currentSearch}
-              onOpenMobileMenu={() => setMobileOpen(true)}
             />
           </div>
           <main ref={mainRef} className="flex-1 px-[var(--erp-frame-px)] pt-0 pb-24 lg:pb-7">
@@ -154,7 +154,7 @@ export function ErpAppShell({ children }: { children: React.ReactNode }) {
           context={context}
           selectedScope={selectedScope}
           mobileMenuOpen={mobileOpen}
-          onOpenMobileMenu={() => setMobileOpen(true)}
+          onOpenMobileMenu={openMobileMenu}
         />
         <ErpCommandPalette
           open={commandOpen}

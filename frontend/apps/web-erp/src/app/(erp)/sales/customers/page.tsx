@@ -1,5 +1,5 @@
-import { CustomersWorkspace } from "@/components/erp/sales/CustomersWorkspace";
-import { ErpRouteGuard } from "@/components/erp/shared/ErpRouteGuard";
+import { CustomersWorkspace } from "@/components/erp/sales/customers/CustomersWorkspace";
+import { ErpRouteGuard } from "@/components/erp/shared/navigation/ErpRouteGuard";
 
 export default function SalesCustomersPage() {
   return (

@@ -1,5 +1,5 @@
-import { CreateSupplierBillWorkspace } from "@/components/erp/purchasing/CreateSupplierBillWorkspace";
-import { ErpRouteGuard } from "@/components/erp/shared/ErpRouteGuard";
+import { CreateSupplierBillWorkspace } from "@/components/erp/purchasing/bills/CreateSupplierBillWorkspace";
+import { ErpRouteGuard } from "@/components/erp/shared/navigation/ErpRouteGuard";
 
 export default function CreateSupplierBillPage() {
   return (

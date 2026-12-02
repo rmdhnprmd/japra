@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
-import { ErpSolidIcon } from "../../shared/ErpSolidIcon";
-import { ErpStatusBadge } from "../../shared/ErpStatusBadge";
+import { ErpSolidIcon } from "../../shared/ui/ErpSolidIcon";
+import { ErpStatusBadge } from "../../shared/ui/ErpStatusBadge";
 
 export type ErpPillTone = "lavender" | "mint" | "peach";
 

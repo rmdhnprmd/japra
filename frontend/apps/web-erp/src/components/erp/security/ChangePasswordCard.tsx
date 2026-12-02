@@ -7,8 +7,8 @@ import {
   ErpFormField,
   ErpFormSectionCard,
   ErpInput,
-} from "@/components/erp/shared/ErpFormPrimitives";
-import { useErpMutation } from "@/components/erp/shared/useErpMutation";
+} from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { useErpMutation } from "@/components/erp/shared/hooks/useErpMutation";
 import { updateProfilePassword } from "@/lib/workspace/workspaceClient";
 
 interface ChangePasswordCardProps {

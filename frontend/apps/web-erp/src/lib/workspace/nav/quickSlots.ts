@@ -37,6 +37,7 @@ const SHORT_LABEL_MAP: Readonly<Record<string, string>> = {
   "inventory-movements": "Movements",
   "inventory-opnames": "Opname",
   "inventory-transfers": "Transfers",
+  "purchasing-bills": "Supplier Bills",
   security: "Security",
 };
 

@@ -3,6 +3,8 @@ export {
   fetchWorkspaceContext,
   isStructuredBlockPayload,
   logoutWorkspaceSession,
+  triggerBlobDownload,
+  type PdfBlobResult,
 } from "./client/helpers";
 
 export * from "./client/unitsClient";
@@ -18,3 +20,4 @@ export * from "./client/financeClient";
 export * from "./client/hrClient";
 export * from "./client/posClient";
 export * from "./client/notificationsClient";
+export * from "./client/documentsClient";

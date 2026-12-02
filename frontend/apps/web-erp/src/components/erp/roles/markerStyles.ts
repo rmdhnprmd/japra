@@ -1,5 +1,5 @@
 import type { TaskMarker } from "@japra/api-contract";
-import type { ErpStatusBadgeTone } from "@/components/erp/shared/ErpStatusBadge";
+import type { ErpStatusBadgeTone } from "@/components/erp/shared/ui/ErpStatusBadge";
 
 export const BRANCH_BUILT_IN_OPTIONS = [
   { code: "BRANCH_MANAGER", label: "Branch Manager" },

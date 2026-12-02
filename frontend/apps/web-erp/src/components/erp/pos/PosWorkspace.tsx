@@ -1,9 +1,9 @@
 "use client";
 
-import { ErpFeedbackAlerts } from "@/components/erp/shared/ErpFeedbackAlerts";
-import { ErpPageHeader } from "@/components/erp/shared/ErpPageHeader";
-import { ErpStatusBox } from "@/components/erp/shared/ErpStatusBox";
-import { ErpTabBar } from "@/components/erp/shared/ErpTabBar";
+import { ErpFeedbackAlerts } from "@/components/erp/shared/ui/ErpFeedbackAlerts";
+import { ErpPageHeader } from "@/components/erp/shared/navigation/ErpPageHeader";
+import { ErpStatusBox } from "@/components/erp/shared/ui/ErpStatusBox";
+import { ErpTabBar } from "@/components/erp/shared/navigation/ErpTabBar";
 import { PosWorkspacePanels } from "./PosWorkspacePanels";
 import { type PosTabKey, usePosWorkspaceData } from "./usePosWorkspaceData";
 

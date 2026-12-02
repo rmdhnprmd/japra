@@ -67,13 +67,15 @@ export function LoginWorkspace({ initialTab = "email" }: { initialTab?: AuthTab 
         <LoginStepContent flow={flow} />
       </AuthShell>
 
-      <AuthPreviewBar
-        activePreset={flow.activePreset}
-        onSelectPreset={flow.handleSelectPreset}
-        skeletonPinned={flow.skeletonPinned}
-        onToggleSkeletonPin={flow.handleToggleSkeletonPin}
-        onReplaySkeleton={flow.handleReplaySkeleton}
-      />
+      {process.env.NODE_ENV === "development" ? (
+        <AuthPreviewBar
+          activePreset={flow.activePreset}
+          onSelectPreset={flow.handleSelectPreset}
+          skeletonPinned={flow.skeletonPinned}
+          onToggleSkeletonPin={flow.handleToggleSkeletonPin}
+          onReplaySkeleton={flow.handleReplaySkeleton}
+        />
+      ) : null}
     </>
   );
 }

@@ -2,8 +2,14 @@
 
 import type { WorkspaceContextDto } from "@japra/api-contract";
 import { ChevronDown, GitBranch } from "lucide-react";
-import Link from "next/link";
 import type { SelectedScope } from "@/components/erp/WorkspaceContextProvider";
+import {
+  ErpFormField,
+  ErpLinkButton,
+  ErpSelect,
+} from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { ErpCallout, type ErpCalloutTone } from "@/components/erp/shared/ui/ErpCallout";
+import { cn } from "@/lib/utils";
 import { formatEnumLabel } from "@/lib/workspace/formatters";
 import type { SidebarStatusCard } from "@/lib/workspace/nav/types";
 
@@ -15,12 +21,17 @@ interface SidebarScopeSwitcherProps {
   onCloseMobile: () => void;
 }
 
-const STATUS_TONE_CLASSES: Record<SidebarStatusCard["tone"], string> = {
-  hard_suspended: "border-danger-border bg-danger-soft text-danger-ink",
-  suspended: "border-warning/40 bg-tint-peach text-[var(--tint-ink-peach)]",
-  deputy: "border-accent/40 bg-tint-lavender text-[var(--tint-ink-lavender)]",
-  grace: "border-warning/35 bg-tint-peach/80 text-[var(--tint-ink-peach)]",
-  trial: "border-warning/35 bg-tint-peach/70 text-[var(--tint-ink-peach)]",
+const STATUS_CALLOUT_TONE: Record<SidebarStatusCard["tone"], ErpCalloutTone> = {
+  hard_suspended: "danger",
+  suspended: "warning",
+  deputy: "lavender",
+  grace: "warning",
+  trial: "warning",
+};
+
+const STATUS_EXTRA_CLASS: Partial<Record<SidebarStatusCard["tone"], string>> = {
+  grace: "border-warning/35 bg-tint-peach/80",
+  trial: "border-warning/35 bg-tint-peach/70",
 };
 
 export function SidebarScopeSwitcher({
@@ -49,10 +60,11 @@ export function SidebarScopeSwitcher({
   return (
     <div className="px-3 pb-4">
       {showContextSelector ? (
-        <>
-          <label htmlFor="erp-context-switcher" className="sr-only">
-            {isDeputy ? "Cross-Branch Context (Read-Only)" : "Workspace Scope"}
-          </label>
+        <ErpFormField
+          htmlFor="erp-context-switcher"
+          label={isDeputy ? "Cross-Branch Context (Read-Only)" : "Workspace Scope"}
+          srOnlyLabel
+        >
           {isDeputy ? (
             <p className="mb-1 font-mono text-[9.5px] font-medium uppercase tracking-[0.06em] text-muted">
               Cross-Branch Context (Read-Only)
@@ -60,11 +72,13 @@ export function SidebarScopeSwitcher({
           ) : null}
           <div className="relative flex items-center">
             <GitBranch className="pointer-events-none absolute left-3 size-3.5 text-muted" aria-hidden />
-            <select
+            <ErpSelect
               id="erp-context-switcher"
+              noMargin
+              rounded="xl"
               value={selectedScope}
               onChange={(e) => onSelectScope(e.target.value)}
-              className="w-full appearance-none truncate rounded-xl border border-line bg-surface py-2 pr-7 pl-8 text-xs font-medium text-ink transition hover:border-line-strong focus:border-accent focus:outline-none"
+              className="appearance-none truncate border-line bg-surface pr-7 pl-8 font-medium hover:border-line-strong"
             >
               <option value="ALL">
                 All business units ({context.organization.business_units.length})
@@ -80,36 +94,49 @@ export function SidebarScopeSwitcher({
                   ))}
                 </optgroup>
               ))}
-            </select>
+            </ErpSelect>
             <ChevronDown
               className="pointer-events-none absolute right-2.5 size-3.5 text-muted"
               aria-hidden
             />
           </div>
           {isActingAsBm ? (
-            <p className="mt-1.5 rounded-xl border border-accent/30 bg-tint-lavender px-2.5 py-1 font-mono text-[10px] font-medium text-[var(--tint-ink-lavender)]">
+            <ErpCallout
+              tone="lavender"
+              size="sm"
+              role="status"
+              className="mt-1.5 border-accent/30 bg-tint-lavender px-2.5 py-1 font-mono text-[10px] font-medium"
+            >
               Acting as Branch Manager (Light SoD)
-            </p>
+            </ErpCallout>
           ) : null}
-        </>
+        </ErpFormField>
       ) : null}
 
       {statusCard ? (
-        <div
-          className={`${showContextSelector ? "mt-2 " : ""}rounded-[14px] border p-2.5 text-[11px] leading-snug ${STATUS_TONE_CLASSES[statusCard.tone]}`}
+        <ErpCallout
+          tone={STATUS_CALLOUT_TONE[statusCard.tone]}
+          size="banner"
+          className={cn(
+            showContextSelector && "mt-2",
+            "p-2.5 text-[11px] leading-snug",
+            STATUS_EXTRA_CLASS[statusCard.tone],
+          )}
         >
           <p className="font-semibold">{statusCard.title}</p>
           <p className="mt-0.5 opacity-90">{statusCard.subtitle}</p>
           {statusCard.ctaLabel && statusCard.ctaHref ? (
-            <Link
+            <ErpLinkButton
               href={statusCard.ctaHref}
+              variant="ghost"
+              size="xs"
               onClick={onCloseMobile}
-              className="mt-2 inline-flex items-center rounded-md bg-[var(--banner-chip-bg)] px-2 py-1 text-[10.5px] font-semibold text-ink transition hover:bg-[var(--banner-chip-hover)]"
+              className="mt-2 rounded-md bg-[var(--banner-chip-bg)] px-2 py-1 text-[10.5px] font-semibold text-ink hover:bg-[var(--banner-chip-hover)] hover:text-ink"
             >
               {statusCard.ctaLabel}
-            </Link>
+            </ErpLinkButton>
           ) : null}
-        </div>
+        </ErpCallout>
       ) : null}
     </div>
   );

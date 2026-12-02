@@ -1,6 +1,6 @@
 "use client";
 
-import { ErpSolidIcon } from "@/components/erp/shared/ErpSolidIcon";
+import { ErpSolidIcon } from "@/components/erp/shared/ui/ErpSolidIcon";
 import type { DdnsNavIcon } from "@/lib/workspace/nav/types";
 
 export function SidebarNavIcon({

@@ -1,5 +1,5 @@
 import type { ControlsOverviewDto } from "@japra/api-contract";
-import { ErpStatCard } from "@/components/erp/shared/ErpStatCard";
+import { ErpStatCard } from "@/components/erp/shared/ui/ErpStatCard";
 import { formatEnumLabel } from "@/lib/workspace/formatters";
 
 interface ControlsSummaryStripProps {

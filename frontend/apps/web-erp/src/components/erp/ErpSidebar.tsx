@@ -9,8 +9,9 @@ import {
   resolveSidebarStatusCard,
 } from "@/lib/workspace/ddnsNav";
 import type { SelectedScope } from "./WorkspaceContextProvider";
-import { ErpDrawer } from "./shared/ErpOverlay";
-import { ErpSolidIcon } from "./shared/ErpSolidIcon";
+import { ErpButton } from "./shared/forms/ErpFormPrimitives";
+import { ErpDrawer } from "./shared/overlays/ErpOverlay";
+import { ErpSolidIcon } from "./shared/ui/ErpSolidIcon";
 import { SidebarNavGroups } from "./sidebar/SidebarNavGroups";
 import { SidebarQuickTiles } from "./sidebar/SidebarQuickTiles";
 import { SidebarScopeSwitcher } from "./sidebar/SidebarScopeSwitcher";
@@ -111,14 +112,16 @@ export function ErpSidebar({
 
         {!isCollapsed ? (
           <div className="px-3 pb-3">
-            <button
-              type="button"
+            <ErpButton
+              variant="surface"
+              rounded="xl"
+              fullWidth
               onClick={() => {
                 onCloseMobile();
                 onOpenCommandPalette();
               }}
               aria-label="Open quick search"
-              className="flex h-9 w-full items-center justify-between rounded-xl border border-line bg-surface px-3 text-xs text-muted transition hover:border-line-strong hover:text-ink"
+              className="h-9 justify-between border-line bg-surface px-3 py-0 font-normal text-muted hover:border-line-strong hover:bg-surface hover:text-ink"
             >
               <span className="flex items-center gap-2">
                 <ErpSolidIcon name="search" solid={false} className="size-3.5" />
@@ -127,7 +130,7 @@ export function ErpSidebar({
               <kbd className="rounded-md border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] text-muted">
                 ⌘K
               </kbd>
-            </button>
+            </ErpButton>
           </div>
         ) : null}
 

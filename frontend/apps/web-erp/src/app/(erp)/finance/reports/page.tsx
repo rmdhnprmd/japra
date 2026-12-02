@@ -1,5 +1,5 @@
-import { FinancialReportsWorkspace } from "@/components/erp/finance/FinancialReportsWorkspace";
-import { ErpRouteGuard } from "@/components/erp/shared/ErpRouteGuard";
+import { FinancialReportsWorkspace } from "@/components/erp/finance/reports/FinancialReportsWorkspace";
+import { ErpRouteGuard } from "@/components/erp/shared/navigation/ErpRouteGuard";
 
 export default function FinanceReportsPage() {
   return (

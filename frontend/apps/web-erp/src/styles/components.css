@@ -2,6 +2,7 @@
 
 @import "./components/layout-typography.css";
 @import "./components/surfaces.css";
+@import "./components/liquid-glass.css";
 @import "./components/navbar.css";
 @import "./components/buttons.css";
 @import "./components/forms.css";

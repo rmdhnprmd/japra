@@ -1,6 +1,6 @@
 "use client";
 
-import { DdnsModuleSubNav } from "@/components/erp/shared/ErpModuleSubNav";
+import { DdnsModuleSubNav } from "@/components/erp/shared/navigation/ErpModuleSubNav";
 
 const PURCHASING_LABELS = {
   "purchasing-grn": "Goods Received (GRN)",

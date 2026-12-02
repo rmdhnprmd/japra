@@ -1,5 +1,5 @@
 import { formatIdr } from "@/lib/workspace/formatters";
-import { ErpLinkButton } from "../../shared/ErpFormPrimitives";
+import { ErpLinkButton } from "../../shared/forms/ErpFormPrimitives";
 import { ErpSegmentedHealthBar } from "./ErpSegmentedHealthBar";
 
 interface ArApSummaryCardProps {

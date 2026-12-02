@@ -5,10 +5,10 @@ import { Download, Lock, RefreshCw } from "lucide-react";
 import { useEffect, useState, useTransition } from "react";
 import { ActivityLogEntryRow } from "@/components/erp/activity-log/ActivityLogEntryRow";
 import { ActivityLogFilters } from "@/components/erp/activity-log/ActivityLogFilters";
-import { ErpFeedbackAlerts } from "@/components/erp/shared/ErpFeedbackAlerts";
-import { ErpPageHeader } from "@/components/erp/shared/ErpPageHeader";
-import { ErpRouteGuard } from "@/components/erp/shared/ErpRouteGuard";
-import { useErpFeedback } from "@/components/erp/shared/useErpFeedback";
+import { ErpFeedbackAlerts } from "@/components/erp/shared/ui/ErpFeedbackAlerts";
+import { ErpPageHeader } from "@/components/erp/shared/navigation/ErpPageHeader";
+import { ErpRouteGuard } from "@/components/erp/shared/navigation/ErpRouteGuard";
+import { useErpFeedback } from "@/components/erp/shared/hooks/useErpFeedback";
 import { useWorkspaceContext } from "@/components/erp/WorkspaceContextProvider";
 import { buildActivityLogExportUrl, fetchActivityLogs } from "@/lib/workspace/workspaceClient";
 

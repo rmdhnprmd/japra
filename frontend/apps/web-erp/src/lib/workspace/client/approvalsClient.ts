@@ -1,5 +1,6 @@
 import type {
   ApprovalItemDto,
+  ApprovalShowResponseDto,
   ApprovalsIndexResponseDto,
   ApprovalTabKey,
   BulkApproveResultDto,
@@ -44,6 +45,7 @@ export interface ApprovalDecisionNotePayload {
 }
 
 export interface ResubmitApprovalItemPayload {
+  version: number;
   amount?: number;
   subject_summary?: string;
   resubmit_notes?: string;
@@ -65,6 +67,12 @@ export async function fetchApprovalsInbox(
     branch_id: params?.branch_id && params.branch_id !== "ALL" ? params.branch_id : undefined,
   });
   return apiRequest<ApprovalsIndexResponseDto>(`/api/approvals${suffix}`, { method: "GET" });
+}
+
+export async function fetchApprovalItem(
+  approvalId: string,
+): Promise<ApiResponse<ApprovalShowResponseDto>> {
+  return apiRequest<ApprovalShowResponseDto>(`/api/approvals/${approvalId}`, { method: "GET" });
 }
 
 export async function submitApprovalRequest(

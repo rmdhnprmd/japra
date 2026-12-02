@@ -4,7 +4,7 @@ import {
   buildDocumentShareSummaryText,
   buildDocumentWhatsappUrl,
   normalizeIndonesianPhoneForWhatsapp,
-} from "@/components/erp/shared/documentShareUtils";
+} from "@/components/erp/shared/documents/documentShareUtils";
 import { formatDateId, formatEnumLabel, formatIdr } from "@/lib/workspace/formatters";
 
 const APPROVED_PO_STATUSES = new Set([

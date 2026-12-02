@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ErpSolidIcon, type ErpIconKey } from "../shared/ErpSolidIcon";
+import { ErpSolidIcon, type ErpIconKey } from "../shared/ui/ErpSolidIcon";
 import { ErpCardActionPill } from "./widgets/ErpPills";
 
 interface QuickModuleCard {

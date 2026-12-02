@@ -1,5 +1,5 @@
-import { JournalsWorkspace } from "@/components/erp/finance/JournalsWorkspace";
-import { ErpRouteGuard } from "@/components/erp/shared/ErpRouteGuard";
+import { JournalsWorkspace } from "@/components/erp/finance/journals/JournalsWorkspace";
+import { ErpRouteGuard } from "@/components/erp/shared/navigation/ErpRouteGuard";
 
 export default function FinanceJournalsPage() {
   return (

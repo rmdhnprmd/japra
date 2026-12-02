@@ -3,16 +3,16 @@
 import type { ControlsOverviewDto } from "@japra/api-contract";
 import { RefreshCw } from "lucide-react";
 import { useCallback, useState } from "react";
-import { ApprovalRulesTable } from "@/components/erp/controls/ApprovalRulesTable";
-import { AuditorEmailCard } from "@/components/erp/controls/AuditorEmailCard";
+import { ApprovalRulesTable } from "@/components/erp/controls/approval-rules/ApprovalRulesTable";
+import { AuditorEmailCard } from "@/components/erp/controls/auditor/AuditorEmailCard";
 import { ControlsSummaryStrip } from "@/components/erp/controls/ControlsSummaryStrip";
-import { RoleConflictsSection } from "@/components/erp/controls/RoleConflictsSection";
-import { SodProfileCard } from "@/components/erp/controls/SodProfileCard";
-import { ErpFeedbackAlerts } from "@/components/erp/shared/ErpFeedbackAlerts";
-import { ErpPageHeader } from "@/components/erp/shared/ErpPageHeader";
-import { ErpRouteGuard } from "@/components/erp/shared/ErpRouteGuard";
-import { useErpAsyncLoad } from "@/components/erp/shared/useErpAsyncLoad";
-import { useErpFeedback } from "@/components/erp/shared/useErpFeedback";
+import { RoleConflictsSection } from "@/components/erp/controls/sod/RoleConflictsSection";
+import { SodProfileCard } from "@/components/erp/controls/sod/SodProfileCard";
+import { ErpFeedbackAlerts } from "@/components/erp/shared/ui/ErpFeedbackAlerts";
+import { ErpPageHeader } from "@/components/erp/shared/navigation/ErpPageHeader";
+import { ErpRouteGuard } from "@/components/erp/shared/navigation/ErpRouteGuard";
+import { useErpAsyncLoad } from "@/components/erp/shared/hooks/useErpAsyncLoad";
+import { useErpFeedback } from "@/components/erp/shared/hooks/useErpFeedback";
 import { useWorkspaceContext } from "@/components/erp/WorkspaceContextProvider";
 import { fetchControlsOverview } from "@/lib/workspace/workspaceClient";
 

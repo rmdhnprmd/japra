@@ -3,17 +3,13 @@
 import { AlertTriangle } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { ErpButton, ErpLinkButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { ErpCallout } from "@/components/erp/shared/ui/ErpCallout";
 import type { TopSystemBanner } from "@/lib/workspace/nav/types";
 
 interface TopSystemBannerBarProps {
   banners: TopSystemBanner[];
 }
-
-const TONE_CLASSES: Record<TopSystemBanner["tone"], string> = {
-  danger: "border-danger-border bg-danger-soft text-danger-ink",
-  warning: "border-warning/35 bg-tint-peach text-[var(--tint-ink-peach)]",
-  neutral: "border-line bg-surface-2 text-ink",
-};
 
 /**
  * Renders at most one primary system banner above the topbar with a "+N more alerts" popover (PRD 02 §5.3).
@@ -26,7 +22,11 @@ export function TopSystemBannerBar({ banners }: TopSystemBannerBarProps) {
   if (!primaryBanner) return null;
 
   return (
-    <div className={`relative border-b px-4 py-2 text-xs ${TONE_CLASSES[primaryBanner.tone]}`}>
+    <ErpCallout
+      tone={primaryBanner.tone}
+      size="strip"
+      className={primaryBanner.tone === "neutral" ? "relative text-ink" : "relative"}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
           <AlertTriangle className="size-3.5 shrink-0" aria-hidden />
@@ -34,21 +34,25 @@ export function TopSystemBannerBar({ banners }: TopSystemBannerBarProps) {
         </div>
         <div className="flex shrink-0 items-center gap-2">
           {primaryBanner.ctaLabel && primaryBanner.ctaHref ? (
-            <Link
+            <ErpLinkButton
               href={primaryBanner.ctaHref}
-              className="rounded-md bg-[var(--banner-chip-bg)] px-2.5 py-1 text-[11px] font-semibold text-ink transition hover:bg-[var(--banner-chip-hover)]"
+              variant="ghost"
+              size="xs"
+              className="rounded-md bg-[var(--banner-chip-bg)] py-1 font-semibold text-ink hover:bg-[var(--banner-chip-hover)] hover:text-ink"
             >
               {primaryBanner.ctaLabel}
-            </Link>
+            </ErpLinkButton>
           ) : null}
           {extraBanners.length > 0 ? (
-            <button
-              type="button"
+            <ErpButton
+              variant="ghost"
+              size="xs"
+              rounded="full"
               onClick={() => setShowAllAlerts((prev) => !prev)}
-              className="rounded-full border border-[var(--banner-pill-border)] bg-[var(--banner-pill-bg)] px-2.5 py-0.5 font-mono text-[10.5px] font-semibold text-ink"
+              className="border border-[var(--banner-pill-border)] bg-[var(--banner-pill-bg)] font-mono text-[10.5px] font-semibold text-ink hover:bg-[var(--banner-pill-bg)] hover:opacity-90"
             >
               +{extraBanners.length} more alert{extraBanners.length > 1 ? "s" : ""}
-            </button>
+            </ErpButton>
           ) : null}
         </div>
       </div>
@@ -67,6 +71,6 @@ export function TopSystemBannerBar({ banners }: TopSystemBannerBarProps) {
           ))}
         </div>
       ) : null}
-    </div>
+    </ErpCallout>
   );
 }

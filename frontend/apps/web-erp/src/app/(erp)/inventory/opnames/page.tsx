@@ -1,5 +1,5 @@
-import { OpnamesWorkspace } from "@/components/erp/inventory/OpnamesWorkspace";
-import { ErpRouteGuard } from "@/components/erp/shared/ErpRouteGuard";
+import { OpnamesWorkspace } from "@/components/erp/inventory/opnames/OpnamesWorkspace";
+import { ErpRouteGuard } from "@/components/erp/shared/navigation/ErpRouteGuard";
 
 export default function InventoryOpnamesPage() {
   return (

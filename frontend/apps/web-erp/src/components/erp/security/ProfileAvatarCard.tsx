@@ -2,12 +2,13 @@
 
 import { Camera, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
-import { ErpButton, ErpFormSectionCard } from "@/components/erp/shared/ErpFormPrimitives";
-import { ErpImageFileTrigger } from "@/components/erp/shared/ErpImageFileTrigger";
-import { ErpStatusBadge } from "@/components/erp/shared/ErpStatusBadge";
-import { readValidatedImageDataUrl } from "@/components/erp/shared/imageUploadUtils";
-import { useErpMutation } from "@/components/erp/shared/useErpMutation";
-import { extractInitials, formatDateTimeId } from "@/lib/workspace/formatters";
+import { ErpButton, ErpFormSectionCard } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { ErpImageFileTrigger } from "@/components/erp/shared/forms/ErpImageFileTrigger";
+import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
+import { ErpUserAvatar } from "@/components/erp/shared/ui/ErpUserAvatar";
+import { readValidatedImageDataUrl } from "@/components/erp/shared/utils/imageUploadUtils";
+import { useErpMutation } from "@/components/erp/shared/hooks/useErpMutation";
+import { formatDateTimeId } from "@/lib/workspace/formatters";
 import { deleteProfileAvatar, updateProfileAvatar } from "@/lib/workspace/workspaceClient";
 
 interface ProfileAvatarCardProps {
@@ -96,18 +97,12 @@ export function ProfileAvatarCard({
       </p>
 
       <div className="flex items-center gap-4 pt-1">
-        {previewUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={previewUrl}
-            alt={`${fullName} avatar`}
-            className="size-16 shrink-0 rounded-full border border-line-strong object-cover"
-          />
-        ) : (
-          <span className="flex size-16 shrink-0 items-center justify-center rounded-full bg-[var(--cta-bg)] font-mono text-base font-semibold text-[var(--cta-ink)]">
-            {extractInitials(fullName, { pairStrategy: "first-last" })}
-          </span>
-        )}
+        <ErpUserAvatar
+          src={previewUrl}
+          name={fullName}
+          alt={`${fullName} avatar`}
+          size="lg"
+        />
 
         <div className="min-w-0 space-y-2">
           <div className="flex flex-wrap items-center gap-2">

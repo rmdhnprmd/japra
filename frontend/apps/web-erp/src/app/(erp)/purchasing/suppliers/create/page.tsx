@@ -1,5 +1,5 @@
-import { CreateSupplierWorkspace } from "@/components/erp/purchasing/CreateSupplierWorkspace";
-import { ErpRouteGuard } from "@/components/erp/shared/ErpRouteGuard";
+import { CreateSupplierWorkspace } from "@/components/erp/purchasing/suppliers/CreateSupplierWorkspace";
+import { ErpRouteGuard } from "@/components/erp/shared/navigation/ErpRouteGuard";
 
 export default function CreateSupplierPage() {
   return (

@@ -1,5 +1,5 @@
-import { CoaAndOpeningBalanceWorkspace } from "@/components/erp/finance/CoaAndOpeningBalanceWorkspace";
-import { ErpRouteGuard } from "@/components/erp/shared/ErpRouteGuard";
+import { CoaAndOpeningBalanceWorkspace } from "@/components/erp/finance/coa/CoaAndOpeningBalanceWorkspace";
+import { ErpRouteGuard } from "@/components/erp/shared/navigation/ErpRouteGuard";
 
 export default function FinanceCoaPage() {
   return (

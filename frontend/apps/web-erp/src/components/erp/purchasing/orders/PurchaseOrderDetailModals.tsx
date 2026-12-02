@@ -1,0 +1,136 @@
+"use client";
+
+import { ErpConfirmModal } from "@/components/erp/shared/overlays/ErpConfirmModal";
+import { formatIdr } from "@/lib/workspace/formatters";
+import { PurchaseOrderCancelModal } from "./PurchaseOrderCancelModal";
+import { PurchaseOrderEditModal } from "./PurchaseOrderEditModal";
+import { PurchaseOrderEmailModal } from "./PurchaseOrderEmailModal";
+import { PurchaseOrderPrintModal } from "./PurchaseOrderPrintModal";
+import { PurchaseOrderWhatsappModal } from "./PurchaseOrderWhatsappModal";
+import type { usePurchaseOrderDetail } from "./usePurchaseOrderDetail";
+
+type PoDetailState = ReturnType<typeof usePurchaseOrderDetail>;
+
+export function PurchaseOrderDetailModals({ state }: { state: PoDetailState }) {
+  const {
+    submitting,
+    modalError,
+    setModalError,
+    suppliers,
+    products,
+    tenantName,
+    editTarget,
+    cancelTarget,
+    submitTarget,
+    printTarget,
+    emailTarget,
+    whatsappTarget,
+    handleUpdate,
+    handleCancel,
+    handleConfirmSubmit,
+    handleSendEmail,
+    handleCreateWhatsappLink,
+  } = state;
+
+  const submitPo = submitTarget.target;
+
+  return (
+    <>
+      <PurchaseOrderEditModal
+        open={editTarget.open}
+        order={editTarget.target}
+        suppliers={suppliers}
+        products={products}
+        submitting={submitting}
+        errorMessage={modalError}
+        onClose={() => {
+          setModalError(null);
+          editTarget.close();
+        }}
+        onExited={editTarget.clear}
+        onSubmit={handleUpdate}
+      />
+
+      <PurchaseOrderCancelModal
+        open={cancelTarget.open}
+        order={cancelTarget.target}
+        submitting={submitting}
+        errorMessage={modalError}
+        onClose={() => {
+          setModalError(null);
+          cancelTarget.close();
+        }}
+        onExited={cancelTarget.clear}
+        onConfirm={handleCancel}
+      />
+
+      <ErpConfirmModal
+        open={submitTarget.open}
+        onClose={() => {
+          setModalError(null);
+          submitTarget.close();
+        }}
+        onExited={submitTarget.clear}
+        ariaLabel="Confirm Purchase Order submission"
+        eyebrow="Submit for Approval"
+        eyebrowTone="accent"
+        title={submitPo ? `Submit ${submitPo.po_number}?` : "Submit Purchase Order?"}
+        errorMessage={modalError}
+        submitting={submitting}
+        confirmLabel="Submit for Approval"
+        confirmTone="cta"
+        onConfirm={() => {
+          void handleConfirmSubmit();
+        }}
+      >
+        <p className="text-muted">
+          Submitting this draft will lock further edits and route it to the Approval Inbox for
+          branch approval.
+        </p>
+        {submitPo ? (
+          <div className="rounded-xl border border-line bg-surface-2/60 p-3 text-xs">
+            <p className="font-semibold text-ink">{submitPo.po_number}</p>
+            <p className="mt-0.5 text-muted">
+              {submitPo.supplier_name ?? "Supplier"} · {formatIdr(submitPo.total_amount)}
+            </p>
+          </div>
+        ) : null}
+      </ErpConfirmModal>
+
+      <PurchaseOrderPrintModal
+        open={printTarget.open}
+        order={printTarget.target}
+        tenantName={tenantName}
+        onClose={printTarget.close}
+        onExited={printTarget.clear}
+      />
+
+      <PurchaseOrderEmailModal
+        open={emailTarget.open}
+        order={emailTarget.target}
+        tenantName={tenantName}
+        submitting={submitting}
+        errorMessage={modalError}
+        onClose={() => {
+          setModalError(null);
+          emailTarget.close();
+        }}
+        onExited={emailTarget.clear}
+        onSend={handleSendEmail}
+      />
+
+      <PurchaseOrderWhatsappModal
+        open={whatsappTarget.open}
+        order={whatsappTarget.target}
+        submitting={submitting}
+        errorMessage={modalError}
+        onClose={() => {
+          setModalError(null);
+          whatsappTarget.close();
+        }}
+        onExited={whatsappTarget.clear}
+        onGenerateLink={handleCreateWhatsappLink}
+      />
+    </>
+  );
+}

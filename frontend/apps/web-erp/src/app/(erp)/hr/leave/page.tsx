@@ -1,5 +1,5 @@
-import { LeaveWorkspace } from "@/components/erp/hr/LeaveWorkspace";
-import { ErpRouteGuard } from "@/components/erp/shared/ErpRouteGuard";
+import { LeaveWorkspace } from "@/components/erp/hr/leave/LeaveWorkspace";
+import { ErpRouteGuard } from "@/components/erp/shared/navigation/ErpRouteGuard";
 
 export default function HrLeavePage() {
   return (

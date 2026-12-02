@@ -6,10 +6,10 @@ import { useState, type FormEvent } from "react";
 import {
   ErpButton,
   ErpFormSectionCard,
-  ErpInput,
-} from "@/components/erp/shared/ErpFormPrimitives";
-import { ErpStatusBadge } from "@/components/erp/shared/ErpStatusBadge";
-import { useErpMutation } from "@/components/erp/shared/useErpMutation";
+  ErpPinInput,
+} from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
+import { useErpMutation } from "@/components/erp/shared/hooks/useErpMutation";
 import { enableProfileMfa, setupProfileMfa } from "@/lib/workspace/workspaceClient";
 
 interface MfaTotpCardProps {
@@ -103,15 +103,13 @@ export function MfaTotpCard({
             </div>
           </div>
           <div className="flex gap-2">
-            <ErpInput
+            <ErpPinInput
               type="text"
               required
-              mono
               noMargin
               maxLength={6}
-              inputMode="numeric"
               value={mfaCode}
-              onChange={(e) => setMfaCode(e.target.value.replace(/\D/g, ""))}
+              onValueChange={setMfaCode}
               placeholder="6-digit code"
               className="w-36 bg-surface"
             />

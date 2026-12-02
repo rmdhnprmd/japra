@@ -3,7 +3,7 @@
 import { Lock } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ErpStatusBadge } from "@/components/erp/shared/ErpStatusBadge";
+import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
 import { isNavSubItemActive } from "@/lib/workspace/ddnsNav";
 import type { DdnsNavGroup, DdnsNavItem } from "@/lib/workspace/nav/types";
 import { SidebarNavGroupItem } from "./SidebarNavGroupItem";

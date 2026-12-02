@@ -1,5 +1,5 @@
-import { PayrollWorkspace } from "@/components/erp/hr/PayrollWorkspace";
-import { ErpRouteGuard } from "@/components/erp/shared/ErpRouteGuard";
+import { PayrollWorkspace } from "@/components/erp/hr/payroll/PayrollWorkspace";
+import { ErpRouteGuard } from "@/components/erp/shared/navigation/ErpRouteGuard";
 
 export default function HrPayrollPage() {
   return (

@@ -1,18 +1,19 @@
 "use client";
 
 import { UserPlus } from "lucide-react";
-import { AddMemberForm } from "@/components/erp/members/AddMemberForm";
-import { CredentialSlipBanner } from "@/components/erp/members/CredentialSlipBanner";
-import { DeputyManagementTab } from "@/components/erp/members/DeputyManagementTab";
-import { EditMemberEmailModal } from "@/components/erp/members/EditMemberEmailModal";
-import { MembersTable } from "@/components/erp/members/MembersTable";
-import { MoveMemberPanel } from "@/components/erp/members/MoveMemberPanel";
+import { AddMemberForm } from "@/components/erp/members/add-member/AddMemberForm";
+import { CredentialSlipBanner } from "@/components/erp/members/directory/CredentialSlipBanner";
+import { DeputyManagementTab } from "@/components/erp/members/deputy/DeputyManagementTab";
+import { EditMemberEmailModal } from "@/components/erp/members/directory/EditMemberEmailModal";
+import { EditMemberRolesModal } from "@/components/erp/members/directory/EditMemberRolesModal";
+import { MembersTable } from "@/components/erp/members/directory/MembersTable";
+import { MoveMemberPanel } from "@/components/erp/members/directory/MoveMemberPanel";
 import { useMembersWorkspace } from "@/components/erp/members/useMembersWorkspace";
-import { ErpFeedbackAlerts } from "@/components/erp/shared/ErpFeedbackAlerts";
-import { ErpButton } from "@/components/erp/shared/ErpFormPrimitives";
-import { ErpPageHeader } from "@/components/erp/shared/ErpPageHeader";
-import { ErpRouteGuard } from "@/components/erp/shared/ErpRouteGuard";
-import { ErpTabBar } from "@/components/erp/shared/ErpTabBar";
+import { ErpFeedbackAlerts } from "@/components/erp/shared/ui/ErpFeedbackAlerts";
+import { ErpButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { ErpPageHeader } from "@/components/erp/shared/navigation/ErpPageHeader";
+import { ErpRouteGuard } from "@/components/erp/shared/navigation/ErpRouteGuard";
+import { ErpTabBar } from "@/components/erp/shared/navigation/ErpTabBar";
 
 function MembersAndDeputiesContent() {
   const ws = useMembersWorkspace();
@@ -101,9 +102,14 @@ function MembersAndDeputiesContent() {
             loading={ws.loading}
             isPending={ws.isPending}
             currentUserIsPrimaryTa={context?.user.roles.includes("TENANT_ADMIN") ?? false}
+            currentUserId={context?.user.id ?? null}
             onRequestEditEmail={(member) => {
               feedback.clearFeedback();
               ws.emailModal.openWith(member);
+            }}
+            onRequestEditRoles={(member) => {
+              feedback.clearFeedback();
+              ws.rolesModal.openWith(member);
             }}
             onRequestMove={ws.handleOpenMoveModal}
             onDeactivate={ws.handleDeactivateMember}
@@ -121,6 +127,24 @@ function MembersAndDeputiesContent() {
           />
         )}
       </div>
+
+      {ws.rolesModal.target ? (
+        <EditMemberRolesModal
+          key={ws.rolesModal.target.id}
+          member={ws.rolesModal.target}
+          roles={ws.roles}
+          branches={ws.allActiveBranches}
+          open={ws.rolesModal.open}
+          onClose={ws.rolesModal.close}
+          onExited={ws.rolesModal.clear}
+          onBeforeSubmit={feedback.clearFeedback}
+          onUpdated={async (member) => {
+            ws.rolesModal.close();
+            feedback.setNotice(`Updated ${member.full_name}'s roles and recorded the change in the audit log.`);
+            await ws.loadAll();
+          }}
+        />
+      ) : null}
 
       {ws.emailModal.target ? (
         <EditMemberEmailModal

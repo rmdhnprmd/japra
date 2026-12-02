@@ -1,5 +1,5 @@
-import { CreateGrnWorkspace } from "@/components/erp/purchasing/CreateGrnWorkspace";
-import { ErpRouteGuard } from "@/components/erp/shared/ErpRouteGuard";
+import { CreateGrnWorkspace } from "@/components/erp/purchasing/grn/CreateGrnWorkspace";
+import { ErpRouteGuard } from "@/components/erp/shared/navigation/ErpRouteGuard";
 
 export default function CreatePurchasingGrnPage() {
   return (

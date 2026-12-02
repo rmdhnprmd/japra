@@ -1,5 +1,5 @@
-import { CreatePurchaseOrderWorkspace } from "@/components/erp/purchasing/CreatePurchaseOrderWorkspace";
-import { ErpRouteGuard } from "@/components/erp/shared/ErpRouteGuard";
+import { CreatePurchaseOrderWorkspace } from "@/components/erp/purchasing/orders/CreatePurchaseOrderWorkspace";
+import { ErpRouteGuard } from "@/components/erp/shared/navigation/ErpRouteGuard";
 
 export default function CreatePurchaseOrderPage() {
   return (

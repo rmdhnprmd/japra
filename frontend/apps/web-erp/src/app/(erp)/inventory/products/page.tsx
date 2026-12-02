@@ -1,5 +1,5 @@
-import { InventoryProductsWorkspace } from "@/components/erp/inventory/InventoryProductsWorkspace";
-import { ErpRouteGuard } from "@/components/erp/shared/ErpRouteGuard";
+import { InventoryProductsWorkspace } from "@/components/erp/inventory/products/InventoryProductsWorkspace";
+import { ErpRouteGuard } from "@/components/erp/shared/navigation/ErpRouteGuard";
 
 export default function InventoryProductsPage() {
   return (

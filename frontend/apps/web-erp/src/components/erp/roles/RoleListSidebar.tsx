@@ -2,8 +2,9 @@
 
 import type { RoleSummaryDto } from "@japra/api-contract";
 import { Lock, PenLine } from "lucide-react";
-import { ErpStatusBadge } from "@/components/erp/shared/ErpStatusBadge";
-import { ErpStatusBox } from "@/components/erp/shared/ErpStatusBox";
+import { ErpSelectableChip } from "@/components/erp/shared/forms/ErpSelectableChip";
+import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
+import { ErpStatusBox } from "@/components/erp/shared/ui/ErpStatusBox";
 import { cn } from "@/lib/utils";
 
 interface RoleListSidebarProps {
@@ -31,13 +32,13 @@ export function RoleListSidebar({
         roles.map((role) => {
           const active = role.id === selectedRoleId;
           return (
-            <button
+            <ErpSelectableChip
               key={role.id}
-              type="button"
-              aria-pressed={active}
+              selected={active}
+              variant="tile"
               onClick={() => onSelect(role.id)}
               className={cn(
-                "flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left transition",
+                "w-full justify-between gap-2 rounded-xl px-3 py-2.5",
                 active
                   ? "border-accent/60 bg-accent-soft text-ink"
                   : "border-transparent bg-bg/50 text-muted hover:border-line hover:text-ink",
@@ -73,7 +74,7 @@ export function RoleListSidebar({
                   Custom
                 </ErpStatusBadge>
               )}
-            </button>
+            </ErpSelectableChip>
           );
         })
       )}

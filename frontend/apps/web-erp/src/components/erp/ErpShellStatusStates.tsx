@@ -1,25 +1,42 @@
 "use client";
 
-import { AlertTriangle, LogIn, RefreshCw } from "lucide-react";
 import type { StructuredBlockPayload } from "@japra/api-contract";
+import { LogIn, RefreshCw } from "lucide-react";
+import type { ReactNode } from "react";
 import { Spinner } from "@/components/shared/Spinner";
-import { ErpButton, ErpLinkButton } from "./shared/ErpFormPrimitives";
+import { ErpButton, ErpLinkButton } from "./shared/forms/ErpFormPrimitives";
+import { ErpAlertScene } from "./shared/ui/ErpAlertScene";
+import { ErpStatusBox } from "./shared/ui/ErpStatusBox";
 import { StructuredBlockBanner } from "./StructuredBlockBanner";
+
+function ErpShellStateCard({
+  outerClassName,
+  cardClassName,
+  children,
+}: {
+  outerClassName?: string;
+  cardClassName?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className={`flex min-h-svh items-center justify-center bg-bg text-ink ${outerClassName ?? ""}`}>
+      <ErpStatusBox message={children} className={`text-ink ${cardClassName ?? ""}`} />
+    </div>
+  );
+}
 
 function ErpShellRecoveryActions({
   loginLabel,
   refreshLabel,
   onRefresh,
-  className,
 }: {
   loginLabel: string;
   refreshLabel: string;
   onRefresh: () => void;
-  className?: string;
 }) {
   return (
-    <div className={className}>
-      <ErpLinkButton href="/login" variant="cta" size="md" className="min-h-10 px-4">
+    <>
+      <ErpLinkButton href="/login" variant="cta" size="md" rounded="xl" className="min-h-10 px-4">
         <LogIn className="size-3.5" aria-hidden />
         <span>{loginLabel}</span>
       </ErpLinkButton>
@@ -28,24 +45,23 @@ function ErpShellRecoveryActions({
         onClick={onRefresh}
         variant="secondary"
         size="md"
+        rounded="xl"
         className="min-h-10 px-4 font-medium"
       >
         <RefreshCw className="size-3.5" aria-hidden />
         <span>{refreshLabel}</span>
       </ErpButton>
-    </div>
+    </>
   );
 }
 
 export function ErpShellLoadingState() {
   return (
-    <div className="flex min-h-svh items-center justify-center bg-bg text-ink">
-      <div className="flex flex-col items-center gap-3 rounded-[20px] border border-line bg-surface px-8 py-6 shadow-[var(--shadow-card)]">
-        <Spinner className="size-6 text-accent" />
-        <p className="text-sm font-medium text-ink">Loading workspace...</p>
-        <p className="font-mono text-[11px] text-muted">Verifying tenant RLS &amp; RBAC context</p>
-      </div>
-    </div>
+    <ErpShellStateCard cardClassName="flex flex-col items-center gap-3 px-8 py-6 text-left">
+      <Spinner className="size-6 text-accent" />
+      <p className="text-sm font-medium text-ink">Loading workspace...</p>
+      <p className="font-mono text-[11px] text-muted">Verifying tenant RLS &amp; RBAC context</p>
+    </ErpShellStateCard>
   );
 }
 
@@ -57,17 +73,19 @@ export function ErpShellConflictState({
   onRefresh: () => void;
 }) {
   return (
-    <div className="flex min-h-svh items-center justify-center bg-bg p-6 text-ink">
-      <div className="w-full max-w-lg space-y-4 rounded-[20px] border border-line bg-surface p-6 shadow-[var(--shadow-card)]">
-        <StructuredBlockBanner payload={conflict} />
+    <ErpAlertScene
+      variant="conflict"
+      fullViewport
+      actions={
         <ErpShellRecoveryActions
           loginLabel="Sign In Again"
           refreshLabel="Retry"
           onRefresh={onRefresh}
-          className="flex flex-wrap gap-2.5"
         />
-      </div>
-    </div>
+      }
+    >
+      <StructuredBlockBanner payload={conflict} />
+    </ErpAlertScene>
   );
 }
 
@@ -79,20 +97,19 @@ export function ErpShellUnavailableState({
   onRefresh: () => void;
 }) {
   return (
-    <div className="flex min-h-svh items-center justify-center bg-bg p-6 text-ink">
-      <div className="w-full max-w-md space-y-4 rounded-[20px] border border-line bg-surface p-6 text-center shadow-[var(--shadow-card)]">
-        <AlertTriangle className="mx-auto size-7 text-warning" aria-hidden />
-        <h1 className="font-display text-lg font-medium text-ink">Workspace Session Unavailable</h1>
-        <p className="text-xs text-muted">
-          {errorMessage ?? "Sign in with your JapraERP account to open the workspace."}
-        </p>
+    <ErpAlertScene
+      variant="session-unavailable"
+      description={
+        errorMessage ?? "Sign in with your JapraERP account to open the workspace."
+      }
+      fullViewport
+      actions={
         <ErpShellRecoveryActions
           loginLabel="Sign In"
           refreshLabel="Reload"
           onRefresh={onRefresh}
-          className="flex justify-center gap-2.5 pt-2"
         />
-      </div>
-    </div>
+      }
+    />
   );
 }

@@ -1,10 +1,19 @@
 import type {
   CustomerDto,
+  SalesOrderDetailDto,
   SalesOrderDto,
+  SalesQuotationDetailDto,
   SalesQuotationDto,
 } from "@japra/api-contract";
 import { apiRequest, type ApiResponse } from "@/lib/apiClient";
-import { buildQueryString, downloadPdfBlobFile, patchJson, postJson } from "./helpers";
+import {
+  buildQueryString,
+  downloadPdfBlobFile,
+  fetchPdfBlob,
+  patchJson,
+  postJson,
+  type PdfBlobResult,
+} from "./helpers";
 
 export function fetchCustomers(
   q?: string,
@@ -48,6 +57,15 @@ export function fetchSalesQuotations(
   const qs = buildQueryString({ branch_id: branchId });
   return apiRequest<{ data: SalesQuotationDto[] }>(
     `/api/sales/quotations${qs}`,
+    { method: "GET" },
+  );
+}
+
+export function fetchSalesQuotationDetail(
+  quotationId: string,
+): Promise<ApiResponse<{ data: SalesQuotationDetailDto }>> {
+  return apiRequest<{ data: SalesQuotationDetailDto }>(
+    `/api/sales/quotations/${quotationId}`,
     { method: "GET" },
   );
 }
@@ -135,6 +153,17 @@ export function createSalesQuotationWhatsappLink(
   );
 }
 
+export function fetchSalesQuotationPdfBlob(
+  quotationId: string,
+  signal?: AbortSignal,
+): Promise<PdfBlobResult> {
+  return fetchPdfBlob(
+    `/api/sales/quotations/${quotationId}/pdf`,
+    "Failed to load Sales Quotation PDF.",
+    signal,
+  );
+}
+
 export async function downloadSalesQuotationPdf(
   quotationId: string,
   filename: string,
@@ -163,6 +192,15 @@ export function fetchSalesOrders(
   });
 }
 
+export function fetchSalesOrderDetail(
+  soId: string,
+): Promise<ApiResponse<{ data: SalesOrderDetailDto }>> {
+  return apiRequest<{ data: SalesOrderDetailDto }>(
+    `/api/sales/orders/${soId}`,
+    { method: "GET" },
+  );
+}
+
 export function createSalesOrder(payload: {
   branch_id?: string;
   customer_id: string;
@@ -179,6 +217,16 @@ export function createSalesOrder(payload: {
   }>;
 }): Promise<ApiResponse<{ data: SalesOrderDto }>> {
   return postJson<{ data: SalesOrderDto }>("/api/sales/orders", payload);
+}
+
+export function updateSalesOrder(
+  soId: string,
+  payload: Record<string, unknown>,
+): Promise<ApiResponse<{ data: SalesOrderDto }>> {
+  return patchJson<{ data: SalesOrderDto }>(
+    `/api/sales/orders/${soId}`,
+    payload,
+  );
 }
 
 export function submitSalesOrder(

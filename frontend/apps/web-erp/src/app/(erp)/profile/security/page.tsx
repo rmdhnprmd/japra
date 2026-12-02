@@ -3,11 +3,11 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { SecurityTabPanels, type SecurityTabKey } from "@/components/erp/security/SecurityTabPanels";
-import { ErpFeedbackAlerts } from "@/components/erp/shared/ErpFeedbackAlerts";
-import { ErpPageHeader } from "@/components/erp/shared/ErpPageHeader";
-import { ErpStatusBox } from "@/components/erp/shared/ErpStatusBox";
-import { ErpTabBar } from "@/components/erp/shared/ErpTabBar";
-import { useErpFeedback } from "@/components/erp/shared/useErpFeedback";
+import { ErpFeedbackAlerts } from "@/components/erp/shared/ui/ErpFeedbackAlerts";
+import { ErpPageHeader } from "@/components/erp/shared/navigation/ErpPageHeader";
+import { ErpStatusBox } from "@/components/erp/shared/ui/ErpStatusBox";
+import { ErpTabBar } from "@/components/erp/shared/navigation/ErpTabBar";
+import { useErpFeedback } from "@/components/erp/shared/hooks/useErpFeedback";
 import { useWorkspaceContext } from "@/components/erp/WorkspaceContextProvider";
 
 function parseSecurityTabParam(raw: string | null | undefined): SecurityTabKey | null {

@@ -2,8 +2,8 @@
 
 import type { ActivityLogPageDto } from "@japra/api-contract";
 import { FileSearch, Filter } from "lucide-react";
-import { ErpFormField, ErpSelect } from "@/components/erp/shared/ErpFormPrimitives";
-import { ErpSearchInput } from "@/components/erp/shared/ErpSearchInput";
+import { ErpFormField, ErpSelect } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { ErpSearchInput } from "@/components/erp/shared/forms/ErpSearchInput";
 import { formatEnumLabel } from "@/lib/workspace/formatters";
 
 interface ActivityLogFiltersProps {

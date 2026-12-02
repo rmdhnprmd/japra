@@ -1,10 +1,9 @@
 import type { NextConfig } from "next";
 
 const isDev = process.env.NODE_ENV !== "production";
-const apiProxyTarget = (process.env.API_PROXY_TARGET?.trim() || "http://127.0.0.1:8000").replace(
-  /\/+$/,
-  "",
-);
+const apiProxyTarget = (
+  process.env.API_PROXY_TARGET?.trim() || "http://127.0.0.1:8000"
+).replace(/\/+$/, "");
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
@@ -25,7 +24,10 @@ const nextConfig: NextConfig = {
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "X-Frame-Options", value: "DENY" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+          {
+            key: "Permissions-Policy",
+            value: "camera=(), microphone=(), geolocation=()",
+          },
           { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
         ],
       },
@@ -49,13 +51,19 @@ const nextConfig: NextConfig = {
     "10.*.*.*",
   ],
   async rewrites() {
-    if (!isDev) return [];
     return [
       {
         source: "/api/:path*",
         destination: `${apiProxyTarget}/api/:path*`,
       },
     ];
+    // if (!isDev) return [];
+    // return [
+    // {
+    //   source: "/api/:path*",
+    //   destination: `${apiProxyTarget}/api/:path*`,
+    // },
+    // ];
   },
   experimental: {
     agentUpgrade: "security",
@@ -85,4 +93,3 @@ const nextConfig: NextConfig = {
 };
 
 export default nextConfig;
-

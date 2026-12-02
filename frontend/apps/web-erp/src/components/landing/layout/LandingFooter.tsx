@@ -1,4 +1,3 @@
-import { Heart } from "lucide-react";
 import { FOOTER } from "../content/navigation";
 import { PixelXMarker } from "../primitives/BlueprintGrid";
 import { LogoMark } from "../primitives/primitives";
@@ -120,27 +119,15 @@ export function LandingFooter() {
           </div>
 
           {/* Col 4: Headquarters & Compliance */}
-          <div className="relative flex flex-col justify-between p-6 sm:p-8 md:col-span-6 xl:col-span-2 xl:p-7">
-
-            <div>
-              <h3 className="font-mono text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-[#121314]">
-                Region
-              </h3>
-              <p className="mt-5 font-mono text-[0.8125rem] font-semibold uppercase tracking-[0.04em] text-[#121314]">
-                Jakarta, ID
-              </p>
-              <p className="mt-1.5 font-mono text-[0.75rem] uppercase tracking-[0.04em] text-[#2c1e38]">
-                PSAK · UU PDP
-              </p>
-            </div>
-
-            <p className="mt-8 flex items-center gap-1.5 font-mono text-[0.75rem] uppercase tracking-[0.04em] text-[#2c1e38]">
-              Made with{" "}
-              <Heart
-                className="size-3.5 fill-[#121314] text-[#121314]"
-                aria-hidden
-              />{" "}
-              in ID
+          <div className="relative p-6 sm:p-8 md:col-span-6 xl:col-span-2 xl:p-7">
+            <h3 className="font-mono text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-[#121314]">
+              Region
+            </h3>
+            <p className="mt-5 font-mono text-[0.8125rem] font-semibold uppercase tracking-[0.04em] text-[#121314]">
+              Jakarta, ID
+            </p>
+            <p className="mt-1.5 font-mono text-[0.75rem] uppercase tracking-[0.04em] text-[#2c1e38]">
+              PSAK · UU PDP
             </p>
           </div>
         </div>

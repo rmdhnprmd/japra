@@ -8,8 +8,8 @@ import {
   ErpFormSectionCard,
   ErpInput,
   ErpPinInput,
-} from "@/components/erp/shared/ErpFormPrimitives";
-import { useErpMutation } from "@/components/erp/shared/useErpMutation";
+} from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { useErpMutation } from "@/components/erp/shared/hooks/useErpMutation";
 import { updateProfilePosPin } from "@/lib/workspace/workspaceClient";
 
 interface PosPinRotationCardProps {

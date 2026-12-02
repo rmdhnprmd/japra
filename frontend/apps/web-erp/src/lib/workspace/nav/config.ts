@@ -159,6 +159,12 @@ export const OPERATION_NAV_DEFS: readonly OperationNavDef[] = [
         permCodes: ["inventory.branch_transfer"],
         requiresBranchTransfer: true,
       },
+      {
+        key: "inventory-warehouse",
+        label: "Batch, Expiry & Bins",
+        href: "/inventory/warehouse",
+        permCodes: ["inventory.view", "inventory.manage_products", "inventory.receive_stock", "inventory.stock_opname"],
+      },
     ],
   },
   {
@@ -175,6 +181,7 @@ export const OPERATION_NAV_DEFS: readonly OperationNavDef[] = [
       { key: "finance-coa", label: "Chart of Accounts", href: "/finance/coa", permCodes: ["finance.view", "finance.journal_create", "finance.reconcile_bank"] },
       { key: "finance-periods", label: "Accounting Periods", href: "/finance/periods", permCodes: ["finance.view", "finance.journal_create", "finance.reconcile_bank"] },
       { key: "finance-reports", label: "Financial Reports", href: "/finance/reports", permCodes: ["finance.view", "finance.journal_create", "finance.reconcile_bank"] },
+      { key: "finance-currencies", label: "Multi-Currency & Consolidation", href: "/finance/currencies", permCodes: ["finance.view", "finance.journal_create", "finance.reconcile_bank"] },
     ],
   },
   {

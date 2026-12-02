@@ -1,5 +1,5 @@
-import { PeriodsAndClaimsWorkspace } from "@/components/erp/finance/PeriodsAndClaimsWorkspace";
-import { ErpRouteGuard } from "@/components/erp/shared/ErpRouteGuard";
+import { PeriodsAndClaimsWorkspace } from "@/components/erp/finance/periods-claims/PeriodsAndClaimsWorkspace";
+import { ErpRouteGuard } from "@/components/erp/shared/navigation/ErpRouteGuard";
 
 export default function FinancePeriodsPage() {
   return (

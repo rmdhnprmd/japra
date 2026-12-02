@@ -1,5 +1,5 @@
-import { TransfersWorkspace } from "@/components/erp/inventory/TransfersWorkspace";
-import { ErpRouteGuard } from "@/components/erp/shared/ErpRouteGuard";
+import { TransfersWorkspace } from "@/components/erp/inventory/transfers/TransfersWorkspace";
+import { ErpRouteGuard } from "@/components/erp/shared/navigation/ErpRouteGuard";
 
 export default function InventoryTransfersPage() {
   return (

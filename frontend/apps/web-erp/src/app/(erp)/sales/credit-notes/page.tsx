@@ -1,5 +1,5 @@
-import { CreditNotesWorkspace } from "@/components/erp/sales/CreditNotesWorkspace";
-import { ErpRouteGuard } from "@/components/erp/shared/ErpRouteGuard";
+import { CreditNotesWorkspace } from "@/components/erp/sales/credit-notes/CreditNotesWorkspace";
+import { ErpRouteGuard } from "@/components/erp/shared/navigation/ErpRouteGuard";
 
 export default function SalesCreditNotesPage() {
   return (

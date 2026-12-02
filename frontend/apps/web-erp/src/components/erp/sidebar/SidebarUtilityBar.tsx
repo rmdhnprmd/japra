@@ -1,9 +1,9 @@
 "use client";
 
-import Link from "next/link";
-import { ErpNotificationsMenu } from "@/components/erp/header/ErpNotificationsMenu";
+import { ErpNotificationsMenu } from "@/components/erp/header/notifications/ErpNotificationsMenu";
 import { ErpThemeToggle } from "@/components/erp/header/ErpThemeToggle";
-import { ErpSolidIcon } from "@/components/erp/shared/ErpSolidIcon";
+import { ErpButton, ErpLinkButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { ErpSolidIcon } from "@/components/erp/shared/ui/ErpSolidIcon";
 
 interface SidebarUtilityBarProps {
   collapsed: boolean;
@@ -13,8 +13,8 @@ interface SidebarUtilityBarProps {
   onCloseMobile: () => void;
 }
 
-const GHOST_BTN_CLASS =
-  "inline-flex size-8 items-center justify-center rounded-xl text-ink/80 transition hover:bg-surface hover:text-ink disabled:opacity-50";
+const GHOST_ICON_BTN_CLASS =
+  "size-8 p-0 text-ink/80 hover:bg-surface hover:text-ink";
 
 function SyncWorkspaceButton({
   onRefresh,
@@ -24,20 +24,21 @@ function SyncWorkspaceButton({
   refreshing: boolean;
 }) {
   return (
-    <button
-      type="button"
+    <ErpButton
+      variant="ghost"
+      rounded="xl"
       onClick={onRefresh}
       disabled={!onRefresh}
       aria-label="Sync workspace"
       title="Refresh workspace context"
-      className={GHOST_BTN_CLASS}
+      className={GHOST_ICON_BTN_CLASS}
     >
       <ErpSolidIcon
         name="sync"
         solid={false}
         className={refreshing ? "size-4 animate-spin" : "size-4"}
       />
-    </button>
+    </ErpButton>
   );
 }
 
@@ -66,12 +67,15 @@ export function SidebarUtilityBar({
 
       <ErpThemeToggle variant="ghost" />
 
-      <Link
+      <ErpLinkButton
         href="/profile/security"
+        variant="ghost"
+        size="xs"
+        rounded="xl"
         onClick={onCloseMobile}
         aria-label="Security settings"
         title={isMfaEnabled ? "2FA Active · Security Settings" : "2FA Off · Enable 2FA"}
-        className={`relative ${GHOST_BTN_CLASS}`}
+        className={`relative ${GHOST_ICON_BTN_CLASS}`}
       >
         <ErpSolidIcon name={isMfaEnabled ? "controls" : "shieldWarning"} solid className="size-4" />
         <span
@@ -80,7 +84,7 @@ export function SidebarUtilityBar({
             isMfaEnabled ? "bg-[var(--erp-lime)]" : "bg-warning"
           }`}
         />
-      </Link>
+      </ErpLinkButton>
     </div>
   );
 }

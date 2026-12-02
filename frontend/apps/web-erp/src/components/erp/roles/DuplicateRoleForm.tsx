@@ -6,11 +6,12 @@ import {
   ErpButton,
   ErpCheckboxField,
   ErpFormField,
+  ErpFormSectionCard,
   ErpInput,
   ErpSelect,
-} from "@/components/erp/shared/ErpFormPrimitives";
-import { ErpStatusBadge } from "@/components/erp/shared/ErpStatusBadge";
-import { useErpMutation } from "@/components/erp/shared/useErpMutation";
+} from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
+import { useErpMutation } from "@/components/erp/shared/hooks/useErpMutation";
 import { duplicateBuiltInRole } from "@/lib/workspace/workspaceClient";
 import { BRANCH_BUILT_IN_OPTIONS, markerBadgeTone } from "./markerStyles";
 
@@ -75,15 +76,17 @@ export function DuplicateRoleForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4 rounded-2xl border border-accent/50 bg-surface p-5">
-      <div className="flex items-center justify-between">
-        <h2 className="font-display text-base font-semibold text-ink">
-          Duplicate Built-in Role to Custom Role
-        </h2>
-        <ErpButton variant="ghost" size="sm" onClick={onClose}>
-          Cancel
-        </ErpButton>
-      </div>
+    <form onSubmit={handleSubmit}>
+      <ErpFormSectionCard
+        title="Duplicate Built-in Role to Custom Role"
+        headerBorder={false}
+        className="space-y-4 border-accent/50"
+        actions={
+          <ErpButton variant="ghost" size="sm" onClick={onClose}>
+            Cancel
+          </ErpButton>
+        }
+      >
       <div className="grid gap-3 sm:grid-cols-2">
         <ErpFormField
           htmlFor="duplicate-role-source"
@@ -169,6 +172,7 @@ export function DuplicateRoleForm({
       >
         <span>{isPending ? "Saving..." : "Save Custom Role"}</span>
       </ErpButton>
+      </ErpFormSectionCard>
     </form>
   );
 }

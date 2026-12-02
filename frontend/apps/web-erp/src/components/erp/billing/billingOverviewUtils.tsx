@@ -1,4 +1,4 @@
-import type { ErpStatusBadgeTone } from "@/components/erp/shared/ErpStatusBadge";
+import type { ErpStatusBadgeTone } from "@/components/erp/shared/ui/ErpStatusBadge";
 import { cn } from "@/lib/utils";
 import { formatEnumLabel } from "@/lib/workspace/formatters";
 

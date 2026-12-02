@@ -1,8 +1,8 @@
 "use client";
 
 import type { WorkspaceContextDto } from "@japra/api-contract";
-import { ErpButton } from "@/components/erp/shared/ErpFormPrimitives";
-import { ErpSolidIcon } from "@/components/erp/shared/ErpSolidIcon";
+import { ErpButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { ErpSolidIcon } from "@/components/erp/shared/ui/ErpSolidIcon";
 
 interface DashboardHeaderActionsProps {
   user: WorkspaceContextDto["user"];

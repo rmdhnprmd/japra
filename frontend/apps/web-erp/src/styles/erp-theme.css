@@ -137,8 +137,13 @@
     scrollbar-width: thin;
   }
 
+  .erp-theme table thead {
+    background-color: var(--erp-hero-base);
+    background-image: var(--erp-hero-gradient);
+  }
+
   .erp-theme table thead th {
-    background-color: var(--surface-2);
+    background-color: transparent;
   }
 }
 

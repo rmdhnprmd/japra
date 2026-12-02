@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import type { ErpIconKey } from "../../shared/ErpSolidIcon";
+import type { ErpIconKey } from "../../shared/ui/ErpSolidIcon";
 import { ErpBentoCard } from "./ErpBentoCard";
 import { ErpTonePill } from "./ErpPills";
 

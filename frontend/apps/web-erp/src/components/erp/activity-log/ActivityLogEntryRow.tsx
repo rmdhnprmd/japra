@@ -2,7 +2,8 @@
 
 import type { ActivityLogEntryDto } from "@japra/api-contract";
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { ErpStatusBadge } from "@/components/erp/shared/ErpStatusBadge";
+import { ErpButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
 import { formatDateTimeId, formatEnumLabel } from "@/lib/workspace/formatters";
 
 interface ActivityLogEntryRowProps {
@@ -18,11 +19,12 @@ export function ActivityLogEntryRow({
 }: ActivityLogEntryRowProps) {
   return (
     <div className="px-4 py-3 text-xs">
-      <button
-        type="button"
+      <ErpButton
+        variant="ghost"
+        fullWidth
         aria-expanded={isExpanded}
         onClick={onToggle}
-        className="flex w-full items-start justify-between gap-3 text-left"
+        className="items-start justify-between gap-3 rounded-none p-0 text-left font-normal text-inherit hover:bg-transparent hover:text-inherit"
       >
         <div className="flex min-w-0 items-start gap-2.5">
           {isExpanded ? (
@@ -59,7 +61,7 @@ export function ActivityLogEntryRow({
         <span className="shrink-0 font-mono text-[11px] text-muted">
           {formatDateTimeId(entry.created_at)}
         </span>
-      </button>
+      </ErpButton>
 
       {isExpanded ? (
         <pre className="mt-3 overflow-x-auto rounded-xl border border-line bg-surface-2 p-3 font-mono text-[11px] text-ink">

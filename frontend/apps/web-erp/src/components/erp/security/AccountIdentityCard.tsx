@@ -1,5 +1,5 @@
 import type { WorkspaceContextDto } from "@japra/api-contract";
-import { ErpFormSectionCard } from "@/components/erp/shared/ErpFormPrimitives";
+import { ErpFormSectionCard } from "@/components/erp/shared/forms/ErpFormPrimitives";
 
 interface AccountIdentityCardProps {
   user: WorkspaceContextDto["user"];

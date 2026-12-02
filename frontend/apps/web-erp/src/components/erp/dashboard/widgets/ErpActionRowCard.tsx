@@ -1,7 +1,10 @@
 "use client";
 
-import { ErpLinkButton } from "../../shared/ErpFormPrimitives";
-import type { ErpIconKey } from "../../shared/ErpSolidIcon";
+import { cn } from "@/lib/utils";
+import { ErpLinkButton } from "../../shared/forms/ErpFormPrimitives";
+import type { ErpIconKey } from "../../shared/ui/ErpSolidIcon";
+import { ErpStatusBadge, type ErpStatusBadgeTone } from "../../shared/ui/ErpStatusBadge";
+import { ErpStatusBox } from "../../shared/ui/ErpStatusBox";
 import { ErpBentoCard } from "./ErpBentoCard";
 import { ErpTonePill } from "./ErpPills";
 
@@ -10,8 +13,12 @@ export interface ErpActionRowItem {
   primary: string;
   secondary?: string;
   value: string;
+  valueClassName?: string;
+  statusLabel?: string;
+  statusTone?: ErpStatusBadgeTone;
   toneColorVar?: string;
   progressPct?: number;
+  progressTrackClassName?: string;
   href?: string;
   ctaLabel?: string;
 }
@@ -48,9 +55,11 @@ export function ErpActionRowCard({
     >
       <div className="mt-4 space-y-2">
         {items.length === 0 ? (
-          <div className="rounded-[14px] border border-line bg-surface-2/35 px-3.5 py-4 text-center font-mono text-[11.5px] text-muted">
-            {emptyCaption}
-          </div>
+          <ErpStatusBox
+            variant="dashed"
+            message={emptyCaption}
+            className="rounded-[14px] border-solid bg-surface-2/35 px-3.5 font-mono text-[11.5px]"
+          />
         ) : (
           items.map((item) => (
             <div
@@ -64,28 +73,47 @@ export function ErpActionRowCard({
                   aria-hidden
                 />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-[13px] font-medium text-ink">{item.primary}</p>
+                  <div className="flex min-w-0 items-center gap-2">
+                    <p className="truncate text-[13px] font-medium text-ink">{item.primary}</p>
+                    {item.statusLabel ? (
+                      <ErpStatusBadge tone={item.statusTone ?? "neutral"} className="shrink-0 px-2">
+                        {item.statusLabel}
+                      </ErpStatusBadge>
+                    ) : null}
+                  </div>
                   {item.secondary ? (
                     <p className="truncate font-mono text-[10.5px] text-muted">
                       {item.secondary}
                     </p>
                   ) : null}
                   {typeof item.progressPct === "number" ? (
-                    <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-surface-3">
-                      <span
-                        className="block h-full rounded-full"
-                        style={{
-                          width: `${Math.max(4, Math.min(100, item.progressPct))}%`,
-                          backgroundColor: item.toneColorVar ?? "var(--erp-coral)",
-                        }}
-                      />
+                    <div
+                      className={cn(
+                        "mt-1.5 h-1 w-full overflow-hidden rounded-full bg-surface-3",
+                        item.progressTrackClassName,
+                      )}
+                    >
+                      {item.progressPct > 0 ? (
+                        <span
+                          className="block h-full rounded-full"
+                          style={{
+                            width: `${Math.max(4, Math.min(100, item.progressPct))}%`,
+                            backgroundColor: item.toneColorVar ?? "var(--erp-coral)",
+                          }}
+                        />
+                      ) : null}
                     </div>
                   ) : null}
                 </div>
               </div>
 
               <div className="flex shrink-0 items-center gap-2">
-                <span className="font-mono text-[12px] font-medium tabular-nums text-ink">
+                <span
+                  className={cn(
+                    "font-mono text-[12px] font-medium tabular-nums text-ink",
+                    item.valueClassName,
+                  )}
+                >
                   {item.value}
                 </span>
                 {item.href ? (

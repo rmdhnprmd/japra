@@ -2,7 +2,9 @@
 
 import type { StructuredBlockPayload } from "@japra/api-contract";
 import { AlertTriangle, Info, RefreshCw, ShieldAlert } from "lucide-react";
-import { ErpCallout, type ErpCalloutTone } from "@/components/erp/shared/ErpCallout";
+import { ErpButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { ErpCallout, type ErpCalloutTone } from "@/components/erp/shared/ui/ErpCallout";
+import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
 import { formatEnumLabel } from "@/lib/workspace/formatters";
 
 interface StructuredBlockBannerProps {
@@ -39,9 +41,14 @@ export function StructuredBlockBanner({ payload, onDismiss }: StructuredBlockBan
               <span className="text-[11px] font-semibold tracking-tight">
                 {formatEnumLabel(payload.rule_code)}
               </span>
-              <span className="rounded bg-[var(--banner-pill-bg)] px-1.5 py-0.5 text-[10px] font-medium">
+              <ErpStatusBadge
+                tone="surface"
+                shape="rounded"
+                mono={false}
+                className="bg-[var(--banner-pill-bg)] px-1.5 font-medium text-inherit"
+              >
                 {formatEnumLabel(payload.response_category)}
-              </span>
+              </ErpStatusBadge>
               {payload.next_step_actor !== "NONE" ? (
                 <span className="text-[10px] opacity-85">
                   Next: {formatEnumLabel(payload.next_step_actor)}
@@ -52,13 +59,14 @@ export function StructuredBlockBanner({ payload, onDismiss }: StructuredBlockBan
           </div>
         </div>
         {onDismiss ? (
-          <button
-            type="button"
+          <ErpButton
+            variant="ghost"
+            size="xs"
             onClick={onDismiss}
-            className="rounded px-2 py-1 text-[11px] font-medium opacity-75 transition hover:bg-[var(--banner-chip-bg)] hover:opacity-100"
+            className="rounded px-2 py-1 text-current opacity-75 hover:bg-[var(--banner-chip-bg)] hover:text-current hover:opacity-100"
           >
             Dismiss
-          </button>
+          </ErpButton>
         ) : null}
       </div>
     </ErpCallout>

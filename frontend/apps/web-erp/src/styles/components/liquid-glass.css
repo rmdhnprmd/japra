@@ -1,0 +1,181 @@
+/* ---------- Liquid Glass (Apple-style, GPU-budgeted) ----------
+ *
+ * Performance contract:
+ *  - Exactly ONE backdrop-filter per glass surface (blur + saturate in a single pass).
+ *    No SVG displacement/turbulence filters (they re-rasterise every frame).
+ *  - Rim light, specular sheen and lens are static gradients on pseudo-elements:
+ *    painted once, then composited for free.
+ *  - The active "lens" moves via `transform` only (compositor thread, no layout/paint).
+ *  - `will-change` is never set permanently; layers are promoted only while animating.
+ *  - Honours prefers-reduced-transparency / prefers-reduced-motion and missing
+ *    backdrop-filter support with a solid, zero-blur fallback.
+ */
+
+@layer components {
+  .liquid-glass {
+    --lg-tint: rgba(24, 25, 32, 0.36);
+    --lg-blur: 12px;
+    --lg-edge-shade: rgba(0, 0, 0, 0.35);
+    --lg-saturate: 170%;
+    --lg-rim-strong: rgba(255, 255, 255, 0.34);
+    --lg-rim-soft: rgba(255, 255, 255, 0.06);
+    --lg-sheen: rgba(255, 255, 255, 0.08);
+    --lg-inner-top: rgba(255, 255, 255, 0.14);
+    --lg-inner-bottom: rgba(0, 0, 0, 0.28);
+    --lg-shadow: 0 18px 40px -18px rgba(0, 0, 0, 0.85), 0 4px 12px -6px rgba(0, 0, 0, 0.5);
+    --lg-fallback: var(--surface, #0e0f13);
+
+    position: relative;
+    isolation: isolate;
+    background: var(--lg-tint);
+    -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-saturate));
+    backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-saturate));
+    box-shadow:
+      inset 0 1px 0 0 var(--lg-inner-top),
+      inset 0 -1px 0 0 var(--lg-inner-bottom),
+      inset 0 0 14px 0 var(--lg-inner-glow, transparent),
+      inset 0 -10px 18px -12px var(--lg-edge-shade, transparent),
+      inset 0 0 0 0.5px var(--lg-edge-shade, transparent),
+      var(--lg-shadow);
+    /* Isolate layout/style recalcs; paint containment is avoided so the drop shadow is not clipped. */
+    contain: layout style;
+  }
+
+  .light .liquid-glass {
+    --lg-tint: rgba(255, 255, 255, 0.12);
+    --lg-blur: 10px;
+    --lg-edge-shade: rgba(17, 18, 21, 0.1);
+    --lg-saturate: 200%;
+    --lg-rim-strong: rgba(255, 255, 255, 0.95);
+    --lg-rim-soft: rgba(17, 18, 21, 0.1);
+    --lg-sheen: rgba(255, 255, 255, 0.45);
+    --lg-inner-top: rgba(255, 255, 255, 0.9);
+    --lg-inner-bottom: rgba(17, 18, 21, 0.06);
+    --lg-inner-glow: rgba(255, 255, 255, 0.35);
+    --lg-shadow: 0 16px 36px -14px rgba(17, 18, 21, 0.22), 0 2px 8px -4px rgba(17, 18, 21, 0.12);
+    --lg-fallback: var(--surface, #ffffff);
+  }
+
+  /* Refraction rim: 1px gradient border via mask (static, painted once). */
+  .liquid-glass::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    border-radius: inherit;
+    padding: 1px;
+    background: linear-gradient(
+      150deg,
+      var(--lg-rim-strong) 0%,
+      var(--lg-rim-soft) 32%,
+      var(--lg-rim-soft) 68%,
+      var(--lg-rim-strong) 100%
+    );
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+      linear-gradient(#000 0 0) content-box exclude,
+      linear-gradient(#000 0 0);
+    pointer-events: none;
+  }
+
+  /* Specular sheen on the upper half. */
+  .liquid-glass::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    border-radius: inherit;
+    background: linear-gradient(180deg, var(--lg-sheen) 0%, transparent 48%);
+    pointer-events: none;
+  }
+
+  /* Zero-specificity so components can still absolutely position their own children. */
+  :where(.liquid-glass) > * {
+    position: relative;
+    z-index: 1;
+  }
+
+  /* ---------- Tab bar ---------- */
+
+  .liquid-tabbar {
+    --lg-count: 5;
+    --lg-index: 0;
+    --lg-pad: 6px;
+    display: grid;
+    grid-template-columns: repeat(var(--lg-count), minmax(0, 1fr));
+    padding: var(--lg-pad);
+  }
+
+  /* Sliding selection lens: one element, transform-only motion. */
+  .liquid-tabbar__lens {
+    position: absolute;
+    top: var(--lg-pad);
+    bottom: var(--lg-pad);
+    left: var(--lg-pad);
+    width: calc((100% - var(--lg-pad) * 2) / var(--lg-count));
+    z-index: 1;
+    border-radius: 9999px;
+    background: rgba(255, 255, 255, 0.1);
+    box-shadow:
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.22),
+      inset 0 -1px 0 0 rgba(0, 0, 0, 0.18),
+      inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+    transform: translate3d(calc(var(--lg-index) * 100%), 0, 0);
+    transition:
+      transform 460ms cubic-bezier(0.32, 1.42, 0.52, 1),
+      opacity 200ms ease;
+    pointer-events: none;
+  }
+
+  .light .liquid-tabbar__lens {
+    background: rgba(17, 18, 21, 0.06);
+    box-shadow:
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.95),
+      inset 0 -1px 0 0 rgba(17, 18, 21, 0.04),
+      inset 0 0 0 1px rgba(17, 18, 21, 0.04);
+  }
+
+  .liquid-tabbar__lens[data-hidden="true"] {
+    opacity: 0;
+  }
+
+  .liquid-tabbar__item {
+    z-index: 2;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+
+  .liquid-tabbar__icon {
+    transition: transform 180ms cubic-bezier(0.3, 1.5, 0.6, 1);
+  }
+
+  .liquid-tabbar__item:active .liquid-tabbar__icon {
+    transform: scale(0.88);
+  }
+
+  /* ---------- Accessibility & capability fallbacks ---------- */
+
+  @media (prefers-reduced-motion: reduce) {
+    .liquid-tabbar__lens,
+    .liquid-tabbar__icon {
+      transition: none;
+    }
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    .liquid-glass {
+      background: var(--lg-fallback);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
+
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .liquid-glass {
+      background: var(--lg-fallback);
+    }
+  }
+}

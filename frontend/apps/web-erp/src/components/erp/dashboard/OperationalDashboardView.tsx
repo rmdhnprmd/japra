@@ -1,6 +1,6 @@
 import type { DashboardSummaryDto } from "@japra/api-contract";
 import Link from "next/link";
-import { ErpSolidIcon, type ErpIconKey } from "../shared/ErpSolidIcon";
+import { ErpSolidIcon, type ErpIconKey } from "../shared/ui/ErpSolidIcon";
 import { ErpCardActionPill, ErpTonePill } from "./widgets/ErpPills";
 
 type OperationalSummary = Exclude<

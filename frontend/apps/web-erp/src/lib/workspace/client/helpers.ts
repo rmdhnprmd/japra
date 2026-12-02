@@ -80,11 +80,15 @@ export async function logoutWorkspaceSession(): Promise<ApiResponse<{ status: st
   return postJson<{ status: string }>("/api/auth/logout");
 }
 
-export async function downloadPdfBlobFile(
+export type PdfBlobResult =
+  | { ok: true; blob: Blob }
+  | { ok: false; error: string };
+
+export async function fetchPdfBlob(
   path: string,
-  filename: string,
   fallbackError: string,
-): Promise<{ ok: boolean; error?: string }> {
+  signal?: AbortSignal,
+): Promise<PdfBlobResult> {
   const url = `${getApiBaseUrl()}${path}`;
   try {
     const response = await fetch(url, {
@@ -92,6 +96,7 @@ export async function downloadPdfBlobFile(
       headers: { Accept: "application/pdf, application/json" },
       credentials: "include",
       cache: "no-store",
+      signal,
     });
 
     if (!response.ok) {
@@ -108,19 +113,38 @@ export async function downloadPdfBlobFile(
     }
 
     const blob = await response.blob();
-    const objectUrl = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = objectUrl;
-    link.download = filename;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
-    return { ok: true };
+    return {
+      ok: true,
+      blob: blob.type === "application/pdf" ? blob : new Blob([blob], { type: "application/pdf" }),
+    };
   } catch (error) {
     return {
       ok: false,
       error: error instanceof Error ? error.message : fallbackError,
     };
   }
+}
+
+export function triggerBlobDownload(blob: Blob, filename: string): void {
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = objectUrl;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+}
+
+export async function downloadPdfBlobFile(
+  path: string,
+  filename: string,
+  fallbackError: string,
+): Promise<{ ok: boolean; error?: string }> {
+  const res = await fetchPdfBlob(path, fallbackError);
+  if (!res.ok) {
+    return { ok: false, error: res.error };
+  }
+  triggerBlobDownload(res.blob, filename);
+  return { ok: true };
 }

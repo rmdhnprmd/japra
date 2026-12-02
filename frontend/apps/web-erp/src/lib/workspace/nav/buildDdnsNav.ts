@@ -355,6 +355,26 @@ function toActiveAddonItem(
     };
   }
 
+  if (addon.navKey === "manufacturing") {
+    return {
+      key: addon.navKey,
+      label: addon.label,
+      href: "/manufacturing",
+      icon: addon.icon,
+      implemented: true,
+    };
+  }
+
+  if (addon.navKey === "crm") {
+    return {
+      key: addon.navKey,
+      label: addon.label,
+      href: "/crm",
+      icon: addon.icon,
+      implemented: true,
+    };
+  }
+
   return {
     key: addon.navKey,
     label: addon.label,

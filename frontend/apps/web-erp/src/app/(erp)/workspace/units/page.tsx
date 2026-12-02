@@ -6,19 +6,19 @@ import type {
   UnitsIndexResponseDto,
 } from "@japra/api-contract";
 import { useCallback, useState, useTransition } from "react";
-import { ErpFeedbackAlerts } from "@/components/erp/shared/ErpFeedbackAlerts";
-import { useOverlayTarget } from "@/components/erp/shared/ErpOverlay";
-import { ErpPageHeader } from "@/components/erp/shared/ErpPageHeader";
-import { ErpRouteGuard } from "@/components/erp/shared/ErpRouteGuard";
-import { useErpAsyncLoad } from "@/components/erp/shared/useErpAsyncLoad";
-import { useErpFeedback } from "@/components/erp/shared/useErpFeedback";
-import { CompanyBrandingCard } from "@/components/erp/units/CompanyBrandingCard";
-import { CreateBranchForm } from "@/components/erp/units/CreateBranchForm";
-import { CreateUnitForm } from "@/components/erp/units/CreateUnitForm";
-import { EditBranchModal } from "@/components/erp/units/EditBranchModal";
-import { EditBusinessUnitModal } from "@/components/erp/units/EditBusinessUnitModal";
-import { QuotaSummaryStrip } from "@/components/erp/units/QuotaSummaryStrip";
-import { UnitsTreeList } from "@/components/erp/units/UnitsTreeList";
+import { ErpFeedbackAlerts } from "@/components/erp/shared/ui/ErpFeedbackAlerts";
+import { useOverlayTarget } from "@/components/erp/shared/overlays/ErpOverlay";
+import { ErpPageHeader } from "@/components/erp/shared/navigation/ErpPageHeader";
+import { ErpRouteGuard } from "@/components/erp/shared/navigation/ErpRouteGuard";
+import { useErpAsyncLoad } from "@/components/erp/shared/hooks/useErpAsyncLoad";
+import { useErpFeedback } from "@/components/erp/shared/hooks/useErpFeedback";
+import { CompanyBrandingCard } from "@/components/erp/units/branding/CompanyBrandingCard";
+import { CreateBranchForm } from "@/components/erp/units/branches/CreateBranchForm";
+import { CreateUnitForm } from "@/components/erp/units/business-units/CreateUnitForm";
+import { EditBranchModal } from "@/components/erp/units/branches/EditBranchModal";
+import { EditBusinessUnitModal } from "@/components/erp/units/business-units/EditBusinessUnitModal";
+import { QuotaSummaryStrip } from "@/components/erp/units/business-units/QuotaSummaryStrip";
+import { UnitsTreeList } from "@/components/erp/units/business-units/UnitsTreeList";
 import { useWorkspaceContext } from "@/components/erp/WorkspaceContextProvider";
 import {
   fetchUnitsAndBranches,

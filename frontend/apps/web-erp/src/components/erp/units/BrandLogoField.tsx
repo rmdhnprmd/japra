@@ -1,8 +1,8 @@
 "use client";
 
 import { ImageIcon, Trash2 } from "lucide-react";
-import { ErpButton } from "@/components/erp/shared/ErpFormPrimitives";
-import { ErpImageFileTrigger } from "@/components/erp/shared/ErpImageFileTrigger";
+import { ErpButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { ErpImageFileTrigger } from "@/components/erp/shared/forms/ErpImageFileTrigger";
 import { resizeLogoFileToDataUrl } from "@/lib/workspace/logoUploadUtils";
 
 interface BrandLogoFieldProps {

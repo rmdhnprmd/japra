@@ -1,5 +1,5 @@
-import { ShiftsWorkspace } from "@/components/erp/hr/ShiftsWorkspace";
-import { ErpRouteGuard } from "@/components/erp/shared/ErpRouteGuard";
+import { ShiftsWorkspace } from "@/components/erp/hr/shifts/ShiftsWorkspace";
+import { ErpRouteGuard } from "@/components/erp/shared/navigation/ErpRouteGuard";
 
 export default function HrShiftsPage() {
   return (

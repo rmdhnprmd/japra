@@ -2,16 +2,16 @@
 
 import { AlertTriangle, KeyRound } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { ErpCallout } from "@/components/erp/shared/ErpCallout";
+import { ErpCallout } from "@/components/erp/shared/ui/ErpCallout";
 import {
   ErpButton,
   ErpFormField,
   ErpFormSectionCard,
   ErpInput,
   ErpPinInput,
-} from "@/components/erp/shared/ErpFormPrimitives";
-import { InlineButtonTabBar } from "@/components/erp/shared/ErpInlineTabBar";
-import { useErpMutation } from "@/components/erp/shared/useErpMutation";
+} from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { InlineButtonTabBar } from "@/components/erp/shared/navigation/ErpInlineTabBar";
+import { useErpMutation } from "@/components/erp/shared/hooks/useErpMutation";
 import { formatDateTimeId } from "@/lib/workspace/formatters";
 import { updateProfileOnlinePin } from "@/lib/workspace/workspaceClient";
 

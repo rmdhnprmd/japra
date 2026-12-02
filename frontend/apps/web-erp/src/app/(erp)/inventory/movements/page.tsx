@@ -1,5 +1,5 @@
-import { MovementsWorkspace } from "@/components/erp/inventory/MovementsWorkspace";
-import { ErpRouteGuard } from "@/components/erp/shared/ErpRouteGuard";
+import { MovementsWorkspace } from "@/components/erp/inventory/movements/MovementsWorkspace";
+import { ErpRouteGuard } from "@/components/erp/shared/navigation/ErpRouteGuard";
 
 export default function InventoryMovementsPage() {
   return (

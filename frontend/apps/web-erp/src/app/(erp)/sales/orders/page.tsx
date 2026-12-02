@@ -1,5 +1,5 @@
-import { SalesOrdersWorkspace } from "@/components/erp/sales/SalesOrdersWorkspace";
-import { ErpRouteGuard } from "@/components/erp/shared/ErpRouteGuard";
+import { SalesOrdersWorkspace } from "@/components/erp/sales/orders/SalesOrdersWorkspace";
+import { ErpRouteGuard } from "@/components/erp/shared/navigation/ErpRouteGuard";
 
 export default function SalesOrdersPage() {
   return (
