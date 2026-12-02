@@ -1,3 +1,6 @@
+import type { ApprovalTimelineEntryDto } from "./approvals";
+import type { DocumentTraceDto } from "./common";
+
 export type SalesInvoiceStatus =
   | "DRAFT"
   | "ISSUED"
@@ -70,6 +73,7 @@ export interface SalesInvoiceDto {
   show_legal_subtitle?: boolean;
   logo_data_url?: string | null;
   sales_order_id: string | null;
+  delivery_order_id?: string | null;
   so_number: string | null;
   customer_id: string;
   customer_code?: string | null;
@@ -94,6 +98,11 @@ export interface SalesInvoiceDto {
   created_by_name: string | null;
   created_at: string | null;
   lines: SalesInvoiceLineDto[];
+}
+
+export interface SalesInvoiceDetailDto extends SalesInvoiceDto {
+  trace: DocumentTraceDto;
+  audit_timeline?: ApprovalTimelineEntryDto[];
 }
 
 export interface CreditNoteLineDto {
@@ -123,8 +132,15 @@ export interface CreditNoteDto {
   created_by: string | null;
   created_by_name: string | null;
   approved_by_name: string | null;
+  return_received_by_name?: string | null;
   return_received_at: string | null;
+  posted_by_name?: string | null;
   posted_at: string | null;
   created_at: string | null;
   lines: CreditNoteLineDto[];
+}
+
+export interface CreditNoteDetailDto extends CreditNoteDto {
+  trace: DocumentTraceDto;
+  audit_timeline?: ApprovalTimelineEntryDto[];
 }

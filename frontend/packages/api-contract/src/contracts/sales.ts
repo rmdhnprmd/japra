@@ -1,3 +1,6 @@
+import type { ApprovalTimelineEntryDto } from "./approvals";
+import type { DocumentTraceDto } from "./common";
+
 export type SalesQuotationStatus =
   | "DRAFT"
   | "SENT"
@@ -85,6 +88,10 @@ export interface SalesQuotationDto {
   lines: SalesQuotationLineDto[];
 }
 
+export interface SalesQuotationDetailDto extends SalesQuotationDto {
+  trace: DocumentTraceDto;
+}
+
 export interface SalesOrderLineDto {
   id: string;
   product_id: string;
@@ -109,6 +116,8 @@ export interface SalesOrderDto {
   customer_code: string | null;
   customer_name: string | null;
   customer_credit_limit: number;
+  sales_quotation_id?: string | null;
+  quotation_number?: string | null;
   so_number: string;
   status: SalesOrderStatus;
   payment_terms_type: "CASH" | "CREDIT";
@@ -124,6 +133,11 @@ export interface SalesOrderDto {
   confirmed_at: string | null;
   created_at: string | null;
   lines: SalesOrderLineDto[];
+}
+
+export interface SalesOrderDetailDto extends SalesOrderDto {
+  trace: DocumentTraceDto;
+  audit_timeline?: ApprovalTimelineEntryDto[];
 }
 
 export * from "./salesFulfillment";

@@ -1,3 +1,6 @@
+import type { ApprovalTimelineEntryDto } from "./approvals";
+import type { DocumentTraceDto } from "./common";
+
 export interface SupplierDto {
   id: string;
   code: string;
@@ -132,7 +135,28 @@ export interface SupplierBillDto {
   due_date: string | null;
   notes: string | null;
   created_by_name: string | null;
+  verified_by_name?: string | null;
+  verified_at?: string | null;
+  approved_by_name?: string | null;
+  approved_at?: string | null;
+  paid_by_name?: string | null;
+  paid_at?: string | null;
+  last_payment_reference?: string | null;
   submitted_at: string | null;
   created_at: string | null;
   lines: SupplierBillLineDto[];
+}
+
+export interface PurchaseOrderDetailDto extends PurchaseOrderDto {
+  trace: DocumentTraceDto;
+  audit_timeline?: ApprovalTimelineEntryDto[];
+}
+
+export interface GrnDetailDto extends GoodsReceivedNoteDto {
+  trace: DocumentTraceDto;
+}
+
+export interface SupplierBillDetailDto extends SupplierBillDto {
+  trace: DocumentTraceDto;
+  audit_timeline?: ApprovalTimelineEntryDto[];
 }

@@ -1,0 +1,117 @@
+export type CoaAccountType =
+  | "ASSET"
+  | "LIABILITY"
+  | "EQUITY"
+  | "REVENUE"
+  | "COGS"
+  | "EXPENSE";
+
+export interface ApBillLineDto {
+  id: string;
+  description: string;
+  qty: number;
+  unit_price: number;
+  tax_rate: number;
+  line_total: number;
+}
+
+export interface ApThreeWayMatchDto {
+  matched: boolean;
+  is_po_linked: boolean;
+  po_subtotal: number;
+  grn_received_subtotal: number;
+  bill_subtotal: number;
+  bill_tax: number;
+  mismatch_reason: string | null;
+}
+
+export interface ApBillDto {
+  id: string;
+  branch_id: string;
+  branch_name: string | null;
+  supplier_id: string;
+  supplier_name: string | null;
+  supplier_bank_code?: string | null;
+  supplier_bank_account_number?: string | null;
+  supplier_bank_account_holder?: string | null;
+  purchase_order_id: string | null;
+  po_number: string | null;
+  bill_number: string;
+  vendor_invoice_no: string | null;
+  tax_invoice_no: string | null;
+  status: string;
+  total_amount: number;
+  paid_amount: number;
+  remaining_balance: number;
+  due_date: string | null;
+  created_by: string | null;
+  created_by_name: string | null;
+  verified_by_name: string | null;
+  approved_by_name: string | null;
+  paid_by_name: string | null;
+  last_payment_reference: string | null;
+  sod_path: string;
+  three_way_match: ApThreeWayMatchDto;
+  lines: ApBillLineDto[];
+}
+
+export interface CoaAccountDto {
+  id: string;
+  branch_id: string | null;
+  code: string;
+  name: string;
+  account_type: CoaAccountType;
+  is_interbranch_clearing: boolean;
+  is_system_account: boolean;
+}
+
+export interface OpeningBalanceSubmissionDto {
+  id: string;
+  branch_id: string;
+  branch_name: string | null;
+  subject_reference: string | null;
+  subject_summary: string | null;
+  amount: number;
+  status: string;
+  maker_name: string | null;
+  action_payload: Record<string, unknown> | null;
+  created_at: string | null;
+}
+
+export interface JournalEntryLineDto {
+  id: string;
+  coa_id: string;
+  coa_code: string | null;
+  coa_name: string | null;
+  debit: number;
+  credit: number;
+  memo: string | null;
+}
+
+export interface JournalEntryDto {
+  id: string;
+  branch_id: string;
+  branch_name: string | null;
+  journal_number: string;
+  source_type: string;
+  source_id: string | null;
+  reversal_of_journal_id: string | null;
+  is_reversed: boolean;
+  posting_date: string | null;
+  transaction_date: string | null;
+  status: string;
+  description: string | null;
+  created_by_name: string | null;
+  lines: JournalEntryLineDto[];
+}
+
+export interface PendingManualJournalApprovalDto {
+  id: string;
+  branch_name: string | null;
+  subject_reference: string | null;
+  subject_summary: string | null;
+  amount: number;
+  status: string;
+  tier_level: number;
+  maker_name: string | null;
+}

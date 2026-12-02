@@ -65,7 +65,7 @@ export function ToastBarItem({ t }: ToastBarItemProps) {
             <button
               type="button"
               onClick={() => toast.dismiss(t.id)}
-              aria-label="Tutup notifikasi"
+              aria-label="Dismiss notification"
               style={{
                 display: "inline-flex",
                 alignItems: "center",

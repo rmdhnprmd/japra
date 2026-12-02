@@ -1,3 +1,5 @@
+import type { DocumentTraceDto } from "./common";
+
 export interface ApprovalTimelineEntryDto {
   action: string;
   actor_id?: string | null;
@@ -10,13 +12,7 @@ export interface ApprovalTimelineEntryDto {
   at: string;
 }
 
-export type ApprovalTabKey =
-  | "needs_my_decision"
-  | "payroll_final"
-  | "pending"
-  | "escalated"
-  | "history"
-  | "my_submissions";
+export type ApprovalTabKey = "needs_my_decision" | "payroll_final" | "pending" | "escalated" | "history" | "my_submissions";
 
 export interface ApprovalBankSnapshotDto {
   bank_code: string | null;
@@ -49,6 +45,7 @@ export type ApprovalSubjectDetailsDto =
       supplier_name: string | null;
       previous_bank: ApprovalBankSnapshotDto | null;
       proposed_bank: ApprovalBankSnapshotDto | null;
+      proposed_bank_missing?: boolean;
     }
   | {
       kind: "PO";
@@ -79,6 +76,51 @@ export type ApprovalSubjectDetailsDto =
         mismatch_reason: string | null;
       } | null;
       lines: ApprovalBillLineDetailDto[];
+    }
+  | {
+      kind: "AP_SETTLEMENT";
+      bill_number: string;
+      supplier_name: string | null;
+      po_number: string | null;
+      vendor_invoice_no: string | null;
+      due_date: string | null;
+      bill_status: string;
+      bill_total_amount: number;
+      already_paid_amount: number;
+      requested_settlement_amount: number;
+      remaining_after_settlement: number;
+      notes: string | null;
+      lines: ApprovalBillLineDetailDto[];
+    }
+  | {
+      kind: "SALES_ORDER";
+      so_number: string;
+      status: string;
+      customer_code: string | null;
+      customer_name: string | null;
+      payment_terms_type: string;
+      discount_amount: number;
+      has_special_discount: boolean;
+      total_amount: number;
+      notes: string | null;
+      lines: Array<ApprovalPoLineDetailDto & { discount_amount: number }>;
+    }
+  | {
+      kind: "MANUAL_JOURNAL";
+      journal_reference: string;
+      posting_date: string | null;
+      description: string | null;
+      total_debit: number;
+      total_credit: number;
+      lines: Array<{ coa_code: string; coa_name: string | null; debit: number; credit: number; memo: string | null }>;
+    }
+  | {
+      kind: "GENERIC";
+      subject_type: string;
+      subject_reference: string | null;
+      subject_summary: string | null;
+      amount: number;
+      payload_highlights: Array<{ label: string; value: string }>;
     };
 
 export interface ApprovalItemDto {
@@ -113,11 +155,7 @@ export interface ApprovalItemDto {
   is_payroll_final: boolean;
   payroll_sub_batch: "REGULAR" | "EXECUTIVE" | "OWNER" | null;
   is_period_reopen: boolean;
-  auditor_oversight?: {
-    requires_auditor_oversight: boolean;
-    auditor_challenge_expires_at: string | null;
-    dev_auditor_token?: string | null;
-  } | null;
+  auditor_oversight?: { requires_auditor_oversight: boolean; auditor_challenge_expires_at: string | null; dev_auditor_token?: string | null } | null;
   bulk_eligible: boolean;
   bulk_ineligible_reason: string | null;
   is_maker: boolean;
@@ -140,6 +178,13 @@ export interface ApprovalsIndexResponseDto {
   can_access_payroll_final: boolean;
   is_deputy: boolean;
   items: ApprovalItemDto[];
+}
+
+export interface ApprovalShowResponseDto {
+  item: ApprovalItemDto;
+  subscription_read_only: boolean;
+  is_deputy: boolean;
+  trace?: DocumentTraceDto | null;
 }
 
 export interface BulkApproveResultDto {
