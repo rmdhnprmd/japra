@@ -186,14 +186,8 @@ export default function PosRegisterPage() {
           checkoutBlocked={checkoutBlocked}
           onOpen={() => setMobileCartOpen(true)}
           onClose={() => setMobileCartOpen(false)}
-          onHold={() => {
-            setMobileCartOpen(false);
-            handleHoldBill();
-          }}
-          onCheckout={() => {
-            setMobileCartOpen(false);
-            setCheckoutOpen(true);
-          }}
+          onHold={() => { setMobileCartOpen(false); handleHoldBill(); }}
+          onCheckout={() => { setMobileCartOpen(false); setCheckoutOpen(true); }}
         />
 
         {checkoutOpen ? <CheckoutPaymentModal onClose={() => setCheckoutOpen(false)} /> : null}

@@ -1,47 +1,22 @@
 import type { PosPinVerifierDto } from "@japra/api-contract";
+import {
+  base64ToBytes,
+  bytesToBase64,
+  hexToBytes,
+  isHexString,
+  pemToDerBytes,
+  sha256Hex,
+  toArrayBuffer,
+} from "./cryptoEncoding";
 import { getSecurityState, setSecurityState } from "./indexedDb";
+
+export { sha256Hex };
 
 const DPOP_KEYPAIR_STATE_KEY = "dpop_ecdsa_p256_keypair";
 let dpopClockOffsetMs = 0;
 
 export function setDpopClockOffsetMs(offsetMs: number): void {
   dpopClockOffsetMs = Number.isFinite(offsetMs) ? offsetMs : 0;
-}
-
-function bytesToBase64(bytes: Uint8Array): string {
-  let binary = "";
-  for (let i = 0; i < bytes.length; i += 1) {
-    binary += String.fromCharCode(bytes[i] ?? 0);
-  }
-  return btoa(binary);
-}
-
-function base64ToBytes(b64: string): Uint8Array {
-  const binary = atob(b64);
-  const out = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i += 1) {
-    out[i] = binary.charCodeAt(i);
-  }
-  return out;
-}
-
-function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
-  const copy = new Uint8Array(bytes.byteLength);
-  copy.set(bytes);
-  return copy.buffer;
-}
-
-function pemToDerBytes(pem: string): Uint8Array {
-  const clean = pem
-    .replace(/-----BEGIN [^-]+-----/g, "")
-    .replace(/-----END [^-]+-----/g, "")
-    .replace(/\s+/g, "");
-  return base64ToBytes(clean);
-}
-
-export async function sha256Hex(input: string): Promise<string> {
-  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input));
-  return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 /**
@@ -100,23 +75,8 @@ export async function buildDpopHeader(
   return btoa(JSON.stringify({ ts, sig }));
 }
 
-function hexToBytes(hex: string): Uint8Array {
-  const clean = hex.trim();
-  const out = new Uint8Array(Math.floor(clean.length / 2));
-  for (let i = 0; i < out.length; i += 1) {
-    out[i] = Number.parseInt(clean.slice(i * 2, i * 2 + 2), 16);
-  }
-  return out;
-}
-
-function isHexString(value: string): boolean {
-  return /^[0-9a-f]+$/i.test(value.trim()) && value.trim().length % 2 === 0;
-}
-
 /**
  * Verifies a 6-digit POS PIN offline using Web Crypto PBKDF2-HMAC-SHA256 (>= 600,000 iterations).
- * Matches PHP PinSecurityService::makePosPinAttributes() where salt is an ASCII hex string passed
- * directly to hash_pbkdf2() and verifier_hash is a 64-char hex digest (32 bytes).
  */
 export async function verifyPinPbkdf2Offline(
   pin: string,
@@ -159,10 +119,7 @@ export async function verifyPinPbkdf2Offline(
 }
 
 /**
- * Generates encrypted `.japra-pos-backup` JSON envelope matching PHP PosBackupEnvelopeService:
- * - AES-256-GCM plaintext payload
- * - RSA-OAEP-256 wrapped 256-bit DEK with server public key
- * - ECDSA P-256 signature over `${wrapped_dek}.${iv}.${ciphertext}`
+ * Generates encrypted `.japra-pos-backup` JSON envelope matching PHP PosBackupEnvelopeService.
  */
 export async function encryptAndSignBackupEnvelope(
   payload: Record<string, unknown>,
