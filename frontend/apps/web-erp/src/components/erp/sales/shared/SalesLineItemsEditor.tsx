@@ -13,6 +13,7 @@ interface SalesLineItemsEditorProps {
   idPrefix: string;
   title?: string;
   description?: string;
+  variant?: "card" | "sheet";
   onAddLine: () => void;
   onUpdateLine: (key: string, patch: Partial<DraftSalesLineState>) => void;
   onRemoveLine: (key: string) => void;
@@ -26,6 +27,7 @@ export function SalesLineItemsEditor({
   idPrefix,
   title = "Order Items",
   description = "Add 1–100 SKUs with UoM, unit price, discount, and PPN rate.",
+  variant = "card",
   onAddLine,
   onUpdateLine,
   onRemoveLine,
@@ -45,6 +47,7 @@ export function SalesLineItemsEditor({
 
   return (
     <ErpLineItemsEditorShell
+      variant={variant}
       title={`${title} (${lines.length})`}
       description={description}
       addLabel="Add Item"
@@ -54,6 +57,7 @@ export function SalesLineItemsEditor({
       {lines.map((line, index) => (
         <SalesLineItemRow
           key={line.key}
+          variant={variant}
           line={line}
           index={index}
           products={products}

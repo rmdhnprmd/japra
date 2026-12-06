@@ -37,6 +37,7 @@ interface SalesDocumentSummarySidebarProps {
   secondaryAction?: SalesSummaryActionButton;
   flowNoticeTitle: string;
   flowNotice: ReactNode;
+  children?: ReactNode;
 }
 
 /**
@@ -58,6 +59,7 @@ export function SalesDocumentSummarySidebar({
   secondaryAction,
   flowNoticeTitle,
   flowNotice,
+  children,
 }: SalesDocumentSummarySidebarProps) {
   const PrimaryIcon = primaryAction.icon;
   const SecondaryIcon = secondaryAction?.icon;
@@ -139,6 +141,8 @@ export function SalesDocumentSummarySidebar({
           {flowNotice}
         </ErpFormAsideNotice>
       }
-    />
+    >
+      {children}
+    </ErpDocumentSummarySidebar>
   );
 }

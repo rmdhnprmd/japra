@@ -1,16 +1,16 @@
 "use client";
 
-import { CustomerCreateFormSections } from "@/components/erp/sales/customers/CustomerCreateFormSections";
-import { CustomerSummarySidebar } from "@/components/erp/sales/customers/CustomerSummarySidebar";
-import { SalesSubNav } from "@/components/erp/sales/SalesSubNav";
+import { CustomerCreateDossierRail } from "@/components/erp/sales/customers/CustomerCreateDossierRail";
+import { CustomerCreateSheetForm } from "@/components/erp/sales/customers/CustomerCreateSheetForm";
 import { useCreateCustomerForm } from "@/components/erp/sales/customers/useCreateCustomerForm";
-import { ErpDocumentCreateShell } from "@/components/erp/shared/documents/ErpDocumentCreateShell";
+import { SalesSubNav } from "@/components/erp/sales/SalesSubNav";
+import { ErpSplitCreateShell } from "@/components/erp/shared/documents/ErpSplitCreateShell";
 
 export function CreateCustomerWorkspace() {
   const form = useCreateCustomerForm();
 
   return (
-    <ErpDocumentCreateShell
+    <ErpSplitCreateShell
       title="Add Customer"
       description="Register a B2B customer with billing contact details, NPWP, payment terms, and initial credit limit."
       backHref="/sales/customers"
@@ -18,16 +18,19 @@ export function CreateCustomerWorkspace() {
       subNav={<SalesSubNav />}
       feedback={form.feedback}
       onSubmit={form.handleSubmit}
-      detailsSection={
-        <CustomerCreateFormSections
+      formCanvas={
+        <CustomerCreateSheetForm
           values={form.values}
+          codeCheck={form.codeCheck}
+          disabled={form.submitting}
           onChange={form.updateValues}
         />
       }
-      sidebar={
-        <CustomerSummarySidebar
+      dossierRail={
+        <CustomerCreateDossierRail
           values={form.values}
           submitting={form.submitting}
+          codeTaken={form.codeCheck.isTaken}
         />
       }
     />

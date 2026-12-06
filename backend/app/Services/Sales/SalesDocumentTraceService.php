@@ -75,10 +75,10 @@ final class SalesDocumentTraceService extends AbstractDocumentTraceService
         $resolvedActor = $this->resolveActor($actor);
 
         $cn->loadMissing([
-            'creator:id,full_name',
-            'approver:id,full_name',
-            'returnReceiver:id,full_name',
-            'poster:id,full_name',
+            'creator:id,full_name,avatar_data_url',
+            'approver:id,full_name,avatar_data_url',
+            'returnReceiver:id,full_name,avatar_data_url',
+            'poster:id,full_name,avatar_data_url',
             'lines:id,credit_note_id,return_condition,qty',
             'salesInvoice:id,invoice_number,status,total_amount,created_at',
         ]);
@@ -132,6 +132,7 @@ final class SalesDocumentTraceService extends AbstractDocumentTraceService
             'status_label' => $this->humanizeStatus($cn->status),
             'timestamp' => $cn->created_at?->toIso8601String(),
             'actor_name' => $cn->approver?->full_name ?? $cn->creator?->full_name,
+            'actor_avatar_data_url' => ($cn->approver ?? $cn->creator)?->avatar_data_url,
             'metric_text' => sprintf('%d %s · %s', $cn->lines->count(), $cn->lines->count() === 1 ? 'line' : 'lines', $this->formatIdr((float) $cn->total_amount)),
             'explainer_text' => match ($approvalStatus) {
                 'completed' => sprintf('%s has been approved for return processing.', $cn->cn_number),
@@ -177,6 +178,7 @@ final class SalesDocumentTraceService extends AbstractDocumentTraceService
                 'status_label' => $returnReceived ? 'Received' : ($returnActive ? 'Awaiting Receipt' : 'Pending'),
                 'timestamp' => $cn->return_received_at?->toIso8601String(),
                 'actor_name' => $cn->returnReceiver?->full_name,
+                'actor_avatar_data_url' => $cn->returnReceiver?->avatar_data_url,
                 'metric_text' => sprintf('%s qty returned', $this->formatQty((float) $cn->lines->sum('qty'))),
                 'explainer_text' => match ($returnStatus) {
                     'completed' => 'Returned goods have been inspected and received by Warehouse.',
@@ -216,6 +218,7 @@ final class SalesDocumentTraceService extends AbstractDocumentTraceService
             'status_label' => $cn->status === 'POSTED' ? 'Posted' : ($postingReady ? 'Ready to Post' : 'Pending'),
             'timestamp' => $cn->posted_at?->toIso8601String(),
             'actor_name' => $cn->poster?->full_name,
+            'actor_avatar_data_url' => $cn->poster?->avatar_data_url,
             'metric_text' => $this->formatIdr((float) $cn->total_amount),
             'explainer_text' => match ($postingStatus) {
                 'completed' => sprintf('Reversal journal entry for %s has been posted to Finance.', $cn->cn_number),
@@ -247,6 +250,12 @@ final class SalesDocumentTraceService extends AbstractDocumentTraceService
                 $this->humanizeStatus($cn->status),
                 $this->formatIdr((float) $cn->total_amount),
             ),
+            'sla' => $this->resolveDocumentSla(
+                $cn->tenant_id,
+                ['CREDIT_NOTE'],
+                $cn->id,
+                $tenant?->default_timezone,
+            ),
             'steps' => $steps,
         ];
     }
@@ -273,19 +282,19 @@ final class SalesDocumentTraceService extends AbstractDocumentTraceService
     private function loadOrderGraph(SalesOrder $so): SalesOrder
     {
         $so->loadMissing([
-            'creator:id,full_name',
-            'approver:id,full_name',
+            'creator:id,full_name,avatar_data_url',
+            'approver:id,full_name,avatar_data_url',
             'salesQuotation:id,tenant_id,branch_id,quotation_number,status,total_amount,converted_sales_order_id,sent_at,created_by,created_at',
-            'salesQuotation.creator:id,full_name',
+            'salesQuotation.creator:id,full_name,avatar_data_url',
             'lines:id,sales_order_id,ordered_qty,delivered_qty',
             'deliveryOrders' => static function ($query): void {
-                $query->with(['dispatcher:id,full_name', 'lines:id,delivery_order_id,dispatched_qty'])
+                $query->with(['dispatcher:id,full_name,avatar_data_url', 'lines:id,delivery_order_id,dispatched_qty'])
                     ->orderBy('dispatched_at');
             },
             'salesInvoices' => static function ($query): void {
                 $query->with([
-                    'creator:id,full_name',
-                    'verifier:id,full_name',
+                    'creator:id,full_name,avatar_data_url',
+                    'verifier:id,full_name,avatar_data_url',
                     'salesOrder:id,approved_by',
                     'creditNotes:id,sales_invoice_id,cn_number,status,total_amount,created_at',
                 ])->orderBy('created_at');
@@ -341,6 +350,24 @@ final class SalesDocumentTraceService extends AbstractDocumentTraceService
             $summaryParts[] = 'Partially Settled';
         }
 
+        $sla = match ($currentStageKey) {
+            'so' => $this->resolveDocumentSla(
+                $so->tenant_id,
+                ['SO', 'SALES_ORDER'],
+                $so->id,
+                $tenant?->default_timezone,
+            ),
+            'invoice', 'ar_settlement' => $focusedInvoice instanceof SalesInvoice
+                ? $this->resolveDocumentSla(
+                    $focusedInvoice->tenant_id,
+                    ['AR_VERIFICATION'],
+                    $focusedInvoice->id,
+                    $tenant?->default_timezone,
+                )
+                : null,
+            default => null,
+        };
+
         return [
             'flow_key' => 'sales_o2c',
             'flow_variant' => 'standard',
@@ -348,6 +375,7 @@ final class SalesDocumentTraceService extends AbstractDocumentTraceService
             'current_document_id' => $currentDocumentId,
             'progress_percent' => $this->computeProgressPercent($steps),
             'summary_text' => implode(' · ', $summaryParts),
+            'sla' => $sla,
             'steps' => $steps,
         ];
     }
@@ -365,7 +393,7 @@ final class SalesDocumentTraceService extends AbstractDocumentTraceService
 
         $status = match (true) {
             $isConverted => 'completed',
-            in_array($sq->status, ['REJECTED', 'EXPIRED'], true) => 'cancelled',
+            in_array($sq->status, ['REJECTED', 'EXPIRED', 'CANCELLED'], true) => 'cancelled',
             default => 'active',
         };
 
@@ -377,6 +405,7 @@ final class SalesDocumentTraceService extends AbstractDocumentTraceService
             'status_label' => $isConverted ? 'Converted' : $this->humanizeStatus($sq->status),
             'timestamp' => ($sq->sent_at ?? $sq->created_at)?->toIso8601String(),
             'actor_name' => $sq->creator?->full_name,
+            'actor_avatar_data_url' => $sq->creator?->avatar_data_url,
             'metric_text' => $this->formatIdr((float) $sq->total_amount),
             'explainer_text' => match ($status) {
                 'completed' => sprintf('%s has been converted into a Sales Order.', $sq->quotation_number),
@@ -439,6 +468,7 @@ final class SalesDocumentTraceService extends AbstractDocumentTraceService
             'status_label' => $this->humanizeStatus($so->status),
             'timestamp' => ($so->confirmed_at ?? $so->submitted_at ?? $so->created_at)?->toIso8601String(),
             'actor_name' => $so->approver?->full_name ?? $so->creator?->full_name,
+            'actor_avatar_data_url' => ($so->approver ?? $so->creator)?->avatar_data_url,
             'metric_text' => sprintf('%d %s · %s', $lineCount, $lineCount === 1 ? 'item' : 'items', $totalFormatted),
             'explainer_text' => $explainer,
             'is_current_stage' => $isCurrentStage,
@@ -519,6 +549,7 @@ final class SalesDocumentTraceService extends AbstractDocumentTraceService
             'status_label' => $statusLabel,
             'timestamp' => $latestDo?->dispatched_at?->toIso8601String(),
             'actor_name' => $latestDo?->dispatcher?->full_name,
+            'actor_avatar_data_url' => $latestDo?->dispatcher?->avatar_data_url,
             'metric_text' => $metricText,
             'explainer_text' => $explainer,
             'is_current_stage' => false,
@@ -617,6 +648,7 @@ final class SalesDocumentTraceService extends AbstractDocumentTraceService
             'status_label' => $statusLabel,
             'timestamp' => $latestInvoice?->created_at?->toIso8601String(),
             'actor_name' => $latestInvoice?->creator?->full_name,
+            'actor_avatar_data_url' => $latestInvoice?->creator?->avatar_data_url,
             'metric_text' => $metricText,
             'explainer_text' => $explainer,
             'is_current_stage' => $isCurrentStage,
@@ -723,6 +755,7 @@ final class SalesDocumentTraceService extends AbstractDocumentTraceService
             'status_label' => $statusLabel,
             'timestamp' => $latestVerified?->ar_verified_at?->toIso8601String(),
             'actor_name' => $latestVerified?->verifier?->full_name,
+            'actor_avatar_data_url' => $latestVerified?->verifier?->avatar_data_url,
             'metric_text' => $metricText,
             'explainer_text' => $explainer,
             'is_current_stage' => false,
@@ -756,7 +789,7 @@ final class SalesDocumentTraceService extends AbstractDocumentTraceService
     /** @return array<string, mixed> */
     private function buildStandaloneQuotationTrace(SalesQuotation $sq, ?User $actor = null): array
     {
-        $sq->loadMissing(['creator:id,full_name']);
+        $sq->loadMissing(['creator:id,full_name,avatar_data_url']);
         $tenant = $sq->exists ? $this->resolveTenantModel($sq->tenant_id) : null;
 
         $quotationStep = $this->buildQuotationStep($sq, true, $sq->id, $tenant, $actor);
@@ -838,8 +871,8 @@ final class SalesDocumentTraceService extends AbstractDocumentTraceService
     private function buildStandaloneInvoiceTrace(SalesInvoice $invoice, ?User $actor = null): array
     {
         $invoice->loadMissing([
-            'creator:id,full_name',
-            'verifier:id,full_name',
+            'creator:id,full_name,avatar_data_url',
+            'verifier:id,full_name,avatar_data_url',
             'creditNotes:id,sales_invoice_id,cn_number,status,total_amount,created_at',
         ]);
 
@@ -868,6 +901,7 @@ final class SalesDocumentTraceService extends AbstractDocumentTraceService
             'status_label' => $this->humanizeStatus($invoice->status),
             'timestamp' => $invoice->created_at?->toIso8601String(),
             'actor_name' => $invoice->creator?->full_name,
+            'actor_avatar_data_url' => $invoice->creator?->avatar_data_url,
             'metric_text' => $this->formatIdr($totalAmount),
             'explainer_text' => sprintf('%s is a direct Sales Invoice (%s).', $invoice->invoice_number, strtolower($this->humanizeStatus($invoice->status))),
             'is_current_stage' => true,
@@ -906,6 +940,7 @@ final class SalesDocumentTraceService extends AbstractDocumentTraceService
             'status_label' => $arStatusLabel,
             'timestamp' => $invoice->ar_verified_at?->toIso8601String(),
             'actor_name' => $invoice->verifier?->full_name,
+            'actor_avatar_data_url' => $invoice->verifier?->avatar_data_url,
             'metric_text' => match ($arStatus) {
                 'completed' => sprintf('%s settled', $this->formatIdr($settled)),
                 'partial' => sprintf('%s / %s settled', $this->formatIdr($settled), $this->formatIdr($totalAmount)),
@@ -952,6 +987,12 @@ final class SalesDocumentTraceService extends AbstractDocumentTraceService
             'current_document_id' => $invoice->id,
             'progress_percent' => $this->computeProgressPercent($steps),
             'summary_text' => 'Direct Sales Invoice without a linked Sales Order.',
+            'sla' => $this->resolveDocumentSla(
+                $invoice->tenant_id,
+                ['AR_VERIFICATION'],
+                $invoice->id,
+                $tenant?->default_timezone,
+            ),
             'steps' => $steps,
         ];
     }

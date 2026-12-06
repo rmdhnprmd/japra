@@ -1,23 +1,22 @@
 "use client";
 
 import type { CustomerDto } from "@japra/api-contract";
+import { Check } from "lucide-react";
 import { useState } from "react";
-import { CustomerProfileFields } from "@/components/erp/sales/customers/CustomerProfileFields";
 import {
   buildUpdateCustomerProfilePayload,
   customerToFormValues,
+  hasRequiredCustomerProfileFields,
   INITIAL_CUSTOMER_FORM_VALUES,
+  parsePaymentTermsDays,
   type CustomerFormValues,
 } from "@/components/erp/sales/customers/customerFormUtils";
+import { CustomerSheetFields } from "@/components/erp/sales/customers/CustomerSheetFields";
 import {
-  ErpFormField,
-  ErpInput,
-} from "@/components/erp/shared/forms/ErpFormPrimitives";
-import {
-  ErpModalFooter,
-  ErpModalFrame,
-} from "@/components/erp/shared/overlays/ErpModalFrame";
-import { ErpModal } from "@/components/erp/shared/overlays/ErpOverlay";
+  ErpLockedCodeBadge,
+  ErpModalDirtyStatus,
+  ErpSheetModal,
+} from "@/components/erp/shared/overlays/ErpSheetModal";
 
 export type UpdateCustomerProfilePayload = ReturnType<
   typeof buildUpdateCustomerProfilePayload
@@ -25,28 +24,53 @@ export type UpdateCustomerProfilePayload = ReturnType<
 
 interface CustomerEditModalProps {
   customer: CustomerDto | null;
+  open?: boolean;
   submitting: boolean;
   onClose: () => void;
+  onExited?: () => void;
   onSave: (
     customerId: string,
     payload: UpdateCustomerProfilePayload,
   ) => Promise<boolean>;
 }
 
+function hasCustomerProfileChanges(
+  current: CustomerFormValues,
+  initial: CustomerFormValues,
+): boolean {
+  return (
+    current.name.trim() !== initial.name.trim() ||
+    current.picName.trim() !== initial.picName.trim() ||
+    current.locationName.trim() !== initial.locationName.trim() ||
+    current.avatarDataUrl !== initial.avatarDataUrl ||
+    current.email.trim() !== initial.email.trim() ||
+    current.phone.trim() !== initial.phone.trim() ||
+    current.npwp.trim() !== initial.npwp.trim() ||
+    current.address.trim() !== initial.address.trim() ||
+    parsePaymentTermsDays(current.termsDays) !==
+      parsePaymentTermsDays(initial.termsDays)
+  );
+}
+
 export function CustomerEditModal({
   customer,
+  open,
   submitting,
   onClose,
+  onExited,
   onSave,
 }: CustomerEditModalProps) {
+  const isOpen = open ?? Boolean(customer);
   const [values, setValues] = useState<CustomerFormValues>(
     INITIAL_CUSTOMER_FORM_VALUES,
   );
   const [prevCustomer, setPrevCustomer] = useState<CustomerDto | null>(null);
+  const [prevOpen, setPrevOpen] = useState(false);
 
-  if (customer !== prevCustomer) {
+  if (customer !== prevCustomer || isOpen !== prevOpen) {
     setPrevCustomer(customer);
-    if (customer) {
+    setPrevOpen(isOpen);
+    if (isOpen && customer) {
       setValues(customerToFormValues(customer));
     }
   }
@@ -55,9 +79,17 @@ export function CustomerEditModal({
     setValues((prev) => ({ ...prev, ...patch }));
   }
 
+  const initialValues = customer
+    ? customerToFormValues(customer)
+    : INITIAL_CUSTOMER_FORM_VALUES;
+  const canSubmit = hasRequiredCustomerProfileFields(values);
+  const isDirty = customer
+    ? hasCustomerProfileChanges(values, initialValues)
+    : false;
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!customer || !values.name.trim()) return;
+    if (!customer || !canSubmit || !isDirty) return;
     const ok = await onSave(
       customer.id,
       buildUpdateCustomerProfilePayload(values),
@@ -68,52 +100,38 @@ export function CustomerEditModal({
   }
 
   return (
-    <ErpModal
-      open={Boolean(customer)}
+    <ErpSheetModal
+      open={isOpen}
       onClose={onClose}
-      ariaLabelledBy="edit-customer-modal-title"
-      panelClassName="w-full max-w-2xl"
+      onExited={onExited}
+      title="Edit Customer Profile"
+      titleId="edit-customer-modal-title"
+      titleBadge={
+        <ErpLockedCodeBadge
+          code={values.code || customer?.code}
+          title="Customer code is permanent once registered"
+        />
+      }
+      subtitle="Update master contact details, PIC, operating location, tax ID, and payment terms."
+      onSubmit={handleSubmit}
+      submitting={submitting}
+      submitDisabled={!canSubmit || !isDirty}
+      submitLabel={submitting ? "Saving Changes..." : "Save Changes"}
+      submitIcon={<Check className="size-3.5" aria-hidden />}
+      footerLeading={
+        <ErpModalDirtyStatus canSubmit={canSubmit} isDirty={isDirty} />
+      }
     >
-      <ErpModalFrame
-        title="Edit Customer Profile"
-        titleId="edit-customer-modal-title"
-        subtitle="Update master contact details, NPWP, address, and payment terms."
-        onClose={onClose}
-        closeDisabled={submitting}
-      >
-        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
-          <CustomerProfileFields
-            mode="edit"
-            idPrefix="edit-customer"
-            values={values}
-            onChange={handlePatch}
-          />
-
-          <ErpFormField
-            htmlFor="edit-customer-terms"
-            label="Payment Terms (Days)"
-            hint="0 days for COD/Cash, up to 365 days."
-          >
-            <ErpInput
-              id="edit-customer-terms"
-              name="payment_terms_days"
-              type="number"
-              min="0"
-              max="365"
-              value={values.termsDays}
-              onChange={(e) => handlePatch({ termsDays: e.target.value })}
-              mono
-            />
-          </ErpFormField>
-
-          <ErpModalFooter
-            onCancel={onClose}
-            submitting={submitting}
-            submitDisabled={!values.name.trim()}
-            submitLabel={submitting ? "Saving..." : "Save Changes"}
-          />
-        </form>
-      </ErpModalFrame>
-    </ErpModal>
+      <CustomerSheetFields
+        mode="edit"
+        values={values}
+        disabled={submitting}
+        onChange={handlePatch}
+        avatarFallbackName={customer?.name}
+        currentCreditLimit={customer ? (customer.credit_limit ?? 0) : undefined}
+        canvasClassName="px-5 py-6 sm:px-7 sm:py-6 lg:px-7 lg:py-6"
+        sectionClassName="py-6"
+      />
+    </ErpSheetModal>
   );
 }

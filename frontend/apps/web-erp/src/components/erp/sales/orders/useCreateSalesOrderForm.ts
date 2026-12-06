@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import type { SalesOrderPaymentTerms } from "@/components/erp/sales/orders/SalesOrderDetailsSection";
 import { extractApiErrorCode } from "@/components/erp/sales/shared/salesDocumentUtils";
 import { serializeDraftSalesOrderLines } from "@/components/erp/sales/shared/salesLineUtils";
 import { useSalesDocumentDraft } from "@/components/erp/sales/shared/useSalesDocumentDraft";
@@ -9,7 +10,7 @@ import { createSalesOrder, submitSalesOrder } from "@/lib/workspace/workspaceCli
 export function useCreateSalesOrderForm() {
   const draft = useSalesDocumentDraft<"submit">("draft");
 
-  const [paymentTermsType, setPaymentTermsType] = useState<"CASH" | "CREDIT">("CREDIT");
+  const [paymentTermsType, setPaymentTermsType] = useState<SalesOrderPaymentTerms>("CREDIT");
   const [hasSpecialDiscount, setHasSpecialDiscount] = useState(false);
 
   const hasLineDiscount = draft.totals.discount > 0;

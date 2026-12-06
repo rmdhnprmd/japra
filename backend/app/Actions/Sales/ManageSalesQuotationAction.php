@@ -14,7 +14,9 @@ use App\Models\SalesQuotation;
 use App\Models\SalesQuotationLine;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Pdf\A4PdfHelper;
 use App\Services\Purchasing\WhatsappPhoneNormalizer;
+use App\Services\Rbac\DigitalSignaturePolicy;
 use App\Services\Sales\SalesDocumentSupportService;
 use App\Services\Sales\SalesQuotationPdfGenerator;
 use App\Services\SecurityAuditLogger;
@@ -72,6 +74,8 @@ final class ManageSalesQuotationAction
                 'total_amount' => '0.0000',
                 'notes' => $data['notes'] ?? null,
                 'created_by' => $actor->id,
+                'creator_signature' => $actor->signature_data_url,
+                'creator_signed_at' => $actor->signature_data_url ? now() : null,
             ]);
 
             $total = $this->syncLines($tenant->id, $sq, $data['lines']);
@@ -100,6 +104,15 @@ final class ManageSalesQuotationAction
      */
     public function update(Tenant $tenant, User $actor, SalesQuotation $sq, array $data, ?string $ipAddress = null): array
     {
+        if ($sq->status === 'CANCELLED') {
+            return [
+                'ok' => false,
+                'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                'error' => 'QUOTATION_CANCELLED',
+                'message' => 'Cancelled quotations cannot be modified.',
+            ];
+        }
+
         if ($sq->converted_sales_order_id !== null) {
             return [
                 'ok' => false,
@@ -128,6 +141,12 @@ final class ManageSalesQuotationAction
             if (($data['status'] ?? null) === 'SENT' && $sq->sent_at === null) {
                 $updates['sent_at'] = now();
             }
+            $updates += DigitalSignaturePolicy::creatorSignatureStampUpdates(
+                actor: $actor,
+                createdBy: $sq->created_by,
+                existingSignature: $sq->creator_signature,
+                allowOverwrite: $sq->status === 'DRAFT',
+            );
 
             if ($sq->status === 'DRAFT' && isset($data['lines']) && is_array($data['lines'])) {
                 $sq->lines()->delete();
@@ -154,6 +173,52 @@ final class ManageSalesQuotationAction
     }
 
     /**
+     * @return array{ok: true, quotation: SalesQuotation}|array{ok: false, status: int, error: string, message: string}
+     */
+    public function cancel(Tenant $tenant, User $actor, SalesQuotation $sq, ?string $ipAddress = null): array
+    {
+        return DB::transaction(function () use ($tenant, $actor, $sq, $ipAddress): array {
+            $lockedSq = SalesQuotation::query()
+                ->where('tenant_id', $tenant->id)
+                ->lockForUpdate()
+                ->find($sq->id);
+
+            if (! $lockedSq instanceof SalesQuotation) {
+                return [
+                    'ok' => false,
+                    'status' => Response::HTTP_NOT_FOUND,
+                    'error' => 'QUOTATION_NOT_FOUND',
+                    'message' => 'Sales Quotation not found.',
+                ];
+            }
+
+            if ($lockedSq->status !== 'DRAFT') {
+                return [
+                    'ok' => false,
+                    'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                    'error' => 'QUOTATION_NOT_CANCELLABLE',
+                    'message' => 'Only DRAFT Sales Quotations can be cancelled.',
+                ];
+            }
+
+            $lockedSq->forceFill(['status' => 'CANCELLED'])->save();
+
+            $this->auditLogger->logTenantEvent(
+                tenantId: $tenant->id,
+                branchId: $lockedSq->branch_id,
+                actorId: $actor->id,
+                eventType: 'SALES_QUOTATION_CANCELLED',
+                targetType: 'sales_quotation',
+                targetId: $lockedSq->id,
+                auditMetadata: ['quotation_number' => $lockedSq->quotation_number],
+                ipAddress: $ipAddress,
+            );
+
+            return ['ok' => true, 'quotation' => $lockedSq->fresh(['branch', 'customer', 'creator', 'lines.product'])];
+        });
+    }
+
+    /**
      * @return array{ok: true, quotation: SalesQuotation, sales_order: SalesOrder}|array{ok: false, status: int, error: string, message: string}
      */
     public function convertToSalesOrder(
@@ -163,6 +228,15 @@ final class ManageSalesQuotationAction
         string $paymentTermsType = 'CASH',
         ?string $ipAddress = null,
     ): array {
+        if ($sq->status === 'CANCELLED') {
+            return [
+                'ok' => false,
+                'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                'error' => 'QUOTATION_CANCELLED',
+                'message' => 'Cancelled quotations cannot be modified.',
+            ];
+        }
+
         if ($sq->converted_sales_order_id !== null) {
             return [
                 'ok' => false,
@@ -203,6 +277,8 @@ final class ManageSalesQuotationAction
                 'total_amount' => $sq->total_amount,
                 'notes' => $sq->notes,
                 'created_by' => $actor->id,
+                'creator_signature' => $actor->signature_data_url,
+                'creator_signed_at' => $actor->signature_data_url ? now() : null,
                 'is_sample_data' => false,
             ]);
 
@@ -255,12 +331,10 @@ final class ManageSalesQuotationAction
      */
     public function generatePdf(Tenant $tenant, SalesQuotation $sq): array
     {
-        $safeNumber = preg_replace('/[^A-Za-z0-9._-]/', '-', $sq->quotation_number) ?: 'sales-quotation';
-
         return [
             'ok' => true,
             'bytes' => $this->pdfGenerator->generate($tenant, $sq),
-            'filename' => $safeNumber.'.pdf',
+            'filename' => A4PdfHelper::sanitizePdfFilename($sq->quotation_number, 'sales-quotation'),
         ];
     }
 
@@ -314,6 +388,13 @@ final class ManageSalesQuotationAction
                     $updates['sent_at'] = $sentAt;
                 }
             }
+            $updates += DigitalSignaturePolicy::creatorSignatureStampUpdates(
+                actor: $actor,
+                createdBy: $sq->created_by,
+                existingSignature: $sq->creator_signature,
+                allowOverwrite: $sq->status === 'DRAFT',
+                signedAt: $sentAt,
+            );
             $sq->forceFill($updates)->save();
 
             $pdfBytes = $this->pdfGenerator->generate($tenant, $sq);
@@ -424,6 +505,13 @@ final class ManageSalesQuotationAction
                 $updates['last_whatsapp_sent_at'] = $now;
                 $updates['last_whatsapp_sent_to'] = $normalizedPhone;
             }
+            $updates += DigitalSignaturePolicy::creatorSignatureStampUpdates(
+                actor: $actor,
+                createdBy: $sq->created_by,
+                existingSignature: $sq->creator_signature,
+                allowOverwrite: $sq->status === 'DRAFT',
+                signedAt: $now,
+            );
             if ($updates !== []) {
                 $sq->forceFill($updates)->save();
             }

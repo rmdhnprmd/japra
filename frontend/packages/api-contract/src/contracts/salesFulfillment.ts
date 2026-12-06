@@ -14,7 +14,8 @@ export type CreditNoteStatus =
   | "PENDING_APPROVAL"
   | "APPROVED"
   | "POSTED"
-  | "REJECTED";
+  | "REJECTED"
+  | "CANCELLED";
 
 export type ReturnCondition = "AVAILABLE" | "DAMAGED_QUARANTINE" | "PRICE_ADJUSTMENT";
 
@@ -78,6 +79,9 @@ export interface SalesInvoiceDto {
   customer_id: string;
   customer_code?: string | null;
   customer_name: string | null;
+  customer_pic_name?: string | null;
+  customer_location_name?: string | null;
+  customer_avatar_data_url?: string | null;
   customer_address?: string | null;
   customer_phone?: string | null;
   customer_email?: string | null;
@@ -96,6 +100,7 @@ export interface SalesInvoiceDto {
   ar_verified_at: string | null;
   created_by: string | null;
   created_by_name: string | null;
+  created_by_avatar_data_url?: string | null;
   created_at: string | null;
   lines: SalesInvoiceLineDto[];
 }
@@ -120,10 +125,18 @@ export interface CreditNoteLineDto {
 export interface CreditNoteDto {
   id: string;
   branch_id: string;
+  branch_code?: string | null;
   branch_name: string | null;
   sales_invoice_id: string;
   invoice_number: string | null;
+  customer_id?: string | null;
+  customer_code?: string | null;
   customer_name: string | null;
+  customer_pic_name?: string | null;
+  customer_location_name?: string | null;
+  customer_avatar_data_url?: string | null;
+  customer_email?: string | null;
+  customer_phone?: string | null;
   cn_number: string;
   status: CreditNoteStatus;
   total_amount: number;
@@ -131,6 +144,7 @@ export interface CreditNoteDto {
   notes: string | null;
   created_by: string | null;
   created_by_name: string | null;
+  created_by_avatar_data_url?: string | null;
   approved_by_name: string | null;
   return_received_by_name?: string | null;
   return_received_at: string | null;

@@ -20,7 +20,7 @@ export function CustomerCreateFormSections({
       <ErpFormSectionCard
         icon={Building2}
         title="Customer Identity & Contact"
-        description="B2B customer master profile, billing contact details, NPWP, and address."
+        description="B2B customer master profile, PIC, location, billing contact details, NPWP, and address."
       >
         <CustomerProfileFields
           mode="create"

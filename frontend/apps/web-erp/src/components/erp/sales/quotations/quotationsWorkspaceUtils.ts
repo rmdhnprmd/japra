@@ -13,6 +13,7 @@ export const QUOTATION_STATUS_LABELS: ReadonlyArray<StatusLabelOption<QuotationS
   { key: "CONVERTED", label: "Converted" },
   { key: "REJECTED", label: "Rejected" },
   { key: "EXPIRED", label: "Expired" },
+  { key: "CANCELLED", label: "Cancelled" },
 ];
 
 export const QUOTATION_REDIRECT_KEYS = ["created", "mode"] as const;

@@ -7,6 +7,7 @@ import { useErpDocumentDetail } from "@/components/erp/shared/documents/useErpDo
 import { useOverlayTarget } from "@/components/erp/shared/overlays/ErpOverlay";
 import { canOperationalMutate } from "@/components/erp/shared/utils/erpPermissions";
 import {
+  cancelSalesOrder,
   fetchSalesOrderDetail,
   submitSalesOrder,
   updateSalesOrder,
@@ -21,7 +22,9 @@ export function useSalesOrderDetail(soId: string) {
   });
 
   const editTarget = useOverlayTarget<SalesOrderDetailDto>();
+  const cancelTarget = useOverlayTarget<SalesOrderDetailDto>();
   const submitTarget = useOverlayTarget<SalesOrderDetailDto>();
+  const printTarget = useOverlayTarget<SalesOrderDetailDto>();
 
   const canMutateOrder = canOperationalMutate(detail.context, "sales.create_order");
   const canDispatch = canOperationalMutate(detail.context, "inventory.dispatch_outbound");
@@ -61,6 +64,19 @@ export function useSalesOrderDetail(soId: string) {
     );
   }
 
+  async function handleCancelDraft(targetId: string): Promise<boolean> {
+    return detail.runMutation(() => cancelSalesOrder(targetId), {
+      errorFallback: "Failed to cancel Sales Order draft.",
+      onSuccess: async (res) => {
+        cancelTarget.close();
+        detail.feedback.setNotice(
+          `Draft Sales Order ${res.data?.data.so_number ?? ""} cancelled.`,
+        );
+        await detail.reload();
+      },
+    });
+  }
+
   async function handleConfirmSubmit(): Promise<void> {
     const target = submitTarget.target;
     if (!target) return;
@@ -96,8 +112,11 @@ export function useSalesOrderDetail(soId: string) {
         order.status === "DELIVERED"
       : false,
     editTarget,
+    cancelTarget,
     submitTarget,
+    printTarget,
     handleUpdateDraft,
+    handleCancelDraft,
     handleConfirmSubmit,
   };
 }

@@ -38,6 +38,8 @@ class SalesQuotation extends Model
         'last_whatsapp_sent_at',
         'last_whatsapp_sent_to',
         'created_by',
+        'creator_signature',
+        'creator_signed_at',
     ];
 
     public function newUniqueId(): string
@@ -53,6 +55,7 @@ class SalesQuotation extends Model
             'sent_at' => 'datetime',
             'last_emailed_at' => 'datetime',
             'last_whatsapp_sent_at' => 'datetime',
+            'creator_signed_at' => 'datetime',
         ];
     }
 
@@ -63,7 +66,7 @@ class SalesQuotation extends Model
 
     public function customer(): BelongsTo
     {
-        return $this->belongsTo(Customer::class, 'customer_id');
+        return $this->belongsTo(Customer::class, 'customer_id')->withTrashed();
     }
 
     public function creator(): BelongsTo

@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Testing\TestResponse;
 use Symfony\Component\Uid\Uuid;
 use Tests\Support\RlsAndSodTestHarness;
 
@@ -205,7 +206,7 @@ function login3B(mixed $test, string $email, ?string $mfaSecret = null): void
 /**
  * @param  array<string, mixed>  $payload
  */
-function approveItemById(mixed $test, string $approvalId, int $version = 1, array $payload = []): \Illuminate\Testing\TestResponse
+function approveItemById(mixed $test, string $approvalId, int $version = 1, array $payload = []): TestResponse
 {
     return $test->withHeaders(['Host' => 'app.japra.com'])
         ->postJson("https://app.japra.com/api/approvals/{$approvalId}/approve", array_merge([
@@ -274,6 +275,9 @@ it('executes B2B Customer/Credit Limit, Quotation->SO, Anti-Self-Dispatch & OOS 
         ->postJson('https://app.japra.com/api/sales/customers', [
             'code' => 'CUST-001',
             'name' => 'Kafe Kopi Sejati',
+            'pic_name' => 'Raka Wijaya',
+            'contact_email' => 'finance@kopisejati.test',
+            'phone_number' => '081234560001',
             'credit_limit' => 400000,
             'payment_terms_days' => 30,
         ])->assertStatus(201);
@@ -458,6 +462,14 @@ it('enforces 3-Way Match AP mismatch block, Path 1 Accountant verify+pay, Path 2
             'opening_balance' => 5000000,
         ])->assertStatus(201);
     $bankId = (string) $bankRes->json('data.id');
+    $bankObApprovalId = (string) $bankRes->json('opening_balance_approval_item_id');
+
+    login3B($this, $env['ta_email'], $env['ta_mfa_secret']);
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson("https://app.japra.com/api/approvals/{$bankObApprovalId}/approve", [
+            'version' => 1,
+            'decision_notes' => 'Approve Mandiri opening balance',
+        ])->assertStatus(200);
 
     // Purchasing creates Supplier + PO (10 boxes @ 40,000 = 400,000) -> BM approves -> Warehouse receives 10 boxes
     login3B($this, $env['purchasing_email']);
@@ -965,13 +977,22 @@ it('generates PDF, emails, and creates signed WhatsApp links for Sales Quotation
         ->postJson('https://app.japra.com/api/sales/customers', [
             'code' => 'CUST-NO-MAIL',
             'name' => 'Warung Tanpa Email',
+            'pic_name' => 'Pak Slamet',
+            'contact_email' => 'temp@warung.test',
+            'phone_number' => '081234560002',
         ])->assertStatus(201);
     $custNoEmailId = (string) $custWithoutEmail->json('data.id');
+    // Simulate a legacy customer record with no contact_email
+    DB::connection('pgsql_write')->transaction(static function () use ($env, $custNoEmailId): void {
+        DB::connection('pgsql_write')->select("SELECT set_config('app.current_tenant_id', ?, true)", [$env['tenant_id']]);
+        DB::connection('pgsql_write')->table('customers')->where('id', $custNoEmailId)->update(['contact_email' => null]);
+    });
 
     $custWithContact = $this->withHeaders(['Host' => 'app.japra.com', 'Idempotency-Key' => Uuid::v7()->toRfc4122()])
         ->postJson('https://app.japra.com/api/sales/customers', [
             'code' => 'CUST-CONTACT',
             'name' => 'Hotel Nusantara Sejahtera',
+            'pic_name' => 'Hendra Gunawan',
             'contact_email' => 'procurement@hotelnusantara.test',
             'phone_number' => '081234567890',
         ])->assertStatus(201);
@@ -1095,4 +1116,177 @@ it('generates PDF, emails, and creates signed WhatsApp links for Sales Quotation
         ->get((string) $tamperedUrl)
         ->assertStatus(403)
         ->assertJsonPath('error', 'INVALID_OR_EXPIRED_QUOTATION_LINK');
+});
+
+it('persists and queries customer PIC Name and creatable Location Name across create, edit, detail, and location-names', function (): void {
+    $env = bootstrapSprint3BWorkspace($this, 's3bpic');
+    login3B($this, $env['sales_email']);
+
+    $createRes = $this->withHeaders(['Host' => 'app.japra.com', 'Idempotency-Key' => Uuid::v7()->toRfc4122()])
+        ->postJson('https://app.japra.com/api/sales/customers', [
+            'code' => 'CUST-MISSING-REQ',
+            'name' => 'PT Incomplete',
+        ]);
+    $createRes->assertStatus(422)
+        ->assertJsonValidationErrors(['pic_name', 'contact_email', 'phone_number']);
+
+    $createRes = $this->withHeaders(['Host' => 'app.japra.com', 'Idempotency-Key' => Uuid::v7()->toRfc4122()])
+        ->postJson('https://app.japra.com/api/sales/customers', [
+            'code' => 'CUST-LOC-01',
+            'name' => 'PT Pilar Sejati',
+            'pic_name' => 'Rina Kartika',
+            'location_name' => 'Head Office',
+            'contact_email' => 'rina@pilarsejati.test',
+            'phone_number' => '081234567890',
+            'payment_terms_days' => 30,
+            'credit_limit' => 500000,
+        ]);
+
+    $createRes->assertStatus(201)
+        ->assertJsonPath('data.pic_name', 'Rina Kartika')
+        ->assertJsonPath('data.location_name', 'Head Office');
+    $customerId = (string) $createRes->json('data.id');
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->patchJson("https://app.japra.com/api/sales/customers/{$customerId}", [
+            'name' => 'PT Pilar Sejati',
+            'pic_name' => '',
+            'contact_email' => '',
+            'phone_number' => '',
+        ])
+        ->assertStatus(422)
+        ->assertJsonValidationErrors(['pic_name', 'contact_email', 'phone_number']);
+
+    $updateRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->patchJson("https://app.japra.com/api/sales/customers/{$customerId}", [
+            'name' => 'PT Pilar Sejati',
+            'pic_name' => '  Budi Santoso  ',
+            'location_name' => 'Branch Office',
+            'avatar_data_url' => null,
+            'contact_email' => 'budi.santoso@qa.test',
+            'phone_number' => '081234567890',
+            'tax_id_npwp' => '01.234.567.8-901.000',
+            'payment_terms_days' => 14,
+            'address' => 'Jl. Simaha Tahu Sekali No. 123',
+        ]);
+
+    $updateRes->assertStatus(200)
+        ->assertJsonPath('data.pic_name', 'Budi Santoso')
+        ->assertJsonPath('data.location_name', 'Branch Office')
+        ->assertJsonPath('data.payment_terms_days', 14);
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson("https://app.japra.com/api/sales/customers/{$customerId}")
+        ->assertStatus(200)
+        ->assertJsonPath('data.pic_name', 'Budi Santoso')
+        ->assertJsonPath('data.location_name', 'Branch Office');
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/sales/customers?q=Budi')
+        ->assertStatus(200)
+        ->assertJsonPath('data.0.id', $customerId);
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/sales/customers?q=Branch%20Office')
+        ->assertStatus(200)
+        ->assertJsonPath('data.0.id', $customerId);
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/sales/customers/location-names')
+        ->assertStatus(200)
+        ->assertJsonPath('data', ['Branch Office']);
+
+    // Verify Quotation, Sales Order, Sales Invoice, and Credit Note list endpoints expose & filter PIC/Location
+    login3B($this, $env['warehouse_email']);
+    $prodRes = $this->withHeaders(['Host' => 'app.japra.com', 'Idempotency-Key' => Uuid::v7()->toRfc4122()])
+        ->postJson('https://app.japra.com/api/inventory/products', [
+            'sku' => 'SKU-PIC-01',
+            'name' => 'Gula Kelapa 1Kg',
+            'base_uom' => 'Pack',
+            'default_sell_price' => 50000,
+            'tax_rate' => 0.11,
+            'min_reorder_level' => 1,
+        ])->assertStatus(201);
+    $productId = (string) $prodRes->json('data.id');
+
+    login3B($this, $env['sales_email']);
+    $sqRes = $this->withHeaders(['Host' => 'app.japra.com', 'Idempotency-Key' => Uuid::v7()->toRfc4122()])
+        ->postJson('https://app.japra.com/api/sales/quotations', [
+            'customer_id' => $customerId,
+            'valid_until' => now()->addDays(7)->toDateString(),
+            'lines' => [['product_id' => $productId, 'qty' => 2, 'unit_price' => 50000, 'tax_rate' => 0]],
+        ])->assertStatus(201);
+    $sqId = (string) $sqRes->json('data.id');
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->patchJson("https://app.japra.com/api/sales/quotations/{$sqId}", ['status' => 'SENT'])
+        ->assertStatus(200);
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson("https://app.japra.com/api/sales/quotations/{$sqId}/convert", ['payment_terms_type' => 'CASH'])
+        ->assertStatus(201);
+
+    login3B($this, $env['accountant_email']);
+    $invRes = $this->withHeaders(['Host' => 'app.japra.com', 'Idempotency-Key' => Uuid::v7()->toRfc4122()])
+        ->postJson('https://app.japra.com/api/sales/invoices', [
+            'customer_id' => $customerId,
+            'due_date' => now()->addDays(14)->toDateString(),
+            'lines' => [[
+                'product_id' => $productId,
+                'description' => 'Gula Kelapa 1Kg',
+                'qty' => 1,
+                'unit_price' => 50000,
+                'tax_rate' => 0,
+            ]],
+        ])->assertStatus(201);
+    $invId = (string) $invRes->json('data.id');
+
+    login3B($this, $env['sales_email']);
+    $this->withHeaders(['Host' => 'app.japra.com', 'Idempotency-Key' => Uuid::v7()->toRfc4122()])
+        ->postJson('https://app.japra.com/api/sales/credit-notes', [
+            'sales_invoice_id' => $invId,
+            'reason' => 'Price adjustment test',
+            'lines' => [[
+                'product_id' => $productId,
+                'return_condition' => 'PRICE_ADJUSTMENT',
+                'qty' => 1,
+                'unit_price' => 10000,
+                'tax_rate' => 0,
+            ]],
+        ])->assertStatus(201);
+
+    $creatorAvatar = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    DB::connection('pgsql_super_admin')->table('users')
+        ->whereIn('email', [$env['sales_email'], $env['accountant_email']])
+        ->update(['avatar_data_url' => $creatorAvatar]);
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson("https://app.japra.com/api/sales/quotations/{$sqId}")
+        ->assertStatus(200)
+        ->assertJsonPath('data.customer_pic_name', 'Budi Santoso')
+        ->assertJsonPath('data.customer_location_name', 'Branch Office')
+        ->assertJsonPath('data.customer_email', 'budi.santoso@qa.test')
+        ->assertJsonPath('data.created_by_avatar_data_url', $creatorAvatar);
+
+    foreach (['quotations', 'orders', 'invoices', 'credit-notes'] as $endpoint) {
+        $this->withHeaders(['Host' => 'app.japra.com'])
+            ->getJson("https://app.japra.com/api/sales/{$endpoint}?q=Budi&sort=creator&dir=asc")
+            ->assertStatus(200)
+            ->assertJsonPath('data.0.customer_pic_name', 'Budi Santoso')
+            ->assertJsonPath('data.0.customer_location_name', 'Branch Office')
+            ->assertJsonPath('data.0.created_by_avatar_data_url', $creatorAvatar);
+
+        $this->withHeaders(['Host' => 'app.japra.com'])
+            ->getJson("https://app.japra.com/api/sales/{$endpoint}?q=Branch%20Office")
+            ->assertStatus(200)
+            ->assertJsonPath('data.0.customer_pic_name', 'Budi Santoso');
+
+        $creatorQuery = $endpoint === 'invoices' ? 'Accountant%20JKT' : 'Sales%20JKT';
+        $expectedCreatorName = $endpoint === 'invoices' ? 'Accountant JKT' : 'Sales JKT';
+        $this->withHeaders(['Host' => 'app.japra.com'])
+            ->getJson("https://app.japra.com/api/sales/{$endpoint}?q={$creatorQuery}")
+            ->assertStatus(200)
+            ->assertJsonPath('data.0.created_by_name', $expectedCreatorName)
+            ->assertJsonPath('data.0.created_by_avatar_data_url', $creatorAvatar);
+    }
 });

@@ -1,24 +1,31 @@
 "use client";
 
-import type { CustomerDto } from "@japra/api-contract";
-import { Save, Send } from "lucide-react";
-import { SalesDocumentSummarySidebar } from "@/components/erp/sales/shared/SalesDocumentSummarySidebar";
+import type { CustomerDto, WorkspaceContextDto } from "@japra/api-contract";
+import { PackageCheck, Save, Send } from "lucide-react";
+import type { SalesOrderPaymentTerms } from "@/components/erp/sales/orders/SalesOrderDetailsSection";
 import type { DraftSalesTotals } from "@/components/erp/sales/shared/salesLineUtils";
+import { ErpDocumentSummaryRail } from "@/components/erp/shared/documents/ErpDocumentSummaryRail";
 import type { EffectiveBranchInfo } from "@/components/erp/shared/utils/moduleBranchScope";
 
+type SalesOrderSubmitMode = "draft" | "submit";
+
 interface SalesOrderSummarySidebarProps {
+  user: WorkspaceContextDto["user"] | undefined;
   branch: Pick<EffectiveBranchInfo, "code" | "name"> | null;
   customer: CustomerDto | null;
-  paymentTermsType: "CASH" | "CREDIT";
+  paymentTermsType: SalesOrderPaymentTerms;
   hasSpecialDiscount: boolean;
   selectedItemCount: number;
   totals: DraftSalesTotals;
   canSubmit: boolean;
-  submittingMode: "draft" | "submit" | null;
-  onSelectSubmitMode: (mode: "draft" | "submit") => void;
+  submittingMode: SalesOrderSubmitMode | null;
+  onSelectSubmitMode: (mode: SalesOrderSubmitMode) => void;
 }
 
+const REQUIRED_STEPS = 3;
+
 export function SalesOrderSummarySidebar({
+  user,
   branch,
   customer,
   paymentTermsType,
@@ -29,50 +36,76 @@ export function SalesOrderSummarySidebar({
   submittingMode,
   onSelectSubmitMode,
 }: SalesOrderSummarySidebarProps) {
+  const completedRequired = [Boolean(branch), Boolean(customer), selectedItemCount > 0].filter(
+    Boolean,
+  ).length;
+  const ready = completedRequired === REQUIRED_STEPS;
+  const needsApproval = paymentTermsType === "CREDIT" || hasSpecialDiscount;
+
+  const itemsSummary = `${selectedItemCount} SKU · ${totals.totalQty} ${
+    totals.totalQty === 1 ? "unit" : "units"
+  }`;
+
   return (
-    <SalesDocumentSummarySidebar
+    <ErpDocumentSummaryRail
       title="Sales Order Summary"
-      branch={branch}
-      customer={customer}
-      extraRows={[
+      statusLabel="Totals update as you edit items"
+      ready={ready}
+      readyText="Ready to submit"
+      draftText={`Draft · ${completedRequired}/${REQUIRED_STEPS} required`}
+      totalLabel="Order Grand Total"
+      totals={totals}
+      itemsSummary={itemsSummary}
+      rows={[
+        { label: "Branch", value: branch ? branch.name : "—" },
+        {
+          label: "Customer",
+          value: customer ? customer.name : "Not selected",
+          avatar: customer ? { src: customer.avatar_data_url, name: customer.name } : undefined,
+        },
         {
           label: "Terms",
           mono: true,
-          value: paymentTermsType === "CREDIT" ? "CREDIT (Approval)" : "CASH (Immediate)",
+          value: paymentTermsType === "CREDIT" ? "CREDIT" : "CASH",
         },
         {
-          label: "Special Discount",
-          value: hasSpecialDiscount ? "Yes" : "No",
+          label: "On submit",
+          value: needsApproval ? "Approval Inbox" : "Confirms immediately",
         },
       ]}
-      selectedItemCount={selectedItemCount}
-      totals={totals}
-      cancelHref="/sales/orders"
+      signatureUser={user}
+      signatureTitle="Sales Order Creator Signature"
+      signatureMissingDescription="Set up your signature in Settings to attach it automatically to draft, submitted, and confirmed Sales Orders."
+      governance={{
+        icon: PackageCheck,
+        title: "Stock Reservation",
+        description: (
+          <>
+            Drafts leave stock unreserved. Submitting reserves{" "}
+            <span className="font-mono text-ink">committed_qty</span> at the selected branch:
+            undiscounted Cash orders confirm right away, Credit or discounted orders wait in the
+            Approval Inbox.
+          </>
+        ),
+      }}
       canSubmit={canSubmit}
       submitting={submittingMode !== null}
       primaryAction={{
-        icon: Save,
-        label: "Save Sales Order Draft",
-        pendingLabel: "Saving Draft...",
-        isPending: submittingMode === "draft",
-        onClick: () => onSelectSubmitMode("draft"),
-      }}
-      secondaryAction={{
         icon: Send,
-        label: "Save & Submit Order",
+        label: needsApproval ? "Save & Submit for Approval" : "Save & Confirm Order",
         pendingLabel: "Creating & Submitting...",
         isPending: submittingMode === "submit",
         onClick: () => onSelectSubmitMode("submit"),
       }}
-      flowNoticeTitle="Sales Order Flow"
-      flowNotice={
-        <>
-          Draft Sales Orders keep stock unreserved until submitted. Submitting reserves{" "}
-          <span className="font-mono text-ink">committed_qty</span>: un-discounted Cash
-          orders confirm immediately, while Credit or Special Discount orders route to
-          the Approval Inbox.
-        </>
-      }
+      secondaryAction={{
+        icon: Save,
+        label: "Save as Draft",
+        pendingLabel: "Saving Draft...",
+        isPending: submittingMode === "draft",
+        onClick: () => onSelectSubmitMode("draft"),
+      }}
+      cancelHref="/sales/orders"
+      cancelLabel="Cancel & Return to Sales Orders"
     />
   );
 }

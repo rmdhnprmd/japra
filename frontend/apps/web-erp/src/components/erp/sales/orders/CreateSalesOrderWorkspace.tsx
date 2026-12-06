@@ -1,57 +1,91 @@
 "use client";
 
-import { SalesDocumentCreateShell } from "@/components/erp/sales/shared/SalesDocumentCreateShell";
-import { SalesOrderDetailsSection } from "@/components/erp/sales/orders/SalesOrderDetailsSection";
+import {
+  SalesOrderDetailsSection,
+  SalesOrderPricingSection,
+} from "@/components/erp/sales/orders/SalesOrderDetailsSection";
 import { SalesOrderSummarySidebar } from "@/components/erp/sales/orders/SalesOrderSummarySidebar";
 import { useCreateSalesOrderForm } from "@/components/erp/sales/orders/useCreateSalesOrderForm";
+import { SalesSubNav } from "@/components/erp/sales/SalesSubNav";
+import { SalesLineItemsSheetSection } from "@/components/erp/sales/shared/SalesLineItemsSheetSection";
+import {
+  ErpSplitCreateShell,
+  ErpSplitFormCanvas,
+} from "@/components/erp/shared/documents/ErpSplitCreateShell";
+import { ErpSplitNotesSection } from "@/components/erp/shared/documents/ErpSplitNotesSection";
+
+const ID_PREFIX = "create-so";
 
 export function CreateSalesOrderWorkspace() {
   const form = useCreateSalesOrderForm();
   const { branchScope } = form;
+  const submitting = form.submittingMode !== null;
 
   return (
-    <SalesDocumentCreateShell
+    <ErpSplitCreateShell
       title="Create Sales Order"
-      description="Create a multi-item B2B Sales Order draft with branch stock visibility, payment terms, discounts, and PPN."
+      description="Draft a multi-item B2B order with branch stock, payment terms, discounts, and PPN."
       backHref="/sales/orders"
       backLabel="Back to Sales Orders"
+      subNav={<SalesSubNav />}
       feedback={form.feedback}
       loadingMaster={form.loadingMaster}
+      loadingMessage="Loading customers and SKU catalog..."
       onSubmit={form.handleSubmit}
-      idPrefix="create-so"
-      itemsTitle="Order Items"
-      itemsDescription="Add 1–100 SKUs to this Sales Order with UoM, unit price, discount, and PPN rate."
-      lines={form.lines}
-      products={form.products}
-      branchId={branchScope.effectiveBranchId}
-      submitting={form.submittingMode !== null}
-      onAddLine={form.addLine}
-      onUpdateLine={form.updateLine}
-      onRemoveLine={form.removeLine}
-      detailsSection={
-        <SalesOrderDetailsSection
-          idPrefix="create-so"
-          isAllBranchesScope={branchScope.isAllBranchesScope}
-          branches={branchScope.activeBranches}
-          effectiveBranchId={branchScope.effectiveBranchId}
-          effectiveBranch={branchScope.effectiveBranch}
-          onBranchChange={branchScope.setManualBranchId}
-          customers={form.customers}
-          customerId={form.customerId}
-          selectedCustomer={form.selectedCustomer}
-          onCustomerChange={form.setCustomerId}
-          paymentTermsType={form.paymentTermsType}
-          onPaymentTermsChange={form.setPaymentTermsType}
-          hasSpecialDiscount={form.hasSpecialDiscount}
-          hasLineDiscount={form.hasLineDiscount}
-          onSpecialDiscountChange={form.setHasSpecialDiscount}
-          notes={form.notes}
-          onNotesChange={form.setNotes}
-          grandTotal={form.totals.total}
-        />
+      formCanvas={
+        <ErpSplitFormCanvas>
+          <SalesOrderDetailsSection
+            idPrefix={ID_PREFIX}
+            isAllBranchesScope={branchScope.isAllBranchesScope}
+            branches={branchScope.activeBranches}
+            effectiveBranchId={branchScope.effectiveBranchId}
+            effectiveBranch={branchScope.effectiveBranch}
+            onBranchChange={branchScope.setManualBranchId}
+            customers={form.customers}
+            customerId={form.customerId}
+            selectedCustomer={form.selectedCustomer}
+            onCustomerChange={form.setCustomerId}
+            paymentTermsType={form.paymentTermsType}
+            onPaymentTermsChange={form.setPaymentTermsType}
+            grandTotal={form.totals.total}
+          />
+
+          <SalesLineItemsSheetSection
+            idPrefix={ID_PREFIX}
+            title="Order Items"
+            description="Add 1–100 SKUs with UoM, unit price, discount, and PPN rate."
+            lines={form.lines}
+            products={form.products}
+            branchId={branchScope.effectiveBranchId}
+            submitting={submitting}
+            onAddLine={form.addLine}
+            onUpdateLine={form.updateLine}
+            onRemoveLine={form.removeLine}
+          />
+
+          <SalesOrderPricingSection
+            idPrefix={ID_PREFIX}
+            hasSpecialDiscount={form.hasSpecialDiscount}
+            hasLineDiscount={form.hasLineDiscount}
+            onSpecialDiscountChange={form.setHasSpecialDiscount}
+            disabled={submitting}
+          />
+
+          <ErpSplitNotesSection
+            id={`${ID_PREFIX}-notes`}
+            title="Notes & Delivery Instructions"
+            description="Optional. Printed on the Sales Order and visible to the warehouse."
+            label="Instructions"
+            placeholder="e.g., Ship available stock first; quote customer PO #4471 on the delivery note."
+            value={form.notes}
+            onChange={form.setNotes}
+            disabled={submitting}
+          />
+        </ErpSplitFormCanvas>
       }
-      sidebar={
+      dossierRail={
         <SalesOrderSummarySidebar
+          user={branchScope.context?.user}
           branch={branchScope.effectiveBranch}
           customer={form.selectedCustomer}
           paymentTermsType={form.paymentTermsType}

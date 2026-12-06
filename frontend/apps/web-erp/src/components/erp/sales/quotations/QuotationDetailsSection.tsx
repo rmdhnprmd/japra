@@ -1,8 +1,16 @@
 "use client";
 
 import type { CustomerDto } from "@japra/api-contract";
-import { SalesDocumentDetailsCard } from "@/components/erp/sales/shared/SalesDocumentDetailsCard";
-import { ErpFormField, ErpInput } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { SalesCustomerField } from "@/components/erp/sales/shared/SalesCustomerField";
+import {
+  ERP_SPLIT_INPUT_CLASS,
+  ErpSplitFormSection,
+} from "@/components/erp/shared/documents/ErpSplitCreateShell";
+import { ErpBranchScopeField } from "@/components/erp/shared/forms/ErpBranchScopeField";
+import {
+  ErpFormField,
+  ErpInput,
+} from "@/components/erp/shared/forms/ErpFormPrimitives";
 import type {
   ActiveModuleBranch,
   EffectiveBranchInfo,
@@ -21,8 +29,6 @@ interface QuotationDetailsSectionProps {
   onCustomerChange: (customerId: string) => void;
   validUntil: string;
   onValidUntilChange: (value: string) => void;
-  notes: string;
-  onNotesChange: (value: string) => void;
 }
 
 export function QuotationDetailsSection({
@@ -38,39 +44,49 @@ export function QuotationDetailsSection({
   onCustomerChange,
   validUntil,
   onValidUntilChange,
-  notes,
-  onNotesChange,
 }: QuotationDetailsSectionProps) {
   return (
-    <SalesDocumentDetailsCard
-      idPrefix={idPrefix}
-      heading="Customer & Validity Details"
-      subheading="Select the issuing branch, customer, validity date, and quotation terms."
-      isAllBranchesScope={isAllBranchesScope}
-      branches={branches}
-      effectiveBranchId={effectiveBranchId}
-      effectiveBranch={effectiveBranch}
-      onBranchChange={onBranchChange}
-      customers={customers}
-      customerId={customerId}
-      selectedCustomer={selectedCustomer}
-      onCustomerChange={onCustomerChange}
-      notesLabel="Notes / Quotation Terms"
-      notesPlaceholder="e.g., Price includes Jakarta delivery; valid for 7 days from issue date."
-      notes={notes}
-      onNotesChange={onNotesChange}
-      topRightField={
-        <ErpFormField htmlFor={`${idPrefix}-valid-until`} label="Valid Until" required>
+    <ErpSplitFormSection
+      title="Customer & Validity"
+      description="Select the issuing branch, validity date, and target customer."
+    >
+      <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
+        <ErpBranchScopeField
+          id={`${idPrefix}-branch`}
+          variant="sheet"
+          isAllBranchesScope={isAllBranchesScope}
+          effectiveBranchId={effectiveBranchId}
+          effectiveBranch={effectiveBranch}
+          activeBranches={branches}
+          onChange={onBranchChange}
+        />
+
+        <ErpFormField
+          htmlFor={`${idPrefix}-valid-until`}
+          label="Valid Until"
+          required
+        >
           <ErpInput
             id={`${idPrefix}-valid-until`}
             name="valid_until"
             type="date"
             required
+            noMargin
             value={validUntil}
             onChange={(e) => onValidUntilChange(e.target.value)}
+            className={ERP_SPLIT_INPUT_CLASS}
           />
         </ErpFormField>
-      }
-    />
+
+        <SalesCustomerField
+          idPrefix={idPrefix}
+          variant="sheet"
+          customers={customers}
+          customerId={customerId}
+          selectedCustomer={selectedCustomer}
+          onCustomerChange={onCustomerChange}
+        />
+      </div>
+    </ErpSplitFormSection>
   );
 }

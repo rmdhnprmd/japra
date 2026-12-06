@@ -24,6 +24,7 @@ class StoreSalesInvoiceRequest extends FormRequest
             'due_date' => ['required', 'date'],
             'tax_invoice_no' => ['nullable', 'string', 'max:100'],
             'notes' => ['nullable', 'string', 'max:1000'],
+            'save_as_draft' => ['nullable', 'boolean'],
             'lines' => ['required_without:sales_order_id', 'nullable', 'array', 'min:1'],
             'lines.*.product_id' => ['nullable', 'uuid'],
             'lines.*.description' => ['required_with:lines', 'string', 'max:255'],

@@ -4,69 +4,100 @@ import { SalesInvoiceDetailsSection } from "@/components/erp/sales/invoices/Sale
 import { SalesInvoiceLineItemsEditor } from "@/components/erp/sales/invoices/SalesInvoiceLineItemsEditor";
 import { SalesInvoiceSummarySidebar } from "@/components/erp/sales/invoices/SalesInvoiceSummarySidebar";
 import { useCreateSalesInvoiceForm } from "@/components/erp/sales/invoices/useCreateSalesInvoiceForm";
-import { SalesDocumentCreateShell } from "@/components/erp/sales/shared/SalesDocumentCreateShell";
+import { SalesSubNav } from "@/components/erp/sales/SalesSubNav";
+import {
+  ErpSplitCreateShell,
+  ErpSplitFormCanvas,
+} from "@/components/erp/shared/documents/ErpSplitCreateShell";
+import { ErpSplitNotesSection } from "@/components/erp/shared/documents/ErpSplitNotesSection";
+
+const ID_PREFIX = "create-invoice";
 
 export function CreateSalesInvoiceWorkspace() {
   const form = useCreateSalesInvoiceForm();
   const { branchScope } = form;
 
   const canSubmit = Boolean(form.selectedOrder) || form.customers.length > 0;
+  const hasValidLines = form.selectedOrder
+    ? form.selectedOrder.lines.length > 0
+    : form.lines.some(
+        (line) =>
+          Boolean(line.description.trim()) && (Number(line.qty) || 0) > 0,
+      );
 
   return (
-    <SalesDocumentCreateShell
+    <ErpSplitCreateShell
       title="Issue Sales Invoice"
-      description="Issue an Accountant/Finance B2B Sales Invoice from a Confirmed/Delivered Sales Order or manual billing lines, recognizing AR (1120)."
+      description="Bill from a confirmed Sales Order or enter manual invoice lines with due date and Faktur Pajak."
       backHref="/sales/invoices"
       backLabel="Back to Sales Invoices"
+      subNav={<SalesSubNav />}
       feedback={form.feedback}
       loadingMaster={form.loadingMaster}
       loadingMessage="Loading Sales Orders, customers, and SKU catalog..."
       onSubmit={form.handleSubmit}
-      detailsSection={
-        <SalesInvoiceDetailsSection
-          isAllBranchesScope={branchScope.isAllBranchesScope}
-          branches={branchScope.activeBranches}
-          effectiveBranchId={branchScope.effectiveBranchId}
-          effectiveBranch={branchScope.effectiveBranch}
-          onBranchChange={branchScope.setManualBranchId}
-          orders={form.orders}
-          salesOrderId={form.salesOrderId}
-          selectedOrder={form.selectedOrder}
-          onSalesOrderChange={form.handleSalesOrderChange}
-          customers={form.customers}
-          customerId={form.customerId}
-          selectedCustomer={form.selectedCustomer}
-          onCustomerChange={form.handleCustomerChange}
-          dueDate={form.dueDate}
-          onDueDateChange={form.handleDueDateChange}
-          taxInvoiceNo={form.taxInvoiceNo}
-          onTaxInvoiceNoChange={form.setTaxInvoiceNo}
-          notes={form.notes}
-          onNotesChange={form.setNotes}
-        />
+      formCanvas={
+        <ErpSplitFormCanvas>
+          <SalesInvoiceDetailsSection
+            idPrefix={ID_PREFIX}
+            isAllBranchesScope={branchScope.isAllBranchesScope}
+            branches={branchScope.activeBranches}
+            effectiveBranchId={branchScope.effectiveBranchId}
+            effectiveBranch={branchScope.effectiveBranch}
+            onBranchChange={branchScope.setManualBranchId}
+            orders={form.orders}
+            salesOrderId={form.salesOrderId}
+            selectedOrder={form.selectedOrder}
+            onSalesOrderChange={form.handleSalesOrderChange}
+            customers={form.customers}
+            customerId={form.customerId}
+            selectedCustomer={form.selectedCustomer}
+            onCustomerChange={form.handleCustomerChange}
+            dueDate={form.dueDate}
+            onDueDateChange={form.handleDueDateChange}
+            taxInvoiceNo={form.taxInvoiceNo}
+            onTaxInvoiceNoChange={form.setTaxInvoiceNo}
+            disabled={form.submitting}
+          />
+
+          <SalesInvoiceLineItemsEditor
+            idPrefix={ID_PREFIX}
+            selectedOrder={form.selectedOrder}
+            lines={form.lines}
+            products={form.products}
+            submitting={form.submitting}
+            onAddLine={form.addLine}
+            onUpdateLine={form.updateLine}
+            onRemoveLine={form.removeLine}
+          />
+
+          <ErpSplitNotesSection
+            id={`${ID_PREFIX}-notes`}
+            title="Notes & Billing Instructions"
+            description="Optional. Printed on the invoice or kept for AR reconciliation."
+            label="Internal Notes"
+            placeholder="Billing instructions, customer PO reference, or AR reconciliation remark..."
+            value={form.notes}
+            onChange={form.setNotes}
+            disabled={form.submitting}
+          />
+        </ErpSplitFormCanvas>
       }
-      itemsSection={
-        <SalesInvoiceLineItemsEditor
-          selectedOrder={form.selectedOrder}
-          lines={form.lines}
-          products={form.products}
-          submitting={form.submitting}
-          onAddLine={form.addLine}
-          onUpdateLine={form.updateLine}
-          onRemoveLine={form.removeLine}
-        />
-      }
-      sidebar={
+      dossierRail={
         <SalesInvoiceSummarySidebar
+          user={branchScope.context?.user}
           branch={branchScope.effectiveBranch}
           selectedOrder={form.selectedOrder}
           selectedCustomer={form.selectedCustomer}
           dueDate={form.dueDate}
           taxInvoiceNo={form.taxInvoiceNo}
           lineCount={form.lineCount}
+          hasValidLines={hasValidLines}
           totals={form.totals}
           canSubmit={canSubmit}
           submitting={form.submitting}
+          submitIntent={form.submitIntent}
+          onSelectIntent={form.setSubmitIntent}
         />
       }
     />

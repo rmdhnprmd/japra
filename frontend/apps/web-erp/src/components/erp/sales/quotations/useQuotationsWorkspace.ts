@@ -4,10 +4,16 @@ import type { SalesQuotationDto } from "@japra/api-contract";
 import { useCallback, useState } from "react";
 import { useOverlayTarget } from "@/components/erp/shared/overlays/ErpOverlay";
 import { canOperationalMutate } from "@/components/erp/shared/utils/erpPermissions";
+import {
+  SALES_BASE_SORT_DEFAULT_DIRS,
+  type SalesBaseSortKey,
+} from "@/components/erp/sales/shared/salesDocumentUtils";
 import { useErpAsyncLoad } from "@/components/erp/shared/hooks/useErpAsyncLoad";
-import { useErpListFilter } from "@/components/erp/shared/hooks/useErpListFilter";
+import { useErpServerListFilter } from "@/components/erp/shared/hooks/useErpServerListFilter";
+import type { ErpSortDir } from "@/components/erp/shared/hooks/useErpSort";
 import { useErpWorkspaceWithRedirect } from "@/components/erp/shared/hooks/useErpWorkspaceBootstrap";
 import {
+  cancelSalesQuotation,
   convertQuotationToSalesOrder,
   createSalesQuotationWhatsappLink,
   fetchSalesQuotations,
@@ -19,7 +25,6 @@ import {
 } from "@/lib/workspace/workspaceClient";
 import {
   buildQuotationRedirectBanner,
-  matchesQuotationSearch,
   QUOTATION_REDIRECT_KEYS,
   QUOTATION_STATUS_LABELS,
   resolveQuotationCleanHref,
@@ -27,6 +32,13 @@ import {
 } from "./quotationsWorkspaceUtils";
 
 export { QUOTATION_STATUS_LABELS, type QuotationStatusFilter };
+
+export type QuotationSortKey = SalesBaseSortKey | "valid_until";
+
+const QUOTATION_SORT_DEFAULT_DIRS: Partial<Record<QuotationSortKey, ErpSortDir>> = {
+  ...SALES_BASE_SORT_DEFAULT_DIRS,
+  valid_until: "asc",
+};
 
 /**
  * Coordinates data loading, filtering, modal state, and mutations for the Sales Quotations workspace.
@@ -53,12 +65,17 @@ export function useQuotationsWorkspace() {
 
   const printTarget = useOverlayTarget<SalesQuotationDto>();
   const editTarget = useOverlayTarget<SalesQuotationDto>();
+  const cancelTarget = useOverlayTarget<SalesQuotationDto>();
   const emailTarget = useOverlayTarget<SalesQuotationDto>();
   const whatsappTarget = useOverlayTarget<SalesQuotationDto>();
 
   const [quotations, setQuotations] = useState<SalesQuotationDto[]>([]);
 
-  const filter = useErpListFilter(quotations, QUOTATION_STATUS_LABELS, matchesQuotationSearch);
+  const filter = useErpServerListFilter(QUOTATION_STATUS_LABELS, {
+    branchKey: branchParam,
+    defaultSortDirs: QUOTATION_SORT_DEFAULT_DIRS,
+  });
+  const { setPaginationMeta, setStatusCounts } = filter;
 
   const canMutate = canOperationalMutate(context, "sales.create_order");
   const tenantName =
@@ -66,12 +83,36 @@ export function useQuotationsWorkspace() {
 
   const loadData = useCallback(
     async (isCurrent: () => boolean) => {
-      const sqRes = await fetchSalesQuotations(branchParam);
+      const sqRes = await fetchSalesQuotations({
+        branch_id: branchParam,
+        status: filter.statusFilter,
+        q: filter.debouncedSearch,
+        page: filter.page,
+        per_page: filter.perPage,
+        sort: filter.sortKey,
+        dir: filter.sortDir,
+      });
       if (!isCurrent()) return;
-      if (sqRes.ok && sqRes.data) setQuotations(sqRes.data.data);
-      else handleApiError(sqRes.data, "Failed to load quotations.");
+      if (sqRes.ok && sqRes.data) {
+        setQuotations(sqRes.data.data);
+        setPaginationMeta(sqRes.data.pagination ?? null);
+        setStatusCounts(sqRes.data.status_counts ?? null);
+      } else {
+        handleApiError(sqRes.data, "Failed to load quotations.");
+      }
     },
-    [branchParam, handleApiError],
+    [
+      branchParam,
+      filter.statusFilter,
+      filter.debouncedSearch,
+      filter.page,
+      filter.perPage,
+      filter.sortKey,
+      filter.sortDir,
+      setPaginationMeta,
+      setStatusCounts,
+      handleApiError,
+    ],
   );
 
   const { loading, reload } = useErpAsyncLoad(loadData);
@@ -97,6 +138,19 @@ export function useQuotationsWorkspace() {
         editTarget.close();
         feedback.setNotice(
           `Draft Quotation ${res.data?.data.quotation_number ?? ""} updated.`,
+        );
+        await reload();
+      },
+    });
+  }
+
+  async function handleCancelDraft(quotationId: string): Promise<boolean> {
+    return runMutation(() => cancelSalesQuotation(quotationId), {
+      errorFallback: "Failed to cancel draft quotation.",
+      onSuccess: async (res) => {
+        cancelTarget.close();
+        feedback.setNotice(
+          `Draft Quotation ${res.data?.data.quotation_number ?? ""} cancelled.`,
         );
         await reload();
       },
@@ -172,6 +226,7 @@ export function useQuotationsWorkspace() {
   return {
     feedback,
     redirectBanner,
+    quotations,
     filter,
     loading,
     submitting,
@@ -181,9 +236,11 @@ export function useQuotationsWorkspace() {
     setModalError,
     printTarget,
     editTarget,
+    cancelTarget,
     emailTarget,
     whatsappTarget,
     handleUpdateDraft,
+    handleCancelDraft,
     handleStatusTransition,
     handleConvert,
     handleSendEmail,

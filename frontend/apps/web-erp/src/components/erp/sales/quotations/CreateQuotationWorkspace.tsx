@@ -1,53 +1,75 @@
 "use client";
 
+import { SalesSubNav } from "@/components/erp/sales/SalesSubNav";
 import { QuotationDetailsSection } from "@/components/erp/sales/quotations/QuotationDetailsSection";
 import { QuotationSummarySidebar } from "@/components/erp/sales/quotations/QuotationSummarySidebar";
-import { SalesDocumentCreateShell } from "@/components/erp/sales/shared/SalesDocumentCreateShell";
 import { useCreateQuotationForm } from "@/components/erp/sales/quotations/useCreateQuotationForm";
+import { SalesLineItemsSheetSection } from "@/components/erp/sales/shared/SalesLineItemsSheetSection";
+import {
+  ErpSplitCreateShell,
+  ErpSplitFormCanvas,
+} from "@/components/erp/shared/documents/ErpSplitCreateShell";
+import { ErpSplitNotesSection } from "@/components/erp/shared/documents/ErpSplitNotesSection";
 
 export function CreateQuotationWorkspace() {
   const form = useCreateQuotationForm();
   const { branchScope } = form;
 
   return (
-    <SalesDocumentCreateShell
+    <ErpSplitCreateShell
       title="Create Sales Quotation"
       description="Create a multi-item B2B quotation with target branch, customer, validity date, unit prices, discounts, and estimated PPN."
       backHref="/sales/quotations"
       backLabel="Back to Quotations"
+      subNav={<SalesSubNav />}
       feedback={form.feedback}
       loadingMaster={form.loadingMaster}
+      loadingMessage="Loading customers and SKU catalog..."
       onSubmit={form.handleSubmit}
-      idPrefix="create-quotation"
-      itemsTitle="Quotation Items"
-      itemsDescription="Add 1–100 SKUs to this quotation with UoM, unit price, discount, and PPN rate."
-      lines={form.lines}
-      products={form.products}
-      branchId={branchScope.effectiveBranchId}
-      submitting={form.submittingMode !== null}
-      onAddLine={form.addLine}
-      onUpdateLine={form.updateLine}
-      onRemoveLine={form.removeLine}
-      detailsSection={
-        <QuotationDetailsSection
-          idPrefix="create-quotation"
-          isAllBranchesScope={branchScope.isAllBranchesScope}
-          branches={branchScope.activeBranches}
-          effectiveBranchId={branchScope.effectiveBranchId}
-          effectiveBranch={branchScope.effectiveBranch}
-          onBranchChange={branchScope.setManualBranchId}
-          customers={form.customers}
-          customerId={form.customerId}
-          selectedCustomer={form.selectedCustomer}
-          onCustomerChange={form.setCustomerId}
-          validUntil={form.validUntil}
-          onValidUntilChange={form.setValidUntil}
-          notes={form.notes}
-          onNotesChange={form.setNotes}
-        />
+      formCanvas={
+        <ErpSplitFormCanvas>
+          <QuotationDetailsSection
+            idPrefix="create-quotation"
+            isAllBranchesScope={branchScope.isAllBranchesScope}
+            branches={branchScope.activeBranches}
+            effectiveBranchId={branchScope.effectiveBranchId}
+            effectiveBranch={branchScope.effectiveBranch}
+            onBranchChange={branchScope.setManualBranchId}
+            customers={form.customers}
+            customerId={form.customerId}
+            selectedCustomer={form.selectedCustomer}
+            onCustomerChange={form.setCustomerId}
+            validUntil={form.validUntil}
+            onValidUntilChange={form.setValidUntil}
+          />
+
+          <SalesLineItemsSheetSection
+            idPrefix="create-quotation"
+            title="Quotation Items"
+            description="Add 1–100 SKUs to this quotation with UoM, unit price, discount, and PPN rate."
+            lines={form.lines}
+            products={form.products}
+            branchId={branchScope.effectiveBranchId}
+            submitting={form.submittingMode !== null}
+            onAddLine={form.addLine}
+            onUpdateLine={form.updateLine}
+            onRemoveLine={form.removeLine}
+          />
+
+          <ErpSplitNotesSection
+            id="create-quotation-notes"
+            title="Notes & Quotation Terms"
+            description="Optional delivery conditions, validity remarks, or commercial terms printed on the quotation."
+            label="Quotation Terms"
+            placeholder="e.g., Price includes Jakarta delivery; valid for 7 days from issue date."
+            value={form.notes}
+            onChange={form.setNotes}
+          />
+        </ErpSplitFormCanvas>
       }
-      sidebar={
+      dossierRail={
         <QuotationSummarySidebar
+          user={branchScope.context?.user}
           branch={branchScope.effectiveBranch}
           customer={form.selectedCustomer}
           validUntil={form.validUntil}

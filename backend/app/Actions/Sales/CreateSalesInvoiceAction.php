@@ -133,6 +133,8 @@ final class CreateSalesInvoiceAction
                     }
                 }
 
+                $saveAsDraft = (bool) ($data['save_as_draft'] ?? false);
+
                 $invoice = SalesInvoice::create([
                     'id' => Uuid::v7()->toRfc4122(),
                     'tenant_id' => $tenant->id,
@@ -142,7 +144,7 @@ final class CreateSalesInvoiceAction
                     'customer_id' => $customer->id,
                     'invoice_number' => $this->numberGenerator->next($tenant->id, 'sales_invoices', 'invoice_number', 'INV'),
                     'tax_invoice_no' => $data['tax_invoice_no'] ?? null,
-                    'status' => 'ISSUED',
+                    'status' => $saveAsDraft ? 'DRAFT' : 'ISSUED',
                     'total_amount' => '0.0000',
                     'paid_amount' => '0.0000',
                     'credited_amount' => '0.0000',
@@ -156,44 +158,31 @@ final class CreateSalesInvoiceAction
                 [$subtotal, $taxTotal, $grandTotal] = $this->insertLines($tenant->id, $invoice, $lockedSo, $data['lines'] ?? []);
                 $invoice->forceFill(['total_amount' => number_format($grandTotal, 4, '.', '')])->save();
 
-                if ($lockedSo instanceof SalesOrder) {
-                    $lockedSo->forceFill(['status' => 'INVOICED'])->save();
-                }
-
-                if ($grandTotal >= 0.0001) {
-                    $glLines = [
-                        ['coa_code' => SystemCoaCatalog::AR, 'debit' => $grandTotal, 'memo' => "AR {$invoice->invoice_number}"],
-                    ];
-                    if ($subtotal >= 0.0001) {
-                        $glLines[] = ['coa_code' => SystemCoaCatalog::SALES_REVENUE, 'credit' => $subtotal, 'memo' => "Sales revenue {$invoice->invoice_number}"];
-                    }
-                    if ($taxTotal >= 0.0001) {
-                        $glLines[] = ['coa_code' => SystemCoaCatalog::VAT_OUTPUT, 'credit' => $taxTotal, 'memo' => "VAT output {$invoice->invoice_number}"];
-                    }
-                    // Guard rounding parity if subtotal was 0
-                    if (count($glLines) === 2 && abs($grandTotal - $subtotal) > 0.0001 && $taxTotal < 0.0001) {
-                        $glLines[1]['credit'] = $grandTotal;
-                    }
-
-                    $this->ledger->post(
+                if ($saveAsDraft) {
+                    $this->auditLogger->logTenantEvent(
                         tenantId: $tenant->id,
                         branchId: $branch->id,
                         actorId: $actor->id,
-                        sourceType: 'SALES_INVOICE',
-                        sourceId: $invoice->id,
-                        description: "Sales Invoice {$invoice->invoice_number} ({$customer->name})",
-                        lines: $glLines,
+                        eventType: 'SALES_INVOICE_DRAFT_CREATED',
+                        targetType: 'sales_invoice',
+                        targetId: $invoice->id,
+                        auditMetadata: ['invoice_number' => $invoice->invoice_number, 'total_amount' => $grandTotal],
+                        ipAddress: $ipAddress,
                     );
+
+                    return ['ok' => true, 'invoice' => $invoice->load(['branch', 'customer', 'salesOrder', 'creator', 'verifier', 'lines'])];
                 }
 
-                $this->auditLogger->logTenantEvent(
-                    tenantId: $tenant->id,
-                    branchId: $branch->id,
-                    actorId: $actor->id,
-                    eventType: 'SALES_INVOICE_ISSUED',
-                    targetType: 'sales_invoice',
-                    targetId: $invoice->id,
-                    auditMetadata: ['invoice_number' => $invoice->invoice_number, 'total_amount' => $grandTotal],
+                $this->finalizeIssuedInvoice(
+                    tenant: $tenant,
+                    branch: $branch,
+                    actor: $actor,
+                    invoice: $invoice,
+                    customerName: $customer->name,
+                    lockedSo: $lockedSo,
+                    subtotal: $subtotal,
+                    taxTotal: $taxTotal,
+                    grandTotal: $grandTotal,
                     ipAddress: $ipAddress,
                 );
 
@@ -204,6 +193,202 @@ final class CreateSalesInvoiceAction
         }
 
         return $result;
+    }
+
+    /**
+     * Issues an existing DRAFT Sales Invoice, transitioning any linked SO to INVOICED and posting AR + Revenue + VAT GL.
+     *
+     * @return array{ok: true, invoice: SalesInvoice}|array{ok: false, status: int, block?: \App\Data\StructuredBlockPayload, error?: string, message?: string}
+     */
+    public function issue(
+        Tenant $tenant,
+        Branch $branch,
+        User $actor,
+        SalesInvoice $invoice,
+        ?string $ipAddress = null,
+    ): array {
+        try {
+            return DB::transaction(function () use ($tenant, $branch, $actor, $invoice, $ipAddress): array {
+                $locked = SalesInvoice::query()
+                    ->with(['customer', 'lines'])
+                    ->where('tenant_id', $tenant->id)
+                    ->lockForUpdate()
+                    ->find($invoice->id);
+
+                if (! $locked instanceof SalesInvoice) {
+                    return ['ok' => false, 'status' => Response::HTTP_NOT_FOUND, 'error' => 'INVOICE_NOT_FOUND', 'message' => 'Sales Invoice not found.'];
+                }
+
+                if ($locked->status !== 'DRAFT') {
+                    return [
+                        'ok' => false,
+                        'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                        'error' => 'INVOICE_NOT_DRAFT',
+                        'message' => "Only DRAFT Sales Invoices can be issued. Current status: {$locked->status}.",
+                    ];
+                }
+
+                $lockedSo = null;
+                if ($locked->sales_order_id !== null) {
+                    $lockedSo = SalesOrder::query()
+                        ->where('tenant_id', $tenant->id)
+                        ->lockForUpdate()
+                        ->find($locked->sales_order_id);
+
+                    if (! $lockedSo instanceof SalesOrder) {
+                        return ['ok' => false, 'status' => Response::HTTP_NOT_FOUND, 'error' => 'SO_NOT_FOUND', 'message' => 'Linked Sales Order not found.'];
+                    }
+
+                    if (! in_array($lockedSo->status, ['CONFIRMED', 'PARTIALLY_DELIVERED', 'DELIVERED'], true)) {
+                        return [
+                            'ok' => false,
+                            'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                            'error' => 'SO_NOT_INVOICABLE',
+                            'message' => "Sales Order {$lockedSo->so_number} cannot be invoiced from status {$lockedSo->status}.",
+                        ];
+                    }
+                }
+
+                $subtotal = 0.0;
+                $grandTotal = 0.0;
+                foreach ($locked->lines as $line) {
+                    $lineSub = round((float) $line->qty * (float) $line->unit_price, 4);
+                    $subtotal += $lineSub;
+                    $grandTotal += (float) $line->line_total;
+                }
+                $subtotal = round($subtotal, 4);
+                $grandTotal = round($grandTotal, 4);
+                $taxTotal = max(0.0, round($grandTotal - $subtotal, 4));
+
+                $locked->forceFill([
+                    'status' => 'ISSUED',
+                    'total_amount' => number_format($grandTotal, 4, '.', ''),
+                ])->save();
+
+                $this->finalizeIssuedInvoice(
+                    tenant: $tenant,
+                    branch: $branch,
+                    actor: $actor,
+                    invoice: $locked,
+                    customerName: $locked->customer?->name ?? 'Customer',
+                    lockedSo: $lockedSo,
+                    subtotal: $subtotal,
+                    taxTotal: $taxTotal,
+                    grandTotal: $grandTotal,
+                    ipAddress: $ipAddress,
+                );
+
+                return ['ok' => true, 'invoice' => $locked->load(['branch', 'customer', 'salesOrder', 'creator', 'verifier', 'lines'])];
+            });
+        } catch (DomainBlockException $e) {
+            return ['ok' => false, 'status' => $e->httpStatus, 'block' => $e->payload];
+        }
+    }
+
+    /**
+     * Cancels (voids) a DRAFT Sales Invoice while preserving its sequential number and audit trail.
+     *
+     * @return array{ok: true, invoice: SalesInvoice}|array{ok: false, status: int, error: string, message: string}
+     */
+    public function cancel(
+        Tenant $tenant,
+        Branch $branch,
+        User $actor,
+        SalesInvoice $invoice,
+        ?string $ipAddress = null,
+    ): array {
+        return DB::transaction(function () use ($tenant, $branch, $actor, $invoice, $ipAddress): array {
+            $locked = SalesInvoice::query()
+                ->where('tenant_id', $tenant->id)
+                ->lockForUpdate()
+                ->find($invoice->id);
+
+            if (! $locked instanceof SalesInvoice) {
+                return ['ok' => false, 'status' => Response::HTTP_NOT_FOUND, 'error' => 'INVOICE_NOT_FOUND', 'message' => 'Sales Invoice not found.'];
+            }
+
+            if ($locked->status !== 'DRAFT') {
+                return [
+                    'ok' => false,
+                    'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                    'error' => 'INVOICE_NOT_DRAFT',
+                    'message' => "Only DRAFT Sales Invoices can be cancelled. Current status: {$locked->status}.",
+                ];
+            }
+
+            $locked->forceFill(['status' => 'VOIDED'])->save();
+
+            $this->auditLogger->logTenantEvent(
+                tenantId: $tenant->id,
+                branchId: $branch->id,
+                actorId: $actor->id,
+                eventType: 'SALES_INVOICE_CANCELLED',
+                targetType: 'sales_invoice',
+                targetId: $locked->id,
+                auditMetadata: [
+                    'invoice_number' => $locked->invoice_number,
+                    'previous_status' => 'DRAFT',
+                    'new_status' => 'VOIDED',
+                ],
+                ipAddress: $ipAddress,
+            );
+
+            return ['ok' => true, 'invoice' => $locked->load(['branch', 'customer', 'salesOrder', 'creator', 'verifier', 'lines'])];
+        });
+    }
+
+    private function finalizeIssuedInvoice(
+        Tenant $tenant,
+        Branch $branch,
+        User $actor,
+        SalesInvoice $invoice,
+        string $customerName,
+        ?SalesOrder $lockedSo,
+        float $subtotal,
+        float $taxTotal,
+        float $grandTotal,
+        ?string $ipAddress,
+    ): void {
+        if ($lockedSo instanceof SalesOrder) {
+            $lockedSo->forceFill(['status' => 'INVOICED'])->save();
+        }
+
+        if ($grandTotal >= 0.0001) {
+            $glLines = [
+                ['coa_code' => SystemCoaCatalog::AR, 'debit' => $grandTotal, 'memo' => "AR {$invoice->invoice_number}"],
+            ];
+            if ($subtotal >= 0.0001) {
+                $glLines[] = ['coa_code' => SystemCoaCatalog::SALES_REVENUE, 'credit' => $subtotal, 'memo' => "Sales revenue {$invoice->invoice_number}"];
+            }
+            if ($taxTotal >= 0.0001) {
+                $glLines[] = ['coa_code' => SystemCoaCatalog::VAT_OUTPUT, 'credit' => $taxTotal, 'memo' => "VAT output {$invoice->invoice_number}"];
+            }
+            // Guard rounding parity if subtotal was 0
+            if (count($glLines) === 2 && abs($grandTotal - $subtotal) > 0.0001 && $taxTotal < 0.0001) {
+                $glLines[1]['credit'] = $grandTotal;
+            }
+
+            $this->ledger->post(
+                tenantId: $tenant->id,
+                branchId: $branch->id,
+                actorId: $actor->id,
+                sourceType: 'SALES_INVOICE',
+                sourceId: $invoice->id,
+                description: "Sales Invoice {$invoice->invoice_number} ({$customerName})",
+                lines: $glLines,
+            );
+        }
+
+        $this->auditLogger->logTenantEvent(
+            tenantId: $tenant->id,
+            branchId: $branch->id,
+            actorId: $actor->id,
+            eventType: 'SALES_INVOICE_ISSUED',
+            targetType: 'sales_invoice',
+            targetId: $invoice->id,
+            auditMetadata: ['invoice_number' => $invoice->invoice_number, 'total_amount' => $grandTotal],
+            ipAddress: $ipAddress,
+        );
     }
 
     /**

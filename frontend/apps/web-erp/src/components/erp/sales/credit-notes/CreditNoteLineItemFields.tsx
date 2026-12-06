@@ -10,7 +10,11 @@ import {
   ErpInput,
   ErpSelect,
 } from "@/components/erp/shared/forms/ErpFormPrimitives";
-import { ErpTaxRateSelect } from "@/components/erp/shared/line-items/ErpLineItemPrimitives";
+import {
+  ERP_SHEET_LINE_CONTROL_CLASS,
+  ErpTaxRateSelect,
+} from "@/components/erp/shared/line-items/ErpLineItemPrimitives";
+import { cn } from "@/lib/utils";
 import { formatIdr } from "@/lib/workspace/formatters";
 
 interface CreditNoteLineItemFieldsProps {
@@ -19,6 +23,8 @@ interface CreditNoteLineItemFieldsProps {
   products: ProductDto[];
   taxRate: number;
   disabled: boolean;
+  idPrefix?: string;
+  variant?: "card" | "sheet";
   onProductChange: (key: string, productId: string) => void;
   onUpdate: (key: string, patch: Partial<DraftCreditNoteLineState>) => void;
 }
@@ -32,13 +38,18 @@ export function CreditNoteLineItemFields({
   products,
   taxRate,
   disabled,
+  idPrefix = "create-cn",
+  variant = "card",
   onProductChange,
   onUpdate,
 }: CreditNoteLineItemFieldsProps) {
+  const isSheet = variant === "sheet";
+  const controlClass = isSheet ? ERP_SHEET_LINE_CONTROL_CLASS : undefined;
+
   return (
     <div className="grid gap-2.5 sm:grid-cols-12">
       <ErpFormField
-        htmlFor={`create-cn-condition-${line.key}`}
+        htmlFor={`${idPrefix}-condition-${line.key}`}
         label="Return Condition"
         required
         size="compact"
@@ -46,11 +57,12 @@ export function CreditNoteLineItemFields({
         className="sm:col-span-5"
       >
         <ErpSelect
-          id={`create-cn-condition-${line.key}`}
+          id={`${idPrefix}-condition-${line.key}`}
           name={`line_${index}_return_condition`}
           sizeVariant="compact"
           required
           disabled={disabled}
+          className={controlClass}
           value={line.return_condition}
           onChange={(e) =>
             onUpdate(line.key, {
@@ -67,17 +79,18 @@ export function CreditNoteLineItemFields({
       </ErpFormField>
 
       <ErpFormField
-        htmlFor={`create-cn-sku-${line.key}`}
+        htmlFor={`${idPrefix}-sku-${line.key}`}
         label="Product SKU (optional for Price Adjustment)"
         size="compact"
         labelTone="muted"
         className="sm:col-span-7"
       >
         <ErpSelect
-          id={`create-cn-sku-${line.key}`}
+          id={`${idPrefix}-sku-${line.key}`}
           name={`line_${index}_product_id`}
           sizeVariant="compact"
           disabled={disabled}
+          className={controlClass}
           value={line.product_id}
           onChange={(e) => onProductChange(line.key, e.target.value)}
         >
@@ -91,7 +104,7 @@ export function CreditNoteLineItemFields({
       </ErpFormField>
 
       <ErpFormField
-        htmlFor={`create-cn-qty-${line.key}`}
+        htmlFor={`${idPrefix}-qty-${line.key}`}
         label="Qty"
         required
         size="compact"
@@ -99,7 +112,7 @@ export function CreditNoteLineItemFields({
         className="sm:col-span-3"
       >
         <ErpInput
-          id={`create-cn-qty-${line.key}`}
+          id={`${idPrefix}-qty-${line.key}`}
           name={`line_${index}_qty`}
           sizeVariant="compact"
           mono
@@ -108,13 +121,14 @@ export function CreditNoteLineItemFields({
           step="0.01"
           required
           disabled={disabled}
+          className={cn("tabular-nums", controlClass)}
           value={line.qty}
           onChange={(e) => onUpdate(line.key, { qty: e.target.value })}
         />
       </ErpFormField>
 
       <ErpFormField
-        htmlFor={`create-cn-price-${line.key}`}
+        htmlFor={`${idPrefix}-price-${line.key}`}
         label="Unit Credit Amount (IDR)"
         required
         size="compact"
@@ -122,7 +136,7 @@ export function CreditNoteLineItemFields({
         className="sm:col-span-5"
       >
         <ErpInput
-          id={`create-cn-price-${line.key}`}
+          id={`${idPrefix}-price-${line.key}`}
           name={`line_${index}_unit_price`}
           sizeVariant="compact"
           mono
@@ -131,22 +145,24 @@ export function CreditNoteLineItemFields({
           step="1"
           required
           disabled={disabled}
+          className={cn("tabular-nums", controlClass)}
           value={line.unit_price}
           onChange={(e) => onUpdate(line.key, { unit_price: e.target.value })}
         />
       </ErpFormField>
 
       <ErpFormField
-        htmlFor={`create-cn-tax-${line.key}`}
+        htmlFor={`${idPrefix}-tax-${line.key}`}
         label="PPN"
         size="compact"
         labelTone="muted"
         className="sm:col-span-4"
       >
         <ErpTaxRateSelect
-          id={`create-cn-tax-${line.key}`}
+          id={`${idPrefix}-tax-${line.key}`}
           name={`line_${index}_tax_rate`}
           taxRate={taxRate}
+          className={controlClass}
           onChange={(nextTaxRate) =>
             onUpdate(line.key, { tax_rate: nextTaxRate })
           }

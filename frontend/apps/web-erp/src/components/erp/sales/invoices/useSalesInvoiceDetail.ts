@@ -10,8 +10,11 @@ import {
   hasWorkspacePermission,
 } from "@/components/erp/shared/utils/erpPermissions";
 import {
+  cancelSalesInvoice,
+  extractApiErrorMessage,
   fetchCashBankOverview,
   fetchSalesInvoiceDetail,
+  issueSalesInvoice,
   requestArVerification,
   verifyInvoiceAr,
 } from "@/lib/workspace/workspaceClient";
@@ -28,13 +31,17 @@ export function useSalesInvoiceDetail(invoiceId: string) {
   const [cashBankAccountId, setCashBankAccountId] = useState("");
   const [payAmount, setPayAmount] = useState("");
   const [transferRef, setTransferRef] = useState("");
+  const [cancelModalOpen, setCancelModalOpen] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
 
   const printTarget = useOverlayTarget<SalesInvoiceDetailDto>();
   const invoice = detail.data;
 
+  const canCreateInvoice = canOperationalMutate(detail.context, "sales.create_invoice");
   const canVerifyAr = hasWorkspacePermission(detail.context, "sales.verify_ar");
   const canCreateCreditNote = canOperationalMutate(detail.context, "sales.create_order");
 
+  const isDraft = invoice?.status === "DRAFT";
   const isVerifiable = Boolean(
     invoice &&
       (invoice.status === "ISSUED" || invoice.status === "PARTIALLY_PAID") &&
@@ -72,6 +79,46 @@ export function useSalesInvoiceDetail(invoiceId: string) {
     () => computeDocumentCardAmounts(invoice?.total_amount ?? 0, subtotal),
     [invoice?.total_amount, subtotal],
   );
+
+  async function handleIssueInvoice(): Promise<void> {
+    if (!invoice) return;
+    await detail.runMutation(() => issueSalesInvoice(invoice.id), {
+      errorFallback: "Failed to issue draft Sales Invoice.",
+      onSuccess: async () => {
+        detail.feedback.setNotice(
+          `Sales Invoice ${invoice.invoice_number} issued and Accounts Receivable (1120) posted.`,
+        );
+        await detail.reload();
+      },
+    });
+  }
+
+  function openCancelModal(): void {
+    setCancelError(null);
+    setCancelModalOpen(true);
+  }
+
+  function closeCancelModal(): void {
+    setCancelError(null);
+    setCancelModalOpen(false);
+  }
+
+  async function handleCancelInvoice(targetInvoiceId: string): Promise<boolean> {
+    setCancelError(null);
+    return detail.runMutation(() => cancelSalesInvoice(targetInvoiceId), {
+      errorFallback: "Failed to cancel draft Sales Invoice.",
+      onError: (data) => {
+        setCancelError(extractApiErrorMessage(data, "Failed to cancel draft Sales Invoice."));
+      },
+      onSuccess: async () => {
+        setCancelModalOpen(false);
+        detail.feedback.setNotice(
+          `Draft ${invoice?.invoice_number ?? "Sales Invoice"} cancelled (VOIDED).`,
+        );
+        await detail.reload();
+      },
+    });
+  }
 
   async function handleVerifyAr(): Promise<void> {
     if (!invoice) return;
@@ -134,11 +181,19 @@ export function useSalesInvoiceDetail(invoiceId: string) {
     transferRef,
     setTransferRef,
     printTarget,
+    cancelModalOpen,
+    cancelError,
+    canCreateInvoice,
     canVerifyAr,
     canCreateCreditNote,
+    isDraft,
     isVerifiable,
     subtotal,
     taxAmount,
+    handleIssueInvoice,
+    openCancelModal,
+    closeCancelModal,
+    handleCancelInvoice,
     handleVerifyAr,
     handleRequestEscalation,
   };

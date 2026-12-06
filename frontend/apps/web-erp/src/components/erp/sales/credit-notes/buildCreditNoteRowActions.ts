@@ -1,5 +1,5 @@
 import type { CreditNoteDto } from "@japra/api-contract";
-import { CheckCircle2, Download, Printer, Send } from "lucide-react";
+import { Ban, CheckCircle2, Download, Pencil, Printer, Send } from "lucide-react";
 import type { ErpRowActionItem } from "@/components/erp/shared/ui/ErpRowActionMenu";
 
 interface BuildCreditNoteRowActionsParams {
@@ -10,7 +10,9 @@ interface BuildCreditNoteRowActionsParams {
   isDownloading: boolean;
   onPreviewPrint: (cn: CreditNoteDto) => void;
   onDownloadPdf: (cn: CreditNoteDto) => void;
+  onEditCn: (cn: CreditNoteDto) => void;
   onSubmitCn: (cnId: string) => Promise<void>;
+  onCancelCn: (cn: CreditNoteDto) => void;
   onPostReversal: (cnId: string) => Promise<void>;
 }
 
@@ -22,7 +24,9 @@ export function buildCreditNoteRowActions({
   isDownloading,
   onPreviewPrint,
   onDownloadPdf,
+  onEditCn,
   onSubmitCn,
+  onCancelCn,
   onPostReversal,
 }: BuildCreditNoteRowActionsParams): ErpRowActionItem[] {
   const actions: ErpRowActionItem[] = [
@@ -43,16 +47,33 @@ export function buildCreditNoteRowActions({
   ];
 
   if (canCreate && cn.status === "DRAFT") {
-    actions.push({
-      id: "submit",
-      label: "Submit for Approval",
-      icon: Send,
-      tone: "accent",
-      disabled: submitting,
-      onSelect: () => {
-        void onSubmitCn(cn.id);
+    actions.push(
+      {
+        id: "edit",
+        label: "Edit Draft",
+        icon: Pencil,
+        disabled: submitting,
+        onSelect: () => onEditCn(cn),
       },
-    });
+      {
+        id: "submit",
+        label: "Submit for Approval",
+        icon: Send,
+        tone: "accent",
+        disabled: submitting,
+        onSelect: () => {
+          void onSubmitCn(cn.id);
+        },
+      },
+      {
+        id: "cancel",
+        label: "Cancel Draft",
+        icon: Ban,
+        tone: "danger",
+        disabled: submitting,
+        onSelect: () => onCancelCn(cn),
+      },
+    );
   }
 
   if (canPost && cn.status === "APPROVED") {

@@ -15,6 +15,7 @@ import {
 import { useErpAsyncLoad } from "@/components/erp/shared/hooks/useErpAsyncLoad";
 import { useErpDraftLines } from "@/components/erp/shared/hooks/useErpDraftLines";
 import { useErpFeedback } from "@/components/erp/shared/hooks/useErpFeedback";
+import { useErpMutation } from "@/components/erp/shared/hooks/useErpMutation";
 import { useModuleBranchScope } from "@/components/erp/shared/utils/moduleBranchScope";
 import {
   createSalesInvoice,
@@ -44,7 +45,8 @@ export function useCreateSalesInvoiceForm() {
   const [dueDateTouched, setDueDateTouched] = useState(false);
   const [taxInvoiceNo, setTaxInvoiceNo] = useState("");
   const [notes, setNotes] = useState("");
-  const [submitting, setSubmitting] = useState(false);
+  const [submitIntent, setSubmitIntent] = useState<"issue" | "draft">("issue");
+  const { submitting, runMutation } = useErpMutation(feedback);
 
   const { lines, addLine, updateLine, removeLine } =
     useErpDraftLines<DraftSalesInvoiceLineState>({
@@ -163,19 +165,32 @@ export function useCreateSalesInvoiceForm() {
       return;
     }
 
-    setSubmitting(true);
-    try {
-      const res = await createSalesInvoice(validation.payload);
-      if (!res.ok || !res.data?.data) {
-        feedback.handleApiError(res.data, "Failed to issue Sales Invoice.");
-        return;
-      }
+    const saveAsDraft = submitIntent === "draft";
+    const fallbackError = saveAsDraft
+      ? "Failed to save Sales Invoice draft."
+      : "Failed to issue Sales Invoice.";
 
-      const invoiceNumber = res.data.data.invoice_number;
-      router.push(`/sales/invoices?created=${encodeURIComponent(invoiceNumber)}`);
-    } finally {
-      setSubmitting(false);
-    }
+    await runMutation(
+      () =>
+        createSalesInvoice({
+          ...validation.payload,
+          save_as_draft: saveAsDraft,
+        }),
+      {
+        errorFallback: fallbackError,
+        onSuccess: (res) => {
+          if (!res.data?.data) {
+            feedback.handleApiError(res.data, fallbackError);
+            return;
+          }
+          const invoiceNumber = res.data.data.invoice_number;
+          const modeQuery = saveAsDraft ? "&mode=draft" : "";
+          router.push(
+            `/sales/invoices?created=${encodeURIComponent(invoiceNumber)}${modeQuery}`,
+          );
+        },
+      },
+    );
   }
 
   return {
@@ -183,6 +198,8 @@ export function useCreateSalesInvoiceForm() {
     feedback,
     loadingMaster,
     submitting,
+    submitIntent,
+    setSubmitIntent,
     orders,
     customers,
     products,

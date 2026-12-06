@@ -42,6 +42,14 @@ export function CustomerSummarySidebar({
           value: values.name.trim() || "Not entered",
         },
         {
+          label: "PIC",
+          value: values.picName.trim() || "—",
+        },
+        {
+          label: "Location",
+          value: values.locationName.trim() || "—",
+        },
+        {
           label: "Payment Terms",
           mono: true,
           value: termsDays === 0 ? "COD / NET 0 days" : `NET ${termsDays} days`,

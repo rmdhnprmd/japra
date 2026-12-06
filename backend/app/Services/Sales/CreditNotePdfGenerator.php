@@ -86,7 +86,7 @@ final class CreditNotePdfGenerator
 
         $startPage();
 
-        // 1. Header: Brand Logo / Monogram (Left) & Document Title + Status Pill (Right)
+        // 1. Header: Brand Logo / Monogram (Left) & Document Title (Right)
         $header = $this->pdf->drawBrandHeader($brand, 'COMMERCIAL CREDIT NOTE', $y, $pageImages);
         $stream .= $header['stream'];
 
@@ -94,8 +94,6 @@ final class CreditNotePdfGenerator
         $stream .= $this->pdf->textRight(A4PdfHelper::RIGHT_X, $metaY, 'CREDIT NOTE', A4PdfHelper::FONT_SANS_BOLD, 16.5, '0.16 0.13 0.36');
         $metaY -= 16.5;
         $stream .= $this->pdf->textRight(A4PdfHelper::RIGHT_X, $metaY, $cn->cn_number, A4PdfHelper::FONT_MONO_BOLD, 10.5, '0.07 0.09 0.15');
-        $metaY -= 22.0;
-        $stream .= $this->drawStatusBadge(A4PdfHelper::RIGHT_X, $metaY, $cn->status);
         $metaY -= 8.0;
 
         $y = min($header['bottom_y'], $metaY) - 12.0;
@@ -153,11 +151,17 @@ final class CreditNotePdfGenerator
         $innerMaxWidth = $colWidth - 24.0;
 
         $customer = $cn->salesInvoice?->customer;
-        $customerName = trim(($customer?->name ?? 'Customer').($customer?->code ? ' ['.$customer->code.']' : ''));
+        $customerName = trim($customer?->name ?? 'Customer');
+        $customerPic = $customer?->pic_name !== null ? trim($customer->pic_name) : '';
 
         $customerLines = [];
         foreach ($this->pdf->wrapTextByWidth($customerName, A4PdfHelper::FONT_SANS_BOLD, 9.8, $innerMaxWidth) as $chunk) {
             $customerLines[] = ['text' => $chunk, 'font' => A4PdfHelper::FONT_SANS_BOLD, 'size' => 9.8, 'color' => '0.07 0.09 0.15', 'step' => 14.5];
+        }
+        if ($customerPic !== '') {
+            foreach ($this->pdf->wrapTextByWidth('PIC / Attn: '.$customerPic, A4PdfHelper::FONT_SANS, 8.6, $innerMaxWidth) as $chunk) {
+                $customerLines[] = ['text' => $chunk, 'font' => A4PdfHelper::FONT_SANS, 'size' => 8.6, 'color' => '0.20 0.24 0.30', 'step' => 13.0];
+            }
         }
         $customerAddress = ($customer?->address && trim($customer->address) !== '') ? trim($customer->address) : '-';
         foreach ($this->pdf->wrapTextByWidth($customerAddress, A4PdfHelper::FONT_SANS, 8.6, $innerMaxWidth) as $chunk) {
@@ -415,29 +419,6 @@ final class CreditNotePdfGenerator
         unset($pageData);
 
         return $this->pdf->compilePdf($pages);
-    }
-
-    private function drawStatusBadge(float $rightX, float $bottomY, string $status): string
-    {
-        [$fillRgb, $borderRgb, $textRgb] = match ($status) {
-            'POSTED' => ['0.91 0.97 0.93', '0.62 0.86 0.71', '0.07 0.42 0.23'],
-            'APPROVED' => ['0.93 0.94 0.99', '0.73 0.76 0.93', '0.24 0.23 0.56'],
-            'PENDING_APPROVAL' => ['0.99 0.95 0.87', '0.94 0.79 0.48', '0.56 0.31 0.04'],
-            'REJECTED' => ['0.99 0.92 0.92', '0.93 0.70 0.70', '0.60 0.12 0.12'],
-            default => ['0.94 0.95 0.97', '0.79 0.82 0.88', '0.25 0.29 0.36'],
-        };
-
-        $label = 'Status: '.$this->pdf->formatStatusLabel($status);
-        $textWidth = $this->pdf->measureTextWidth($label, A4PdfHelper::FONT_MONO_BOLD, 7.6);
-        $badgeWidth = $textWidth + 23.0;
-        $badgeHeight = 17.5;
-        $badgeX = $rightX - $badgeWidth;
-
-        $out = $this->pdf->fillAndStrokeRoundedRect($badgeX, $bottomY, $badgeWidth, $badgeHeight, 8.75, $fillRgb, $borderRgb);
-        $out .= $this->pdf->fillCircle($badgeX + 9.0, $bottomY + ($badgeHeight / 2.0), 2.2, $textRgb);
-        $out .= $this->pdf->text($badgeX + 15.0, $bottomY + 6.0, $label, A4PdfHelper::FONT_MONO_BOLD, 7.6, $textRgb);
-
-        return $out;
     }
 
     private function resolveWatermarkText(string $status): ?string

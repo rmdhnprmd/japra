@@ -15,6 +15,7 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Approvals\ApprovalWorkflowService;
 use App\Services\Inventory\MovingAverageValuationService;
+use App\Services\Rbac\DigitalSignaturePolicy;
 use App\Services\Sales\SalesDocumentSupportService;
 use App\Services\SecurityAuditLogger;
 use App\Services\Shared\DocumentNumberGenerator;
@@ -88,6 +89,8 @@ final class ManageSalesOrderAction
                 'notes' => $data['notes'] ?? null,
                 'idempotency_key' => $validIdempotencyKey,
                 'created_by' => $actor->id,
+                'creator_signature' => $actor->signature_data_url,
+                'creator_signed_at' => $actor->signature_data_url ? now() : null,
                 'is_sample_data' => false,
             ]);
 
@@ -151,6 +154,11 @@ final class ManageSalesOrderAction
                     $updates['has_special_discount'] = true;
                 }
             }
+            $updates += DigitalSignaturePolicy::creatorSignatureStampUpdates(
+                actor: $actor,
+                createdBy: $so->created_by,
+                existingSignature: $so->creator_signature,
+            );
 
             if ($updates !== []) {
                 $so->forceFill($updates)->save();
@@ -169,6 +177,52 @@ final class ManageSalesOrderAction
         });
 
         return ['ok' => true, 'order' => $so->fresh(['branch', 'customer', 'creator', 'approver', 'lines.product'])];
+    }
+
+    /**
+     * @return array{ok: true, order: SalesOrder}|array{ok: false, status: int, error: string, message: string}
+     */
+    public function cancel(Tenant $tenant, User $actor, SalesOrder $so, ?string $ipAddress = null): array
+    {
+        return DB::transaction(function () use ($tenant, $actor, $so, $ipAddress): array {
+            $lockedSo = SalesOrder::query()
+                ->where('tenant_id', $tenant->id)
+                ->lockForUpdate()
+                ->find($so->id);
+
+            if (! $lockedSo instanceof SalesOrder) {
+                return [
+                    'ok' => false,
+                    'status' => Response::HTTP_NOT_FOUND,
+                    'error' => 'SO_NOT_FOUND',
+                    'message' => 'Sales Order not found.',
+                ];
+            }
+
+            if ($lockedSo->status !== 'DRAFT') {
+                return [
+                    'ok' => false,
+                    'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                    'error' => 'SO_NOT_CANCELLABLE',
+                    'message' => 'Only DRAFT Sales Orders can be cancelled.',
+                ];
+            }
+
+            $lockedSo->forceFill(['status' => 'CANCELLED'])->save();
+
+            $this->auditLogger->logTenantEvent(
+                tenantId: $tenant->id,
+                branchId: $lockedSo->branch_id,
+                actorId: $actor->id,
+                eventType: 'SALES_ORDER_CANCELLED',
+                targetType: 'sales_order',
+                targetId: $lockedSo->id,
+                auditMetadata: ['so_number' => $lockedSo->so_number],
+                ipAddress: $ipAddress,
+            );
+
+            return ['ok' => true, 'order' => $lockedSo->fresh(['branch', 'customer', 'creator', 'approver', 'lines.product'])];
+        });
     }
 
     /**
@@ -246,12 +300,21 @@ final class ManageSalesOrderAction
 
                 $this->reserveCommittedStock($tenant->id, $branch->id, $lockedSo);
 
+                $now = now();
+                $creatorUpdates = DigitalSignaturePolicy::creatorSignatureStampUpdates(
+                    actor: $actor,
+                    createdBy: $lockedSo->created_by,
+                    existingSignature: $lockedSo->creator_signature,
+                    signedAt: $now,
+                );
+
                 if (! $requiresApproval) {
                     $lockedSo->forceFill([
                         'status' => 'CONFIRMED',
-                        'submitted_at' => now(),
-                        'confirmed_at' => now(),
-                        'approved_by' => $actor->id,
+                        'submitted_at' => $now,
+                        'confirmed_at' => $now,
+                        ...DigitalSignaturePolicy::clearedApproverAttributes(),
+                        ...$creatorUpdates,
                     ])->save();
 
                     $this->auditLogger->logTenantEvent(
@@ -291,6 +354,7 @@ final class ManageSalesOrderAction
                 $lockedSo->forceFill([
                     'status' => 'PENDING_APPROVAL',
                     'submitted_at' => now(),
+                    ...$creatorUpdates,
                 ])->save();
 
                 return [

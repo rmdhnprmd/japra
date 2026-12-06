@@ -273,6 +273,7 @@ it('embeds brand header, branch address, and logo in PO and Sales Invoice PDFs w
         ->postJson('https://app.japra.com/api/sales/customers', [
             'code' => 'CUST-PDF-01',
             'name' => 'Kafe Nusantara Jaya',
+            'pic_name' => 'Budi Santoso',
             'address' => 'Jl. Kemang Raya No. 12, Jakarta',
             'phone_number' => '081299988877',
             'contact_email' => 'billing@kafenusantara.test',
@@ -335,7 +336,10 @@ it('embeds brand header, branch address, and logo in PO and Sales Invoice PDFs w
         ->and($invPdf)->toContain('(Kopi Sumber) Tj')
         ->and($invPdf)->toContain('(PT Sumber Niaga) Tj')
         ->and($invPdf)->toContain('(Jl. Jend. Sudirman Kav. 88, Jakarta) Tj')
-        ->and($invPdf)->toContain('(Kafe Nusantara Jaya [CUST-PDF-01]) Tj');
+        ->and($invPdf)->toContain('(Kafe Nusantara Jaya) Tj')
+        ->and($invPdf)->toContain('(PIC / Attn: Budi Santoso) Tj')
+        ->and($invPdf)->not->toContain('[CUST-PDF-01]')
+        ->and($invPdf)->not->toContain('(Status:');
 
     // 4. Unauthorized cross-branch staff is blocked (403)
     pdfTestLoginAs($this, $accBEmail);

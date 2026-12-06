@@ -1,7 +1,16 @@
 "use client";
 
-import { ErpConfirmModal } from "@/components/erp/shared/overlays/ErpConfirmModal";
+import { ArrowRightLeft, FileCheck2 } from "lucide-react";
+import {
+  ErpSheetConfirmModal,
+  ErpSheetSummaryStrip,
+} from "@/components/erp/shared/overlays/ErpSheetModal";
+import { ErpGovernanceNote } from "@/components/erp/shared/ui/ErpGovernanceNote";
 import { formatIdr } from "@/lib/workspace/formatters";
+import {
+  buildQuotationCancelSummary,
+  SalesDraftCancelModal,
+} from "@/components/erp/sales/shared/SalesDraftCancelModal";
 import { QuotationEditModal } from "./QuotationEditModal";
 import { QuotationEmailModal } from "./QuotationEmailModal";
 import { QuotationPrintModal } from "./QuotationPrintModal";
@@ -11,6 +20,8 @@ import type { useQuotationDetail } from "./useQuotationDetail";
 type QuotationDetailState = ReturnType<typeof useQuotationDetail>;
 
 export function QuotationDetailModals({ vm }: { vm: QuotationDetailState }) {
+  const convertDoc = vm.convertTarget.target;
+
   return (
     <>
       <QuotationEditModal
@@ -23,26 +34,68 @@ export function QuotationDetailModals({ vm }: { vm: QuotationDetailState }) {
         onSave={vm.handleUpdateDraft}
       />
 
-      <ErpConfirmModal
+      <SalesDraftCancelModal
+        open={vm.cancelTarget.open}
+        summary={buildQuotationCancelSummary(vm.cancelTarget.target)}
+        submitting={vm.submitting}
+        errorMessage={vm.modalError}
+        onClose={() => {
+          vm.setModalError(null);
+          vm.cancelTarget.close();
+        }}
+        onExited={vm.cancelTarget.clear}
+        onConfirm={vm.handleCancelDraft}
+      />
+
+      <ErpSheetConfirmModal
         open={vm.convertTarget.open}
-        ariaLabel="Convert Quotation to Sales Order"
-        eyebrow="Sales Conversion"
-        eyebrowTone="accent"
-        title="Convert Quotation to Sales Order"
-        confirmLabel="Convert to SO"
-        confirmTone="accent"
+        title="Convert to Sales Order"
+        titleId="convert-quotation-so-title"
+        code={convertDoc?.quotation_number}
+        codeTitle="Quotation number"
+        subtitle="Create a draft Sales Order carrying over all quoted products and pricing."
+        panelClassName="w-full max-w-lg"
+        confirmLabel={vm.submitting ? "Converting..." : "Convert to SO"}
+        confirmIcon={<ArrowRightLeft className="size-3.5" aria-hidden />}
+        confirmVariant="primary"
+        errorTitle="Conversion Blocked"
         errorMessage={vm.modalError}
         submitting={vm.submitting}
         onConfirm={() => void vm.handleConvertToSo()}
         onClose={vm.convertTarget.close}
         onExited={vm.convertTarget.clear}
       >
-        <p className="text-xs text-muted">
-          {vm.convertTarget.target
-            ? `Convert ${vm.convertTarget.target.quotation_number} (${formatIdr(vm.convertTarget.target.total_amount)}) into a draft Sales Order?`
-            : ""}
-        </p>
-      </ErpConfirmModal>
+        {convertDoc ? (
+          <>
+            <section className="pb-5">
+              <ErpSheetSummaryStrip
+                items={[
+                  {
+                    label: "Customer",
+                    value: convertDoc.customer_name?.trim() || "Customer",
+                  },
+                  {
+                    label: "Quoted Total",
+                    value: formatIdr(convertDoc.total_amount),
+                    mono: true,
+                  },
+                ]}
+              />
+            </section>
+
+            <section className="pt-5">
+              <ErpGovernanceNote
+                icon={FileCheck2}
+                tone="accent"
+                title="Sales Order Draft"
+              >
+                The new Sales Order will be created in Draft status with default
+                credit terms so you can review delivery details before confirming.
+              </ErpGovernanceNote>
+            </section>
+          </>
+        ) : null}
+      </ErpSheetConfirmModal>
 
       <QuotationPrintModal
         open={vm.printTarget.open}

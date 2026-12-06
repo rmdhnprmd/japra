@@ -39,16 +39,20 @@ export function QuotationWhatsappModal({
           : "Share Quotation via WhatsApp"
       }
       documentNumber={quotation?.quotation_number ?? ""}
-      subtitle="Include an official signed PDF download link in a WhatsApp message (no paid WhatsApp API required)."
+      title="Share Quotation via WhatsApp"
+      subtitle="Generate a time-limited signed PDF link to share directly via WhatsApp."
       recipientName={quotation?.customer_name ?? "Customer"}
+      recipientLabel="Customer"
+      recipientAvatarUrl={quotation?.customer_avatar_data_url}
       totalAmount={quotation?.total_amount ?? 0}
+      amountLabel="Quotation Value"
       initialPhone={quotation?.customer_phone ?? ""}
       phoneFieldId="sq-wa-phone"
       phoneLabel="Customer WhatsApp Number"
       expiresFieldId="sq-wa-expires"
       messageFieldId="sq-wa-message"
       signedUrlInputId="sq-wa-signed-url"
-      missingPhoneMessage="Enter the customer's WhatsApp number to open wa.me, or click 'Generate & Copy Message'."
+      missingPhoneMessage="Enter the customer's WhatsApp number to open WhatsApp, or use 'Copy Message'."
       messagePlaceholder="Add pricing notes or order confirmation instructions..."
       lastSentAt={quotation?.last_whatsapp_sent_at}
       lastSentTo={quotation?.last_whatsapp_sent_to}

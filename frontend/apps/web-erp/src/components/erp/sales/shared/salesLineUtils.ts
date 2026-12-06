@@ -161,3 +161,30 @@ export function hydrateDraftSalesLines(
     tax_rate: String(line.tax_rate ?? 0.11),
   }));
 }
+
+/**
+ * Compares edited draft line items against the original hydrated sales lines
+ * using normalized values so edit modals can accurately track dirty state.
+ */
+export function areDraftSalesLinesEqual(
+  currentLines: DraftSalesLineState[],
+  originalLines: HydratableSalesLine[],
+): boolean {
+  if (currentLines.length !== originalLines.length) return false;
+
+  return currentLines.every((line, index) => {
+    const orig = originalLines[index];
+    if (!orig) return false;
+    const amounts = computeDraftSalesLineAmounts(line);
+    const origQty = orig.qty ?? orig.ordered_qty ?? 1;
+
+    return (
+      line.product_id === orig.product_id &&
+      line.uom_name.trim() === (orig.uom_name ?? "").trim() &&
+      amounts.qty === origQty &&
+      amounts.unitPrice === (orig.unit_price ?? 0) &&
+      amounts.discount === (orig.discount_amount ?? 0) &&
+      Math.abs(amounts.taxRate - (orig.tax_rate ?? 0.11)) < 1e-6
+    );
+  });
+}

@@ -1,8 +1,10 @@
 "use client";
 
 import type { SalesInvoiceDto } from "@japra/api-contract";
-import { ErpPrintPreviewModal } from "@/components/erp/shared/print/ErpPrintPreviewModal";
-import { formatEnumLabel } from "@/lib/workspace/formatters";
+import {
+  ErpDocumentPrintModal,
+  ErpWatermarkPrintWarning,
+} from "@/components/erp/shared/print/ErpDocumentPrintModal";
 import {
   downloadSalesInvoicePdf,
   fetchSalesInvoicePdfBlob,
@@ -25,44 +27,29 @@ export function SalesInvoicePrintModal({
     invoice?.status === "DRAFT" ||
     invoice?.status === "VOIDED" ||
     invoice?.status === "OVERDUE";
-  const filename = invoice ? `${invoice.invoice_number}.pdf` : "sales-invoice.pdf";
-  const documentKey = invoice
-    ? `inv:${invoice.id}:${invoice.status}:${invoice.total_amount}:${invoice.paid_amount}:${invoice.credited_amount}`
-    : "";
 
   return (
-    <ErpPrintPreviewModal
+    <ErpDocumentPrintModal
       open={open}
-      hasDocument={Boolean(invoice)}
-      documentKey={documentKey}
-      filename={filename}
-      ariaLabel={
-        invoice ? `Print Preview · ${invoice.invoice_number}` : "Print Preview Sales Invoice"
+      document={invoice}
+      documentLabel="Sales Invoice"
+      defaultFilename="sales-invoice.pdf"
+      getDocumentNumber={(doc) => doc.invoice_number}
+      getDocumentKey={(doc) =>
+        `inv:${doc.id}:${doc.status}:${doc.total_amount}:${doc.paid_amount}:${doc.credited_amount}`
       }
-      documentNumber={invoice?.invoice_number ?? ""}
-      title="Print Preview Sales Invoice"
-      subtitle="Exact A4 PDF preview — print directly or download the identical file."
       printButtonLabel="Print / Save A4"
       warningBanner={
         invoice && showWatermarkWarning ? (
-          <p>
-            This invoice is marked{" "}
-            <span className="font-mono font-semibold">{formatEnumLabel(invoice.status)}</span> and
-            prints with a background watermark.
-          </p>
+          <ErpWatermarkPrintWarning
+            documentLabel="invoice"
+            status={invoice.status}
+            suffix="and prints with a background watermark."
+          />
         ) : undefined
       }
-      fetchPdfBlob={(signal) =>
-        invoice
-          ? fetchSalesInvoicePdfBlob(invoice.id, signal)
-          : Promise.resolve({ ok: false, error: "Sales Invoice is unavailable." })
-      }
-      onDownloadPdf={() =>
-        invoice
-          ? downloadSalesInvoicePdf(invoice.id, filename)
-          : Promise.resolve({ ok: false })
-      }
-      downloadFallbackError="Failed to download the Sales Invoice PDF."
+      fetchPdfBlobById={fetchSalesInvoicePdfBlob}
+      downloadPdfById={downloadSalesInvoicePdf}
       onClose={onClose}
       onExited={onExited}
     />

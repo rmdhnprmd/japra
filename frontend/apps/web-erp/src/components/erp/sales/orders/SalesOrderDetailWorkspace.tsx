@@ -1,19 +1,25 @@
 "use client";
 
-import { Pencil, Receipt, Send, Truck } from "lucide-react";
+import { Ban, Pencil, Printer, Receipt, Send, Truck } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { ErpDocumentDetailShell } from "@/components/erp/shared/documents/ErpDocumentDetailShell";
+import { formatSalesDocumentSubtitle } from "@/components/erp/sales/shared/SalesCustomerPartyMeta";
 import { ErpDocumentTraceWidget } from "@/components/erp/shared/documents/ErpDocumentTraceWidget";
+import { ErpSplitFormCanvas } from "@/components/erp/shared/documents/ErpSplitCreateShell";
+import { ErpSplitDetailShell } from "@/components/erp/shared/documents/ErpSplitDetailShell";
 import { ErpButton, ErpLinkButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { ErpRowActionMenu, type ErpRowActionItem } from "@/components/erp/shared/ui/ErpRowActionMenu";
 import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
 import { formatEnumLabel } from "@/lib/workspace/formatters";
 import {
-  buildSalesOrderMetaItems,
-  SalesOrderDetailLinesCard,
+  SalesOrderDetailLinesSection,
+  SalesOrderDetailOverviewSection,
   SalesOrderDetailSidebar,
 } from "./SalesOrderDetailContent";
 import { SalesOrderDetailModals } from "./SalesOrderDetailModals";
+import {
+  resolveSalesOrderBadgeTone,
+  resolveSalesOrderPrintLabel,
+} from "./salesOrderUtils";
 import { useSalesOrderDetail } from "./useSalesOrderDetail";
 
 export function SalesOrderDetailWorkspace({ soId }: { soId: string }) {
@@ -31,17 +37,37 @@ export function SalesOrderDetailWorkspace({ soId }: { soId: string }) {
 
   const overflowActions: ErpRowActionItem[] = [];
   if (order) {
+    overflowActions.push({
+      id: "print",
+      label: resolveSalesOrderPrintLabel(order.status),
+      icon: Printer,
+      disabled: vm.submitting,
+      onSelect: () => vm.printTarget.openWith(order),
+    });
     if (vm.canMutateOrder && order.status === "DRAFT") {
-      overflowActions.push({
-        id: "edit",
-        label: "Edit Draft",
-        icon: Pencil,
-        disabled: vm.submitting,
-        onSelect: () => {
-          vm.setModalError(null);
-          vm.editTarget.openWith(order);
+      overflowActions.push(
+        {
+          id: "edit",
+          label: "Edit Draft",
+          icon: Pencil,
+          disabled: vm.submitting,
+          onSelect: () => {
+            vm.setModalError(null);
+            vm.editTarget.openWith(order);
+          },
         },
-      });
+        {
+          id: "cancel",
+          label: "Cancel Draft",
+          icon: Ban,
+          tone: "danger",
+          disabled: vm.submitting,
+          onSelect: () => {
+            vm.setModalError(null);
+            vm.cancelTarget.openWith(order);
+          },
+        },
+      );
     }
     if (vm.canDispatch && vm.isDispatchable && !showDispatchPrimary) {
       overflowActions.push({
@@ -55,25 +81,22 @@ export function SalesOrderDetailWorkspace({ soId }: { soId: string }) {
 
   return (
     <>
-      <ErpDocumentDetailShell
+      <ErpSplitDetailShell
         backHref="/sales/orders"
         backLabel="Back to Sales Orders"
         icon="sales"
         title={order ? order.so_number : "Sales Order Details"}
         statusBadge={
           order ? (
-            <ErpStatusBadge tone={order.status === "CANCELLED" ? "danger" : "neutral"}>
+            <ErpStatusBadge tone={resolveSalesOrderBadgeTone(order.status)}>
               {formatEnumLabel(order.status)}
             </ErpStatusBadge>
           ) : undefined
         }
-        subtitle={
-          order
-            ? `${order.customer_name ?? "Customer"}${order.branch_name ? ` · ${order.branch_name}` : ""}`
-            : undefined
-        }
+        subtitle={order ? formatSalesDocumentSubtitle(order) : undefined}
         loading={vm.loading}
         notFound={vm.notFound}
+        notFoundMessage="The requested Sales Order could not be found or is outside your current branch scope."
         notice={feedback.notice}
         errorMessage={feedback.errorMessage}
         blockPayload={feedback.blockPayload}
@@ -134,9 +157,20 @@ export function SalesOrderDetailWorkspace({ soId }: { soId: string }) {
             </>
           ) : null
         }
-        traceSlot={order?.trace ? <ErpDocumentTraceWidget trace={order.trace} /> : null}
-        metadataItems={buildSalesOrderMetaItems(order)}
-        sidebar={
+        topBand={
+          order?.trace ? (
+            <ErpDocumentTraceWidget trace={order.trace} variant="sheet" />
+          ) : null
+        }
+        mainCanvas={
+          order ? (
+            <ErpSplitFormCanvas>
+              <SalesOrderDetailOverviewSection order={order} />
+              <SalesOrderDetailLinesSection order={order} />
+            </ErpSplitFormCanvas>
+          ) : null
+        }
+        dossierRail={
           order ? (
             <SalesOrderDetailSidebar
               order={order}
@@ -145,9 +179,7 @@ export function SalesOrderDetailWorkspace({ soId }: { soId: string }) {
             />
           ) : null
         }
-      >
-        {order ? <SalesOrderDetailLinesCard order={order} /> : null}
-      </ErpDocumentDetailShell>
+      />
 
       <SalesOrderDetailModals vm={vm} />
     </>

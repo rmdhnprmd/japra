@@ -6,6 +6,10 @@ import { QuotationEmailModal } from "@/components/erp/sales/quotations/Quotation
 import { QuotationPrintModal } from "@/components/erp/sales/quotations/QuotationPrintModal";
 import { QuotationWhatsappModal } from "@/components/erp/sales/quotations/QuotationWhatsappModal";
 import { QuotationsList } from "@/components/erp/sales/quotations/QuotationsList";
+import {
+  buildQuotationCancelSummary,
+  SalesDraftCancelModal,
+} from "@/components/erp/sales/shared/SalesDraftCancelModal";
 import { SalesSubNav } from "@/components/erp/sales/SalesSubNav";
 import {
   useQuotationsWorkspace,
@@ -26,16 +30,17 @@ function QuotationsWorkspaceContent() {
       search={{
         id: "quotation-search",
         name: "quotation_search",
-        ariaLabel: "Filter sales quotations by quotation number, customer, branch, or SKU",
+        ariaLabel: "Filter sales quotations by quotation number, customer, PIC, location, branch, creator, or SKU",
         value: filter.search,
         onChange: filter.setSearch,
-        placeholder: "Filter SQ / customer / SKU...",
+        placeholder: "Filter SQ / customer / PIC / SKU...",
       }}
       createAction={{
         href: "/sales/quotations/create",
-        label: "Create Quotation",
+        label: "Quotation",
         visible: ws.canMutate,
       }}
+      actionsPlacement="sheet"
       subNav={<SalesSubNav />}
       tabs={{
         ariaLabel: "Filter Sales Quotations by status",
@@ -47,6 +52,12 @@ function QuotationsWorkspaceContent() {
       redirectBanner={ws.redirectBanner}
       loading={ws.loading}
       loadingMessage="Loading quotations..."
+      pagination={{
+        pagination: filter.paginationMeta,
+        onPageChange: filter.setPage,
+        onPerPageChange: filter.setPerPage,
+        disabled: ws.loading || ws.submitting,
+      }}
       overlays={
         <>
           <QuotationEditModal
@@ -60,6 +71,19 @@ function QuotationsWorkspaceContent() {
             }}
             onExited={ws.editTarget.clear}
             onSave={ws.handleUpdateDraft}
+          />
+
+          <SalesDraftCancelModal
+            open={ws.cancelTarget.open}
+            summary={buildQuotationCancelSummary(ws.cancelTarget.target)}
+            submitting={ws.submitting}
+            errorMessage={ws.modalError}
+            onClose={() => {
+              ws.setModalError(null);
+              ws.cancelTarget.close();
+            }}
+            onExited={ws.cancelTarget.clear}
+            onConfirm={ws.handleCancelDraft}
           />
 
           <QuotationPrintModal
@@ -100,13 +124,22 @@ function QuotationsWorkspaceContent() {
       }
     >
       <QuotationsList
-        quotations={filter.filteredItems}
+        quotations={ws.quotations}
         isFiltered={filter.isFiltered}
+        sort={{
+          sortKey: filter.sortKey,
+          sortDir: filter.sortDir,
+          onToggleSort: filter.toggleSort,
+        }}
         canMutate={ws.canMutate}
         submitting={ws.submitting}
         onEditQuotation={(sq) => {
           ws.setModalError(null);
           ws.editTarget.openWith(sq);
+        }}
+        onCancelQuotation={(sq) => {
+          ws.setModalError(null);
+          ws.cancelTarget.openWith(sq);
         }}
         onPrintQuotation={(sq) => ws.printTarget.openWith(sq)}
         onWhatsappQuotation={(sq) => {

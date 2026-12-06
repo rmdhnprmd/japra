@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Services\Sales;
 
+use App\Models\Customer;
 use App\Models\Product;
 use App\Models\ProductUom;
+use App\Models\User;
+use App\Services\Rbac\PermissionCatalog;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -79,5 +82,57 @@ final class SalesDocumentSupportService
             'total' => $total,
         ];
     }
-}
 
+    /**
+     * Serializes consistent B2B customer identity fields for Sales document endpoints.
+     *
+     * @return array<string, mixed>
+     */
+    public static function serializeCustomerParty(
+        ?Customer $customer,
+        bool $includeCode = true,
+        bool $includeContact = false,
+    ): array {
+        $payload = [];
+        if ($includeCode) {
+            $payload['customer_code'] = $customer?->code;
+        }
+
+        $payload['customer_name'] = $customer?->name;
+        $payload['customer_pic_name'] = $customer?->pic_name;
+        $payload['customer_location_name'] = $customer?->location_name;
+        $payload['customer_avatar_data_url'] = $customer?->avatar_data_url;
+
+        if ($includeContact) {
+            $payload['customer_email'] = $customer?->contact_email;
+            $payload['customer_phone'] = $customer?->phone_number;
+            $payload['customer_address'] = $customer?->address;
+            $payload['customer_npwp'] = $customer?->tax_id_npwp;
+        }
+
+        return $payload;
+    }
+
+    /**
+     * Serializes consistent document creator identity fields for Sales document endpoints.
+     *
+     * @return array<string, mixed>
+     */
+    public static function serializeCreatorParty(
+        ?string $createdById,
+        ?User $creator,
+        bool $includeRoleLabel = false,
+    ): array {
+        $payload = [
+            'created_by' => $createdById,
+            'created_by_name' => $creator?->full_name,
+            'created_by_avatar_data_url' => $creator?->avatar_data_url,
+        ];
+
+        if ($includeRoleLabel) {
+            $payload['created_by_role_label'] = PermissionCatalog::primaryShortRoleLabelForUser($creator);
+        }
+
+        return $payload;
+    }
+}

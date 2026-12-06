@@ -3,6 +3,9 @@ import type { CustomerDto } from "@japra/api-contract";
 export interface CustomerFormValues {
   code: string;
   name: string;
+  picName: string;
+  locationName: string;
+  avatarDataUrl: string | null;
   email: string;
   phone: string;
   npwp: string;
@@ -14,6 +17,9 @@ export interface CustomerFormValues {
 export const INITIAL_CUSTOMER_FORM_VALUES: CustomerFormValues = {
   code: "",
   name: "",
+  picName: "",
+  locationName: "",
+  avatarDataUrl: null,
   email: "",
   phone: "",
   npwp: "",
@@ -36,6 +42,17 @@ export function parseCreditLimit(raw: string): number {
   return Math.max(0, parsed);
 }
 
+export function hasRequiredCustomerProfileFields(
+  values: CustomerFormValues,
+): boolean {
+  return Boolean(
+    values.name.trim() &&
+      values.picName.trim() &&
+      values.email.trim() &&
+      values.phone.trim(),
+  );
+}
+
 export function buildCreateCustomerPayload(
   values: CustomerFormValues,
   branchId?: string,
@@ -44,8 +61,11 @@ export function buildCreateCustomerPayload(
     branch_id: branchId || undefined,
     code: values.code.trim(),
     name: values.name.trim(),
-    contact_email: values.email.trim() || null,
-    phone_number: values.phone.trim() || null,
+    pic_name: values.picName.trim(),
+    location_name: values.locationName.trim() || null,
+    avatar_data_url: values.avatarDataUrl,
+    contact_email: values.email.trim(),
+    phone_number: values.phone.trim(),
     tax_id_npwp: values.npwp.trim() || null,
     payment_terms_days: parsePaymentTermsDays(values.termsDays),
     credit_limit: parseCreditLimit(values.creditLimit),
@@ -57,6 +77,9 @@ export function customerToFormValues(customer: CustomerDto): CustomerFormValues 
   return {
     code: customer.code,
     name: customer.name,
+    picName: customer.pic_name ?? "",
+    locationName: customer.location_name ?? "",
+    avatarDataUrl: customer.avatar_data_url ?? null,
     email: customer.contact_email ?? "",
     phone: customer.phone_number ?? "",
     npwp: customer.tax_id_npwp ?? "",
@@ -69,8 +92,11 @@ export function customerToFormValues(customer: CustomerDto): CustomerFormValues 
 export function buildUpdateCustomerProfilePayload(values: CustomerFormValues) {
   return {
     name: values.name.trim(),
-    contact_email: values.email.trim() || null,
-    phone_number: values.phone.trim() || null,
+    pic_name: values.picName.trim(),
+    location_name: values.locationName.trim() || null,
+    avatar_data_url: values.avatarDataUrl,
+    contact_email: values.email.trim(),
+    phone_number: values.phone.trim(),
     tax_id_npwp: values.npwp.trim() || null,
     payment_terms_days: parsePaymentTermsDays(values.termsDays),
     address: values.address.trim() || null,

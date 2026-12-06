@@ -1,5 +1,7 @@
 import type {
+  CustomerDetailDto,
   CustomerDto,
+  PaginationMetaDto,
   SalesOrderDetailDto,
   SalesOrderDto,
   SalesQuotationDetailDto,
@@ -8,6 +10,7 @@ import type {
 import { apiRequest, type ApiResponse } from "@/lib/apiClient";
 import {
   buildQueryString,
+  deleteJson,
   downloadPdfBlobFile,
   fetchPdfBlob,
   patchJson,
@@ -15,19 +18,65 @@ import {
   type PdfBlobResult,
 } from "./helpers";
 
+export interface PaginatedListResponse<T> {
+  data: T[];
+  pagination?: PaginationMetaDto;
+  status_counts?: Record<string, number>;
+}
+
+export interface FetchCustomersParams {
+  q?: string;
+  page?: number;
+  per_page?: number;
+  sort?: string | null;
+  dir?: "asc" | "desc";
+}
+
 export function fetchCustomers(
-  q?: string,
-): Promise<ApiResponse<{ data: CustomerDto[] }>> {
-  const qs = buildQueryString({ q: q?.trim() || undefined });
-  return apiRequest<{ data: CustomerDto[] }>(`/api/sales/customers${qs}`, {
-    method: "GET",
+  params?: string | FetchCustomersParams,
+): Promise<ApiResponse<PaginatedListResponse<CustomerDto>>> {
+  const resolved: FetchCustomersParams =
+    typeof params === "string" ? { q: params } : (params ?? {});
+  const qs = buildQueryString({
+    q: resolved.q?.trim() || undefined,
+    page: resolved.page,
+    per_page: resolved.per_page,
+    sort: resolved.sort || undefined,
+    dir: resolved.sort ? resolved.dir : undefined,
   });
+  return apiRequest<PaginatedListResponse<CustomerDto>>(
+    `/api/sales/customers${qs}`,
+    {
+      method: "GET",
+    },
+  );
+}
+
+export function fetchCustomerLocationNames(): Promise<
+  ApiResponse<{ data: string[] }>
+> {
+  return apiRequest<{ data: string[] }>(
+    "/api/sales/customers/location-names",
+    { method: "GET" },
+  );
+}
+
+export function fetchCustomerDetail(
+  customerId: string,
+): Promise<ApiResponse<{ data: CustomerDetailDto }>> {
+  return apiRequest<{ data: CustomerDetailDto }>(
+    `/api/sales/customers/${customerId}`,
+    { method: "GET" },
+  );
 }
 
 export function createCustomer(payload: {
   branch_id?: string;
   code: string;
   name: string;
+  pic_name?: string | null;
+  location_name?: string | null;
+  avatar_data_url?: string | null;
   contact_email?: string | null;
   phone_number?: string | null;
   tax_id_npwp?: string | null;
@@ -51,11 +100,43 @@ export function updateCustomer(
   return patchJson(`/api/sales/customers/${customerId}`, payload);
 }
 
-export function fetchSalesQuotations(
-  branchId?: string | null,
-): Promise<ApiResponse<{ data: SalesQuotationDto[] }>> {
+export function deleteCustomer(
+  customerId: string,
+  branchId?: string,
+): Promise<ApiResponse<{ status: string; customer_id: string }>> {
   const qs = buildQueryString({ branch_id: branchId });
-  return apiRequest<{ data: SalesQuotationDto[] }>(
+  return deleteJson<{ status: string; customer_id: string }>(
+    `/api/sales/customers/${customerId}${qs}`,
+  );
+}
+
+export interface FetchSalesQuotationsParams {
+  branch_id?: string | null;
+  status?: string | null;
+  q?: string;
+  page?: number;
+  per_page?: number;
+  sort?: string | null;
+  dir?: "asc" | "desc";
+}
+
+export function fetchSalesQuotations(
+  params?: string | null | FetchSalesQuotationsParams,
+): Promise<ApiResponse<PaginatedListResponse<SalesQuotationDto>>> {
+  const resolved: FetchSalesQuotationsParams =
+    typeof params === "string" || params === null || params === undefined
+      ? { branch_id: params }
+      : params;
+  const qs = buildQueryString({
+    branch_id: resolved.branch_id,
+    status: resolved.status && resolved.status !== "ALL" ? resolved.status : undefined,
+    q: resolved.q?.trim() || undefined,
+    page: resolved.page,
+    per_page: resolved.per_page,
+    sort: resolved.sort || undefined,
+    dir: resolved.sort ? resolved.dir : undefined,
+  });
+  return apiRequest<PaginatedListResponse<SalesQuotationDto>>(
     `/api/sales/quotations${qs}`,
     { method: "GET" },
   );
@@ -109,6 +190,15 @@ export function convertQuotationToSalesOrder(
   return postJson<{ quotation: SalesQuotationDto; sales_order: SalesOrderDto }>(
     `/api/sales/quotations/${quotationId}/convert`,
     payload ?? {},
+  );
+}
+
+export function cancelSalesQuotation(
+  quotationId: string,
+): Promise<ApiResponse<{ data: SalesQuotationDto }>> {
+  return postJson<{ data: SalesQuotationDto }>(
+    `/api/sales/quotations/${quotationId}/cancel`,
+    {},
   );
 }
 
@@ -180,16 +270,29 @@ export function fetchSalesOrders(
     branch_id?: string | null;
     status?: string | null;
     deliverable_only?: boolean;
+    q?: string;
+    page?: number;
+    per_page?: number;
+    sort?: string | null;
+    dir?: "asc" | "desc";
   } = {},
-): Promise<ApiResponse<{ data: SalesOrderDto[] }>> {
+): Promise<ApiResponse<PaginatedListResponse<SalesOrderDto>>> {
   const qs = buildQueryString({
     branch_id: params.branch_id,
-    status: params.status,
+    status: params.status && params.status !== "ALL" ? params.status : undefined,
     deliverable_only: params.deliverable_only ? "1" : undefined,
+    q: params.q?.trim() || undefined,
+    page: params.page,
+    per_page: params.per_page,
+    sort: params.sort || undefined,
+    dir: params.sort ? params.dir : undefined,
   });
-  return apiRequest<{ data: SalesOrderDto[] }>(`/api/sales/orders${qs}`, {
-    method: "GET",
-  });
+  return apiRequest<PaginatedListResponse<SalesOrderDto>>(
+    `/api/sales/orders${qs}`,
+    {
+      method: "GET",
+    },
+  );
 }
 
 export function fetchSalesOrderDetail(
@@ -238,6 +341,34 @@ export function submitSalesOrder(
   return postJson<{ data: SalesOrderDto; approval_item_id: string | null }>(
     `/api/sales/orders/${soId}/submit`,
     payload ?? {},
+  );
+}
+
+export function cancelSalesOrder(
+  soId: string,
+): Promise<ApiResponse<{ data: SalesOrderDto }>> {
+  return postJson<{ data: SalesOrderDto }>(`/api/sales/orders/${soId}/cancel`, {});
+}
+
+export function fetchSalesOrderPdfBlob(
+  soId: string,
+  signal?: AbortSignal,
+): Promise<PdfBlobResult> {
+  return fetchPdfBlob(
+    `/api/sales/orders/${soId}/pdf`,
+    "Failed to load Sales Order PDF.",
+    signal,
+  );
+}
+
+export async function downloadSalesOrderPdf(
+  soId: string,
+  filename: string,
+): Promise<{ ok: boolean; error?: string }> {
+  return downloadPdfBlobFile(
+    `/api/sales/orders/${soId}/pdf`,
+    filename,
+    "Failed to download Sales Order PDF.",
   );
 }
 

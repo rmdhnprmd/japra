@@ -7,11 +7,15 @@ namespace App\Http\Controllers\Sales;
 use App\Actions\Sales\ManageCreditNoteAction;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Sales\StoreCreditNoteRequest;
+use App\Http\Requests\Sales\UpdateCreditNoteRequest;
 use App\Models\Branch;
 use App\Models\CreditNote;
+use App\Models\Customer;
 use App\Services\Rbac\BranchRoleDirectoryService;
 use App\Services\Rbac\OperationalAccessGuard;
 use App\Services\Sales\CreditNotePdfGenerator;
+use App\Services\Sales\SalesDocumentListSupport;
+use App\Services\Sales\SalesDocumentSupportService;
 use App\Services\Sales\SalesDocumentTraceService;
 use App\Services\Shared\Documents\DocumentAuditTimelineLoader;
 use Illuminate\Http\JsonResponse;
@@ -28,6 +32,7 @@ final class CreditNoteController extends Controller
         private readonly CreditNotePdfGenerator $pdfGenerator,
         private readonly SalesDocumentTraceService $traceService,
         private readonly DocumentAuditTimelineLoader $auditTimelineLoader,
+        private readonly SalesDocumentListSupport $listSupport,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -47,24 +52,58 @@ final class CreditNoteController extends Controller
         }
 
         $branch = $auth['branch'];
-        $notes = CreditNote::query()
-            ->with(['branch:id,code,name', 'salesInvoice.customer', 'creator:id,full_name', 'approver:id,full_name', 'returnReceiver:id,full_name', 'poster:id,full_name', 'lines.product:id,sku,name'])
-            ->where('tenant_id', $tenant->id)
-            ->when($branch instanceof Branch, static fn ($q) => $q->where('branch_id', $branch->id))
-            ->orderByDesc('created_at')
-            ->limit(150)
-            ->get();
+        $params = $this->listSupport->extractListParams($request);
 
-        return response()->json([
-            'data' => $notes->map(fn (CreditNote $cn): array => $this->serializeCreditNote($cn))->values()->all(),
-        ]);
+        $baseQuery = CreditNote::query()
+            ->where('tenant_id', $tenant->id)
+            ->when($branch instanceof Branch, static fn ($query) => $query->where('branch_id', $branch->id))
+            ->when($params['q'] !== '', function ($query) use ($params): void {
+                $q = $params['q'];
+                $like = '%'.$q.'%';
+                $query->where(function ($sub) use ($like, $q): void {
+                    $sub->where('cn_number', 'ilike', $like)
+                        ->orWhere('reason', 'ilike', $like)
+                        ->orWhereHas('salesInvoice', static fn ($iq) => $iq->where('invoice_number', 'ilike', $like)
+                            ->orWhereHas('customer', static fn ($cq) => $cq->matchingSearch($q)));
+                    $this->listSupport->orCommonRelationSearch($sub, $q, searchCustomer: false);
+                });
+            });
+
+        $query = (clone $baseQuery)
+            ->with($this->creditNoteRelations())
+            ->when($params['status'] !== null, static fn ($query) => $query->where('status', $params['status']));
+
+        $this->listSupport->applySort(
+            query: $query,
+            table: 'credit_notes',
+            numberColumn: 'cn_number',
+            sortKey: $params['sort_key'],
+            sortDir: $params['sort_dir'],
+            nullableDateColumns: ['return' => 'return_received_at'],
+            customerSort: static function ($qBuilder, string $dir): void {
+                $qBuilder->orderBy(
+                    Customer::select('customers.name')
+                        ->join('sales_invoices', 'sales_invoices.customer_id', '=', 'customers.id')
+                        ->whereColumn('sales_invoices.id', 'credit_notes.sales_invoice_id')
+                        ->limit(1),
+                    $dir,
+                );
+            },
+        );
+
+        return $this->listSupport->respondList(
+            request: $request,
+            baseQuery: $baseQuery,
+            query: $query,
+            serializer: fn (CreditNote $cn): array => $this->serializeCreditNote($cn),
+        );
     }
 
     public function show(Request $request, string $cnId): JsonResponse
     {
         [$actor, $tenant] = $this->resolveTenant($request);
         $cn = CreditNote::query()
-            ->with(['branch:id,code,name', 'salesInvoice.customer', 'creator:id,full_name', 'approver:id,full_name', 'returnReceiver:id,full_name', 'poster:id,full_name', 'lines.product:id,sku,name'])
+            ->with($this->creditNoteRelations())
             ->where('tenant_id', $tenant->id)
             ->find($cnId);
 
@@ -96,23 +135,44 @@ final class CreditNoteController extends Controller
         return response()->json(['data' => $payload]);
     }
 
+    /**
+     * @return list<string>
+     */
+    private function creditNoteRelations(): array
+    {
+        return [
+            'branch:id,code,name',
+            'salesInvoice.customer',
+            'creator:id,full_name,avatar_data_url',
+            'approver:id,full_name',
+            'returnReceiver:id,full_name',
+            'poster:id,full_name',
+            'lines.product:id,sku,name',
+        ];
+    }
+
     /** @return array<string, mixed> */
     private function serializeCreditNote(CreditNote $cn): array
     {
         return [
             'id' => $cn->id,
             'branch_id' => $cn->branch_id,
+            'branch_code' => $cn->branch?->code,
             'branch_name' => $cn->branch?->name,
             'sales_invoice_id' => $cn->sales_invoice_id,
             'invoice_number' => $cn->salesInvoice?->invoice_number,
-            'customer_name' => $cn->salesInvoice?->customer?->name,
+            'customer_id' => $cn->salesInvoice?->customer_id,
+            ...SalesDocumentSupportService::serializeCustomerParty(
+                $cn->salesInvoice?->customer,
+                includeCode: true,
+                includeContact: true,
+            ),
             'cn_number' => $cn->cn_number,
             'status' => $cn->status,
             'total_amount' => (float) $cn->total_amount,
             'reason' => $cn->reason,
             'notes' => $cn->notes,
-            'created_by' => $cn->created_by,
-            'created_by_name' => $cn->creator?->full_name,
+            ...SalesDocumentSupportService::serializeCreatorParty($cn->created_by, $cn->creator),
             'approved_by_name' => $cn->approver?->full_name,
             'return_received_by_name' => $cn->returnReceiver?->full_name,
             'return_received_at' => $cn->return_received_at?->toIso8601String(),
@@ -192,6 +252,35 @@ final class CreditNoteController extends Controller
         return response()->json(['data' => $result['credit_note']], Response::HTTP_CREATED);
     }
 
+    public function update(UpdateCreditNoteRequest $request, string $cnId): JsonResponse
+    {
+        [$actor, $tenant] = $this->resolveTenant($request);
+        $cn = CreditNote::query()->where('tenant_id', $tenant->id)->find($cnId);
+        if (! $cn instanceof CreditNote) {
+            return response()->json(['error' => 'CN_NOT_FOUND', 'message' => 'Credit Note not found.'], Response::HTTP_NOT_FOUND);
+        }
+
+        $auth = $this->accessGuard->authorize(
+            tenant: $tenant,
+            actor: $actor,
+            requiredPermissions: ['sales.create_order'],
+            requestedBranchId: $cn->branch_id,
+            isMutation: true,
+            requireBranch: true,
+        );
+
+        if (! $auth['ok']) {
+            return $this->respondFailure($auth, $request, $actor, 'credit_note', $cn->id);
+        }
+
+        $result = $this->manageCn->update($tenant, $actor, $cn, $request->validated(), $request->ip());
+        if (! $result['ok']) {
+            return $this->respondFailure($result, $request, $actor, 'credit_note', $cn->id);
+        }
+
+        return response()->json(['data' => $this->serializeCreditNote($result['credit_note'])]);
+    }
+
     public function submit(Request $request, string $cnId): JsonResponse
     {
         [$actor, $tenant] = $this->resolveTenant($request);
@@ -224,6 +313,35 @@ final class CreditNoteController extends Controller
             'data' => $result['credit_note'],
             'approval_item_id' => $result['approval_item_id'],
         ]);
+    }
+
+    public function cancel(Request $request, string $cnId): JsonResponse
+    {
+        [$actor, $tenant] = $this->resolveTenant($request);
+        $cn = CreditNote::query()->where('tenant_id', $tenant->id)->find($cnId);
+        if (! $cn instanceof CreditNote) {
+            return response()->json(['error' => 'CN_NOT_FOUND', 'message' => 'Credit Note not found.'], Response::HTTP_NOT_FOUND);
+        }
+
+        $auth = $this->accessGuard->authorize(
+            tenant: $tenant,
+            actor: $actor,
+            requiredPermissions: ['sales.create_order'],
+            requestedBranchId: $cn->branch_id,
+            isMutation: true,
+            requireBranch: true,
+        );
+
+        if (! $auth['ok']) {
+            return $this->respondFailure($auth, $request, $actor, 'credit_note', $cn->id);
+        }
+
+        $result = $this->manageCn->cancel($tenant, $actor, $cn, $request->ip());
+        if (! $result['ok']) {
+            return $this->respondFailure($result, $request, $actor, 'credit_note', $cn->id);
+        }
+
+        return response()->json(['data' => $this->serializeCreditNote($result['credit_note'])]);
     }
 
     public function postReversal(Request $request, string $cnId): JsonResponse

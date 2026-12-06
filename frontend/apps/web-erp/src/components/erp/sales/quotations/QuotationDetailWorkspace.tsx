@@ -2,6 +2,7 @@
 
 import {
   ArrowRightLeft,
+  Ban,
   CheckCircle2,
   FileText,
   Mail,
@@ -10,16 +11,19 @@ import {
   Printer,
   Send,
 } from "lucide-react";
-import { ErpDocumentDetailShell } from "@/components/erp/shared/documents/ErpDocumentDetailShell";
+import { formatSalesDocumentSubtitle } from "@/components/erp/sales/shared/SalesCustomerPartyMeta";
 import { ErpDocumentTraceWidget } from "@/components/erp/shared/documents/ErpDocumentTraceWidget";
+import { ErpSplitFormCanvas } from "@/components/erp/shared/documents/ErpSplitCreateShell";
+import { ErpSplitDetailShell } from "@/components/erp/shared/documents/ErpSplitDetailShell";
 import { ErpButton, ErpLinkButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { ErpRowActionMenu, type ErpRowActionItem } from "@/components/erp/shared/ui/ErpRowActionMenu";
 import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
 import { formatEnumLabel } from "@/lib/workspace/formatters";
 import {
-  buildQuotationMetaItems,
-  QuotationDetailLinesCard,
+  QuotationDetailLinesSection,
+  QuotationDetailOverviewSection,
   QuotationDetailSidebar,
+  resolveQuotationStatusTone,
 } from "./QuotationDetailContent";
 import { QuotationDetailModals } from "./QuotationDetailModals";
 import { useQuotationDetail } from "./useQuotationDetail";
@@ -85,6 +89,17 @@ export function QuotationDetailWorkspace({ quotationId }: { quotationId: string 
             disabled: vm.submitting,
             onSelect: () => void vm.handleUpdateStatus("SENT"),
           },
+          {
+            id: "cancel",
+            label: "Cancel Draft",
+            icon: Ban,
+            tone: "danger",
+            disabled: vm.submitting,
+            onSelect: () => {
+              vm.setModalError(null);
+              vm.cancelTarget.openWith(quotation);
+            },
+          },
         );
       }
       if (quotation.status === "SENT") {
@@ -101,25 +116,22 @@ export function QuotationDetailWorkspace({ quotationId }: { quotationId: string 
 
   return (
     <>
-      <ErpDocumentDetailShell
+      <ErpSplitDetailShell
         backHref="/sales/quotations"
         backLabel="Back to Quotations"
         icon="sales"
         title={quotation ? quotation.quotation_number : "Sales Quotation Details"}
         statusBadge={
           quotation ? (
-            <ErpStatusBadge tone={quotation.status === "REJECTED" ? "danger" : "neutral"}>
+            <ErpStatusBadge tone={resolveQuotationStatusTone(quotation.status)}>
               {formatEnumLabel(quotation.status)}
             </ErpStatusBadge>
           ) : undefined
         }
-        subtitle={
-          quotation
-            ? `${quotation.customer_name ?? "Customer"}${quotation.branch_name ? ` · ${quotation.branch_name}` : ""}`
-            : undefined
-        }
+        subtitle={quotation ? formatSalesDocumentSubtitle(quotation) : undefined}
         loading={vm.loading}
         notFound={vm.notFound}
+        notFoundMessage="The requested Sales Quotation could not be found or is outside your current branch scope."
         notice={feedback.notice}
         errorMessage={feedback.errorMessage}
         blockPayload={feedback.blockPayload}
@@ -166,9 +178,20 @@ export function QuotationDetailWorkspace({ quotationId }: { quotationId: string 
             </>
           ) : null
         }
-        traceSlot={quotation?.trace ? <ErpDocumentTraceWidget trace={quotation.trace} /> : null}
-        metadataItems={buildQuotationMetaItems(quotation)}
-        sidebar={
+        topBand={
+          quotation?.trace ? (
+            <ErpDocumentTraceWidget trace={quotation.trace} variant="sheet" />
+          ) : null
+        }
+        mainCanvas={
+          quotation ? (
+            <ErpSplitFormCanvas>
+              <QuotationDetailOverviewSection quotation={quotation} />
+              <QuotationDetailLinesSection quotation={quotation} />
+            </ErpSplitFormCanvas>
+          ) : null
+        }
+        dossierRail={
           quotation ? (
             <QuotationDetailSidebar
               quotation={quotation}
@@ -178,9 +201,7 @@ export function QuotationDetailWorkspace({ quotationId }: { quotationId: string 
             />
           ) : null
         }
-      >
-        {quotation ? <QuotationDetailLinesCard quotation={quotation} /> : null}
-      </ErpDocumentDetailShell>
+      />
 
       <QuotationDetailModals vm={vm} />
     </>

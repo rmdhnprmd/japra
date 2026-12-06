@@ -35,7 +35,11 @@ class SalesOrder extends Model
         'notes',
         'idempotency_key',
         'created_by',
+        'creator_signature',
+        'creator_signed_at',
         'approved_by',
+        'approver_signature',
+        'approved_at',
         'submitted_at',
         'confirmed_at',
         'is_sample_data',
@@ -51,6 +55,8 @@ class SalesOrder extends Model
     {
         return [
             'has_special_discount' => 'boolean',
+            'creator_signed_at' => 'datetime',
+            'approved_at' => 'datetime',
             'submitted_at' => 'datetime',
             'confirmed_at' => 'datetime',
             'is_sample_data' => 'boolean',
@@ -64,7 +70,7 @@ class SalesOrder extends Model
 
     public function customer(): BelongsTo
     {
-        return $this->belongsTo(Customer::class, 'customer_id');
+        return $this->belongsTo(Customer::class, 'customer_id')->withTrashed();
     }
 
     public function creator(): BelongsTo

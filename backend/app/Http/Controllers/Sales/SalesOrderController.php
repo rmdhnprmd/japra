@@ -11,11 +11,20 @@ use App\Http\Requests\Sales\SubmitSalesOrderRequest;
 use App\Http\Requests\Sales\UpdateSalesOrderRequest;
 use App\Models\Branch;
 use App\Models\SalesOrder;
+use App\Models\Tenant;
+use App\Services\Pdf\A4PdfHelper;
+use App\Services\Rbac\DigitalSignaturePolicy;
 use App\Services\Rbac\OperationalAccessGuard;
+use App\Services\Rbac\PermissionCatalog;
+use App\Services\Sales\SalesDocumentListSupport;
+use App\Services\Sales\SalesDocumentSupportService;
 use App\Services\Sales\SalesDocumentTraceService;
+use App\Services\Sales\SalesOrderPdfGenerator;
 use App\Services\Shared\Documents\DocumentAuditTimelineLoader;
+use App\Services\Workspace\BrandIdentityResolver;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
 use Symfony\Component\HttpFoundation\Response;
 
 final class SalesOrderController extends Controller
@@ -23,8 +32,11 @@ final class SalesOrderController extends Controller
     public function __construct(
         private readonly OperationalAccessGuard $accessGuard,
         private readonly ManageSalesOrderAction $manageSo,
+        private readonly BrandIdentityResolver $brandResolver,
+        private readonly SalesOrderPdfGenerator $pdfGenerator,
         private readonly SalesDocumentTraceService $traceService,
         private readonly DocumentAuditTimelineLoader $auditTimelineLoader,
+        private readonly SalesDocumentListSupport $listSupport,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -44,29 +56,48 @@ final class SalesOrderController extends Controller
         }
 
         $branch = $auth['branch'];
-        $statusFilter = $request->query('status') ? strtoupper((string) $request->query('status')) : null;
         $deliverableOnly = filter_var($request->query('deliverable_only', false), FILTER_VALIDATE_BOOLEAN);
+        $params = $this->listSupport->extractListParams($request);
 
-        $orders = SalesOrder::query()
-            ->with(['branch:id,code,name', 'customer:id,code,name,credit_limit', 'creator:id,full_name', 'approver:id,full_name', 'salesQuotation:id,quotation_number', 'lines.product:id,sku,name,base_uom'])
+        $baseQuery = SalesOrder::query()
             ->where('tenant_id', $tenant->id)
-            ->when($branch instanceof Branch, static fn ($q) => $q->where('branch_id', $branch->id))
-            ->when($statusFilter !== null, static fn ($q) => $q->where('status', $statusFilter))
-            ->when($deliverableOnly, static fn ($q) => $q->whereIn('status', ['CONFIRMED', 'PARTIALLY_DELIVERED']))
-            ->orderByDesc('created_at')
-            ->limit(150)
-            ->get();
+            ->when($branch instanceof Branch, static fn ($query) => $query->where('branch_id', $branch->id))
+            ->when($deliverableOnly, static fn ($query) => $query->whereIn('status', ['CONFIRMED', 'PARTIALLY_DELIVERED']))
+            ->when($params['q'] !== '', function ($query) use ($params): void {
+                $q = $params['q'];
+                $like = '%'.$q.'%';
+                $query->where(function ($sub) use ($like, $q): void {
+                    $sub->where('so_number', 'ilike', $like)
+                        ->orWhere('notes', 'ilike', $like);
+                    $this->listSupport->orCommonRelationSearch($sub, $q);
+                });
+            });
 
-        return response()->json([
-            'data' => $orders->map(fn (SalesOrder $so): array => $this->serializeOrder($so))->values()->all(),
-        ]);
+        $query = (clone $baseQuery)
+            ->with($this->orderRelations())
+            ->when($params['status'] !== null, static fn ($query) => $query->where('status', $params['status']));
+
+        $this->listSupport->applySort(
+            query: $query,
+            table: 'sales_orders',
+            numberColumn: 'so_number',
+            sortKey: $params['sort_key'],
+            sortDir: $params['sort_dir'],
+        );
+
+        return $this->listSupport->respondList(
+            request: $request,
+            baseQuery: $baseQuery,
+            query: $query,
+            serializer: fn (SalesOrder $so): array => $this->serializeOrder($tenant, $so),
+        );
     }
 
     public function show(Request $request, string $soId): JsonResponse
     {
         [$actor, $tenant] = $this->resolveTenant($request);
         $so = SalesOrder::query()
-            ->with(['branch:id,code,name', 'customer:id,code,name,credit_limit', 'creator:id,full_name', 'approver:id,full_name', 'salesQuotation:id,quotation_number', 'lines.product:id,sku,name,base_uom'])
+            ->with($this->orderRelations())
             ->where('tenant_id', $tenant->id)
             ->find($soId);
 
@@ -87,7 +118,7 @@ final class SalesOrderController extends Controller
             return $this->respondFailure($auth, $request, $actor, 'sales_order', $so->id);
         }
 
-        $payload = $this->serializeOrder($so);
+        $payload = $this->serializeOrder($tenant, $so);
         $payload['trace'] = $this->traceService->forSalesOrder($so, $actor);
         $payload['audit_timeline'] = $this->auditTimelineLoader->loadForSubject(
             $tenant->id,
@@ -98,16 +129,50 @@ final class SalesOrderController extends Controller
         return response()->json(['data' => $payload]);
     }
 
-    /** @return array<string, mixed> */
-    private function serializeOrder(SalesOrder $so): array
+    /** @return list<string> */
+    private function orderRelations(): array
     {
+        return [
+            'branch:id,business_unit_id,code,name,address,phone_number',
+            'branch.businessUnit:id,name,brand_name,logo_data_url',
+            'customer:id,code,name,pic_name,location_name,avatar_data_url,credit_limit,contact_email,phone_number,tax_id_npwp,payment_terms_days,address',
+            'creator:id,full_name,avatar_data_url,signature_data_url',
+            'creator.roles:id,code,name,base_built_in_code',
+            'approver:id,full_name,signature_data_url',
+            'approver.roles:id,code,name,base_built_in_code',
+            'salesQuotation:id,quotation_number',
+            'lines.product:id,sku,name,base_uom',
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function formatMutationOrder(SalesOrder $so, Tenant $tenant): array
+    {
+        $so->load($this->orderRelations());
+
+        return $this->serializeOrder($tenant, $so);
+    }
+
+    /** @return array<string, mixed> */
+    private function serializeOrder(Tenant $tenant, SalesOrder $so): array
+    {
+        $so->loadMissing([
+            'branch.businessUnit',
+            'customer',
+            'creator.roles',
+            'approver.roles',
+            'salesQuotation',
+            'lines.product',
+        ]);
+        $brandPayload = $this->brandResolver->resolveApiPayload($tenant, $so->branch);
+
         return [
             'id' => $so->id,
             'branch_id' => $so->branch_id,
-            'branch_name' => $so->branch?->name,
+            ...$brandPayload,
             'customer_id' => $so->customer_id,
-            'customer_code' => $so->customer?->code,
-            'customer_name' => $so->customer?->name,
+            ...SalesDocumentSupportService::serializeCustomerParty($so->customer, includeCode: true, includeContact: true),
+            'customer_payment_terms_days' => $so->customer?->payment_terms_days,
             'customer_credit_limit' => (float) ($so->customer?->credit_limit ?? 0),
             'sales_quotation_id' => $so->sales_quotation_id,
             'quotation_number' => $so->salesQuotation?->quotation_number,
@@ -118,10 +183,14 @@ final class SalesOrderController extends Controller
             'has_special_discount' => (bool) $so->has_special_discount,
             'total_amount' => (float) $so->total_amount,
             'notes' => $so->notes,
-            'created_by' => $so->created_by,
-            'created_by_name' => $so->creator?->full_name,
+            ...SalesDocumentSupportService::serializeCreatorParty($so->created_by, $so->creator, includeRoleLabel: true),
+            'creator_signature' => DigitalSignaturePolicy::resolveCreatorSignature($so->creator_signature, $so->status, $so->creator),
+            'creator_signed_at' => $so->creator_signed_at?->toIso8601String(),
             'approved_by' => $so->approved_by,
             'approved_by_name' => $so->approver?->full_name,
+            'approved_by_role_label' => PermissionCatalog::primaryShortRoleLabelForUser($so->approver),
+            'approver_signature' => DigitalSignaturePolicy::resolveApproverSignature($so->approver_signature, $so->status, $so->approver),
+            'approved_at' => $so->approved_at?->toIso8601String(),
             'submitted_at' => $so->submitted_at?->toIso8601String(),
             'confirmed_at' => $so->confirmed_at?->toIso8601String(),
             'created_at' => $so->created_at?->toIso8601String(),
@@ -176,7 +245,7 @@ final class SalesOrderController extends Controller
             return $this->respondFailure($result, $request, $actor, 'sales_order');
         }
 
-        return response()->json(['data' => $result['order']], Response::HTTP_CREATED);
+        return response()->json(['data' => $this->formatMutationOrder($result['order'], $tenant)], Response::HTTP_CREATED);
     }
 
     public function update(UpdateSalesOrderRequest $request, string $soId): JsonResponse
@@ -205,7 +274,7 @@ final class SalesOrderController extends Controller
             return $this->respondFailure($result, $request, $actor, 'sales_order', $so->id);
         }
 
-        return response()->json(['data' => $result['order']]);
+        return response()->json(['data' => $this->formatMutationOrder($result['order'], $tenant)]);
     }
 
     public function submit(SubmitSalesOrderRequest $request, string $soId): JsonResponse
@@ -245,8 +314,67 @@ final class SalesOrderController extends Controller
         }
 
         return response()->json([
-            'data' => $result['order'],
+            'data' => $this->formatMutationOrder($result['order'], $tenant),
             'approval_item_id' => $result['approval_item_id'],
+        ]);
+    }
+
+    public function cancel(Request $request, string $soId): JsonResponse
+    {
+        [$actor, $tenant] = $this->resolveTenant($request);
+        $so = SalesOrder::query()->where('tenant_id', $tenant->id)->find($soId);
+        if (! $so instanceof SalesOrder) {
+            return response()->json(['error' => 'SO_NOT_FOUND', 'message' => 'Sales Order not found.'], Response::HTTP_NOT_FOUND);
+        }
+
+        $auth = $this->accessGuard->authorize(
+            tenant: $tenant,
+            actor: $actor,
+            requiredPermissions: ['sales.create_order'],
+            requestedBranchId: $so->branch_id,
+            isMutation: true,
+            requireBranch: true,
+        );
+
+        if (! $auth['ok']) {
+            return $this->respondFailure($auth, $request, $actor, 'sales_order', $so->id);
+        }
+
+        $result = $this->manageSo->cancel($tenant, $actor, $so, $request->ip());
+        if (! $result['ok']) {
+            return $this->respondFailure($result, $request, $actor, 'sales_order', $so->id);
+        }
+
+        return response()->json(['data' => $this->formatMutationOrder($result['order'], $tenant)]);
+    }
+
+    public function downloadPdf(Request $request, string $soId): HttpResponse|JsonResponse
+    {
+        [$actor, $tenant] = $this->resolveTenant($request);
+        $so = SalesOrder::query()->where('tenant_id', $tenant->id)->find($soId);
+        if (! $so instanceof SalesOrder) {
+            return response()->json(['error' => 'SO_NOT_FOUND', 'message' => 'Sales Order not found.'], Response::HTTP_NOT_FOUND);
+        }
+
+        $auth = $this->accessGuard->authorize(
+            tenant: $tenant,
+            actor: $actor,
+            requiredPermissions: ['sales.view', 'sales.create_order', 'sales.create_invoice', 'inventory.dispatch_outbound'],
+            requestedBranchId: $so->branch_id,
+            isMutation: false,
+            requireBranch: true,
+        );
+
+        if (! $auth['ok']) {
+            return $this->respondFailure($auth, $request, $actor, 'sales_order', $so->id);
+        }
+
+        $bytes = $this->pdfGenerator->generate($tenant, $so);
+        $filename = A4PdfHelper::sanitizePdfFilename($so->so_number, 'sales-order');
+
+        return response($bytes, Response::HTTP_OK, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
         ]);
     }
 }

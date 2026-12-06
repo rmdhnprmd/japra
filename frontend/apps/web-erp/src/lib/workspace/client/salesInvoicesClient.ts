@@ -1,6 +1,7 @@
 import type {
   CreditNoteDetailDto,
   CreditNoteDto,
+  PaginationMetaDto,
   ReturnCondition,
   SalesInvoiceDetailDto,
   SalesInvoiceDto,
@@ -10,15 +11,48 @@ import {
   buildQueryString,
   downloadPdfBlobFile,
   fetchPdfBlob,
+  patchJson,
   postJson,
   type PdfBlobResult,
 } from "./helpers";
 
+export interface FetchSalesDocumentsParams {
+  branch_id?: string | null;
+  status?: string | null;
+  q?: string;
+  page?: number;
+  per_page?: number;
+  sort?: string | null;
+  dir?: "asc" | "desc";
+}
+
 export function fetchSalesInvoices(
-  branchId?: string | null,
-): Promise<ApiResponse<{ data: SalesInvoiceDto[] }>> {
-  const qs = buildQueryString({ branch_id: branchId });
-  return apiRequest<{ data: SalesInvoiceDto[] }>(`/api/sales/invoices${qs}`, {
+  params?: string | null | FetchSalesDocumentsParams,
+): Promise<
+  ApiResponse<{
+    data: SalesInvoiceDto[];
+    pagination?: PaginationMetaDto;
+    status_counts?: Record<string, number>;
+  }>
+> {
+  const resolved: FetchSalesDocumentsParams =
+    typeof params === "string" || params === null || params === undefined
+      ? { branch_id: params }
+      : params;
+  const qs = buildQueryString({
+    branch_id: resolved.branch_id,
+    status: resolved.status && resolved.status !== "ALL" ? resolved.status : undefined,
+    q: resolved.q?.trim() || undefined,
+    page: resolved.page,
+    per_page: resolved.per_page,
+    sort: resolved.sort || undefined,
+    dir: resolved.sort ? resolved.dir : undefined,
+  });
+  return apiRequest<{
+    data: SalesInvoiceDto[];
+    pagination?: PaginationMetaDto;
+    status_counts?: Record<string, number>;
+  }>(`/api/sales/invoices${qs}`, {
     method: "GET",
   });
 }
@@ -40,6 +74,7 @@ export function createSalesInvoice(payload: {
   due_date: string;
   tax_invoice_no?: string;
   notes?: string;
+  save_as_draft?: boolean;
   lines?: Array<{
     product_id?: string;
     description: string;
@@ -49,6 +84,24 @@ export function createSalesInvoice(payload: {
   }>;
 }): Promise<ApiResponse<{ data: SalesInvoiceDto }>> {
   return postJson<{ data: SalesInvoiceDto }>("/api/sales/invoices", payload);
+}
+
+export function issueSalesInvoice(
+  invoiceId: string,
+): Promise<ApiResponse<{ data: SalesInvoiceDto }>> {
+  return postJson<{ data: SalesInvoiceDto }>(
+    `/api/sales/invoices/${invoiceId}/issue`,
+    {},
+  );
+}
+
+export function cancelSalesInvoice(
+  invoiceId: string,
+): Promise<ApiResponse<{ data: SalesInvoiceDto }>> {
+  return postJson<{ data: SalesInvoiceDto }>(
+    `/api/sales/invoices/${invoiceId}/cancel`,
+    {},
+  );
 }
 
 export function verifyInvoiceAr(
@@ -106,10 +159,32 @@ export async function downloadSalesInvoicePdf(
 }
 
 export function fetchCreditNotes(
-  branchId?: string | null,
-): Promise<ApiResponse<{ data: CreditNoteDto[] }>> {
-  const qs = buildQueryString({ branch_id: branchId });
-  return apiRequest<{ data: CreditNoteDto[] }>(`/api/sales/credit-notes${qs}`, {
+  params?: string | null | FetchSalesDocumentsParams,
+): Promise<
+  ApiResponse<{
+    data: CreditNoteDto[];
+    pagination?: PaginationMetaDto;
+    status_counts?: Record<string, number>;
+  }>
+> {
+  const resolved: FetchSalesDocumentsParams =
+    typeof params === "string" || params === null || params === undefined
+      ? { branch_id: params }
+      : params;
+  const qs = buildQueryString({
+    branch_id: resolved.branch_id,
+    status: resolved.status && resolved.status !== "ALL" ? resolved.status : undefined,
+    q: resolved.q?.trim() || undefined,
+    page: resolved.page,
+    per_page: resolved.per_page,
+    sort: resolved.sort || undefined,
+    dir: resolved.sort ? resolved.dir : undefined,
+  });
+  return apiRequest<{
+    data: CreditNoteDto[];
+    pagination?: PaginationMetaDto;
+    status_counts?: Record<string, number>;
+  }>(`/api/sales/credit-notes${qs}`, {
     method: "GET",
   });
 }
@@ -161,11 +236,40 @@ export function createCreditNote(payload: {
   return postJson<{ data: CreditNoteDto }>("/api/sales/credit-notes", payload);
 }
 
+export function updateCreditNote(
+  cnId: string,
+  payload: {
+    reason: string;
+    notes?: string | null;
+    lines: Array<{
+      product_id?: string;
+      return_condition: ReturnCondition;
+      qty: number;
+      unit_price: number;
+      tax_rate?: number;
+    }>;
+  },
+): Promise<ApiResponse<{ data: CreditNoteDto }>> {
+  return patchJson<{ data: CreditNoteDto }>(
+    `/api/sales/credit-notes/${cnId}`,
+    payload,
+  );
+}
+
 export function submitCreditNote(
   cnId: string,
 ): Promise<ApiResponse<{ data: CreditNoteDto; approval_item_id: string }>> {
   return postJson<{ data: CreditNoteDto; approval_item_id: string }>(
     `/api/sales/credit-notes/${cnId}/submit`,
+  );
+}
+
+export function cancelCreditNote(
+  cnId: string,
+): Promise<ApiResponse<{ data: CreditNoteDto }>> {
+  return postJson<{ data: CreditNoteDto }>(
+    `/api/sales/credit-notes/${cnId}/cancel`,
+    {},
   );
 }
 

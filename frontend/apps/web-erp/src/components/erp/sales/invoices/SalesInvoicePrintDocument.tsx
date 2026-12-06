@@ -10,9 +10,7 @@ import {
   PrintMetaStrip,
   PrintNotesCard,
   PrintPartyCard,
-  PrintStatusBadge,
   PrintTotalsCard,
-  type PrintStatusTone,
   type PrintTableColumn,
   type PrintTotalRow,
 } from "@/components/erp/shared/print/ErpPrintDocumentPrimitives";
@@ -23,23 +21,11 @@ import {
   createPrintQtyColumn,
   createPrintTaxColumn,
 } from "@/components/erp/shared/print/erpPrintColumns";
-import { formatDateId, formatDateTimeId, formatEnumLabel, formatIdr } from "@/lib/workspace/formatters";
+import { formatDateId, formatDateTimeId, formatIdr } from "@/lib/workspace/formatters";
 import { computeSalesCardAmounts } from "../shared/salesDocumentUtils";
-
-const INVOICE_STATUS_TONES: Record<string, PrintStatusTone> = {
-  PAID: "emerald",
-  ISSUED: "indigo",
-  PARTIALLY_PAID: "indigo",
-  OVERDUE: "amber",
-  VOIDED: "rose",
-};
 
 function resolveInvoiceWatermark(status: string): string | null {
   return status === "DRAFT" || status === "VOIDED" || status === "OVERDUE" ? status : null;
-}
-
-function resolveInvoiceTone(status: string): PrintStatusTone {
-  return INVOICE_STATUS_TONES[status] ?? "zinc";
 }
 
 type InvoiceLine = SalesInvoiceDto["lines"][number];
@@ -73,7 +59,6 @@ export function SalesInvoicePrintDocument({ invoice }: { invoice: SalesInvoiceDt
     invoice.lines.reduce((sum, line) => sum + line.qty * line.unit_price, 0),
   );
   const watermark = resolveInvoiceWatermark(invoice.status);
-  const statusTone = resolveInvoiceTone(invoice.status);
 
   const totalRows: PrintTotalRow[] = [
     { label: "Subtotal", value: formatIdr(subtotal) },
@@ -99,9 +84,6 @@ export function SalesInvoicePrintDocument({ invoice }: { invoice: SalesInvoiceDt
         brand={brand}
         documentTitle="Sales Invoice"
         documentNumber={invoice.invoice_number}
-        badge={
-          <PrintStatusBadge label={formatEnumLabel(invoice.status)} tone={statusTone} />
-        }
       />
 
       <PrintMetaStrip
@@ -124,7 +106,7 @@ export function SalesInvoicePrintDocument({ invoice }: { invoice: SalesInvoiceDt
         <PrintPartyCard
           title="Bill To"
           name={invoice.customer_name ?? "Customer"}
-          code={invoice.customer_code}
+          picName={invoice.customer_pic_name}
           address={invoice.customer_address}
           fields={[
             { label: "Phone", value: invoice.customer_phone },

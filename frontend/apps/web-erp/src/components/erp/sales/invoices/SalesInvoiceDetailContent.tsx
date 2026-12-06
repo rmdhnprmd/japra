@@ -9,11 +9,11 @@ import {
 } from "@/components/erp/shared/documents/ErpDocumentAuditCard";
 import type { ErpDocumentMetaItem } from "@/components/erp/shared/documents/ErpDocumentDetailShell";
 import { ErpDocumentFinancialSummaryCard } from "@/components/erp/shared/documents/ErpDocumentFinancialSummaryCard";
+import { ErpDocumentNotesCallout } from "@/components/erp/shared/documents/ErpDocumentSummary";
 import {
   ErpButton,
   ErpFormSectionCard,
 } from "@/components/erp/shared/forms/ErpFormPrimitives";
-import { ErpCallout } from "@/components/erp/shared/ui/ErpCallout";
 import { ErpTableShell } from "@/components/erp/shared/ui/ErpTableShell";
 import { formatIdr } from "@/lib/workspace/formatters";
 import { SalesInvoiceVerifyForm } from "./SalesInvoiceVerifyForm";
@@ -62,7 +62,7 @@ export function buildSalesInvoiceMetaItems(
 function buildSalesInvoiceAuditEntries(invoice: SalesInvoiceDetailDto): ErpDocumentAuditEntry[] {
   return [
     {
-      label: "Issued",
+      label: invoice.status === "DRAFT" ? "Draft Created" : "Issued",
       actor: invoice.created_by_name ?? "Staff",
       timestamp: invoice.created_at,
     },
@@ -233,14 +233,7 @@ export function SalesInvoiceDetailLinesCard({ invoice }: { invoice: SalesInvoice
         </div>
       </ErpFormSectionCard>
 
-      {invoice.notes ? (
-        <ErpCallout tone="neutral" size="sm">
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Notes</p>
-            <p className="mt-1 whitespace-pre-wrap text-xs text-ink">{invoice.notes}</p>
-          </div>
-        </ErpCallout>
-      ) : null}
+      <ErpDocumentNotesCallout notes={invoice.notes} />
     </>
   );
 }

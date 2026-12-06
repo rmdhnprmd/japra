@@ -1,27 +1,38 @@
 "use client";
 
 import type { SalesOrderDto } from "@japra/api-contract";
+import { Check } from "lucide-react";
 import { useState } from "react";
-import { SalesLineItemsEditor } from "@/components/erp/sales/shared/SalesLineItemsEditor";
-import { SalesTotalsBreakdown } from "@/components/erp/sales/shared/SalesTotalsBreakdown";
-import { serializeDraftSalesOrderLines } from "@/components/erp/sales/shared/salesLineUtils";
+import {
+  SalesOrderPaymentTermsField,
+  SalesOrderPricingSection,
+  type SalesOrderPaymentTerms,
+} from "@/components/erp/sales/orders/SalesOrderDetailsSection";
+import {
+  formatSalesDraftItemsSummary,
+  SalesDraftCustomerBranchStrip,
+  SalesDraftLineItemsSection,
+} from "@/components/erp/sales/shared/SalesDraftEditBlocks";
+import {
+  areDraftSalesLinesEqual,
+  serializeDraftSalesOrderLines,
+  type DraftSalesLineState,
+} from "@/components/erp/sales/shared/salesLineUtils";
 import { useDraftSalesEdit } from "@/components/erp/sales/shared/useDraftSalesEdit";
 import {
-  ErpCheckboxField,
-  ErpFormField,
-  ErpSelect,
-  ErpTextarea,
-} from "@/components/erp/shared/forms/ErpFormPrimitives";
+  ErpSplitFormCanvas,
+  ErpSplitFormSection,
+} from "@/components/erp/shared/documents/ErpSplitCreateShell";
+import { ErpSplitNotesSection } from "@/components/erp/shared/documents/ErpSplitNotesSection";
 import {
-  ErpModalError,
-  ErpModalFooter,
-  ErpModalFrame,
-} from "@/components/erp/shared/overlays/ErpModalFrame";
-import { ErpModal } from "@/components/erp/shared/overlays/ErpOverlay";
-import { ErpStatusBox } from "@/components/erp/shared/ui/ErpStatusBox";
+  ErpLockedCodeBadge,
+  ErpModalDirtyStatus,
+  ErpSheetModal,
+  ErpSheetTotalsSummary,
+} from "@/components/erp/shared/overlays/ErpSheetModal";
 
 export interface UpdateDraftSalesOrderPayload {
-  payment_terms_type: "CASH" | "CREDIT";
+  payment_terms_type: SalesOrderPaymentTerms;
   has_special_discount: boolean;
   notes: string | null;
   lines: ReturnType<typeof serializeDraftSalesOrderLines>;
@@ -40,6 +51,20 @@ interface SalesOrderEditModalProps {
   ) => Promise<boolean>;
 }
 
+function hasDraftSalesOrderChanges(
+  order: SalesOrderDto,
+  paymentTermsType: SalesOrderPaymentTerms,
+  effectiveSpecialDiscount: boolean,
+  notes: string,
+  lines: DraftSalesLineState[],
+): boolean {
+  const initialNotes = order.notes?.trim() ?? "";
+  if (paymentTermsType !== order.payment_terms_type) return true;
+  if (effectiveSpecialDiscount !== order.has_special_discount) return true;
+  if (notes.trim() !== initialNotes) return true;
+  return !areDraftSalesLinesEqual(lines, order.lines ?? []);
+}
+
 export function SalesOrderEditModal({
   open,
   order,
@@ -49,22 +74,26 @@ export function SalesOrderEditModal({
   onExited,
   onSave,
 }: SalesOrderEditModalProps) {
-  const [paymentTermsType, setPaymentTermsType] = useState<"CASH" | "CREDIT">("CREDIT");
+  const isOpen = open && Boolean(order);
+  const [paymentTermsType, setPaymentTermsType] =
+    useState<SalesOrderPaymentTerms>("CREDIT");
   const [hasSpecialDiscount, setHasSpecialDiscount] = useState(false);
   const [notes, setNotes] = useState("");
   const [localError, setLocalError] = useState<string | null>(null);
 
   const edit = useDraftSalesEdit(
-    order?.id ?? null,
+    isOpen ? (order?.id ?? null) : null,
     order?.branch_id,
     order?.lines ?? null,
   );
 
   const [prevOrder, setPrevOrder] = useState<SalesOrderDto | null>(null);
+  const [prevOpen, setPrevOpen] = useState(false);
 
-  if (order !== prevOrder) {
+  if (order !== prevOrder || isOpen !== prevOpen) {
     setPrevOrder(order);
-    if (order) {
+    setPrevOpen(isOpen);
+    if (isOpen && order) {
       setPaymentTermsType(order.payment_terms_type);
       setHasSpecialDiscount(order.has_special_discount);
       setNotes(order.notes ?? "");
@@ -72,11 +101,31 @@ export function SalesOrderEditModal({
     }
   }
 
-  const effectiveSpecialDiscount = hasSpecialDiscount || edit.totals.discount > 0;
+  const hasLineDiscount = edit.totals.discount > 0;
+  const effectiveSpecialDiscount = hasSpecialDiscount || hasLineDiscount;
+
+  const canSubmit =
+    edit.lines.length > 0 &&
+    edit.lines.every((l) => Boolean(l.product_id) && Number(l.qty) > 0);
+
+  const isDirty = order
+    ? hasDraftSalesOrderChanges(
+        order,
+        paymentTermsType,
+        effectiveSpecialDiscount,
+        notes,
+        edit.lines,
+      )
+    : false;
+
+  const itemsSummary = formatSalesDraftItemsSummary(
+    edit.lines,
+    edit.totals.totalQty,
+  );
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!order) return;
+    if (!order || !isDirty) return;
     const lineError = edit.validateLines();
     if (lineError) {
       setLocalError(lineError);
@@ -98,90 +147,107 @@ export function SalesOrderEditModal({
   const displayError = localError ?? errorMessage;
 
   return (
-    <ErpModal
-      open={open && Boolean(order)}
+    <ErpSheetModal
+      open={isOpen}
       onClose={onClose}
       onExited={onExited}
-      ariaLabelledBy="edit-sales-order-modal-title"
+      title="Edit Draft Sales Order"
+      titleId="edit-sales-order-modal-title"
+      titleBadge={
+        <ErpLockedCodeBadge
+          code={order?.so_number}
+          title="Sales Order number is assigned upon creation"
+        />
+      }
+      subtitle="Update payment terms, order lines, pricing exceptions, and delivery instructions."
       panelClassName="w-full max-w-4xl"
+      errorMessage={displayError}
+      onSubmit={handleSubmit}
+      submitting={submitting}
+      submitDisabled={edit.loadingProducts || !canSubmit || !isDirty}
+      submitLabel={submitting ? "Saving Draft..." : "Save Draft"}
+      submitIcon={<Check className="size-3.5" aria-hidden />}
+      footerLeading={
+        <ErpModalDirtyStatus
+          canSubmit={canSubmit}
+          isDirty={isDirty}
+          incompleteLabel="Complete all order line items before saving"
+          dirtyLabel="Unsaved draft changes"
+          cleanLabel="No unsaved changes"
+        />
+      }
     >
-      <ErpModalFrame
-        title={`Edit Draft Sales Order ${order?.so_number ?? ""}`.trim()}
-        titleId="edit-sales-order-modal-title"
-        subtitle={
-          <>
-            {order?.customer_name ?? "Customer"}
-            {order?.branch_name ? ` · ${order.branch_name}` : ""}
-          </>
-        }
-        onClose={onClose}
-        closeDisabled={submitting}
-      >
-        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
-          <ErpModalError message={displayError} />
+      <ErpSplitFormCanvas className="px-5 py-6 sm:px-7 sm:py-6 lg:px-7 lg:py-6">
+        <ErpSplitFormSection
+          title="Customer & Payment Terms"
+          description="Customer and fulfilling branch are fixed on draft orders; adjust payment terms below."
+          className="py-6"
+        >
+          <SalesDraftCustomerBranchStrip
+            customerName={order?.customer_name}
+            customerAvatarDataUrl={order?.customer_avatar_data_url}
+            branchName={order?.branch_name}
+            branchLabel="Fulfilling Branch"
+          />
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-3">
-              <ErpFormField htmlFor="edit-so-payment-terms" label="Payment Terms">
-                <ErpSelect
-                  id="edit-so-payment-terms"
-                  value={paymentTermsType}
-                  onChange={(e) =>
-                    setPaymentTermsType(e.target.value === "CASH" ? "CASH" : "CREDIT")
-                  }
-                >
-                  <option value="CREDIT">Credit (AR / Approval Flow)</option>
-                  <option value="CASH">Cash (Immediate Confirmation)</option>
-                </ErpSelect>
-              </ErpFormField>
-
-              <ErpCheckboxField
-                checked={effectiveSpecialDiscount}
-                disabled={edit.totals.discount > 0}
-                onChange={(e) => setHasSpecialDiscount(e.target.checked)}
-                label="Requires special discount approval"
+          <div className="mt-5 border-t border-line/70 pt-5">
+            <div className="sm:max-w-md">
+              <SalesOrderPaymentTermsField
+                idPrefix="edit-so"
+                value={paymentTermsType}
+                onChange={(terms) => {
+                  setPaymentTermsType(terms);
+                  if (localError) setLocalError(null);
+                }}
+                disabled={submitting}
               />
             </div>
-
-            <ErpFormField htmlFor="edit-so-notes" label="Notes">
-              <ErpTextarea
-                id="edit-so-notes"
-                rows={2}
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder="Optional delivery or payment notes..."
-              />
-            </ErpFormField>
           </div>
+        </ErpSplitFormSection>
 
-          {edit.loadingProducts ? (
-            <ErpStatusBox message="Loading branch product catalog..." />
-          ) : (
-            <SalesLineItemsEditor
-              idPrefix="edit-so"
-              title="Order Items"
-              lines={edit.lines}
-              products={edit.products}
-              branchId={order?.branch_id}
-              submitting={submitting}
-              onAddLine={edit.addLine}
-              onUpdateLine={edit.updateLine}
-              onRemoveLine={edit.removeLine}
-            />
-          )}
+        <SalesDraftLineItemsSection
+          idPrefix="edit-so"
+          title="Order Items"
+          description="Update SKUs, quantities, UoM, unit prices, discounts, and PPN rates."
+          loadingProducts={edit.loadingProducts}
+          lines={edit.lines}
+          products={edit.products}
+          branchId={order?.branch_id}
+          submitting={submitting}
+          onAddLine={edit.addLine}
+          onUpdateLine={edit.updateLine}
+          onRemoveLine={edit.removeLine}
+        />
 
-          <div className="border-t border-line/70 pt-4">
-            <SalesTotalsBreakdown totals={edit.totals} />
-          </div>
+        <SalesOrderPricingSection
+          idPrefix="edit-so"
+          hasSpecialDiscount={hasSpecialDiscount}
+          hasLineDiscount={hasLineDiscount}
+          onSpecialDiscountChange={setHasSpecialDiscount}
+          disabled={submitting}
+          className="py-6"
+        />
 
-          <ErpModalFooter
-            onCancel={onClose}
-            submitting={submitting}
-            submitDisabled={edit.loadingProducts}
-            submitLabel={submitting ? "Saving..." : "Save Draft"}
-          />
-        </form>
-      </ErpModalFrame>
-    </ErpModal>
+        <ErpSplitNotesSection
+          id="edit-so-notes"
+          title="Notes & Delivery Instructions"
+          description="Optional. Printed on the Sales Order and visible to the warehouse."
+          label="Instructions"
+          placeholder="e.g., Ship available stock first; quote customer PO #4471 on the delivery note."
+          value={notes}
+          onChange={setNotes}
+          disabled={submitting}
+          className="py-6"
+        />
+
+        <ErpSheetTotalsSummary
+          subtotal={edit.totals.subtotal}
+          discount={edit.totals.discount}
+          tax={edit.totals.tax}
+          total={edit.totals.total}
+          itemsSummary={itemsSummary}
+        />
+      </ErpSplitFormCanvas>
+    </ErpSheetModal>
   );
 }

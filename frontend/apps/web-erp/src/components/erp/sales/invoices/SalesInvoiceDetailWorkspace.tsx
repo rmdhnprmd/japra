@@ -1,7 +1,12 @@
 "use client";
 
-import { CheckCircle2, Printer, RotateCcw } from "lucide-react";
+import { Ban, CheckCircle2, FileCheck2, Printer, RotateCcw } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { formatSalesDocumentSubtitle } from "@/components/erp/sales/shared/SalesCustomerPartyMeta";
+import {
+  buildSalesInvoiceCancelSummary,
+  SalesDraftCancelModal,
+} from "@/components/erp/sales/shared/SalesDraftCancelModal";
 import { ErpDocumentDetailShell } from "@/components/erp/shared/documents/ErpDocumentDetailShell";
 import { ErpDocumentTraceWidget } from "@/components/erp/shared/documents/ErpDocumentTraceWidget";
 import { ErpButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
@@ -31,6 +36,16 @@ export function SalesInvoiceDetailWorkspace({ invoiceId }: { invoiceId: string }
       disabled: vm.submitting,
       onSelect: () => vm.printTarget.openWith(invoice),
     });
+    if (vm.canCreateInvoice && vm.isDraft) {
+      overflowActions.push({
+        id: "cancel-draft",
+        label: "Cancel Draft",
+        icon: Ban,
+        tone: "danger",
+        disabled: vm.submitting,
+        onSelect: vm.openCancelModal,
+      });
+    }
     if (vm.canCreateCreditNote && invoice.status !== "VOIDED" && invoice.status !== "DRAFT") {
       overflowActions.push({
         id: "create-cn",
@@ -55,11 +70,7 @@ export function SalesInvoiceDetailWorkspace({ invoiceId }: { invoiceId: string }
             </ErpStatusBadge>
           ) : undefined
         }
-        subtitle={
-          invoice
-            ? `${invoice.customer_name ?? "Customer"}${invoice.branch_name ? ` · ${invoice.branch_name}` : ""}`
-            : undefined
-        }
+        subtitle={invoice ? formatSalesDocumentSubtitle(invoice) : undefined}
         loading={vm.loading}
         notFound={vm.notFound}
         notice={feedback.notice}
@@ -70,6 +81,20 @@ export function SalesInvoiceDetailWorkspace({ invoiceId }: { invoiceId: string }
         headerActions={
           invoice ? (
             <>
+              {vm.canCreateInvoice && vm.isDraft ? (
+                <ErpButton
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  rounded="lg"
+                  disabled={vm.submitting}
+                  className="gap-1.5"
+                  onClick={() => void vm.handleIssueInvoice()}
+                >
+                  <FileCheck2 className="size-3.5" aria-hidden />
+                  <span>{vm.submitting ? "Issuing..." : "Issue Invoice"}</span>
+                </ErpButton>
+              ) : null}
               {vm.canVerifyAr && vm.isVerifiable ? (
                 <ErpButton
                   type="button"
@@ -132,6 +157,15 @@ export function SalesInvoiceDetailWorkspace({ invoiceId }: { invoiceId: string }
         invoice={vm.printTarget.target}
         onClose={vm.printTarget.close}
         onExited={vm.printTarget.clear}
+      />
+
+      <SalesDraftCancelModal
+        open={vm.cancelModalOpen}
+        summary={buildSalesInvoiceCancelSummary(invoice)}
+        submitting={vm.submitting}
+        errorMessage={vm.cancelError}
+        onClose={vm.closeCancelModal}
+        onConfirm={vm.handleCancelInvoice}
       />
     </>
   );

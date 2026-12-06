@@ -1,6 +1,7 @@
 import type { SalesQuotationDto } from "@japra/api-contract";
 import {
   ArrowRightLeft,
+  Ban,
   CheckCircle2,
   ExternalLink,
   Mail,
@@ -17,6 +18,7 @@ interface BuildQuotationRowActionsParams {
   canMutate: boolean;
   submitting: boolean;
   onEditQuotation: (quotation: SalesQuotationDto) => void;
+  onCancelQuotation: (quotation: SalesQuotationDto) => void;
   onPrintQuotation: (quotation: SalesQuotationDto) => void;
   onWhatsappQuotation: (quotation: SalesQuotationDto) => void;
   onEmailQuotation: (quotation: SalesQuotationDto) => void;
@@ -30,6 +32,7 @@ export function buildQuotationRowActions({
   canMutate,
   submitting,
   onEditQuotation,
+  onCancelQuotation,
   onPrintQuotation,
   onWhatsappQuotation,
   onEmailQuotation,
@@ -88,6 +91,14 @@ export function buildQuotationRowActions({
         onSelect: () => {
           void onStatusTransition(sq.id, "SENT");
         },
+      },
+      {
+        id: "cancel",
+        label: "Cancel Draft",
+        icon: Ban,
+        tone: "danger",
+        disabled: submitting,
+        onSelect: () => onCancelQuotation(sq),
       },
     );
   }

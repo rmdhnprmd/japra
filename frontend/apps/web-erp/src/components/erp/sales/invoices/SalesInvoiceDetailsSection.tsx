@@ -1,17 +1,19 @@
 "use client";
 
 import type { CustomerDto, SalesOrderDto } from "@japra/api-contract";
-import { Building2 } from "lucide-react";
 import { SalesCustomerField } from "@/components/erp/sales/shared/SalesCustomerField";
+import {
+  ERP_SPLIT_INPUT_CLASS,
+  ErpSplitFormSection,
+} from "@/components/erp/shared/documents/ErpSplitCreateShell";
 import { ErpBranchScopeField } from "@/components/erp/shared/forms/ErpBranchScopeField";
 import {
   ErpFormField,
-  ErpFormSectionCard,
   ErpInput,
   ErpSelect,
-  ErpTextarea,
 } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
+import { ErpUserAvatar } from "@/components/erp/shared/ui/ErpUserAvatar";
 import type {
   ActiveModuleBranch,
   EffectiveBranchInfo,
@@ -19,6 +21,7 @@ import type {
 import { formatEnumLabel, formatIdr } from "@/lib/workspace/formatters";
 
 interface SalesInvoiceDetailsSectionProps {
+  idPrefix: string;
   isAllBranchesScope: boolean;
   branches: ActiveModuleBranch[];
   effectiveBranchId: string;
@@ -36,11 +39,16 @@ interface SalesInvoiceDetailsSectionProps {
   onDueDateChange: (value: string) => void;
   taxInvoiceNo: string;
   onTaxInvoiceNoChange: (value: string) => void;
-  notes: string;
-  onNotesChange: (value: string) => void;
+  disabled?: boolean;
 }
 
+/**
+ * "Billing Source & Customer" section of the Sales Invoice create sheet.
+ * Supports billing directly from a confirmed/delivered Sales Order or entering
+ * a manual customer invoice with due date and optional Faktur Pajak number.
+ */
 export function SalesInvoiceDetailsSection({
+  idPrefix,
   isAllBranchesScope,
   branches,
   effectiveBranchId,
@@ -58,18 +66,20 @@ export function SalesInvoiceDetailsSection({
   onDueDateChange,
   taxInvoiceNo,
   onTaxInvoiceNoChange,
-  notes,
-  onNotesChange,
+  disabled = false,
 }: SalesInvoiceDetailsSectionProps) {
+  const orderCustomerName =
+    selectedCustomer?.name ?? selectedOrder?.customer_name ?? "Customer";
+
   return (
-    <ErpFormSectionCard
-      icon={Building2}
-      title="Invoice Details"
-      description="Bill from a Confirmed/Delivered Sales Order (recommended) or issue a manual multi-line invoice."
+    <ErpSplitFormSection
+      title="Billing Source & Customer"
+      description="Choose the issuing branch, due date, and a confirmed Sales Order or manual customer."
     >
-      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
         <ErpBranchScopeField
-          id="create-invoice-branch"
+          id={`${idPrefix}-branch`}
+          variant="sheet"
           isAllBranchesScope={isAllBranchesScope}
           effectiveBranchId={effectiveBranchId}
           effectiveBranch={effectiveBranch}
@@ -78,38 +88,46 @@ export function SalesInvoiceDetailsSection({
         />
 
         <ErpFormField
-          htmlFor="create-invoice-due-date"
+          htmlFor={`${idPrefix}-due-date`}
           label="Due Date"
           required
+          hint="Defaults from the customer's NET payment terms."
         >
           <ErpInput
-            id="create-invoice-due-date"
+            id={`${idPrefix}-due-date`}
             name="due_date"
             type="date"
+            mono
             required
+            disabled={disabled}
+            noMargin
+            className={`${ERP_SPLIT_INPUT_CLASS} tabular-nums`}
             value={dueDate}
             onChange={(e) => onDueDateChange(e.target.value)}
           />
         </ErpFormField>
 
         <ErpFormField
-          htmlFor="create-invoice-so"
+          htmlFor={`${idPrefix}-so`}
           label="Source Sales Order"
           className="sm:col-span-2"
           hint={
             orders.length === 0
               ? "No confirmed or delivered Sales Orders waiting to be invoiced in this branch. You can still issue a manual invoice below."
-              : "Selecting a Sales Order automatically bills its confirmed lines and marks the SO as Invoiced."
+              : "Selecting a Sales Order bills its confirmed lines automatically and marks the order as Invoiced."
           }
         >
           <ErpSelect
-            id="create-invoice-so"
+            id={`${idPrefix}-so`}
             name="sales_order_id"
+            disabled={disabled}
+            noMargin
+            className={ERP_SPLIT_INPUT_CLASS}
             value={salesOrderId}
             onChange={(e) => onSalesOrderChange(e.target.value)}
           >
             <option value="">
-              -- Manual Invoice (No Source Sales Order) --
+              Manual Invoice (No Source Sales Order)
             </option>
             {orders.map((so) => (
               <option key={so.id} value={so.id}>
@@ -121,52 +139,63 @@ export function SalesInvoiceDetailsSection({
         </ErpFormField>
 
         {selectedOrder ? (
-          <div className="rounded-xl border border-line bg-bg/60 p-3.5 text-xs sm:col-span-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <span className="font-mono font-semibold text-accent">
-                  {selectedOrder.so_number}
-                </span>
-                <span className="mx-2 text-muted">·</span>
-                <span className="font-medium text-ink">
-                  {selectedOrder.customer_name ?? "Customer"}
-                </span>
-              </div>
-              <div className="flex flex-wrap items-center gap-1.5">
-                <ErpStatusBadge tone="surface">
-                  {formatEnumLabel(selectedOrder.status)}
-                </ErpStatusBadge>
-                <ErpStatusBadge tone="surface">
-                  {formatEnumLabel(selectedOrder.payment_terms_type)}
-                </ErpStatusBadge>
-              </div>
-            </div>
-            <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted">
-              <span>
-                Lines:{" "}
-                <span className="font-mono font-medium text-ink">
-                  {selectedOrder.lines.length}
-                </span>
-              </span>
-              <span>
-                Order Total:{" "}
-                <span className="font-mono font-medium text-ink">
-                  {formatIdr(selectedOrder.total_amount)}
-                </span>
-              </span>
-              {selectedCustomer?.tax_id_npwp ? (
-                <span>
-                  NPWP:{" "}
-                  <span className="font-mono font-medium text-ink">
-                    {selectedCustomer.tax_id_npwp}
+          <div className="sm:col-span-2 border-y border-line/70 bg-bg/35 px-4 py-3 text-xs">
+            <div className="flex items-start gap-3">
+              <ErpUserAvatar
+                src={selectedCustomer?.avatar_data_url}
+                name={orderCustomerName}
+                size="md"
+                className="mt-0.5"
+              />
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
+                  <div className="flex min-w-0 items-baseline gap-2">
+                    <span className="font-mono text-[11.5px] font-semibold text-accent">
+                      {selectedOrder.so_number}
+                    </span>
+                    <span className="truncate font-semibold text-ink">
+                      {orderCustomerName}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <ErpStatusBadge tone="surface">
+                      {formatEnumLabel(selectedOrder.status)}
+                    </ErpStatusBadge>
+                    <ErpStatusBadge tone="surface">
+                      {formatEnumLabel(selectedOrder.payment_terms_type)}
+                    </ErpStatusBadge>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-x-5 gap-y-1 text-[11.5px] text-muted">
+                  <span>
+                    Lines{" "}
+                    <span className="font-mono font-medium text-ink tabular-nums">
+                      {selectedOrder.lines.length}
+                    </span>
                   </span>
-                </span>
-              ) : null}
+                  <span>
+                    Order Total{" "}
+                    <span className="font-mono font-semibold text-ink tabular-nums">
+                      {formatIdr(selectedOrder.total_amount)}
+                    </span>
+                  </span>
+                  {selectedCustomer?.tax_id_npwp ? (
+                    <span>
+                      NPWP{" "}
+                      <span className="font-mono text-ink">
+                        {selectedCustomer.tax_id_npwp}
+                      </span>
+                    </span>
+                  ) : null}
+                </div>
+              </div>
             </div>
           </div>
         ) : (
           <SalesCustomerField
-            idPrefix="create-invoice"
+            idPrefix={idPrefix}
+            variant="sheet"
             customers={customers}
             customerId={customerId}
             selectedCustomer={selectedCustomer}
@@ -175,36 +204,25 @@ export function SalesInvoiceDetailsSection({
         )}
 
         <ErpFormField
-          htmlFor="create-invoice-tax-no"
+          htmlFor={`${idPrefix}-tax-no`}
           label="Tax Invoice (Faktur Pajak) No."
           className="sm:col-span-2"
+          hint="Optional. Can also be attached later before tax reporting."
         >
           <ErpInput
-            id="create-invoice-tax-no"
+            id={`${idPrefix}-tax-no`}
             name="tax_invoice_no"
+            mono
             maxLength={100}
-            placeholder="e.g. 010.000-26.00000001 (optional)"
+            disabled={disabled}
+            noMargin
+            className={ERP_SPLIT_INPUT_CLASS}
+            placeholder="e.g. 010.000-26.00000001"
             value={taxInvoiceNo}
             onChange={(e) => onTaxInvoiceNoChange(e.target.value)}
           />
         </ErpFormField>
-
-        <ErpFormField
-          htmlFor="create-invoice-notes"
-          label="Internal Notes (optional)"
-          className="sm:col-span-2"
-        >
-          <ErpTextarea
-            id="create-invoice-notes"
-            name="notes"
-            rows={2}
-            maxLength={1000}
-            placeholder="Billing instructions, PO reference from customer, or AR reconciliation remark..."
-            value={notes}
-            onChange={(e) => onNotesChange(e.target.value)}
-          />
-        </ErpFormField>
       </div>
-    </ErpFormSectionCard>
+    </ErpSplitFormSection>
   );
 }

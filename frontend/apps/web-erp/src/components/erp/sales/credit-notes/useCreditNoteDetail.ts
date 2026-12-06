@@ -9,10 +9,13 @@ import {
   canOperationalMutate,
   hasWorkspacePermission,
 } from "@/components/erp/shared/utils/erpPermissions";
+import type { UpdateDraftCreditNotePayload } from "@/components/erp/sales/credit-notes/CreditNoteEditModal";
 import {
+  cancelCreditNote,
   fetchCreditNoteDetail,
   postCreditNoteReversal,
   submitCreditNote,
+  updateCreditNote,
 } from "@/lib/workspace/workspaceClient";
 
 export function useCreditNoteDetail(cnId: string) {
@@ -22,7 +25,9 @@ export function useCreditNoteDetail(cnId: string) {
     errorFallback: "Failed to load Credit Note details.",
   });
 
+  const editTarget = useOverlayTarget<CreditNoteDetailDto>();
   const submitTarget = useOverlayTarget<CreditNoteDetailDto>();
+  const cancelTarget = useOverlayTarget<CreditNoteDetailDto>();
   const postTarget = useOverlayTarget<CreditNoteDetailDto>();
   const printTarget = useOverlayTarget<CreditNoteDetailDto>();
 
@@ -60,6 +65,21 @@ export function useCreditNoteDetail(cnId: string) {
     [creditNote?.total_amount, subtotal],
   );
 
+  async function handleUpdateDraft(
+    targetId: string,
+    payload: UpdateDraftCreditNotePayload,
+  ): Promise<boolean> {
+    return detail.runMutation(() => updateCreditNote(targetId, payload), {
+      errorFallback: "Failed to update Credit Note draft.",
+      onSuccess: async (res) => {
+        detail.feedback.setNotice(
+          `Draft Credit Note ${res.data?.data.cn_number ?? ""} updated.`,
+        );
+        await detail.reload();
+      },
+    });
+  }
+
   async function handleConfirmSubmit(): Promise<void> {
     const target = submitTarget.target;
     if (!target) return;
@@ -68,6 +88,19 @@ export function useCreditNoteDetail(cnId: string) {
       onSuccess: async () => {
         submitTarget.close();
         detail.feedback.setNotice(`${target.cn_number} submitted for management approval.`);
+        await detail.reload();
+      },
+    });
+  }
+
+  async function handleCancelDraft(targetId: string): Promise<boolean> {
+    return detail.runMutation(() => cancelCreditNote(targetId), {
+      errorFallback: "Failed to cancel Credit Note draft.",
+      onSuccess: async (res) => {
+        cancelTarget.close();
+        detail.feedback.setNotice(
+          `Draft Credit Note ${res.data?.data.cn_number ?? ""} cancelled.`,
+        );
         await detail.reload();
       },
     });
@@ -97,10 +130,14 @@ export function useCreditNoteDetail(cnId: string) {
     isReadyToPost,
     subtotal,
     taxAmount,
+    editTarget,
     submitTarget,
+    cancelTarget,
     postTarget,
     printTarget,
+    handleUpdateDraft,
     handleConfirmSubmit,
+    handleCancelDraft,
     handleConfirmPost,
   };
 }

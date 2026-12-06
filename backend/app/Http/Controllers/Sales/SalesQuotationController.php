@@ -13,8 +13,11 @@ use App\Http\Requests\Sales\UpdateSalesQuotationRequest;
 use App\Models\Branch;
 use App\Models\SalesQuotation;
 use App\Models\Tenant;
+use App\Models\User;
+use App\Services\Rbac\DigitalSignaturePolicy;
 use App\Services\Rbac\OperationalAccessGuard;
-use App\Services\Rbac\PermissionCatalog;
+use App\Services\Sales\SalesDocumentListSupport;
+use App\Services\Sales\SalesDocumentSupportService;
 use App\Services\Sales\SalesDocumentTraceService;
 use App\Services\Workspace\BrandIdentityResolver;
 use Illuminate\Http\JsonResponse;
@@ -29,6 +32,7 @@ final class SalesQuotationController extends Controller
         private readonly ManageSalesQuotationAction $manageQuotation,
         private readonly BrandIdentityResolver $brandResolver,
         private readonly SalesDocumentTraceService $traceService,
+        private readonly SalesDocumentListSupport $listSupport,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -48,24 +52,40 @@ final class SalesQuotationController extends Controller
         }
 
         $branch = $auth['branch'];
-        $quotations = SalesQuotation::query()
-            ->with([
-                'branch:id,business_unit_id,code,name,address,phone_number',
-                'branch.businessUnit:id,name,brand_name,logo_data_url',
-                'customer:id,code,name,contact_email,phone_number,tax_id_npwp,payment_terms_days,address',
-                'creator:id,full_name,signature_data_url',
-                'creator.roles:id,code,name,base_built_in_code',
-                'lines.product:id,sku,name,base_uom',
-            ])
-            ->where('tenant_id', $tenant->id)
-            ->when($branch instanceof Branch, static fn ($q) => $q->where('branch_id', $branch->id))
-            ->orderByDesc('created_at')
-            ->limit(150)
-            ->get();
+        $params = $this->listSupport->extractListParams($request);
 
-        return response()->json([
-            'data' => $quotations->map(fn (SalesQuotation $sq): array => $this->serializeQuotation($tenant, $sq))->values()->all(),
-        ]);
+        $baseQuery = SalesQuotation::query()
+            ->where('tenant_id', $tenant->id)
+            ->when($branch instanceof Branch, static fn ($query) => $query->where('branch_id', $branch->id))
+            ->when($params['q'] !== '', function ($query) use ($params): void {
+                $q = $params['q'];
+                $like = '%'.$q.'%';
+                $query->where(function ($sub) use ($like, $q): void {
+                    $sub->where('quotation_number', 'ilike', $like)
+                        ->orWhere('notes', 'ilike', $like);
+                    $this->listSupport->orCommonRelationSearch($sub, $q);
+                });
+            });
+
+        $query = (clone $baseQuery)
+            ->with($this->quotationRelations())
+            ->when($params['status'] !== null, static fn ($query) => $query->where('status', $params['status']));
+
+        $this->listSupport->applySort(
+            query: $query,
+            table: 'sales_quotations',
+            numberColumn: 'quotation_number',
+            sortKey: $params['sort_key'],
+            sortDir: $params['sort_dir'],
+            nullableDateColumns: ['valid_until' => 'valid_until'],
+        );
+
+        return $this->listSupport->respondList(
+            request: $request,
+            baseQuery: $baseQuery,
+            query: $query,
+            serializer: fn (SalesQuotation $sq): array => $this->serializeQuotation($tenant, $sq),
+        );
     }
 
     public function show(Request $request, string $quotationId): JsonResponse
@@ -107,7 +127,7 @@ final class SalesQuotationController extends Controller
             return $this->respondFailure($result, $request, $actor, 'sales_quotation');
         }
 
-        return response()->json(['data' => $result['quotation']], Response::HTTP_CREATED);
+        return response()->json(['data' => $this->serializeQuotation($tenant, $result['quotation'])], Response::HTTP_CREATED);
     }
 
     public function update(UpdateSalesQuotationRequest $request, string $quotationId): JsonResponse
@@ -123,7 +143,23 @@ final class SalesQuotationController extends Controller
             return $this->respondFailure($result, $request, $actor, 'sales_quotation', $sq->id);
         }
 
-        return response()->json(['data' => $result['quotation']]);
+        return response()->json(['data' => $this->serializeQuotation($tenant, $result['quotation'])]);
+    }
+
+    public function cancel(Request $request, string $quotationId): JsonResponse
+    {
+        $resolved = $this->findAndAuthorize($request, $quotationId, ['sales.create_order'], true);
+        if ($resolved instanceof JsonResponse) {
+            return $resolved;
+        }
+        [$actor, $tenant, $sq] = $resolved;
+
+        $result = $this->manageQuotation->cancel($tenant, $actor, $sq, $request->ip());
+        if (! $result['ok']) {
+            return $this->respondFailure($result, $request, $actor, 'sales_quotation', $sq->id);
+        }
+
+        return response()->json(['data' => $this->serializeQuotation($tenant, $result['quotation'])]);
     }
 
     public function convert(Request $request, string $quotationId): JsonResponse
@@ -210,8 +246,23 @@ final class SalesQuotationController extends Controller
     }
 
     /**
+     * @return list<string>
+     */
+    private function quotationRelations(): array
+    {
+        return [
+            'branch:id,business_unit_id,code,name,address,phone_number',
+            'branch.businessUnit:id,name,brand_name,logo_data_url',
+            'customer:id,code,name,pic_name,location_name,avatar_data_url,contact_email,phone_number,tax_id_npwp,payment_terms_days,address',
+            'creator:id,full_name,avatar_data_url,signature_data_url',
+            'creator.roles:id,code,name,base_built_in_code',
+            'lines.product:id,sku,name,base_uom',
+        ];
+    }
+
+    /**
      * @param  list<string>  $requiredPermissions
-     * @return array{0: \App\Models\User, 1: Tenant, 2: SalesQuotation}|JsonResponse
+     * @return array{0: User, 1: Tenant, 2: SalesQuotation}|JsonResponse
      */
     private function findAndAuthorize(
         Request $request,
@@ -252,26 +303,14 @@ final class SalesQuotationController extends Controller
             'creator.roles',
             'lines.product',
         ]);
-        $brand = $this->brandResolver->resolve($tenant, $sq->branch?->businessUnit, $sq->branch);
+        $brandPayload = $this->brandResolver->resolveApiPayload($tenant, $sq->branch);
 
         return [
             'id' => $sq->id,
             'branch_id' => $sq->branch_id,
-            'branch_code' => $sq->branch?->code,
-            'branch_name' => $sq->branch?->name,
-            'branch_address' => $sq->branch?->address,
-            'branch_phone' => $sq->branch?->phone_number,
-            'brand_name' => $brand['brand_name'],
-            'legal_name' => $brand['legal_name'],
-            'show_legal_subtitle' => $brand['show_legal_subtitle'],
-            'logo_data_url' => $brand['logo_data_url'],
+            ...$brandPayload,
             'customer_id' => $sq->customer_id,
-            'customer_code' => $sq->customer?->code,
-            'customer_name' => $sq->customer?->name,
-            'customer_email' => $sq->customer?->contact_email,
-            'customer_phone' => $sq->customer?->phone_number,
-            'customer_address' => $sq->customer?->address,
-            'customer_npwp' => $sq->customer?->tax_id_npwp,
+            ...SalesDocumentSupportService::serializeCustomerParty($sq->customer, includeCode: true, includeContact: true),
             'customer_payment_terms_days' => $sq->customer?->payment_terms_days,
             'quotation_number' => $sq->quotation_number,
             'status' => $sq->status,
@@ -280,9 +319,9 @@ final class SalesQuotationController extends Controller
             'notes' => $sq->notes,
             'rejection_reason' => $sq->rejection_reason,
             'converted_sales_order_id' => $sq->converted_sales_order_id,
-            'created_by_name' => $sq->creator?->full_name,
-            'created_by_role_label' => PermissionCatalog::primaryShortRoleLabelForUser($sq->creator),
-            'creator_signature' => $sq->creator?->signature_data_url,
+            ...SalesDocumentSupportService::serializeCreatorParty($sq->created_by, $sq->creator, includeRoleLabel: true),
+            'creator_signature' => DigitalSignaturePolicy::resolveCreatorSignature($sq->creator_signature, $sq->status, $sq->creator),
+            'creator_signed_at' => $sq->creator_signed_at?->toIso8601String(),
             'sent_at' => $sq->sent_at?->toIso8601String(),
             'last_emailed_at' => $sq->last_emailed_at?->toIso8601String(),
             'last_emailed_to' => $sq->last_emailed_to,

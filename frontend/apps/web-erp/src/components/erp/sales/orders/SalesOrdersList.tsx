@@ -1,13 +1,23 @@
 "use client";
 
-import type { SalesOrderDto, SalesOrderStatus } from "@japra/api-contract";
-import Link from "next/link";
-import { ErpDocumentCard } from "@/components/erp/shared/documents/ErpDocumentCard";
-import { ErpStatusBadge, type ErpStatusBadgeTone } from "@/components/erp/shared/ui/ErpStatusBadge";
-import { ErpStatusBox } from "@/components/erp/shared/ui/ErpStatusBox";
-import { formatDateTimeId, formatEnumLabel, formatIdr } from "@/lib/workspace/formatters";
-import { computeSalesCardAmounts, formatSalesBreakdownLabel } from "../shared/salesDocumentUtils";
+import type { SalesOrderDto } from "@japra/api-contract";
+import {
+  ErpDocumentTableList,
+  type ErpDocumentTableListRow,
+  type ErpDocumentTableSortConfig,
+} from "@/components/erp/shared/documents/ErpDocumentTableList";
+import type { SalesOrderSortKey } from "./useSalesOrdersWorkspace";
+import { formatEnumLabel, formatIdr } from "@/lib/workspace/formatters";
+import {
+  buildSalesDocumentPartyFields,
+  buildSalesTableSortConfig,
+  computeSalesCardAmounts,
+  formatSalesBreakdownLabel,
+  summarizeSalesLines,
+} from "../shared/salesDocumentUtils";
 import { buildSalesOrderRowActions } from "./buildSalesOrderRowActions";
+import { resolveSalesOrderBadgeTone } from "./salesOrderUtils";
+import { formatSalesCustomerCardTitle } from "../shared/SalesCustomerPartyMeta";
 
 interface SalesOrdersListProps {
   orders: SalesOrderDto[];
@@ -16,15 +26,10 @@ interface SalesOrdersListProps {
   submitting: boolean;
   overridePendingSoId: string | null;
   onEditOrder: (order: SalesOrderDto) => void;
+  onCancelOrder: (order: SalesOrderDto) => void;
+  onPrintOrder: (order: SalesOrderDto) => void;
   onSubmitOrder: (soId: string, escalateOverride?: boolean) => Promise<void>;
-}
-
-function getSalesOrderBadgeTone(status: SalesOrderStatus): ErpStatusBadgeTone {
-  if (status === "CANCELLED") return "danger";
-  if (status === "CONFIRMED" || status === "DELIVERED" || status === "PAID") return "mint";
-  if (status === "PARTIALLY_DELIVERED" || status === "PARTIALLY_PAID") return "sky";
-  if (status === "PENDING_APPROVAL") return "warning";
-  return "neutral";
+  sort?: Omit<ErpDocumentTableSortConfig<SalesOrderSortKey>, "columns">;
 }
 
 export function SalesOrdersList({
@@ -34,90 +39,98 @@ export function SalesOrdersList({
   submitting,
   overridePendingSoId,
   onEditOrder,
+  onCancelOrder,
+  onPrintOrder,
   onSubmitOrder,
+  sort,
 }: SalesOrdersListProps) {
-  if (orders.length === 0) {
-    return (
-      <ErpStatusBox
-        message={
-          isFiltered ? "No Sales Orders match the current filter." : "No Sales Orders found."
-        }
-      />
+  const rows: ErpDocumentTableListRow[] = orders.map((so) => {
+    const grossSubtotal = so.lines.reduce(
+      (sum, line) => sum + line.ordered_qty * line.unit_price,
+      0,
     );
-  }
+    const { taxAmount } = computeSalesCardAmounts(
+      so.total_amount,
+      grossSubtotal,
+      so.discount_amount,
+    );
+    const { itemLabel, totalQty: totalOrderedQty } = summarizeSalesLines(
+      so.lines,
+      (l) => l.ordered_qty,
+    );
+    const totalDeliveredQty = so.lines.reduce((sum, l) => sum + l.delivered_qty, 0);
+
+    return {
+      id: so.id,
+      detailHref: `/sales/orders/${so.id}`,
+      documentNumber: so.so_number,
+      documentSubtext: so.branch_name,
+      ...buildSalesDocumentPartyFields(so, { secondaryLabel: so.payment_terms_type }),
+      middleCell: (
+        <div className="font-mono">
+          <p className="text-ink">
+            {itemLabel} · Qty {totalOrderedQty}
+          </p>
+          {totalDeliveredQty > 0 ? (
+            <p className="mt-0.5 text-[10.5px] text-muted">
+              Delivered {totalDeliveredQty}/{totalOrderedQty}
+            </p>
+          ) : null}
+        </div>
+      ),
+      totalAmount: formatIdr(so.total_amount),
+      statusLabel: formatEnumLabel(so.status),
+      statusTone: resolveSalesOrderBadgeTone(so.status),
+      actions: buildSalesOrderRowActions({
+        order: so,
+        canMutate,
+        submitting,
+        overridePendingSoId,
+        onEditOrder,
+        onCancelOrder,
+        onPrintOrder,
+        onSubmitOrder,
+      }),
+      actionsAriaLabel: `Actions for SO ${so.so_number}`,
+      actionsTitle: "Sales order actions",
+      cardActionsAriaLabel: `Quick actions for SO ${so.so_number}`,
+      cardSubtitle: formatSalesCustomerCardTitle({
+        customerName: so.customer_name,
+        customerLocationName: so.customer_location_name,
+        customerPicName: so.customer_pic_name,
+        branchName: so.branch_name,
+        extraParts: [
+          so.payment_terms_type,
+          so.has_special_discount ? "Special Discount" : null,
+        ],
+      }),
+      cardMeta: so.approved_by_name
+        ? `Approved by ${so.approved_by_name}`
+        : so.confirmed_at && so.payment_terms_type === "CASH" && !so.has_special_discount
+          ? "Auto-Confirmed (Cash Policy)"
+          : undefined,
+      cardBreakdown: formatSalesBreakdownLabel(grossSubtotal, taxAmount, so.discount_amount),
+      cardSummarySlot: (
+        <span className="font-mono text-[11px]">
+          {itemLabel} · Qty {totalOrderedQty}
+          {totalDeliveredQty > 0 ? ` · Delivered ${totalDeliveredQty}/${totalOrderedQty}` : ""}
+        </span>
+      ),
+    };
+  });
 
   return (
-    <div className="space-y-3">
-      {orders.map((so) => {
-        const badgeTone = getSalesOrderBadgeTone(so.status);
-        const grossSubtotal = so.lines.reduce(
-          (sum, line) => sum + line.ordered_qty * line.unit_price,
-          0,
-        );
-        const { taxAmount } = computeSalesCardAmounts(
-          so.total_amount,
-          grossSubtotal,
-          so.discount_amount,
-        );
-        const breakdown = formatSalesBreakdownLabel(
-          grossSubtotal,
-          taxAmount,
-          so.discount_amount,
-        );
-        const totalOrderedQty = so.lines.reduce((sum, l) => sum + l.ordered_qty, 0);
-        const totalDeliveredQty = so.lines.reduce((sum, l) => sum + l.delivered_qty, 0);
-        const itemLabel = so.lines.length === 1 ? "1 item" : `${so.lines.length} items`;
-        const detailHref = `/sales/orders/${so.id}`;
-
-        const quickActions = buildSalesOrderRowActions({
-          order: so,
-          canMutate,
-          submitting,
-          overridePendingSoId,
-          onEditOrder,
-          onSubmitOrder,
-        });
-
-        return (
-          <ErpDocumentCard
-            key={so.id}
-            documentNumber={
-              <Link href={detailHref} className="hover:underline">
-                {so.so_number}
-              </Link>
-            }
-            badges={<ErpStatusBadge tone={badgeTone}>{formatEnumLabel(so.status)}</ErpStatusBadge>}
-            subtitle={
-              <>
-                {so.customer_name ?? "Customer"}
-                {so.branch_name ? ` · ${so.branch_name}` : ""}
-                {` · ${so.payment_terms_type}`}
-                {so.has_special_discount ? " · Special Discount" : ""}
-              </>
-            }
-            meta={
-              <>
-                Created {formatDateTimeId(so.created_at)} by {so.created_by_name ?? "Staff"}
-                {so.approved_by_name ? ` · Approved by ${so.approved_by_name}` : ""}
-              </>
-            }
-            totalAmount={formatIdr(so.total_amount)}
-            breakdown={breakdown}
-            summarySlot={
-              <span className="font-mono text-[11px]">
-                {itemLabel} · Qty {totalOrderedQty}
-                {totalDeliveredQty > 0
-                  ? ` · Delivered ${totalDeliveredQty}/${totalOrderedQty}`
-                  : ""}
-              </span>
-            }
-            quickActions={quickActions}
-            quickActionsAriaLabel={`Quick actions for SO ${so.so_number}`}
-            detailHref={detailHref}
-            detailLabel="Details"
-          />
-        );
-      })}
-    </div>
+    <ErpDocumentTableList
+      rows={rows}
+      sort={buildSalesTableSortConfig(sort)}
+      emptyMessage={
+        isFiltered ? "No Sales Orders match the current filter." : "No Sales Orders found."
+      }
+      documentHeader="Order"
+      partyHeader="Customer"
+      middleHeader="Items / Delivery"
+      showPartyAvatar
+      showCreatorColumn
+    />
   );
 }

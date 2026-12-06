@@ -1,7 +1,10 @@
 "use client";
 
+import { CustomerAvatarUploader } from "@/components/erp/sales/customers/CustomerAvatarUploader";
 import type { CustomerFormValues } from "@/components/erp/sales/customers/customerFormUtils";
+import { useCustomerLocationOptions } from "@/components/erp/sales/customers/useCustomerLocationOptions";
 import {
+  ErpCreatableSelect,
   ErpFormField,
   ErpInput,
   ErpTextarea,
@@ -11,6 +14,7 @@ interface CustomerProfileFieldsProps {
   mode: "create" | "edit";
   idPrefix: string;
   values: CustomerFormValues;
+  disabled?: boolean;
   onChange: (patch: Partial<CustomerFormValues>) => void;
   gridClassName?: string;
 }
@@ -19,13 +23,23 @@ export function CustomerProfileFields({
   mode,
   idPrefix,
   values,
+  disabled = false,
   onChange,
   gridClassName = "mt-4 grid gap-4 sm:grid-cols-2",
 }: CustomerProfileFieldsProps) {
   const isCreate = mode === "create";
+  const { options: locationOptions, addLocationOption } =
+    useCustomerLocationOptions();
 
   return (
     <div className={gridClassName}>
+      <CustomerAvatarUploader
+        avatarDataUrl={values.avatarDataUrl}
+        customerName={values.name}
+        disabled={disabled}
+        onChange={(next) => onChange({ avatarDataUrl: next })}
+      />
+
       <ErpFormField htmlFor={`${idPrefix}-code`} label="Customer Code" required={isCreate}>
         <ErpInput
           id={`${idPrefix}-code`}
@@ -48,6 +62,7 @@ export function CustomerProfileFields({
           name="name"
           type="text"
           required
+          disabled={disabled}
           maxLength={200}
           placeholder="e.g., PT Nusantara Niaga"
           value={values.name}
@@ -55,11 +70,46 @@ export function CustomerProfileFields({
         />
       </ErpFormField>
 
-      <ErpFormField htmlFor={`${idPrefix}-email`} label="Billing Email">
+      <ErpFormField htmlFor={`${idPrefix}-pic`} label="PIC Name" required>
+        <ErpInput
+          id={`${idPrefix}-pic`}
+          name="pic_name"
+          type="text"
+          required
+          disabled={disabled}
+          maxLength={150}
+          placeholder="e.g., Budi Santoso"
+          value={values.picName}
+          onChange={(e) => onChange({ picName: e.target.value })}
+        />
+      </ErpFormField>
+
+      <ErpFormField
+        htmlFor={`${idPrefix}-location`}
+        label="Location Name"
+        hint="Choose a site type or type a custom location name to add."
+      >
+        <ErpCreatableSelect
+          id={`${idPrefix}-location`}
+          name="location_name"
+          value={values.locationName}
+          options={locationOptions}
+          onChange={(next) => onChange({ locationName: next })}
+          onCreateOption={addLocationOption}
+          placeholder="e.g., Head Office, Branch Office, Warehouse"
+          emptyMessage="No saved locations yet. Type to add one."
+          disabled={disabled}
+          maxLength={100}
+        />
+      </ErpFormField>
+
+      <ErpFormField htmlFor={`${idPrefix}-email`} label="Billing Email" required>
         <ErpInput
           id={`${idPrefix}-email`}
           name="contact_email"
           type="email"
+          required
+          disabled={disabled}
           autoComplete="email"
           maxLength={255}
           placeholder="finance@customer.co.id"
@@ -68,11 +118,13 @@ export function CustomerProfileFields({
         />
       </ErpFormField>
 
-      <ErpFormField htmlFor={`${idPrefix}-phone`} label="Phone / WhatsApp">
+      <ErpFormField htmlFor={`${idPrefix}-phone`} label="Phone / WhatsApp" required>
         <ErpInput
           id={`${idPrefix}-phone`}
           name="phone_number"
           type="tel"
+          required
+          disabled={disabled}
           autoComplete="tel"
           maxLength={40}
           placeholder="0812xxxxxxxx"

@@ -5,18 +5,18 @@ import { useSearchParams } from "next/navigation";
 import { useCallback, useState } from "react";
 import {
   extractApiErrorCode,
-  matchesSalesDocumentSearch,
+  SALES_BASE_SORT_DEFAULT_DIRS,
+  type SalesBaseSortKey,
 } from "@/components/erp/sales/shared/salesDocumentUtils";
 import { useErpAsyncLoad } from "@/components/erp/shared/hooks/useErpAsyncLoad";
-import {
-  useErpListFilter,
-  type StatusLabelOption,
-} from "@/components/erp/shared/hooks/useErpListFilter";
+import type { StatusLabelOption } from "@/components/erp/shared/hooks/useErpListFilter";
+import { useErpServerListFilter } from "@/components/erp/shared/hooks/useErpServerListFilter";
 import { createModeRedirectBannerBuilder } from "@/components/erp/shared/hooks/useErpRedirectBanner";
 import { useErpWorkspaceWithRedirect } from "@/components/erp/shared/hooks/useErpWorkspaceBootstrap";
 import { useOverlayTarget } from "@/components/erp/shared/overlays/ErpOverlay";
 import { canOperationalMutate } from "@/components/erp/shared/utils/erpPermissions";
 import {
+  cancelSalesOrder,
   fetchSalesOrders,
   submitSalesOrder,
   updateSalesOrder,
@@ -63,9 +63,7 @@ const buildSalesOrderRedirectBanner = createModeRedirectBannerBuilder({
   }),
 });
 
-function matchesSalesOrderSearch(so: SalesOrderDto, query: string): boolean {
-  return matchesSalesDocumentSearch(so.so_number, so, query);
-}
+export type SalesOrderSortKey = SalesBaseSortKey;
 
 /**
  * Coordinates data loading, filtering, redirect banners, and submission mutations
@@ -93,22 +91,52 @@ export function useSalesOrdersWorkspace() {
   const { handleApiError } = feedback;
 
   const editTarget = useOverlayTarget<SalesOrderDto>();
+  const cancelTarget = useOverlayTarget<SalesOrderDto>();
+  const printTarget = useOverlayTarget<SalesOrderDto>();
   const [orders, setOrders] = useState<SalesOrderDto[]>([]);
   const [overridePendingSoId, setOverridePendingSoId] = useState<string | null>(
     () => searchParams.get("so_id"),
   );
 
-  const filter = useErpListFilter(orders, SALES_ORDER_STATUS_LABELS, matchesSalesOrderSearch);
+  const filter = useErpServerListFilter(SALES_ORDER_STATUS_LABELS, {
+    branchKey: branchParam,
+    defaultSortDirs: SALES_BASE_SORT_DEFAULT_DIRS,
+  });
+  const { setPaginationMeta, setStatusCounts } = filter;
   const canMutate = canOperationalMutate(context, "sales.create_order");
 
   const loadData = useCallback(
     async (isCurrent: () => boolean) => {
-      const soRes = await fetchSalesOrders({ branch_id: branchParam });
+      const soRes = await fetchSalesOrders({
+        branch_id: branchParam,
+        status: filter.statusFilter,
+        q: filter.debouncedSearch,
+        page: filter.page,
+        per_page: filter.perPage,
+        sort: filter.sortKey,
+        dir: filter.sortDir,
+      });
       if (!isCurrent()) return;
-      if (soRes.ok && soRes.data) setOrders(soRes.data.data);
-      else handleApiError(soRes.data, "Failed to load Sales Orders.");
+      if (soRes.ok && soRes.data) {
+        setOrders(soRes.data.data);
+        setPaginationMeta(soRes.data.pagination ?? null);
+        setStatusCounts(soRes.data.status_counts ?? null);
+      } else {
+        handleApiError(soRes.data, "Failed to load Sales Orders.");
+      }
     },
-    [branchParam, handleApiError],
+    [
+      branchParam,
+      filter.statusFilter,
+      filter.debouncedSearch,
+      filter.page,
+      filter.perPage,
+      filter.sortKey,
+      filter.sortDir,
+      setPaginationMeta,
+      setStatusCounts,
+      handleApiError,
+    ],
   );
 
   const { loading, reload } = useErpAsyncLoad(loadData);
@@ -136,6 +164,23 @@ export function useSalesOrdersWorkspace() {
         editTarget.close();
         feedback.setNotice(
           `Draft Sales Order ${res.data?.data.so_number ?? ""} updated.`,
+        );
+        await reload();
+      },
+    });
+  }
+
+  async function handleCancelDraft(soId: string): Promise<boolean> {
+    clearRedirectBanner();
+    return runMutation(() => cancelSalesOrder(soId), {
+      errorFallback: "Failed to cancel draft Sales Order.",
+      onSuccess: async (res) => {
+        cancelTarget.close();
+        if (overridePendingSoId === soId) {
+          setOverridePendingSoId(null);
+        }
+        feedback.setNotice(
+          `Draft Sales Order ${res.data?.data.so_number ?? ""} cancelled.`,
         );
         await reload();
       },
@@ -170,6 +215,7 @@ export function useSalesOrdersWorkspace() {
   return {
     feedback,
     redirectBanner,
+    orders,
     filter,
     loading,
     submitting,
@@ -177,8 +223,11 @@ export function useSalesOrdersWorkspace() {
     modalError,
     setModalError,
     editTarget,
+    cancelTarget,
+    printTarget,
     overridePendingSoId,
     handleUpdateDraft,
+    handleCancelDraft,
     handleSubmitOrder,
   };
 }

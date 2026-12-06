@@ -13,7 +13,10 @@ interface QuotationEmailModalProps {
   errorMessage: string | null;
   onClose: () => void;
   onExited?: () => void;
-  onSend: (quotationId: string, payload: SendSalesQuotationEmailPayload) => Promise<boolean>;
+  onSend: (
+    quotationId: string,
+    payload: SendSalesQuotationEmailPayload,
+  ) => Promise<boolean>;
 }
 
 export function QuotationEmailModal({
@@ -29,16 +32,22 @@ export function QuotationEmailModal({
   return (
     <ErpDocumentEmailModal
       open={open}
-      entityKey={quotation ? `${quotation.id}-${quotation.last_emailed_at ?? ""}` : null}
+      entityKey={
+        quotation ? `${quotation.id}-${quotation.last_emailed_at ?? ""}` : null
+      }
       ariaLabel={
         quotation
           ? `Email Sales Quotation · ${quotation.quotation_number}`
           : "Email Sales Quotation"
       }
       documentNumber={quotation?.quotation_number ?? ""}
-      title="Send Sales Quotation by Email"
+      title="Send Quotation by Email"
+      subtitle="Attaches the official PDF and records delivery in the audit trail."
       recipientName={quotation?.customer_name ?? "Customer"}
+      recipientLabel="Customer"
+      recipientAvatarUrl={quotation?.customer_avatar_data_url}
       totalAmount={quotation?.total_amount ?? 0}
+      amountLabel="Quotation Value"
       initialEmail={quotation?.customer_email ?? ""}
       emailFieldId="sq-email-recipient"
       emailLabel="Customer Email"
@@ -51,11 +60,15 @@ export function QuotationEmailModal({
       submitting={submitting}
       errorMessage={errorMessage}
       buildMailtoUrl={(email, customMessage) =>
-        quotation ? buildQuotationMailtoShareUrl(email, quotation, tenantName, customMessage) : ""
+        quotation
+          ? buildQuotationMailtoShareUrl(email, quotation, tenantName, customMessage)
+          : ""
       }
       onClose={onClose}
       onExited={onExited}
-      onSend={(payload) => (quotation ? onSend(quotation.id, payload) : Promise.resolve(false))}
+      onSend={(payload) =>
+        quotation ? onSend(quotation.id, payload) : Promise.resolve(false)
+      }
     />
   );
 }

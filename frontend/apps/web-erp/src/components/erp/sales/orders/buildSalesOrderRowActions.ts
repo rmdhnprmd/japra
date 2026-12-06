@@ -1,6 +1,7 @@
 import type { SalesOrderDto } from "@japra/api-contract";
-import { AlertTriangle, Pencil, Send } from "lucide-react";
+import { AlertTriangle, Ban, Pencil, Printer, Send } from "lucide-react";
 import type { ErpRowActionItem } from "@/components/erp/shared/ui/ErpRowActionMenu";
+import { resolveSalesOrderPrintLabel } from "./salesOrderUtils";
 
 interface BuildSalesOrderRowActionsParams {
   order: SalesOrderDto;
@@ -8,6 +9,8 @@ interface BuildSalesOrderRowActionsParams {
   submitting: boolean;
   overridePendingSoId: string | null;
   onEditOrder: (order: SalesOrderDto) => void;
+  onCancelOrder: (order: SalesOrderDto) => void;
+  onPrintOrder: (order: SalesOrderDto) => void;
   onSubmitOrder: (soId: string, escalateOverride?: boolean) => Promise<void>;
 }
 
@@ -17,13 +20,26 @@ export function buildSalesOrderRowActions({
   submitting,
   overridePendingSoId,
   onEditOrder,
+  onCancelOrder,
+  onPrintOrder,
   onSubmitOrder,
 }: BuildSalesOrderRowActionsParams): ErpRowActionItem[] {
-  if (!canMutate || so.status !== "DRAFT") {
-    return [];
+  const isDraft = so.status === "DRAFT";
+  const actions: ErpRowActionItem[] = [
+    {
+      id: "print",
+      label: resolveSalesOrderPrintLabel(so.status),
+      icon: Printer,
+      disabled: submitting,
+      onSelect: () => onPrintOrder(so),
+    },
+  ];
+
+  if (!canMutate || !isDraft) {
+    return actions;
   }
 
-  const actions: ErpRowActionItem[] = [
+  actions.push(
     {
       id: "edit",
       label: "Edit Draft",
@@ -41,7 +57,15 @@ export function buildSalesOrderRowActions({
         void onSubmitOrder(so.id, false);
       },
     },
-  ];
+    {
+      id: "cancel",
+      label: "Cancel Draft",
+      icon: Ban,
+      tone: "danger",
+      disabled: submitting,
+      onSelect: () => onCancelOrder(so),
+    },
+  );
 
   if (overridePendingSoId === so.id) {
     actions.push({

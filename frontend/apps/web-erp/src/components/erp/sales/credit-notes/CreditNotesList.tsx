@@ -1,13 +1,24 @@
 "use client";
 
-import type { CreditNoteDto, CreditNoteStatus } from "@japra/api-contract";
-import Link from "next/link";
-import { ErpDocumentCard } from "@/components/erp/shared/documents/ErpDocumentCard";
-import { ErpStatusBadge, type ErpStatusBadgeTone } from "@/components/erp/shared/ui/ErpStatusBadge";
-import { ErpStatusBox } from "@/components/erp/shared/ui/ErpStatusBox";
-import { formatDateTimeId, formatEnumLabel, formatIdr } from "@/lib/workspace/formatters";
-import { computeSalesCardAmounts, formatSalesBreakdownLabel } from "../shared/salesDocumentUtils";
+import type { CreditNoteDto } from "@japra/api-contract";
+import {
+  ErpDocumentTableList,
+  type ErpDocumentTableListRow,
+  type ErpDocumentTableSortConfig,
+} from "@/components/erp/shared/documents/ErpDocumentTableList";
+import type { CreditNoteSortKey } from "./useCreditNotesWorkspace";
+import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
+import { formatEnumLabel, formatIdr } from "@/lib/workspace/formatters";
+import { resolveCreditNoteBadgeTone } from "./creditNoteUtils";
+import {
+  buildSalesDocumentPartyFields,
+  buildSalesTableSortConfig,
+  computeSalesCardAmounts,
+  formatSalesBreakdownLabel,
+  summarizeSalesLines,
+} from "../shared/salesDocumentUtils";
 import { buildCreditNoteRowActions } from "./buildCreditNoteRowActions";
+import { formatSalesCustomerCardTitle } from "../shared/SalesCustomerPartyMeta";
 
 interface CreditNotesListProps {
   notes: CreditNoteDto[];
@@ -18,16 +29,11 @@ interface CreditNotesListProps {
   downloadingCnId?: string | null;
   onPreviewPrint: (cn: CreditNoteDto) => void;
   onDownloadPdf: (cn: CreditNoteDto) => void;
+  onEditCn: (cn: CreditNoteDto) => void;
   onSubmitCn: (cnId: string) => Promise<void>;
+  onCancelCn: (cn: CreditNoteDto) => void;
   onPostReversal: (cnId: string) => Promise<void>;
-}
-
-function getCreditNoteBadgeTone(status: CreditNoteStatus): ErpStatusBadgeTone {
-  if (status === "REJECTED") return "danger";
-  if (status === "PENDING_APPROVAL") return "warning";
-  if (status === "APPROVED") return "sky";
-  if (status === "POSTED") return "mint";
-  return "neutral";
+  sort?: Omit<ErpDocumentTableSortConfig<CreditNoteSortKey>, "columns">;
 }
 
 export function CreditNotesList({
@@ -39,79 +45,87 @@ export function CreditNotesList({
   downloadingCnId = null,
   onPreviewPrint,
   onDownloadPdf,
+  onEditCn,
   onSubmitCn,
+  onCancelCn,
   onPostReversal,
+  sort,
 }: CreditNotesListProps) {
-  if (notes.length === 0) {
-    return (
-      <ErpStatusBox
-        message={
-          isFiltered ? "No Credit Notes match the current filter." : "No Credit Notes found."
-        }
-      />
-    );
-  }
+  const rows: ErpDocumentTableListRow[] = notes.map((cn) => {
+    const subtotal = cn.lines.reduce((sum, line) => sum + line.qty * line.unit_price, 0);
+    const { taxAmount } = computeSalesCardAmounts(cn.total_amount, subtotal);
+    const { itemLabel, totalQty } = summarizeSalesLines(cn.lines, (line) => line.qty);
+
+    return {
+      id: cn.id,
+      detailHref: `/sales/credit-notes/${cn.id}`,
+      documentNumber: cn.cn_number,
+      documentSubtext: cn.invoice_number ? `Invoice: ${cn.invoice_number}` : undefined,
+      documentSubtextMono: true,
+      ...buildSalesDocumentPartyFields(cn),
+      middleCell: (
+        <ErpStatusBadge
+          tone={cn.return_received_at ? "mint" : "neutral"}
+          shape="rounded"
+          className="border-transparent px-1.5 font-normal"
+        >
+          {cn.return_received_at ? "Received" : "Pending"}
+        </ErpStatusBadge>
+      ),
+      totalAmount: formatIdr(cn.total_amount),
+      statusLabel: formatEnumLabel(cn.status),
+      statusTone: resolveCreditNoteBadgeTone(cn.status),
+      actions: buildCreditNoteRowActions({
+        creditNote: cn,
+        canCreate,
+        canPost,
+        submitting,
+        isDownloading: downloadingCnId === cn.id,
+        onPreviewPrint,
+        onDownloadPdf,
+        onEditCn,
+        onSubmitCn,
+        onCancelCn,
+        onPostReversal,
+      }),
+      actionsAriaLabel: `Actions for Credit Note ${cn.cn_number}`,
+      actionsTitle: "Credit note actions",
+      cardActionsAriaLabel: `Quick actions for Credit Note ${cn.cn_number}`,
+      cardSubtitle: formatSalesCustomerCardTitle({
+        customerName: cn.customer_name,
+        customerLocationName: cn.customer_location_name,
+        customerPicName: cn.customer_pic_name,
+        branchName: cn.branch_name,
+        extraParts: [cn.invoice_number ? `Invoice: ${cn.invoice_number}` : null],
+      }),
+      cardMeta:
+        [
+          cn.approved_by_name ? `Approved by ${cn.approved_by_name}` : null,
+          cn.reason ? `Reason: ${cn.reason}` : null,
+        ]
+          .filter(Boolean)
+          .join(" · ") || undefined,
+      cardBreakdown: formatSalesBreakdownLabel(subtotal, taxAmount),
+      cardSummarySlot: (
+        <span className="font-mono text-[11px]">
+          {itemLabel} · Qty {totalQty} · Return {cn.return_received_at ? "Received" : "Pending"}
+        </span>
+      ),
+    };
+  });
 
   return (
-    <div className="space-y-3">
-      {notes.map((cn) => {
-        const badgeTone = getCreditNoteBadgeTone(cn.status);
-        const subtotal = cn.lines.reduce((sum, line) => sum + line.qty * line.unit_price, 0);
-        const { taxAmount } = computeSalesCardAmounts(cn.total_amount, subtotal);
-        const breakdown = formatSalesBreakdownLabel(subtotal, taxAmount);
-        const totalQty = cn.lines.reduce((sum, line) => sum + line.qty, 0);
-        const itemLabel = cn.lines.length === 1 ? "1 item" : `${cn.lines.length} items`;
-        const detailHref = `/sales/credit-notes/${cn.id}`;
-
-        const quickActions = buildCreditNoteRowActions({
-          creditNote: cn,
-          canCreate,
-          canPost,
-          submitting,
-          isDownloading: downloadingCnId === cn.id,
-          onPreviewPrint,
-          onDownloadPdf,
-          onSubmitCn,
-          onPostReversal,
-        });
-
-        return (
-          <ErpDocumentCard
-            key={cn.id}
-            documentNumber={
-              <Link href={detailHref} className="hover:underline">
-                {cn.cn_number}
-              </Link>
-            }
-            badges={<ErpStatusBadge tone={badgeTone}>{formatEnumLabel(cn.status)}</ErpStatusBadge>}
-            subtitle={
-              <>
-                {cn.customer_name ?? "Customer"}
-                {cn.branch_name ? ` · ${cn.branch_name}` : ""}
-                {cn.invoice_number ? ` · Invoice: ${cn.invoice_number}` : ""}
-              </>
-            }
-            meta={
-              <>
-                Created {formatDateTimeId(cn.created_at)} by {cn.created_by_name ?? "Staff"}
-                {cn.approved_by_name ? ` · Approved by ${cn.approved_by_name}` : ""}
-                {cn.reason ? ` · Reason: ${cn.reason}` : ""}
-              </>
-            }
-            totalAmount={formatIdr(cn.total_amount)}
-            breakdown={breakdown}
-            summarySlot={
-              <span className="font-mono text-[11px]">
-                {itemLabel} · Qty {totalQty} · Return {cn.return_received_at ? "Received" : "Pending"}
-              </span>
-            }
-            quickActions={quickActions}
-            quickActionsAriaLabel={`Quick actions for Credit Note ${cn.cn_number}`}
-            detailHref={detailHref}
-            detailLabel="Details"
-          />
-        );
-      })}
-    </div>
+    <ErpDocumentTableList
+      rows={rows}
+      sort={buildSalesTableSortConfig(sort, "return")}
+      emptyMessage={
+        isFiltered ? "No Credit Notes match the current filter." : "No Credit Notes found."
+      }
+      documentHeader="Credit Note"
+      partyHeader="Customer"
+      middleHeader="Return"
+      showPartyAvatar
+      showCreatorColumn
+    />
   );
 }

@@ -1,7 +1,12 @@
 "use client";
 
+import { CreditNoteEditModal } from "@/components/erp/sales/credit-notes/CreditNoteEditModal";
 import { CreditNotePrintModal } from "@/components/erp/sales/credit-notes/CreditNotePrintModal";
 import { CreditNotesList } from "@/components/erp/sales/credit-notes/CreditNotesList";
+import {
+  buildCreditNoteCancelSummary,
+  SalesDraftCancelModal,
+} from "@/components/erp/sales/shared/SalesDraftCancelModal";
 import { SalesSubNav } from "@/components/erp/sales/SalesSubNav";
 import {
   useCreditNotesWorkspace,
@@ -14,15 +19,22 @@ function CreditNotesWorkspaceContent() {
   const {
     feedback,
     redirectBanner,
+    notes,
     loading,
     submitting,
     canCreatePage,
     canCreate,
     canPost,
+    modalError,
+    setModalError,
+    editTarget,
     printTarget,
+    cancelTarget,
     downloadingId,
     filter,
+    handleUpdateDraft,
     handleSubmitCn,
+    handleCancelDraft,
     handlePostReversal,
     handleDownloadPdf,
   } = useCreditNotesWorkspace();
@@ -34,16 +46,17 @@ function CreditNotesWorkspaceContent() {
       search={{
         id: "credit-note-search",
         name: "credit_note_search",
-        ariaLabel: "Filter credit notes by CN number, invoice, customer, reason, or SKU",
+        ariaLabel: "Filter credit notes by CN number, invoice, customer, PIC, location, creator, reason, or SKU",
         value: filter.search,
         onChange: filter.setSearch,
-        placeholder: "Filter CN / Invoice / Customer / SKU...",
+        placeholder: "Filter CN / Invoice / Customer / PIC...",
       }}
       createAction={{
         href: "/sales/credit-notes/create",
-        label: "Create Credit Note",
+        label: "Credit Note",
         visible: canCreatePage,
       }}
+      actionsPlacement="sheet"
       subNav={<SalesSubNav />}
       tabs={{
         ariaLabel: "Filter Credit Notes by status",
@@ -55,25 +68,72 @@ function CreditNotesWorkspaceContent() {
       redirectBanner={redirectBanner}
       loading={loading}
       loadingMessage="Loading Credit Notes..."
+      pagination={{
+        pagination: filter.paginationMeta,
+        onPageChange: filter.setPage,
+        onPerPageChange: filter.setPerPage,
+        disabled: loading || submitting,
+      }}
       overlays={
-        <CreditNotePrintModal
-          open={printTarget.open}
-          creditNote={printTarget.target}
-          onClose={printTarget.close}
-          onExited={printTarget.clear}
-        />
+        <>
+          <CreditNoteEditModal
+            open={editTarget.open}
+            creditNote={editTarget.target}
+            submitting={submitting}
+            errorMessage={modalError}
+            onClose={() => {
+              setModalError(null);
+              editTarget.close();
+            }}
+            onExited={editTarget.clear}
+            onSave={handleUpdateDraft}
+          />
+
+          <CreditNotePrintModal
+            open={printTarget.open}
+            creditNote={printTarget.target}
+            onClose={printTarget.close}
+            onExited={printTarget.clear}
+          />
+
+          <SalesDraftCancelModal
+            open={cancelTarget.open}
+            summary={buildCreditNoteCancelSummary(cancelTarget.target)}
+            submitting={submitting}
+            errorMessage={modalError}
+            onClose={() => {
+              setModalError(null);
+              cancelTarget.close();
+            }}
+            onExited={cancelTarget.clear}
+            onConfirm={handleCancelDraft}
+          />
+        </>
       }
     >
       <CreditNotesList
-        notes={filter.filteredItems}
+        notes={notes}
         isFiltered={filter.isFiltered}
+        sort={{
+          sortKey: filter.sortKey,
+          sortDir: filter.sortDir,
+          onToggleSort: filter.toggleSort,
+        }}
         canCreate={canCreate}
         canPost={canPost}
         submitting={submitting}
         downloadingCnId={downloadingId}
         onPreviewPrint={printTarget.openWith}
         onDownloadPdf={handleDownloadPdf}
+        onEditCn={(cn) => {
+          setModalError(null);
+          editTarget.openWith(cn);
+        }}
         onSubmitCn={handleSubmitCn}
+        onCancelCn={(cn) => {
+          setModalError(null);
+          cancelTarget.openWith(cn);
+        }}
         onPostReversal={handlePostReversal}
       />
     </ErpListWorkspaceShell>

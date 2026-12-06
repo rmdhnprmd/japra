@@ -11,16 +11,15 @@ import {
   PrintNotesCard,
   PrintPartyCard,
   PrintSignatureBox,
-  PrintStatusBadge,
   PrintTotalsCard,
 } from "@/components/erp/shared/print/ErpPrintDocumentPrimitives";
 import {
   formatDocumentUserWithRole,
   resolveDocumentBrandContext,
 } from "@/components/erp/shared/print/documentBrandUtils";
-import { formatDateId, formatDateTimeId, formatEnumLabel, formatIdr } from "@/lib/workspace/formatters";
+import { formatDateId, formatDateTimeId, formatIdr } from "@/lib/workspace/formatters";
 import { buildQuotationTotalRows, QUOTATION_PRINT_COLUMNS } from "./quotationPrintConfig";
-import { resolveQuotationStatusTone, resolveQuotationWatermark } from "./quotationShareUtils";
+import { resolveQuotationWatermark } from "./quotationShareUtils";
 import { computeSalesCardAmounts } from "../shared/salesDocumentUtils";
 
 export function QuotationPrintDocument({
@@ -40,7 +39,6 @@ export function QuotationPrintDocument({
     lineDiscount,
   );
   const watermark = resolveQuotationWatermark(quotation.status);
-  const statusTone = resolveQuotationStatusTone(quotation.status);
   const preparedBy = formatDocumentUserWithRole(
     quotation.created_by_name,
     quotation.created_by_role_label,
@@ -60,9 +58,6 @@ export function QuotationPrintDocument({
         brand={brand}
         documentTitle="Sales Quotation"
         documentNumber={quotation.quotation_number}
-        badge={
-          <PrintStatusBadge label={formatEnumLabel(quotation.status)} tone={statusTone} />
-        }
       />
 
       <PrintMetaStrip
@@ -81,7 +76,7 @@ export function QuotationPrintDocument({
         <PrintPartyCard
           title="Quoted To / Customer"
           name={quotation.customer_name ?? "Customer"}
-          code={quotation.customer_code}
+          picName={quotation.customer_pic_name}
           address={quotation.customer_address}
           fields={[
             { label: "Email", value: quotation.customer_email },
@@ -138,14 +133,22 @@ export function QuotationPrintDocument({
           signatureUrl={quotation.creator_signature}
           signatureAlt="Prepared by signature"
           emptyPlaceholder="No signature on file"
-          caption="Sales Quotation Representative"
+          caption={
+            quotation.creator_signed_at
+              ? `Digitally Signed | ${formatDateTimeId(quotation.creator_signed_at)}`
+              : "Sales Quotation Representative"
+          }
         />
 
         <PrintSignatureBox
           title="Customer Acceptance"
-          signerName={quotation.customer_name ?? "Customer"}
+          signerName={quotation.customer_pic_name?.trim() || quotation.customer_name || "Customer"}
           emptyPlaceholder="Customer Signature / Stamp"
-          caption="Authorized Signature & Date"
+          caption={
+            quotation.customer_pic_name?.trim() && quotation.customer_name
+              ? quotation.customer_name
+              : "Authorized Signature & Date"
+          }
         />
       </div>
     </PrintDocumentShell>

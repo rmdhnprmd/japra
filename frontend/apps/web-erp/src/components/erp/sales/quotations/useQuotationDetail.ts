@@ -7,6 +7,7 @@ import { useErpDocumentDetail } from "@/components/erp/shared/documents/useErpDo
 import { useOverlayTarget } from "@/components/erp/shared/overlays/ErpOverlay";
 import { canOperationalMutate } from "@/components/erp/shared/utils/erpPermissions";
 import {
+  cancelSalesQuotation,
   convertQuotationToSalesOrder,
   createSalesQuotationWhatsappLink,
   fetchSalesQuotationDetail,
@@ -26,6 +27,7 @@ export function useQuotationDetail(quotationId: string) {
   });
 
   const editTarget = useOverlayTarget<SalesQuotationDetailDto>();
+  const cancelTarget = useOverlayTarget<SalesQuotationDetailDto>();
   const convertTarget = useOverlayTarget<SalesQuotationDetailDto>();
   const printTarget = useOverlayTarget<SalesQuotationDetailDto>();
   const emailTarget = useOverlayTarget<SalesQuotationDetailDto>();
@@ -68,6 +70,19 @@ export function useQuotationDetail(quotationId: string) {
         },
       },
     );
+  }
+
+  async function handleCancelDraft(targetId: string): Promise<boolean> {
+    return detail.runMutation(() => cancelSalesQuotation(targetId), {
+      errorFallback: "Failed to cancel Sales Quotation draft.",
+      onSuccess: async (res) => {
+        cancelTarget.close();
+        detail.feedback.setNotice(
+          `Draft Quotation ${res.data?.data.quotation_number ?? ""} cancelled.`,
+        );
+        await detail.reload();
+      },
+    });
   }
 
   async function handleUpdateStatus(nextStatus: "SENT" | "ACCEPTED" | "REJECTED"): Promise<void> {
@@ -142,11 +157,13 @@ export function useQuotationDetail(quotationId: string) {
     discountTotal,
     taxAmount,
     editTarget,
+    cancelTarget,
     convertTarget,
     printTarget,
     emailTarget,
     whatsappTarget,
     handleUpdateDraft,
+    handleCancelDraft,
     handleUpdateStatus,
     handleConvertToSo,
     handleSendEmail,
