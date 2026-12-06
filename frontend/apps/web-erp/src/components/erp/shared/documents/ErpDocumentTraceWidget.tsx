@@ -5,19 +5,22 @@ import type {
   DocumentTraceReminderDto,
   DocumentTraceStepDto,
 } from "@japra/api-contract";
-import { RotateCcw, Route } from "lucide-react";
-import { useCallback, useMemo, useState } from "react";
-import { ErpButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { Fragment, useCallback, useMemo, useState } from "react";
+import { ErpSlaWidget } from "@/components/erp/shared/sla/ErpSlaWidget";
 import { cn } from "@/lib/utils";
 import { DocumentTraceDesktopPipeline } from "./trace/DocumentTraceDesktopPipeline";
 import { DocumentTraceExplainerStrip } from "./trace/DocumentTraceExplainerStrip";
 import { DocumentTraceMobileTimeline } from "./trace/DocumentTraceMobileTimeline";
-import { getReminderCacheKey } from "./trace/documentTraceConfig";
+import {
+  getReminderCacheKey,
+  resolveTraceHeaderContext,
+} from "./trace/documentTraceConfig";
 import { useDocumentTraceMotion } from "./trace/useDocumentTraceMotion";
 
 interface ErpDocumentTraceWidgetProps {
   trace: DocumentTraceDto;
   title?: string;
+  variant?: "card" | "sheet";
   className?: string;
 }
 
@@ -29,10 +32,10 @@ interface ErpDocumentTraceWidgetProps {
 export function ErpDocumentTraceWidget({
   trace,
   title = "Document Trace",
+  variant = "card",
   className,
 }: ErpDocumentTraceWidgetProps) {
   const [selection, setSelection] = useState<{ docId: string; key: string } | null>(null);
-  const [replayNonce, setReplayNonce] = useState(0);
   const [reminderOverrides, setReminderOverrides] = useState<
     Record<string, DocumentTraceReminderDto>
   >({});
@@ -54,25 +57,17 @@ export function ErpDocumentTraceWidget({
     [trace.current_document_id],
   );
 
-  const completedCount = useMemo(
-    () => trace.steps.filter((s) => s.status === "completed").length,
-    [trace.steps],
-  );
-
   const selectedStep: DocumentTraceStepDto | undefined = useMemo(
     () => trace.steps.find((s) => s.key === selectedKey) ?? trace.steps[0],
     [selectedKey, trace.steps],
   );
 
+  const header = useMemo(() => resolveTraceHeaderContext(trace, title), [trace, title]);
+
   const { containerRef, explainerRef } = useDocumentTraceMotion({
     trace,
-    replayNonce,
     selectedKey,
   });
-
-  const handleReplay = () => {
-    setReplayNonce((n) => n + 1);
-  };
 
   const activeReminder = useMemo(() => {
     const baseReminder = selectedStep?.reminder ?? null;
@@ -81,61 +76,93 @@ export function ErpDocumentTraceWidget({
     return reminderOverrides[cacheKey] ?? baseReminder;
   }, [reminderOverrides, selectedStep]);
 
-  return (
+  const isSheet = variant === "sheet";
+  const clampedProgress = Math.max(0, Math.min(100, trace.progress_percent));
+
+  const traceCard = (
     <section
       ref={containerRef}
       aria-label={title}
       className={cn(
-        "relative overflow-hidden rounded-2xl border border-line bg-surface p-5",
+        "relative isolate overflow-hidden",
+        isSheet
+          ? "py-1"
+          : "rounded-[20px] border border-line bg-surface px-5 py-6 sm:px-8 sm:py-7",
         className,
       )}
     >
-      {/* Header Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <span className="inline-flex size-7 items-center justify-center rounded-lg bg-accent/12 text-accent">
-            <Route className="size-3.5" aria-hidden />
-          </span>
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-sm font-semibold text-ink">{title}</h2>
-              <span className="rounded-full border border-line bg-bg/80 px-2 py-0.5 font-mono text-[10px] font-medium text-ink">
-                {completedCount}/{trace.steps.length} Stages · {trace.progress_percent}%
+      {/* Subtle ambient top-right accent glow (card variant) */}
+      {!isSheet ? (
+        <div
+          aria-hidden
+          className="pointer-events-none absolute -top-40 -right-24 h-72 w-[420px] rounded-full opacity-90"
+          style={{
+            background:
+              "radial-gradient(ellipse at center, color-mix(in srgb, var(--accent) 10%, transparent) 0%, transparent 70%)",
+          }}
+        />
+      ) : null}
+
+      {/* Header */}
+      <div className="relative flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0 space-y-1.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="font-mono text-[10.5px] font-medium uppercase tracking-[0.22em] text-accent">
+              {header.eyebrow}
+            </p>
+            {trace.flow_variant === "standalone" ? (
+              <span className="inline-flex items-center rounded-full border border-amber-500/35 bg-amber-500/[0.08] px-2.5 py-0.5 text-[11px] font-medium leading-none text-amber-700 dark:text-amber-300">
+                Direct Flow
               </span>
-              {trace.flow_variant === "standalone" ? (
-                <span className="rounded-full bg-amber-500/12 px-2 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300">
-                  Direct Flow
-                </span>
-              ) : null}
-            </div>
-            <p className="mt-0.5 text-[11px] text-muted">{trace.summary_text}</p>
+            ) : null}
           </div>
+
+          {header.summarySegments.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted">
+              {header.summarySegments.map((segment, idx) => (
+                <Fragment key={`${segment}-${idx}`}>
+                  {idx > 0 ? (
+                    <span aria-hidden className="h-3 w-px bg-line-strong/80" />
+                  ) : null}
+                  <span>{segment}</span>
+                </Fragment>
+              ))}
+            </div>
+          ) : null}
         </div>
 
-        <ErpButton
-          type="button"
-          variant="ghost"
-          size="sm"
-          rounded="lg"
-          onClick={handleReplay}
-          title="Replay trace animation"
-          className="gap-1.5 text-[11px] text-muted hover:text-ink"
-        >
-          <RotateCcw className="size-3.5" aria-hidden />
-          <span>Replay</span>
-        </ErpButton>
+        {/* Progress Summary */}
+        <div className="w-full shrink-0 sm:w-[220px]">
+          <div className="flex items-baseline justify-between gap-3 sm:justify-end">
+            <span className="font-mono text-[10.5px] uppercase tracking-[0.12em] text-muted">
+              Stage {header.stageNumber} of {header.totalStages}
+            </span>
+            <span
+              className={cn(
+                "font-semibold leading-none tracking-tight tabular-nums text-ink",
+                isSheet ? "text-2xl sm:text-[26px]" : "text-[26px] sm:text-[32px]",
+              )}
+            >
+              {clampedProgress}%
+            </span>
+          </div>
+          <div className="mt-2.5 h-[2px] w-full overflow-hidden rounded-full bg-line">
+            <div
+              data-trace-progress-bar
+              className="h-full w-full origin-left rounded-full bg-accent will-change-transform"
+              style={{ transform: `scaleX(${clampedProgress / 100})` }}
+            />
+          </div>
+        </div>
       </div>
 
-      {/* Slim GPU-scaled progress rail */}
-      <div className="mt-4 h-1 w-full overflow-hidden rounded-full bg-bg">
-        <div
-          data-trace-progress-bar
-          className="h-full w-full origin-left rounded-full bg-accent will-change-transform"
-          style={{ transform: `scaleX(${Math.max(0, Math.min(1, trace.progress_percent / 100))})` }}
-        />
-      </div>
+      {/* Hairline gradient divider */}
+      <div
+        aria-hidden
+        className="my-6 h-px w-full bg-gradient-to-r from-transparent via-line-strong/80 to-transparent"
+      />
 
-      {/* Desktop Horizontal Pipeline (md+) */}
+      {/* Desktop Horizontal Stepper (md+) */}
       <DocumentTraceDesktopPipeline
         steps={trace.steps}
         selectedStepKey={selectedStep?.key}
@@ -149,15 +176,31 @@ export function ErpDocumentTraceWidget({
         onSelectStep={setSelectedKey}
       />
 
-      {/* Interactive Explainer Strip */}
+      {/* Interactive Detail / Explainer Panel */}
       {selectedStep ? (
         <DocumentTraceExplainerStrip
           step={selectedStep}
           activeReminder={activeReminder}
           explainerRef={explainerRef}
           onReminded={handleReminded}
+          variant={variant}
         />
       ) : null}
     </section>
+  );
+
+  if (!trace.sla) {
+    return traceCard;
+  }
+
+  return (
+    <div className={isSheet ? "space-y-5" : "space-y-4"}>
+      <ErpSlaWidget
+        sla={trace.sla}
+        variant={isSheet ? "sheet" : "default"}
+        hideApprovalLink={trace.flow_key === "approval_workflow"}
+      />
+      {traceCard}
+    </div>
   );
 }

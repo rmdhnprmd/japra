@@ -1,0 +1,87 @@
+/* ---------- Document Trace: ambient connector flow ----------
+   Pure CSS transform/opacity keyframes so the loops run on the compositor
+   thread (zero main-thread / JS work per frame). Timings mirror the
+   original GSAP timelines 1:1. Paused when offscreen via [data-trace-paused]. */
+
+/* Upcoming dashes: march one dash period (9px) toward the next stage */
+[data-trace-dash] {
+  animation: trace-dash-march 0.9s linear infinite;
+  will-change: transform;
+}
+
+/* Completed rail sheen. Wrapper spans the rail; sheen sits just left of it.
+   Cycle 3s = 1.4s glide + 1.6s rest. */
+[data-trace-sheen-track] {
+  animation: trace-sheen-move 3s infinite backwards;
+  animation-delay: var(--trace-delay, 0.9s);
+  will-change: transform;
+}
+[data-trace-sheen] {
+  animation: trace-sheen-fade 3s linear infinite backwards;
+  animation-delay: var(--trace-delay, 0.9s);
+  will-change: opacity;
+}
+
+/* Momentum comet. Cycle 2.4s = 1.8s travel + 0.6s rest. */
+[data-trace-comet-track] {
+  animation: trace-comet-move 2.4s 0.8s infinite backwards;
+  will-change: transform;
+}
+[data-trace-comet] {
+  animation: trace-comet-fade 2.4s 0.8s linear infinite backwards;
+  will-change: opacity;
+}
+
+[data-trace-paused] :is([data-trace-dash], [data-trace-sheen-track], [data-trace-sheen], [data-trace-comet-track], [data-trace-comet]) {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is([data-trace-dash], [data-trace-sheen-track], [data-trace-sheen], [data-trace-comet-track], [data-trace-comet]) {
+    animation: none;
+    will-change: auto;
+  }
+}
+
+@keyframes trace-dash-march {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(9px, 0, 0); }
+}
+
+/* x: -56px → railWidth (power1.inOut over 1.4s of 3s) */
+@keyframes trace-sheen-move {
+  0% {
+    transform: translate3d(0, 0, 0);
+    animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
+  }
+  46.667%,
+  100% { transform: translate3d(calc(100% + 56px), 0, 0); }
+}
+
+/* fade in 0–0.25s, hold, fade out 1.1–1.4s */
+@keyframes trace-sheen-fade {
+  0% { opacity: 0; }
+  8.333%,
+  36.667% { opacity: 1; }
+  46.667%,
+  100% { opacity: 0; }
+}
+
+/* x: -64px → railWidth - 16px (power1.in over 1.8s of 2.4s) */
+@keyframes trace-comet-move {
+  0% {
+    transform: translate3d(0, 0, 0);
+    animation-timing-function: cubic-bezier(0.55, 0.085, 0.68, 0.53);
+  }
+  75%,
+  100% { transform: translate3d(calc(100% + 48px), 0, 0); }
+}
+
+/* fade in 0–0.3s, hold, fade out 1.35–1.8s */
+@keyframes trace-comet-fade {
+  0% { opacity: 0; }
+  12.5%,
+  56.25% { opacity: 1; }
+  75%,
+  100% { opacity: 0; }
+}

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Pdf;
 
+use Carbon\CarbonInterface;
+
 /**
  * Pure PDF-1.4 A4 drawing primitives, layout helpers, and shared brand header rendering
  * without external binary dependencies.
@@ -784,6 +786,627 @@ final class A4PdfHelper
             $y,
             $name,
         );
+    }
+
+    /**
+     * Builds the branch display label from a resolved brand payload.
+     *
+     * @param  array{branch_name?: ?string, branch_code?: ?string}  $brand
+     */
+    public function formatBranchLabel(array $brand): string
+    {
+        return trim(($brand['branch_name'] ?? 'Main Branch').(! empty($brand['branch_code']) ? ' ('.$brand['branch_code'].')' : ''));
+    }
+
+    public function sanitizeFilename(string $documentNumber, string $fallback = 'document'): string
+    {
+        return self::sanitizePdfFilename($documentNumber, $fallback);
+    }
+
+    public static function sanitizePdfFilename(string $documentNumber, string $fallback = 'document'): string
+    {
+        $safeNumber = preg_replace('/[^A-Za-z0-9._-]/', '-', $documentNumber);
+
+        return ($safeNumber !== null && $safeNumber !== '' ? $safeNumber : $fallback).'.pdf';
+    }
+
+    public function formatJakartaTimestamp(?CarbonInterface $timestamp, string $suffix = ' WIB', string $fallback = '-'): string
+    {
+        return $timestamp !== null
+            ? $timestamp->timezone('Asia/Jakarta')->format('d M Y, H:i').$suffix
+            : $fallback;
+    }
+
+    /**
+     * Renders the standard 2-tone top bar and optional diagonal status watermark.
+     */
+    public function beginPageStream(?string $watermark = null): string
+    {
+        $stream = $this->fillRect(0.0, self::PAGE_HEIGHT - 8.0, self::PAGE_WIDTH, 8.0, '0.16 0.13 0.36');
+        $stream .= $this->fillRect(0.0, self::PAGE_HEIGHT - 10.5, self::PAGE_WIDTH, 2.5, '0.39 0.33 0.78');
+        if ($watermark !== null && $watermark !== '') {
+            $stream .= $this->drawWatermark($watermark);
+        }
+
+        return $stream;
+    }
+
+    /**
+     * Renders a status pill right-aligned at `$rightX`.
+     */
+    public function drawStatusBadge(float $rightX, float $bottomY, string $status, string $tone = 'neutral'): string
+    {
+        [$fillRgb, $borderRgb, $textRgb] = match ($tone) {
+            'mint' => ['0.91 0.97 0.93', '0.62 0.86 0.71', '0.07 0.42 0.23'],
+            'sky' => ['0.91 0.95 0.99', '0.62 0.78 0.94', '0.10 0.34 0.62'],
+            'indigo' => ['0.93 0.94 0.99', '0.73 0.76 0.93', '0.24 0.23 0.56'],
+            'amber' => ['0.99 0.95 0.87', '0.94 0.79 0.48', '0.56 0.31 0.04'],
+            'danger' => ['0.99 0.92 0.92', '0.93 0.70 0.70', '0.60 0.12 0.12'],
+            default => ['0.94 0.95 0.97', '0.79 0.82 0.88', '0.25 0.29 0.36'],
+        };
+
+        $label = 'Status: '.$this->formatStatusLabel($status);
+        $textWidth = $this->measureTextWidth($label, self::FONT_MONO_BOLD, 7.6);
+        $badgeWidth = $textWidth + 23.0;
+        $badgeHeight = 17.5;
+        $badgeX = $rightX - $badgeWidth;
+
+        $out = $this->fillAndStrokeRoundedRect($badgeX, $bottomY, $badgeWidth, $badgeHeight, 8.75, $fillRgb, $borderRgb);
+        $out .= $this->fillCircle($badgeX + 9.0, $bottomY + ($badgeHeight / 2.0), 2.2, $textRgb);
+        $out .= $this->text($badgeX + 15.0, $bottomY + 6.0, $label, self::FONT_MONO_BOLD, 7.6, $textRgb);
+
+        return $out;
+    }
+
+    /**
+     * Renders the right-aligned document heading (Title, Number, and optional Status Pill).
+     *
+     * @return array{stream: string, bottom_y: float}
+     */
+    public function drawDocumentTitleBlock(
+        string $documentTitle,
+        string $documentNumber,
+        ?string $status,
+        ?string $statusTone,
+        float $topY,
+    ): array {
+        $metaY = $topY;
+        $stream = $this->textRight(self::RIGHT_X, $metaY, $documentTitle, self::FONT_SANS_BOLD, 16.5, '0.16 0.13 0.36');
+        $metaY -= 16.5;
+        $stream .= $this->textRight(self::RIGHT_X, $metaY, $documentNumber, self::FONT_MONO_BOLD, 10.5, '0.07 0.09 0.15');
+        if ($status !== null && trim($status) !== '') {
+            $metaY -= 22.0;
+            $stream .= $this->drawStatusBadge(self::RIGHT_X, $metaY, $status, $statusTone ?? 'neutral');
+        }
+        $metaY -= 8.0;
+
+        return [
+            'stream' => $stream,
+            'bottom_y' => $metaY,
+        ];
+    }
+
+    /**
+     * Renders the rounded quick metadata strip evenly divided across `$cells`.
+     *
+     * @param  list<array{label: string, value: string, mono?: bool}>  $cells
+     * @return array{stream: string, bottom_y: float}
+     */
+    public function drawMetadataStrip(float $topY, array $cells, float $stripHeight = 38.0): array
+    {
+        $stripBottomY = $topY - $stripHeight;
+        $stripWidth = self::RIGHT_X - self::MARGIN_X;
+        $stream = $this->fillAndStrokeRoundedRect(
+            self::MARGIN_X,
+            $stripBottomY,
+            $stripWidth,
+            $stripHeight,
+            5.5,
+            '0.960 0.965 0.978',
+            '0.84 0.86 0.91',
+        );
+
+        $cellCount = max(1, count($cells));
+        $cellWidth = $stripWidth / $cellCount;
+        foreach ($cells as $cellIdx => $cell) {
+            $cellX = self::MARGIN_X + ($cellIdx * $cellWidth);
+            if ($cellIdx > 0) {
+                $stream .= $this->vline($cellX, $stripBottomY + 5.5, $stripBottomY + $stripHeight - 5.5, '0.84 0.86 0.91');
+            }
+            $stream .= $this->text($cellX + 10.5, $stripBottomY + 24.5, $cell['label'], self::FONT_MONO_BOLD, 6.5, '0.42 0.46 0.54', 0.4);
+            $isMono = (bool) ($cell['mono'] ?? false);
+            $stream .= $this->text(
+                $cellX + 10.5,
+                $stripBottomY + 10.0,
+                $cell['value'],
+                $isMono ? self::FONT_MONO_BOLD : self::FONT_SANS_BOLD,
+                $isMono ? 8.2 : 8.6,
+                '0.10 0.12 0.18',
+            );
+        }
+
+        return [
+            'stream' => $stream,
+            'bottom_y' => $stripBottomY,
+        ];
+    }
+
+    /**
+     * Builds wrapped contact text specs for Customer / Supplier bento info cards.
+     *
+     * @return list<array{text: string, font: string, size: float, color: string, step: float}>
+     */
+    public function buildPartyContactLines(
+        ?string $name,
+        ?string $code,
+        ?string $address,
+        ?string $email,
+        ?string $phone,
+        ?string $npwp,
+        float $maxWidth,
+        string $fallbackName = 'Customer',
+        bool $includeAddress = true,
+        ?string $picName = null,
+    ): array {
+        $displayName = trim(($name ?? $fallbackName).($code ? ' ['.$code.']' : ''));
+        $lines = [];
+        foreach ($this->wrapTextByWidth($displayName, self::FONT_SANS_BOLD, 9.8, $maxWidth) as $chunk) {
+            $lines[] = ['text' => $chunk, 'font' => self::FONT_SANS_BOLD, 'size' => 9.8, 'color' => '0.07 0.09 0.15', 'step' => 14.5];
+        }
+
+        $trimmedPic = $picName !== null ? trim($picName) : '';
+        if ($trimmedPic !== '') {
+            foreach ($this->wrapTextByWidth('PIC / Attn: '.$trimmedPic, self::FONT_SANS, 8.6, $maxWidth) as $chunk) {
+                $lines[] = ['text' => $chunk, 'font' => self::FONT_SANS, 'size' => 8.6, 'color' => '0.20 0.24 0.30', 'step' => 13.0];
+            }
+        }
+
+        if ($includeAddress) {
+            $addrText = ($address && trim($address) !== '') ? trim($address) : '-';
+            foreach ($this->wrapTextByWidth($addrText, self::FONT_SANS, 8.6, $maxWidth) as $chunk) {
+                $lines[] = ['text' => $chunk, 'font' => self::FONT_SANS, 'size' => 8.6, 'color' => '0.28 0.32 0.38', 'step' => 13.0];
+            }
+        }
+
+        foreach ($this->wrapTextByWidth('Email: '.($email ?: '-'), self::FONT_SANS, 8.6, $maxWidth) as $chunk) {
+            $lines[] = ['text' => $chunk, 'font' => self::FONT_SANS, 'size' => 8.6, 'color' => '0.28 0.32 0.38', 'step' => 13.0];
+        }
+
+        $lines[] = ['text' => 'Phone / WA: '.($phone ?: '-'), 'font' => self::FONT_SANS, 'size' => 8.6, 'color' => '0.28 0.32 0.38', 'step' => 13.0];
+        $lines[] = ['text' => 'NPWP: '.($npwp ?: '-'), 'font' => self::FONT_MONO, 'size' => 7.8, 'color' => '0.28 0.32 0.38', 'step' => 13.0];
+
+        return $lines;
+    }
+
+    /**
+     * Wraps a single prefixed key/value line into uniform styled line specs.
+     *
+     * @param  list<array{text: string, font: string, size: float, color: string, step: float}>  $lines
+     */
+    public function appendWrappedInfoLine(
+        array &$lines,
+        string $text,
+        float $maxWidth,
+        string $font = self::FONT_SANS,
+        float $size = 8.6,
+        string $color = '0.28 0.32 0.38',
+        float $step = 13.0,
+    ): void {
+        foreach ($this->wrapTextByWidth($text, $font, $size, $maxWidth) as $chunk) {
+            $lines[] = ['text' => $chunk, 'font' => $font, 'size' => $size, 'color' => $color, 'step' => $step];
+        }
+    }
+
+    /**
+     * Renders a pair of equal-height side-by-side bento info cards across the page grid.
+     *
+     * @param  list<array{text: string, font: string, size: float, color: string, step: float}>  $leftLines
+     * @param  list<array{text: string, font: string, size: float, color: string, step: float}>  $rightLines
+     * @return array{stream: string, bottom_y: float, col_width: float, left_x: float, right_x: float}
+     */
+    public function drawTwoColumnInfoCards(
+        float $topY,
+        string $leftTitle,
+        array $leftLines,
+        string $rightTitle,
+        array $rightLines,
+        float $colGap = 13.28,
+    ): array {
+        $stripWidth = self::RIGHT_X - self::MARGIN_X;
+        $colWidth = ($stripWidth - $colGap) / 2.0;
+        $leftCardX = self::MARGIN_X;
+        $rightCardX = self::MARGIN_X + $colWidth + $colGap;
+
+        $leftContentHeight = array_sum(array_column($leftLines, 'step'));
+        $rightContentHeight = array_sum(array_column($rightLines, 'step'));
+        $cardHeaderBand = 22.0;
+        $cardHeight = $cardHeaderBand + 14.0 + max($leftContentHeight, $rightContentHeight) + 6.0;
+        $cardBottomY = $topY - $cardHeight;
+
+        $stream = '';
+        foreach ([[$leftCardX, $leftTitle, $leftLines], [$rightCardX, $rightTitle, $rightLines]] as [$cardX, $cardTitle, $cardLines]) {
+            $stream .= $this->drawHeaderBentoCardChrome($cardX, $topY, $colWidth, $cardHeight, $cardTitle, $cardHeaderBand);
+            $cursorY = $topY - $cardHeaderBand - 15.0;
+            foreach ($cardLines as $lineSpec) {
+                $stream .= $this->text($cardX + 12.0, $cursorY, $lineSpec['text'], $lineSpec['font'], $lineSpec['size'], $lineSpec['color']);
+                $cursorY -= $lineSpec['step'];
+            }
+        }
+
+        return [
+            'stream' => $stream,
+            'bottom_y' => $cardBottomY,
+            'col_width' => $colWidth,
+            'left_x' => $leftCardX,
+            'right_x' => $rightCardX,
+        ];
+    }
+
+    /**
+     * Draws a rounded white bento card with the signature indigo-accented header band.
+     */
+    public function drawHeaderBentoCardChrome(
+        float $x,
+        float $topY,
+        float $width,
+        float $height,
+        string $title,
+        float $headerBandHeight = 22.0,
+    ): string {
+        $bottomY = $topY - $height;
+        $out = $this->fillAndStrokeRoundedRect($x, $bottomY, $width, $height, 5.5, '1.00 1.00 1.00', '0.85 0.87 0.91');
+        $out .= $this->fillTopRoundedBand($x, $topY - $headerBandHeight, $width, $headerBandHeight, 5.5, '0.945 0.950 0.968', '0.85 0.87 0.91');
+        $out .= $this->fillRect($x + 11.0, $topY - 14.8, 2.8, 8.0, '0.39 0.33 0.78');
+        $out .= $this->text($x + 18.5, $topY - 13.8, $title, self::FONT_MONO_BOLD, 7.0, '0.22 0.25 0.34', 0.45);
+
+        return $out;
+    }
+
+    /**
+     * Renders a multi-page commercial line-items table with dark header bar, zebra rows,
+     * wrapped item description + optional SKU badge, right-aligned numeric columns, and pagination.
+     *
+     * @param  list<array{label: string, align?: 'left'|'right', x: float}>  $columns
+     * @param  list<array{title: string, sku?: ?string, cells: list<array{x: float, text: string, font: string, size?: float, color?: string}>}>  $rows
+     */
+    public function drawLineItemsTable(
+        string $documentNumber,
+        array $columns,
+        array $rows,
+        float $descWrapWidth,
+        float $minRowBottomY,
+        string &$stream,
+        float &$y,
+        callable $onPageBreak,
+        float $titleX = self::MARGIN_X + 34.0,
+    ): void {
+        $drawTableHeader = function () use (&$stream, &$y, $columns): void {
+            $barHeight = 25.0;
+            $barBottom = $y - $barHeight;
+            $stream .= $this->fillTopRoundedBand(
+                self::MARGIN_X,
+                $barBottom,
+                self::RIGHT_X - self::MARGIN_X,
+                $barHeight,
+                5.5,
+                '0.15 0.14 0.28',
+                '0.15 0.14 0.28',
+            );
+            $headerBaseline = $barBottom + 9.2;
+            foreach ($columns as $col) {
+                $stream .= ($col['align'] ?? 'right') === 'left'
+                    ? $this->text($col['x'], $headerBaseline, $col['label'], self::FONT_MONO_BOLD, 7.0, '0.96 0.97 1.00', 0.4)
+                    : $this->textRight($col['x'], $headerBaseline, $col['label'], self::FONT_MONO_BOLD, 7.0, '0.96 0.97 1.00', 0.4);
+            }
+            $y = $barBottom;
+        };
+
+        $drawTableHeader();
+
+        foreach ($rows as $idx => $row) {
+            $wrappedTitle = $this->wrapTextByWidth($row['title'], self::FONT_SANS_BOLD, 8.8, $descWrapWidth);
+            $rawSku = isset($row['sku']) && is_string($row['sku']) && trim($row['sku']) !== ''
+                ? trim($row['sku'])
+                : null;
+            $skuBadge = $rawSku !== null ? '['.$rawSku.']' : null;
+            $totalItemLines = count($wrappedTitle) + ($skuBadge !== null ? 1 : 0);
+            $rowHeight = max(29.0, ($totalItemLines * 12.5) + 14.0);
+
+            if ($y - $rowHeight < $minRowBottomY) {
+                $onPageBreak();
+                $stream .= $this->text(self::MARGIN_X, $y, $documentNumber.' (Continued)', self::FONT_SANS_BOLD, 9.5, '0.30 0.33 0.38');
+                $y -= 15.0;
+                $drawTableHeader();
+            }
+
+            $rowBottomY = $y - $rowHeight;
+            if ($idx % 2 === 1) {
+                $stream .= $this->fillRect(self::MARGIN_X, $rowBottomY, self::RIGHT_X - self::MARGIN_X, $rowHeight, '0.976 0.980 0.988');
+            }
+
+            $firstLineBaseline = $y - 15.0;
+            $stream .= $this->text(self::MARGIN_X + 10.0, $firstLineBaseline, str_pad((string) ($idx + 1), 2, '0', STR_PAD_LEFT), self::FONT_MONO_BOLD, 7.8, '0.42 0.46 0.54');
+
+            $itemCursorY = $firstLineBaseline;
+            foreach ($wrappedTitle as $chunk) {
+                $stream .= $this->text($titleX, $itemCursorY, $chunk, self::FONT_SANS_BOLD, 8.8, '0.08 0.10 0.16');
+                $itemCursorY -= 12.5;
+            }
+            if ($skuBadge !== null) {
+                $stream .= $this->text($titleX, $itemCursorY + 0.5, 'SKU: '.$skuBadge, self::FONT_MONO, 7.2, '0.36 0.32 0.65');
+            }
+
+            foreach ($row['cells'] as $cell) {
+                $stream .= $this->textRight(
+                    $cell['x'],
+                    $firstLineBaseline,
+                    $cell['text'],
+                    $cell['font'],
+                    $cell['size'] ?? 7.8,
+                    $cell['color'] ?? '0.18 0.21 0.27',
+                );
+            }
+
+            $stream .= $this->vline(self::MARGIN_X, $rowBottomY, $y, '0.85 0.87 0.91');
+            $stream .= $this->vline(self::RIGHT_X, $rowBottomY, $y, '0.85 0.87 0.91');
+            $stream .= $this->hline(self::MARGIN_X, self::RIGHT_X, $rowBottomY, '0.85 0.87 0.91');
+            $y = $rowBottomY;
+        }
+    }
+
+    /**
+     * Renders paired Notes (left) and Financial Summary (right) cards with equal height.
+     *
+     * @param  list<string>  $wrappedNotes
+     * @param  list<array{label: string, value: string, color?: string}>  $summaryRows
+     * @return array{stream: string, bottom_y: float}
+     */
+    public function drawNotesAndFinancialCards(
+        float $topY,
+        float $notesWidth,
+        float $summaryX,
+        float $summaryWidth,
+        string $notesTitle,
+        array $wrappedNotes,
+        array $summaryRows,
+        string $grandLabel,
+        string $grandValue,
+        float $rowStep = 17.5,
+        float $minHeight = 78.0,
+    ): array {
+        $grandBandHeight = 29.0;
+        $minTotalsHeight = $grandBandHeight + 18.0 + (count($summaryRows) * $rowStep) + 6.0;
+        $notesContentHeight = 32.0 + (count($wrappedNotes) * 12.8) + 12.0;
+        $boxHeight = max($minTotalsHeight, $minHeight, $notesContentHeight);
+        $boxBottomY = $topY - $boxHeight;
+
+        $stream = $this->drawHeaderBentoCardChrome(self::MARGIN_X, $topY, $notesWidth, $boxHeight, $notesTitle);
+        $notesCursorY = $topY - 36.0;
+        foreach ($wrappedNotes as $noteLine) {
+            $stream .= $this->text(self::MARGIN_X + 12.0, $notesCursorY, $noteLine, self::FONT_SANS, 8.5, '0.22 0.25 0.32');
+            $notesCursorY -= 12.8;
+        }
+
+        $stream .= $this->fillAndStrokeRoundedRect($summaryX, $boxBottomY, $summaryWidth, $boxHeight, 5.5, '1.00 1.00 1.00', '0.85 0.87 0.91');
+        $stream .= $this->fillBottomRoundedBand($summaryX, $boxBottomY, $summaryWidth, $grandBandHeight, 5.5, '0.935 0.932 0.985', '0.80 0.78 0.92');
+
+        $totalsRightX = $summaryX + $summaryWidth - 12.0;
+        $rowY = $topY - 17.5;
+        foreach ($summaryRows as $row) {
+            $stream .= $this->text($summaryX + 12.0, $rowY, $row['label'], self::FONT_SANS, 9.0, '0.32 0.36 0.43');
+            $stream .= $this->textRight($totalsRightX, $rowY, $row['value'], self::FONT_MONO_BOLD, 8.4, $row['color'] ?? '0.12 0.15 0.20');
+            $rowY -= $rowStep;
+        }
+
+        $grandBaseline = $boxBottomY + 10.5;
+        $stream .= $this->text($summaryX + 12.0, $grandBaseline, $grandLabel, self::FONT_SANS_BOLD, 9.8, '0.16 0.13 0.36');
+        $stream .= $this->textRight($totalsRightX, $grandBaseline, $grandValue, self::FONT_MONO_BOLD, 10.2, '0.16 0.13 0.36');
+
+        return [
+            'stream' => $stream,
+            'bottom_y' => $boxBottomY,
+        ];
+    }
+
+    /**
+     * Renders a horizontal row of 2 or 3 framed signature cards (automatically handling
+     * page overflow before drawing the row and embedding JPEG signature XObjects).
+     *
+     * @param  list<array{
+     *   title: string,
+     *   signer: string,
+     *   caption: string,
+     *   image?: ?array{width: int, height: int, data: string},
+     *   image_key?: ?string,
+     *   stamp?: ?array{label: string, sublabel?: ?string, tone?: string}
+     * }>  $cards
+     * @param  array<string, array{width: int, height: int, data: string}>  $pageImages
+     * @return array{stream: string, bottom_y: float}
+     */
+    public function drawSignatureCardsRow(
+        array $cards,
+        float $desiredTopY,
+        float &$y,
+        string $continuationHeader,
+        callable $onPageBreak,
+        array &$pageImages,
+        float $cardHeight = 108.0,
+    ): array {
+        $stream = '';
+        $sigTopY = $desiredTopY;
+        if ($sigTopY - $cardHeight < 52.0) {
+            $onPageBreak();
+            $stream .= $this->text(self::MARGIN_X, $y, $continuationHeader, self::FONT_SANS_BOLD, 9.5, '0.30 0.33 0.38');
+            $sigTopY = $y - 16.0;
+        }
+
+        $count = max(1, count($cards));
+        $gap = $count >= 3 ? 12.0 : 13.28;
+        $stripWidth = self::RIGHT_X - self::MARGIN_X;
+        $colWidth = ($stripWidth - ($gap * ($count - 1))) / $count;
+
+        foreach ($cards as $idx => $card) {
+            $cardX = self::MARGIN_X + ($idx * ($colWidth + $gap));
+            $image = $card['image'] ?? null;
+            $imageKey = $card['image_key'] ?? null;
+            if ($image !== null && $imageKey !== null) {
+                $pageImages[$imageKey] = $image;
+            }
+            $stream .= $this->drawSignatureCard(
+                x: $cardX,
+                topY: $sigTopY,
+                width: $colWidth,
+                height: $cardHeight,
+                title: $card['title'],
+                signerName: $card['signer'],
+                caption: $card['caption'],
+                image: $image,
+                imageKey: $imageKey,
+                compact: $count >= 3,
+                stamp: $card['stamp'] ?? null,
+            );
+        }
+
+        return [
+            'stream' => $stream,
+            'bottom_y' => $sigTopY - $cardHeight,
+        ];
+    }
+
+    /**
+     * @param  array{width: int, height: int, data: string}|null  $image
+     * @param  array{label: string, sublabel?: ?string, tone?: string}|null  $stamp
+     */
+    public function drawSignatureCard(
+        float $x,
+        float $topY,
+        float $width,
+        float $height,
+        string $title,
+        string $signerName,
+        string $caption,
+        ?array $image,
+        ?string $imageKey,
+        bool $compact = false,
+        ?array $stamp = null,
+    ): string {
+        $bottomY = $topY - $height;
+        $lineY = $bottomY + ($height >= 106.0 ? 34.0 : 33.0);
+        $innerWidth = $width - ($compact ? 18.0 : 24.0);
+        $titleSize = $compact ? 6.8 : 7.0;
+        $signerSize = $compact ? 8.6 : 9.2;
+        $captionSize = $compact ? 6.3 : 6.8;
+        $imageInset = $compact ? 14.0 : 24.0;
+        $ruleInset = $compact ? 16.0 : 28.0;
+        $maxImageH = $compact ? 42.0 : 44.0;
+
+        $out = $this->fillAndStrokeRoundedRect($x, $bottomY, $width, $height, 5.5, '1.00 1.00 1.00', '0.85 0.87 0.91');
+        $out .= $this->fillTopRoundedBand($x, $topY - 22.0, $width, 22.0, 5.5, '0.945 0.950 0.968', '0.85 0.87 0.91');
+        $out .= $this->textCenter($x + ($width / 2.0), $topY - 13.8, $title, self::FONT_MONO_BOLD, $titleSize, '0.28 0.32 0.42', $compact ? 0.35 : 0.45);
+
+        if ($image !== null && $imageKey !== null) {
+            $out .= $this->drawImageCentered($image, $imageKey, $x + $imageInset, $lineY + 3.0, $width - ($imageInset * 2.0), $maxImageH);
+        } elseif ($stamp !== null && trim($stamp['label']) !== '') {
+            $slotTopY = $topY - 22.0;
+            $out .= $this->drawSignatureStamp(
+                centerX: $x + ($width / 2.0),
+                centerY: $lineY + (($slotTopY - $lineY) / 2.0),
+                maxWidth: $width - ($compact ? 22.0 : 30.0),
+                label: $stamp['label'],
+                sublabel: $stamp['sublabel'] ?? null,
+                tone: $stamp['tone'] ?? 'mint',
+                compact: $compact,
+            );
+        }
+
+        $out .= $this->hline($x + $ruleInset, $x + $width - $ruleInset, $lineY, '0.78 0.81 0.86');
+
+        $fittedName = $this->fitSingleLine($signerName, self::FONT_SANS_BOLD, $signerSize, $innerWidth);
+        $fittedCaption = $this->fitSingleLine($caption, self::FONT_MONO, $captionSize, $innerWidth);
+
+        $out .= $this->textCenter($x + ($width / 2.0), $lineY - 13.5, $fittedName, self::FONT_SANS_BOLD, $signerSize, '0.08 0.10 0.16');
+        $out .= $this->textCenter($x + ($width / 2.0), $lineY - 24.5, $fittedCaption, self::FONT_MONO, $captionSize, '0.45 0.49 0.56');
+
+        return $out;
+    }
+
+    /**
+     * Renders a centered double-bordered digital verification stamp inside a signature card slot.
+     */
+    public function drawSignatureStamp(
+        float $centerX,
+        float $centerY,
+        float $maxWidth,
+        string $label,
+        ?string $sublabel = null,
+        string $tone = 'mint',
+        bool $compact = false,
+    ): string {
+        [$fillRgb, $outerBorderRgb, $innerBorderRgb, $textRgb, $subtextRgb] = match ($tone) {
+            'mint' => ['0.93 0.98 0.95', '0.48 0.79 0.60', '0.74 0.90 0.80', '0.07 0.42 0.23', '0.20 0.52 0.34'],
+            'sky' => ['0.92 0.96 0.99', '0.52 0.74 0.92', '0.74 0.86 0.96', '0.10 0.34 0.62', '0.24 0.46 0.70'],
+            default => ['0.95 0.96 0.98', '0.72 0.76 0.84', '0.84 0.87 0.92', '0.25 0.29 0.36', '0.42 0.46 0.54'],
+        };
+
+        $hasSublabel = $sublabel !== null && trim($sublabel) !== '';
+        $labelSize = $compact ? 7.2 : 7.8;
+        $labelSpacing = $compact ? 0.5 : 0.6;
+        $sublabelSize = $compact ? 5.6 : 6.0;
+        $sublabelSpacing = 0.35;
+
+        $labelText = strtoupper(trim($label));
+        $sublabelText = $hasSublabel ? strtoupper(trim((string) $sublabel)) : '';
+
+        $labelWidth = $this->measureTextWidth($labelText, self::FONT_MONO_BOLD, $labelSize, $labelSpacing);
+        $sublabelWidth = $hasSublabel
+            ? $this->measureTextWidth($sublabelText, self::FONT_MONO, $sublabelSize, $sublabelSpacing)
+            : 0.0;
+
+        $stampWidth = min($maxWidth, max($labelWidth, $sublabelWidth) + 22.0);
+        $stampHeight = $hasSublabel ? 28.0 : 20.0;
+        $stampX = $centerX - ($stampWidth / 2.0);
+        $stampY = $centerY - ($stampHeight / 2.0);
+
+        $out = $this->fillAndStrokeRoundedRect($stampX, $stampY, $stampWidth, $stampHeight, 4.0, $fillRgb, $outerBorderRgb);
+        $out .= $this->fillAndStrokeRoundedRect($stampX + 2.5, $stampY + 2.5, $stampWidth - 5.0, $stampHeight - 5.0, 2.2, $fillRgb, $innerBorderRgb);
+
+        if ($hasSublabel) {
+            $out .= $this->textCenter($centerX, $stampY + 15.8, $labelText, self::FONT_MONO_BOLD, $labelSize, $textRgb, $labelSpacing);
+            $out .= $this->textCenter($centerX, $stampY + 7.2, $sublabelText, self::FONT_MONO, $sublabelSize, $subtextRgb, $sublabelSpacing);
+        } else {
+            $out .= $this->textCenter($centerX, $centerY - ($labelSize * 0.34), $labelText, self::FONT_MONO_BOLD, $labelSize, $textRgb, $labelSpacing);
+        }
+
+        return $out;
+    }
+
+    public function fitSingleLine(string $text, string $font, float $size, float $maxWidth): string
+    {
+        $chunks = $this->wrapTextByWidth($text, $font, $size, $maxWidth);
+        if (count($chunks) <= 1) {
+            return $chunks[0] ?? '-';
+        }
+
+        $first = $chunks[0];
+        while (strlen($first) > 3 && $this->measureTextWidth($first.'...', $font, $size) > $maxWidth) {
+            $first = substr($first, 0, -1);
+        }
+
+        return rtrim($first).'...';
+    }
+
+    /**
+     * Stamps uniform page footers across all generated pages.
+     *
+     * @param  list<array{stream: string, images: array<string, array{width: int, height: int, data: string}>}>  $pages
+     */
+    public function stampPageFooters(array &$pages, string $footerLeft): void
+    {
+        $totalPages = count($pages);
+        foreach ($pages as $pageIdx => &$pageData) {
+            $pageData['stream'] .= $this->drawPageFooter($footerLeft, $pageIdx + 1, $totalPages);
+        }
+        unset($pageData);
     }
 
     /**

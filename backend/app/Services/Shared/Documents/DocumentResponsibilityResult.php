@@ -8,7 +8,7 @@ final readonly class DocumentResponsibilityResult
 {
     /**
      * @param  list<string>  $roleLabels
-     * @param  list<array{id: string, full_name: string, role_label: string}>  $eligibleUsers
+     * @param  list<array{id: string, full_name: string, role_label: string, avatar_data_url: ?string}>  $eligibleUsers
      * @param  list<string>  $eligibleUserIds
      */
     public function __construct(
@@ -27,7 +27,7 @@ final readonly class DocumentResponsibilityResult
      * @return array{
      *   action_label: string,
      *   role_labels: list<string>,
-     *   eligible_users: list<array{id: string, full_name: string, role_label: string}>,
+     *   eligible_users: list<array{id: string, full_name: string, role_label: string, avatar_data_url: ?string}>,
      *   total_eligible_count: int,
      *   is_viewer_eligible: bool,
      *   sod_restricted: bool

@@ -2,7 +2,11 @@
 
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { ErpLinkButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import {
+  ErpFormSectionCard,
+  ErpLinkButton,
+} from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { ErpCallout } from "@/components/erp/shared/ui/ErpCallout";
 import { formatIdr } from "@/lib/workspace/formatters";
 
 export interface ErpSummaryRowItem {
@@ -27,7 +31,7 @@ interface ErpDocumentSummaryCardProps {
  * Standardized sticky summary card used in two-column ERP document creation flows.
  */
 export function ErpDocumentSummaryCard({
-  icon: Icon,
+  icon,
   title,
   rows,
   totalSection,
@@ -37,12 +41,7 @@ export function ErpDocumentSummaryCard({
   cancelLabel = "Cancel",
 }: ErpDocumentSummaryCardProps) {
   return (
-    <div className="rounded-2xl border border-line bg-surface p-5">
-      <div className="flex items-center gap-2 border-b border-line pb-3">
-        <Icon className="size-4 text-accent" aria-hidden />
-        <h2 className="text-sm font-semibold text-ink">{title}</h2>
-      </div>
-
+    <ErpFormSectionCard icon={icon} title={title}>
       <dl className="mt-4 space-y-2.5 text-xs">
         {rows.map((row) => (
           <div key={row.label} className="flex items-start justify-between gap-2">
@@ -75,7 +74,7 @@ export function ErpDocumentSummaryCard({
           {cancelLabel}
         </ErpLinkButton>
       </div>
-    </div>
+    </ErpFormSectionCard>
   );
 }
 
@@ -193,5 +192,21 @@ export function ErpDocumentSummarySidebar({
       <ErpDocumentSummaryCard {...cardProps} />
       {asideNotice}
     </aside>
+  );
+}
+
+/**
+ * Shared neutral notes callout rendered below line-items tables on ERP detail pages.
+ */
+export function ErpDocumentNotesCallout({ notes }: { notes?: string | null }) {
+  if (!notes) return null;
+
+  return (
+    <ErpCallout tone="neutral" size="sm">
+      <div>
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Notes</p>
+        <p className="mt-1 whitespace-pre-wrap text-xs text-ink">{notes}</p>
+      </div>
+    </ErpCallout>
   );
 }

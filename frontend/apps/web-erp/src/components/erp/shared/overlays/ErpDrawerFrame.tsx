@@ -11,6 +11,7 @@ interface ErpDrawerFrameProps {
   title: ReactNode;
   titleId?: string;
   titleClassName?: string;
+  titleBadge?: ReactNode;
   subtitle?: ReactNode;
   onClose: () => void;
   closeLabel?: string;
@@ -33,6 +34,7 @@ export function ErpDrawerFrame({
   title,
   titleId,
   titleClassName,
+  titleBadge,
   subtitle,
   onClose,
   closeLabel = "Close panel",
@@ -65,12 +67,15 @@ export function ErpDrawerFrame({
               {eyebrow}
             </p>
           ) : null}
-          <h2
-            id={titleId}
-            className={cn("font-display text-base font-semibold text-ink", titleClassName)}
-          >
-            {title}
-          </h2>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h2
+              id={titleId}
+              className={cn("font-display text-base font-semibold text-ink", titleClassName)}
+            >
+              {title}
+            </h2>
+            {titleBadge}
+          </div>
           {subtitle ? <div className="mt-0.5 text-xs text-muted">{subtitle}</div> : null}
         </div>
         <ErpButton

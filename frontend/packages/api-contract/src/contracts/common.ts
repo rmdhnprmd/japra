@@ -29,6 +29,7 @@ export interface DocumentTraceEligibleUserDto {
   id: string;
   full_name: string;
   role_label: string;
+  avatar_data_url?: string | null;
 }
 
 export interface DocumentTraceResponsibilityDto {
@@ -72,6 +73,7 @@ export interface DocumentTraceStepDto {
   status_label: string;
   timestamp: string | null;
   actor_name: string | null;
+  actor_avatar_data_url?: string | null;
   metric_text: string | null;
   explainer_text: string;
   is_current_stage: boolean;
@@ -81,6 +83,45 @@ export interface DocumentTraceStepDto {
   reminder?: DocumentTraceReminderDto | null;
 }
 
+export type DocumentSlaState =
+  | "on_track"
+  | "at_risk"
+  | "breached"
+  | "paused"
+  | "completed_on_time"
+  | "completed_overdue"
+  | "cancelled";
+
+export interface DocumentSlaDto {
+  approval_item_id: string;
+  approval_href: string;
+  subject_type: string;
+  status: string;
+  tier_level: number;
+  approver_label: string;
+  sla_state: DocumentSlaState;
+  started_at: string | null;
+  sla_due_at: string | null;
+  sla_paused_at: string | null;
+  decided_at: string | null;
+  timezone: string;
+  remaining_seconds: number | null;
+  total_window_seconds: number | null;
+  elapsed_percent: number;
+  is_active: boolean;
+  is_overdue: boolean;
+}
+
+export interface PaginationMetaDto {
+  current_page: number;
+  per_page: number;
+  total: number;
+  last_page: number;
+  from: number | null;
+  to: number | null;
+  has_more: boolean;
+}
+
 export interface DocumentTraceDto {
   flow_key: string;
   flow_variant: "standard" | "standalone";
@@ -88,5 +129,6 @@ export interface DocumentTraceDto {
   current_document_id: string;
   progress_percent: number;
   summary_text: string;
+  sla?: DocumentSlaDto | null;
   steps: DocumentTraceStepDto[];
 }

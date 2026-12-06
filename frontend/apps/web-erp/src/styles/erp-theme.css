@@ -30,6 +30,8 @@
   --cta-ink: #050507;
   --erp-frame-px: 1rem;
   --erp-hero-base: #0a0b10;
+  --erp-folder-pill-bg: rgba(255, 255, 255, 0.07);
+  --erp-folder-pill-hover: rgba(255, 255, 255, 0.12);
   --erp-hero-gradient: linear-gradient(
     90deg,
     rgba(213, 145, 254, 0.14) 0%,
@@ -39,6 +41,11 @@
   );
   --erp-lime: #7af560;
   --erp-lime-ink: #081905;
+  --erp-heatmap-empty: rgba(255, 255, 255, 0.05);
+  --erp-heatmap-l1: rgba(122, 245, 96, 0.18);
+  --erp-heatmap-l2: rgba(122, 245, 96, 0.38);
+  --erp-heatmap-l3: rgba(122, 245, 96, 0.66);
+  --erp-heatmap-l4: #7af560;
   --erp-coral: #ff5252;
   --erp-coral-ink: #ffffff;
   --erp-tangerine: #ff844b;
@@ -60,6 +67,11 @@
     0 0 0 1px rgba(255, 255, 255, 0.04),
     0 18px 44px -22px rgba(0, 0, 0, 0.9);
   --erp-sticky-shadow: 0 12px 28px -16px rgba(0, 0, 0, 0.85);
+  --erp-sheet-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.04) inset,
+    0 18px 40px -24px rgba(0, 0, 0, 0.85);
+  --erp-sheet-shadow-fused: 0 18px 40px -24px rgba(0, 0, 0, 0.85);
+  --erp-table-header-bg: #14161c;
 
   --erp-r-shell: 24px;
   --erp-r-card: 20px;
@@ -93,6 +105,8 @@
   --cta-hover: #272930;
   --cta-ink: #ffffff;
   --erp-hero-base: #f5f6fa;
+  --erp-folder-pill-bg: rgba(17, 18, 21, 0.055);
+  --erp-folder-pill-hover: rgba(17, 18, 21, 0.095);
   --erp-hero-gradient: linear-gradient(
     90deg,
     rgba(218, 198, 255, 0.34) 0%,
@@ -103,6 +117,11 @@
   );
   --erp-lime: #7af560;
   --erp-lime-ink: #0e220a;
+  --erp-heatmap-empty: #f1f3f5;
+  --erp-heatmap-l1: #e4f8c8;
+  --erp-heatmap-l2: #c9f584;
+  --erp-heatmap-l3: #a4ee55;
+  --erp-heatmap-l4: #7af560;
   --erp-coral: #ff4747;
   --erp-coral-ink: #ffffff;
   --erp-tangerine: #ff7a47;
@@ -124,6 +143,11 @@
     0 1px 3px rgba(17, 18, 21, 0.04),
     0 14px 36px -22px rgba(17, 18, 21, 0.12);
   --erp-sticky-shadow: 0 10px 24px -16px rgba(17, 18, 21, 0.16);
+  --erp-sheet-shadow:
+    0 1px 2px rgba(17, 18, 21, 0.04),
+    0 14px 34px -20px rgba(17, 18, 21, 0.14);
+  --erp-sheet-shadow-fused: 0 14px 34px -20px rgba(17, 18, 21, 0.14);
+  --erp-table-header-bg: #f8f9fb;
 }
 
 @layer base {
@@ -138,8 +162,8 @@
   }
 
   .erp-theme table thead {
-    background-color: var(--erp-hero-base);
-    background-image: var(--erp-hero-gradient);
+    background-color: var(--erp-table-header-bg);
+    background-image: none;
   }
 
   .erp-theme table thead th {
@@ -150,11 +174,6 @@
 @media (min-width: 1024px) {
   .erp-theme {
     --erp-frame-px: 2rem;
-  }
-
-  .erp-theme .erp-topbar {
-    background-color: var(--erp-hero-base);
-    background-image: var(--erp-hero-gradient);
   }
 }
 
@@ -216,4 +235,41 @@
 
 .erp-theme .erp-folder-tabbar[data-compact="true"] {
   box-shadow: var(--erp-sticky-shadow);
+}
+
+/* Seamless fusion between folder tab bar and floating ErpPageSheet */
+.erp-theme .erp-folder-tabbar:has(+ .erp-page-sheet),
+.erp-theme .erp-folder-tabbar:has(+ div > .erp-page-sheet:first-child),
+.erp-theme div:has(> .erp-folder-tabbar:last-child):has(+ .erp-page-sheet),
+.erp-theme div:has(> .erp-folder-tabbar:last-child):has(+ div > .erp-page-sheet:first-child) {
+  margin-bottom: 0 !important;
+  margin-block-end: 0 !important;
+}
+
+.erp-theme .erp-folder-tabbar + .erp-page-sheet,
+.erp-theme .erp-folder-tabbar + div > .erp-page-sheet:first-child,
+.erp-theme div:has(> .erp-folder-tabbar:last-child) + .erp-page-sheet,
+.erp-theme div:has(> .erp-folder-tabbar:last-child) + div > .erp-page-sheet:first-child {
+  margin-top: 0 !important;
+  margin-block-start: 0 !important;
+}
+
+.erp-theme .erp-folder-tabbar + .erp-page-sheet.erp-page-sheet-main,
+.erp-theme .erp-folder-tabbar + .erp-page-sheet .erp-page-sheet-main,
+.erp-theme .erp-folder-tabbar + div > .erp-page-sheet.erp-page-sheet-main:first-child,
+.erp-theme .erp-folder-tabbar + div > .erp-page-sheet:first-child .erp-page-sheet-main,
+.erp-theme div:has(> .erp-folder-tabbar:last-child) + .erp-page-sheet.erp-page-sheet-main,
+.erp-theme div:has(> .erp-folder-tabbar:last-child) + .erp-page-sheet .erp-page-sheet-main,
+.erp-theme div:has(> .erp-folder-tabbar:last-child) + div > .erp-page-sheet.erp-page-sheet-main:first-child,
+.erp-theme div:has(> .erp-folder-tabbar:last-child) + div > .erp-page-sheet:first-child .erp-page-sheet-main {
+  box-shadow: var(--erp-sheet-shadow-fused);
+}
+
+.erp-theme .erp-folder-tabbar[data-first-active="true"] + .erp-page-sheet.erp-page-sheet-main,
+.erp-theme .erp-folder-tabbar[data-first-active="true"] + .erp-page-sheet .erp-page-sheet-main,
+.erp-theme .erp-folder-tabbar[data-first-active="true"] + div > .erp-page-sheet.erp-page-sheet-main:first-child,
+.erp-theme .erp-folder-tabbar[data-first-active="true"] + div > .erp-page-sheet:first-child .erp-page-sheet-main,
+.erp-theme div:has(> .erp-folder-tabbar[data-first-active="true"]:last-child) + .erp-page-sheet.erp-page-sheet-main,
+.erp-theme div:has(> .erp-folder-tabbar[data-first-active="true"]:last-child) + .erp-page-sheet .erp-page-sheet-main {
+  border-top-left-radius: 0;
 }

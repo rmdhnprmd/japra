@@ -4,7 +4,12 @@ import type { DocumentTraceStepDto } from "@japra/api-contract";
 import { AlertTriangle, Check, X } from "lucide-react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
-import { isConnectorLit, resolveStepIcon, STATUS_STYLE } from "./documentTraceConfig";
+import {
+  formatStepIndex,
+  isConnectorLit,
+  resolveStepIcon,
+  STATUS_STYLE,
+} from "./documentTraceConfig";
 
 interface DocumentTraceMobileTimelineProps {
   steps: DocumentTraceStepDto[];
@@ -18,7 +23,7 @@ export function DocumentTraceMobileTimeline({
   onSelectStep,
 }: DocumentTraceMobileTimelineProps) {
   return (
-    <div className="mt-5 space-y-3 md:hidden">
+    <div className="space-y-3 md:hidden">
       {steps.map((step, index) => {
         const style = STATUS_STYLE[step.status];
         const Icon = resolveStepIcon(step.icon_key);
@@ -27,20 +32,18 @@ export function DocumentTraceMobileTimeline({
         const connectorLit = nextStep ? isConnectorLit(step.status, nextStep.status) : false;
 
         return (
-          <div key={step.key} className="relative flex gap-3">
+          <div key={step.key} className="relative flex gap-3.5">
             {/* Vertical rail */}
-            <div className="relative flex flex-col items-center">
+            <div className="relative flex flex-col items-center pt-1">
               <button
                 type="button"
                 data-trace-node
                 onClick={() => onSelectStep(step.key)}
                 aria-pressed={isSelected}
                 className={cn(
-                  "relative z-10 flex size-9 shrink-0 items-center justify-center rounded-full border-2",
-                  style.nodeBg,
-                  style.nodeBorder,
-                  style.nodeText,
-                  isSelected && "ring-2 ring-accent/30 ring-offset-2 ring-offset-surface",
+                  "relative z-10 flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full transition-transform",
+                  style.nodeClass,
+                  style.haloClass,
                 )}
               >
                 {step.status === "completed" ? (
@@ -54,12 +57,12 @@ export function DocumentTraceMobileTimeline({
                 )}
               </button>
               {nextStep ? (
-                <div className="my-1 w-0.5 flex-1">
+                <div className="my-1.5 w-0.5 flex-1">
                   <div
                     className={cn(
                       "h-full w-full rounded-full",
                       connectorLit
-                        ? "bg-emerald-500/70"
+                        ? "bg-accent/70"
                         : "border-l border-dashed border-line-strong",
                     )}
                   />
@@ -71,39 +74,45 @@ export function DocumentTraceMobileTimeline({
             <div
               onClick={() => onSelectStep(step.key)}
               className={cn(
-                "flex-1 cursor-pointer rounded-xl border p-3 transition-colors",
-                isSelected ? "border-accent/40 bg-bg/70" : "border-line/70 bg-bg/30",
+                "flex-1 cursor-pointer rounded-2xl border p-3.5 transition-colors",
+                isSelected
+                  ? "border-accent/25 bg-accent/[0.045]"
+                  : "border-line bg-bg/40 hover:bg-surface-2/60",
               )}
             >
-              <div className="flex flex-wrap items-center justify-between gap-1.5">
-                <span className="text-xs font-semibold text-ink">{step.label}</span>
-                <div className="flex items-center gap-1">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
                   <span
                     className={cn(
-                      "rounded-full px-2 py-0.5 text-[10px] font-medium",
-                      style.badgeBg,
-                      style.badgeText,
+                      "font-mono text-[10px] tracking-[0.16em]",
+                      isSelected ? "text-accent" : style.indexText,
                     )}
                   >
-                    {step.status_label}
+                    {formatStepIndex(index)}
                   </span>
+                  <span className={cn("text-sm font-semibold", isSelected ? "text-ink" : style.titleText)}>
+                    {step.label}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-1.5">
                   {step.is_current_stage ? (
-                    <span className="rounded-full bg-accent px-1.5 py-0.5 text-[9px] font-semibold uppercase text-white">
+                    <span className="rounded-full bg-accent px-2 py-[2px] font-mono text-[9px] font-semibold uppercase tracking-[0.14em] text-[var(--accent-ink)]">
                       Viewing
                     </span>
                   ) : null}
                 </div>
               </div>
-              {step.metric_text ? (
-                <p className="mt-1 font-mono text-[11px] text-muted">{step.metric_text}</p>
-              ) : null}
+
+              <p className={cn("mt-0.5 text-xs", style.statusText)}>{step.status_label}</p>
+
               {step.documents.length > 0 ? (
-                <div className="mt-2 flex flex-wrap gap-1.5">
+                <div className="mt-2.5 flex flex-wrap gap-1.5">
                   {step.documents.map((doc) =>
                     doc.is_current ? (
                       <span
                         key={doc.id}
-                        className="rounded-md border border-accent/40 bg-accent/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-accent"
+                        className="rounded-lg border border-accent/35 bg-accent/10 px-2 py-0.5 font-mono text-[10.5px] font-medium text-accent"
                       >
                         {doc.number}
                       </span>
@@ -111,7 +120,8 @@ export function DocumentTraceMobileTimeline({
                       <Link
                         key={doc.id}
                         href={doc.href}
-                        className="rounded-md border border-line bg-surface px-2 py-0.5 font-mono text-[10px] font-medium text-ink hover:border-accent/50 hover:text-accent"
+                        onClick={(e) => e.stopPropagation()}
+                        className="rounded-lg border border-line bg-surface-2 px-2 py-0.5 font-mono text-[10.5px] text-muted transition-colors hover:border-accent/40 hover:text-accent"
                       >
                         {doc.number}
                       </Link>

@@ -1,3 +1,8 @@
+import type {
+  OversightDetailItem,
+  OversightTone,
+} from "@/components/shared/OversightCardPrimitives";
+
 export type ErpAlertVariant =
   | "sod-policy"
   | "tenant-admin"
@@ -8,13 +13,9 @@ export type ErpAlertVariant =
   | "session-unavailable"
   | "suspended";
 
-export type ErpAlertTone = "warning" | "danger" | "lavender" | "sky";
+export type ErpAlertTone = OversightTone;
 
-export interface ErpAlertDetailItem {
-  label: string;
-  value: string;
-  mono?: boolean;
-}
+export type ErpAlertDetailItem = OversightDetailItem;
 
 export interface ErpAlertExplainerStep {
   id: string;
@@ -24,6 +25,7 @@ export interface ErpAlertExplainerStep {
 
 export interface ErpAlertPreset {
   tone: ErpAlertTone;
+  badgeLabel: string;
   defaultTitle: string;
   defaultDescription: string;
   sceneType: "gate" | "module" | "trace";
@@ -36,6 +38,7 @@ export interface ErpAlertPreset {
 export const ERP_ALERT_PRESETS: Record<ErpAlertVariant, ErpAlertPreset> = {
   "sod-policy": {
     tone: "warning",
+    badgeLabel: "Segregation of Duties",
     defaultTitle: "Separated by Role & SoD Policy",
     defaultDescription:
       "Segregation of Duties keeps tenant governance separate from day-to-day operational mutations. Delegate this action to an operational staff role.",
@@ -63,6 +66,7 @@ export const ERP_ALERT_PRESETS: Record<ErpAlertVariant, ErpAlertPreset> = {
   },
   "tenant-admin": {
     tone: "warning",
+    badgeLabel: "Tenant Governance",
     defaultTitle: "Restricted to Tenant Governance",
     defaultDescription:
       "This configuration area is reserved for Tenant Admins and Co-Admins. Contact your workspace administrator if you need changes made here.",
@@ -90,6 +94,7 @@ export const ERP_ALERT_PRESETS: Record<ErpAlertVariant, ErpAlertPreset> = {
   },
   permission: {
     tone: "warning",
+    badgeLabel: "RBAC Permission Guard",
     defaultTitle: "Restricted by RBAC Permission",
     defaultDescription:
       "Your current role does not include the RBAC permission required for this page. Ask a Tenant Admin to review your role matrix.",
@@ -117,6 +122,7 @@ export const ERP_ALERT_PRESETS: Record<ErpAlertVariant, ErpAlertPreset> = {
   },
   module: {
     tone: "lavender",
+    badgeLabel: "Module Scope",
     defaultTitle: "Module Not Active in This Scope",
     defaultDescription:
       "This feature depends on an ERP module or add-on that is not enabled for the currently selected branch or subscription scope.",
@@ -144,6 +150,7 @@ export const ERP_ALERT_PRESETS: Record<ErpAlertVariant, ErpAlertPreset> = {
   },
   "not-found": {
     tone: "warning",
+    badgeLabel: "Document Lookup",
     defaultTitle: "Document Not Found",
     defaultDescription:
       "We could not locate this record in your active branch scope. It may have been removed, archived, or belongs to a different branch.",
@@ -171,6 +178,7 @@ export const ERP_ALERT_PRESETS: Record<ErpAlertVariant, ErpAlertPreset> = {
   },
   conflict: {
     tone: "danger",
+    badgeLabel: "Policy Conflict",
     defaultTitle: "Workspace Context Conflict",
     defaultDescription:
       "Your session state diverged from the current tenant policy or security rules. Review the block notice below and refresh your session.",
@@ -198,6 +206,7 @@ export const ERP_ALERT_PRESETS: Record<ErpAlertVariant, ErpAlertPreset> = {
   },
   "session-unavailable": {
     tone: "sky",
+    badgeLabel: "Workspace Session",
     defaultTitle: "Workspace Session Unavailable",
     defaultDescription:
       "Sign in with your JapraERP account or reload to re-establish a verified connection to your workspace.",
@@ -225,6 +234,7 @@ export const ERP_ALERT_PRESETS: Record<ErpAlertVariant, ErpAlertPreset> = {
   },
   suspended: {
     tone: "danger",
+    badgeLabel: "Account Protection",
     defaultTitle: "Account Hard Suspended",
     defaultDescription:
       "Branch operations are temporarily paused. Complete your subscription recovery to restore all branches automatically with zero data loss.",

@@ -1,108 +1,103 @@
 "use client";
 
-import { Copy, Link2, MessageCircle } from "lucide-react";
-import { useState } from "react";
+import { Link2 } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { ErpDocumentShareSummaryCard } from "./ErpDocumentShareSummaryCard";
 import {
-  ErpButton,
-  ErpFormField,
-  ErpInput,
-  ErpSelect,
-  ErpTextarea,
-} from "../forms/ErpFormPrimitives";
-import { ErpModalError, ErpModalFooter } from "../overlays/ErpModalFrame";
+  ERP_SPLIT_INPUT_CLASS,
+  ERP_SPLIT_TEXTAREA_CLASS,
+  ErpSplitFormCanvas,
+} from "./ErpSplitCreateShell";
 import {
   ErpWhatsappLinkResultBox,
   type WhatsappLinkSharePayload,
 } from "./ErpWhatsappLinkResultBox";
-import { useClipboardCopy } from "@/components/shared/useClipboardCopy";
+import {
+  ErpFormField,
+  ErpInput,
+  ErpTextarea,
+} from "../forms/ErpFormPrimitives";
+import {
+  ErpSegmentedControl,
+  type ErpSegmentedOption,
+} from "../forms/ErpSegmentedControl";
 
-export interface ErpDocumentWhatsappFormProps<
+const WHATSAPP_EXPIRY_OPTIONS: ReadonlyArray<ErpSegmentedOption<number>> = [
+  { value: 3, label: "3 Days" },
+  { value: 7, label: "7 Days" },
+  { value: 14, label: "14 Days" },
+  { value: 30, label: "30 Days" },
+];
+
+export interface ErpDocumentWhatsappFormFieldsProps<
   TResult extends WhatsappLinkSharePayload = WhatsappLinkSharePayload,
 > {
   documentNumber: string;
   recipientName: string;
+  recipientLabel?: string;
+  recipientAvatarUrl?: string | null;
   totalAmount: number;
-  initialPhone: string;
+  amountLabel?: string;
   phoneFieldId: string;
   phoneLabel: string;
   expiresFieldId: string;
   messageFieldId: string;
   signedUrlInputId: string;
-  missingPhoneMessage: string;
   messagePlaceholder: string;
   lastSentAt?: string | null;
   lastSentTo?: string | null;
   submitting: boolean;
-  errorMessage: string | null;
-  onClose: () => void;
-  onGenerateLink: (payload: {
-    recipient_phone?: string;
-    custom_message?: string;
-    expires_in_days: number;
-  }) => Promise<TResult | null>;
+  recipientPhone: string;
+  onRecipientPhoneChange: (value: string) => void;
+  expiresInDays: number;
+  onExpiresInDaysChange: (days: number) => void;
+  customMessage: string;
+  onCustomMessageChange: (value: string) => void;
+  result: TResult | null;
+  copiedTarget: "link" | "message" | null;
+  onCopy: (text: string, target: "link" | "message") => void;
 }
 
 /**
- * Form body inside ErpDocumentWhatsappModal for generating and sharing signed PDF links.
+ * Quiet-luxury form canvas inside ErpDocumentWhatsappModal for configuring
+ * recipient phone, link expiry, optional note, and inspecting the generated link.
  */
-export function ErpDocumentWhatsappForm<TResult extends WhatsappLinkSharePayload>({
+export function ErpDocumentWhatsappForm<
+  TResult extends WhatsappLinkSharePayload,
+>({
   documentNumber,
   recipientName,
+  recipientLabel,
+  recipientAvatarUrl,
   totalAmount,
-  initialPhone,
+  amountLabel,
   phoneFieldId,
   phoneLabel,
   expiresFieldId,
   messageFieldId,
   signedUrlInputId,
-  missingPhoneMessage,
   messagePlaceholder,
   lastSentAt,
   lastSentTo,
   submitting,
-  errorMessage,
-  onClose,
-  onGenerateLink,
-}: ErpDocumentWhatsappFormProps<TResult>) {
-  const [recipientPhone, setRecipientPhone] = useState(initialPhone);
-  const [customMessage, setCustomMessage] = useState("");
-  const [expiresInDays, setExpiresInDays] = useState(7);
-  const [validationError, setValidationError] = useState<string | null>(null);
-  const [result, setResult] = useState<TResult | null>(null);
-  const { copiedTarget, copyError, setCopyError, copyText } = useClipboardCopy<"link" | "message">();
-
-  async function generate(openWhatsapp: boolean) {
-    setValidationError(null);
-    setCopyError(null);
-    const trimmedPhone = recipientPhone.trim();
-
-    if (openWhatsapp && !trimmedPhone) {
-      setValidationError(missingPhoneMessage);
-      return;
-    }
-
-    const generated = await onGenerateLink({
-      recipient_phone: trimmedPhone || undefined,
-      custom_message: customMessage.trim() || undefined,
-      expires_in_days: expiresInDays,
-    });
-
-    if (!generated) return;
-    setResult(generated);
-
-    if (openWhatsapp && generated.whatsapp_url) {
-      window.open(generated.whatsapp_url, "_blank", "noopener,noreferrer");
-    } else if (!openWhatsapp) {
-      await copyText(generated.message_text, "message");
-    }
-  }
-
+  recipientPhone,
+  onRecipientPhoneChange,
+  expiresInDays,
+  onExpiresInDaysChange,
+  customMessage,
+  onCustomMessageChange,
+  result,
+  copiedTarget,
+  onCopy,
+}: ErpDocumentWhatsappFormFieldsProps<TResult>) {
   return (
-    <div className="mt-4 space-y-4">
+    <ErpSplitFormCanvas className="px-5 py-5 sm:px-7 sm:py-6 lg:px-7 lg:py-6">
       <ErpDocumentShareSummaryCard
         recipientName={recipientName}
+        recipientLabel={recipientLabel}
+        recipientAvatarUrl={recipientAvatarUrl}
         totalAmount={totalAmount}
+        amountLabel={amountLabel}
         documentNumber={documentNumber}
         attachmentIcon={<Link2 className="size-3.5 shrink-0" aria-hidden />}
         attachmentNote="Signed PDF download link (no login required)"
@@ -111,97 +106,68 @@ export function ErpDocumentWhatsappForm<TResult extends WhatsappLinkSharePayload
         lastSentTo={lastSentTo}
       />
 
-      <ErpModalError message={validationError ?? copyError ?? errorMessage} />
-
-      <div className="grid gap-3 sm:grid-cols-3">
+      <section className="space-y-4 py-5 first:pt-0 last:pb-0">
         <ErpFormField
           htmlFor={phoneFieldId}
           label={phoneLabel}
-          size="compact"
-          labelTone="muted"
-          className="sm:col-span-2"
+          hint="Include country code or local prefix (e.g. 0812… or +62812…)."
         >
           <ErpInput
             id={phoneFieldId}
             name="recipient_phone"
             type="tel"
             autoComplete="tel"
-            rounded="xl"
+            noMargin
+            disabled={submitting}
             value={recipientPhone}
-            onChange={(e) => setRecipientPhone(e.target.value)}
+            onChange={(e) => onRecipientPhoneChange(e.target.value)}
             placeholder="081234567890 or +6281234567890"
+            className={cn(ERP_SPLIT_INPUT_CLASS, "font-mono")}
           />
         </ErpFormField>
 
         <ErpFormField
           htmlFor={expiresFieldId}
           label="Link Expiry"
-          size="compact"
-          labelTone="muted"
+          hint="Recipients can download the signed PDF until the link expires."
         >
-          <ErpSelect
+          <ErpSegmentedControl
             id={expiresFieldId}
-            name="expires_in_days"
-            rounded="xl"
+            ariaLabel="Signed PDF link expiry"
+            options={WHATSAPP_EXPIRY_OPTIONS}
             value={expiresInDays}
-            onChange={(e) => setExpiresInDays(Number(e.target.value))}
-          >
-            <option value={3}>3 Days</option>
-            <option value={7}>7 Days</option>
-            <option value={14}>14 Days</option>
-            <option value={30}>30 Days</option>
-          </ErpSelect>
+            onChange={onExpiresInDaysChange}
+            disabled={submitting}
+          />
         </ErpFormField>
-      </div>
 
-      <ErpFormField
-        htmlFor={messageFieldId}
-        label="Additional Message (Optional)"
-        size="compact"
-        labelTone="muted"
-      >
-        <ErpTextarea
-          id={messageFieldId}
-          name="custom_message"
-          rows={2}
-          rounded="xl"
-          value={customMessage}
-          onChange={(e) => setCustomMessage(e.target.value)}
-          placeholder={messagePlaceholder}
-        />
-      </ErpFormField>
+        <ErpFormField
+          htmlFor={messageFieldId}
+          label="Personal Note"
+          hint="Optional — appended to the WhatsApp message above the PDF link."
+        >
+          <ErpTextarea
+            id={messageFieldId}
+            name="custom_message"
+            rows={2}
+            noMargin
+            disabled={submitting}
+            value={customMessage}
+            onChange={(e) => onCustomMessageChange(e.target.value)}
+            placeholder={messagePlaceholder}
+            className={ERP_SPLIT_TEXTAREA_CLASS}
+          />
+        </ErpFormField>
+      </section>
 
       {result ? (
         <ErpWhatsappLinkResultBox
           inputId={signedUrlInputId}
           result={result}
           copiedTarget={copiedTarget}
-          onCopy={(text, target) => void copyText(text, target)}
+          onCopy={onCopy}
         />
       ) : null}
-
-      <ErpModalFooter
-        buttonRounded="xl"
-        className="pt-4"
-        onCancel={onClose}
-        cancelLabel="Close"
-        submitting={submitting}
-        submitType="button"
-        onSubmitClick={() => void generate(true)}
-        submitIcon={<MessageCircle className="size-3.5" aria-hidden />}
-        submitLabel={submitting ? "Generating Link..." : "Generate Link & Open WhatsApp"}
-        leading={
-          <ErpButton
-            variant="secondary"
-            rounded="xl"
-            disabled={submitting}
-            onClick={() => void generate(false)}
-          >
-            <Copy className="size-3.5 text-muted" aria-hidden />
-            <span>Generate &amp; Copy Message</span>
-          </ErpButton>
-        }
-      />
-    </div>
+    </ErpSplitFormCanvas>
   );
 }

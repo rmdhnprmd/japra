@@ -5,6 +5,9 @@ import { ErpFormField, ErpInput, ErpSelect } from "@/components/erp/shared/forms
 import { cn } from "@/lib/utils";
 import { STANDARD_TAX_OPTIONS } from "./lineItemUtils";
 
+export const ERP_SHEET_LINE_CONTROL_CLASS =
+  "h-9 bg-surface border-line-strong/80 px-2.5 text-[13px] shadow-2xs transition focus:border-accent focus:ring-2 focus:ring-accent/15";
+
 interface ErpProductSkuLineFieldsProps {
   idPrefix: string;
   lineKey: string;
@@ -18,6 +21,7 @@ interface ErpProductSkuLineFieldsProps {
   onUomChange: (uomName: string) => void;
   onQtyChange: (qty: string) => void;
   onUnitPriceChange: (unitPrice: string) => void;
+  variant?: "card" | "sheet";
 }
 
 /**
@@ -36,9 +40,13 @@ export function ErpProductSkuLineFields({
   onUomChange,
   onQtyChange,
   onUnitPriceChange,
+  variant = "card",
 }: ErpProductSkuLineFieldsProps) {
+  const isSheet = variant === "sheet";
+  const controlClass = isSheet ? ERP_SHEET_LINE_CONTROL_CLASS : undefined;
+
   return (
-    <div className="grid gap-2.5 sm:grid-cols-12 sm:items-end">
+    <div className={cn("grid sm:grid-cols-12 sm:items-end", isSheet ? "gap-3" : "gap-2.5")}>
       <ErpFormField
         htmlFor={`${idPrefix}-line-product-${lineKey}`}
         label="Product SKU"
@@ -53,6 +61,7 @@ export function ErpProductSkuLineFields({
           required
           value={productId}
           onChange={(e) => onProductChange(e.target.value)}
+          className={controlClass}
         >
           <option value="">Select SKU...</option>
           {products.map((p) => (
@@ -76,6 +85,7 @@ export function ErpProductSkuLineFields({
           value={uomName}
           onChange={(e) => onUomChange(e.target.value)}
           disabled={uomOptions.length === 0}
+          className={controlClass}
         >
           {uomOptions.length === 0 ? <option value="">—</option> : null}
           {uomOptions.map((uom) => (
@@ -104,6 +114,7 @@ export function ErpProductSkuLineFields({
           mono
           value={qty}
           onChange={(e) => onQtyChange(e.target.value)}
+          className={cn(controlClass, isSheet && "tabular-nums")}
         />
       </ErpFormField>
 
@@ -125,6 +136,7 @@ export function ErpProductSkuLineFields({
           mono
           value={unitPrice}
           onChange={(e) => onUnitPriceChange(e.target.value)}
+          className={cn(controlClass, isSheet && "tabular-nums")}
         />
       </ErpFormField>
     </div>

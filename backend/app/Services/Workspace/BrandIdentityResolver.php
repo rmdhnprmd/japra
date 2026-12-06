@@ -63,4 +63,25 @@ final class BrandIdentityResolver
             'branch_phone' => $branchPhone,
         ];
     }
+
+    /**
+     * Serializes brand identity + raw branch metadata fields for ERP document JSON responses.
+     *
+     * @return array<string, mixed>
+     */
+    public function resolveApiPayload(Tenant $tenant, ?Branch $branch = null): array
+    {
+        $brand = $this->resolve($tenant, $branch?->businessUnit, $branch);
+
+        return [
+            'branch_code' => $branch?->code,
+            'branch_name' => $branch?->name,
+            'branch_address' => $branch?->address,
+            'branch_phone' => $branch?->phone_number,
+            'brand_name' => $brand['brand_name'],
+            'legal_name' => $brand['legal_name'],
+            'show_legal_subtitle' => $brand['show_legal_subtitle'],
+            'logo_data_url' => $brand['logo_data_url'],
+        ];
+    }
 }

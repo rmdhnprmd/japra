@@ -140,12 +140,12 @@ export function ErpRowActionMenu({
               }
             : undefined
         }
-        className="z-40 min-w-[168px] rounded-[14px] p-1.5 shadow-xl"
+        className="z-40 flex w-max min-w-[176px] max-w-[260px] flex-col gap-0.5 rounded-[14px] p-1.5 shadow-xl"
       >
-        {items.map((item, idx) => {
+        {items.map((item) => {
           const Icon = item.icon;
           const tone = item.tone ?? "default";
-          const iconClass = tone === "default" ? "size-3.5 text-muted" : "size-3.5";
+          const iconClass = tone === "default" ? "size-3.5 shrink-0 text-muted" : "size-3.5 shrink-0";
 
           return (
             <ErpButton
@@ -160,10 +160,10 @@ export function ErpRowActionMenu({
                 setPosition(null);
                 item.onSelect();
               }}
-              className={`${idx > 0 ? "mt-0.5 " : ""}justify-start gap-2 whitespace-nowrap px-2.5 py-2 text-left ${ITEM_TONE_CLASSES[tone]}`}
+              className={`justify-start gap-2 whitespace-nowrap px-2.5 py-2 text-left ${ITEM_TONE_CLASSES[tone]}`}
             >
               {Icon ? <Icon className={iconClass} aria-hidden /> : null}
-              <span>{item.label}</span>
+              <span className="truncate">{item.label}</span>
             </ErpButton>
           );
         })}

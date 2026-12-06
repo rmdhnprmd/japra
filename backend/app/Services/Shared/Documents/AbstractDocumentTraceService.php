@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Shared\Documents;
 
+use App\Models\ApprovalItem;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Rbac\OperationalAccessGuard;
@@ -12,10 +13,61 @@ use Carbon\CarbonInterface;
 
 abstract class AbstractDocumentTraceService
 {
+    private ?DocumentSlaBuilder $slaBuilder = null;
+
     public function __construct(
         protected readonly ?OperationalAccessGuard $accessGuard = null,
         protected readonly ?DocumentReminderService $reminderService = null,
     ) {}
+
+    protected function slaBuilder(): DocumentSlaBuilder
+    {
+        return $this->slaBuilder ??= new DocumentSlaBuilder;
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    protected function buildDocumentSla(?ApprovalItem $item, ?string $fallbackTimezone = null): ?array
+    {
+        if (! $item instanceof ApprovalItem) {
+            return null;
+        }
+
+        return $this->slaBuilder()->fromApprovalItem($item, $fallbackTimezone);
+    }
+
+    /**
+     * @param  list<string>  $subjectTypes
+     * @return array<string, mixed>|null
+     */
+    protected function resolveDocumentSla(
+        ?string $tenantId,
+        array $subjectTypes,
+        ?string $subjectId,
+        ?string $fallbackTimezone = null,
+    ): ?array {
+        if ($tenantId === null || $tenantId === '' || $subjectId === null || $subjectId === '') {
+            return null;
+        }
+
+        return $this->slaBuilder()->resolveForDocument($tenantId, $subjectTypes, $subjectId, $fallbackTimezone);
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    protected function resolveDocumentSlaByApprovalId(
+        ?string $tenantId,
+        ?string $approvalId,
+        ?string $fallbackTimezone = null,
+    ): ?array {
+        if ($tenantId === null || $tenantId === '' || $approvalId === null || $approvalId === '') {
+            return null;
+        }
+
+        return $this->slaBuilder()->resolveByApprovalId($tenantId, $approvalId, $fallbackTimezone);
+    }
 
     protected function resolveActor(?User $actor): ?User
     {

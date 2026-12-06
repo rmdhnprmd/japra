@@ -146,7 +146,7 @@ export function PrintSignatureBox({
             <span className="text-[10px] text-zinc-400 italic">{emptyPlaceholder}</span>
           ) : null}
         </div>
-        <div className="mt-1.5 w-44 border-t border-zinc-300 pt-1.5">
+        <div className="mt-1.5 w-full max-w-44 border-t border-zinc-300 pt-1.5">
           <p className="text-xs font-bold text-zinc-900">{signerName}</p>
           <p className="mt-0.5 text-[10px] text-zinc-500">{caption}</p>
         </div>

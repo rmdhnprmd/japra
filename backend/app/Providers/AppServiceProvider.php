@@ -9,6 +9,9 @@ use App\Contracts\Payment\PaymentGatewayInterface;
 use App\Http\Controllers\Workspace\DocumentReminderController;
 use App\Models\Sanctum\PersonalAccessToken;
 use App\Services\Channels\ChannelAdapterRegistry;
+use App\Services\Finance\FinanceDocumentReminderTargetResolver;
+use App\Services\Finance\FinanceDocumentTraceService;
+use App\Services\Finance\FinanceStageResponsibilityResolver;
 use App\Services\Payment\Mock\FakePaymentService;
 use App\Services\Payment\Xendit\XenditPaymentService;
 use App\Services\Purchasing\PurchasingDocumentReminderTargetResolver;
@@ -51,12 +54,21 @@ class AppServiceProvider extends ServiceProvider
         $this->app->tag([
             PurchasingDocumentReminderTargetResolver::class,
             SalesDocumentReminderTargetResolver::class,
+            FinanceDocumentReminderTargetResolver::class,
         ], 'document.reminder.resolvers');
 
         $this->app->bind(DocumentReminderController::class, static function (Application $app): DocumentReminderController {
             return new DocumentReminderController(
                 reminderService: $app->make(DocumentReminderService::class),
                 resolvers: $app->tagged('document.reminder.resolvers'),
+            );
+        });
+
+        $this->app->bind(FinanceDocumentTraceService::class, static function (Application $app): FinanceDocumentTraceService {
+            return new FinanceDocumentTraceService(
+                accessGuard: $app->make(OperationalAccessGuard::class),
+                stageResponsibilityResolver: $app->make(FinanceStageResponsibilityResolver::class),
+                reminderService: $app->make(DocumentReminderService::class),
             );
         });
 

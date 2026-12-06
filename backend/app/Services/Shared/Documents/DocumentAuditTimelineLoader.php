@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Shared\Documents;
 
 use App\Models\ApprovalItem;
+use Illuminate\Support\Collection;
 
 /**
  * Loads the chronological approval/escalation audit timeline for a document
@@ -29,6 +30,42 @@ final class DocumentAuditTimelineLoader
             ->orderBy('created_at')
             ->get(['id', 'timeline']);
 
+        return $this->extractSortedEntries($items);
+    }
+
+    /**
+     * Loads the timeline directly by ApprovalItem primary IDs (e.g. posted MANUAL_JOURNAL entries
+     * whose JournalEntry.source_id stores the originating ApprovalItem.id).
+     *
+     * @param  list<string>  $approvalItemIds
+     * @return list<array{action: string, actor_name: string, role: string, at: string, notes: ?string}>
+     */
+    public function loadByApprovalIds(string $tenantId, array $approvalItemIds): array
+    {
+        $ids = array_values(array_unique(array_filter(
+            $approvalItemIds,
+            static fn (mixed $id): bool => is_string($id) && trim($id) !== '',
+        )));
+
+        if ($ids === []) {
+            return [];
+        }
+
+        $items = ApprovalItem::query()
+            ->where('tenant_id', $tenantId)
+            ->whereIn('id', $ids)
+            ->orderBy('created_at')
+            ->get(['id', 'timeline']);
+
+        return $this->extractSortedEntries($items);
+    }
+
+    /**
+     * @param  Collection<int, ApprovalItem>  $items
+     * @return list<array{action: string, actor_name: string, role: string, at: string, notes: ?string}>
+     */
+    private function extractSortedEntries(Collection $items): array
+    {
         $entries = [];
         foreach ($items as $item) {
             if (! is_array($item->timeline)) {

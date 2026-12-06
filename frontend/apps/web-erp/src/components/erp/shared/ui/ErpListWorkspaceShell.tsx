@@ -4,10 +4,15 @@ import { Plus } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { ErpFeedbackAlerts } from "./ErpFeedbackAlerts";
+import { ErpPageSheet } from "./ErpPageSheet";
 import { ErpLinkButton } from "../forms/ErpFormPrimitives";
 import { ErpPageHeader } from "../navigation/ErpPageHeader";
 import { ErpSearchInput } from "../forms/ErpSearchInput";
 import { ErpStatusBox } from "./ErpStatusBox";
+import {
+  ErpTablePaginationProvider,
+  type ErpTablePaginationProps,
+} from "./ErpTablePagination";
 import { ErpTabBar, type ErpButtonTabItem } from "../navigation/ErpTabBar";
 import type { useErpFeedback } from "../hooks/useErpFeedback";
 import type { ErpRedirectBanner } from "../hooks/useErpRedirectBanner";
@@ -43,6 +48,8 @@ interface ErpListWorkspaceShellProps<T extends string> {
   search?: ErpListSearchConfig;
   createAction?: ErpListCreateAction;
   headerActions?: ReactNode;
+  /** Where to render the built-in search & create toolbar (defaults to "header"). */
+  actionsPlacement?: "header" | "sheet";
   subNav?: ReactNode;
   tabs?: ErpListTabsConfig<T>;
   feedback: ErpFeedbackHandle;
@@ -50,6 +57,8 @@ interface ErpListWorkspaceShellProps<T extends string> {
   beforeContent?: ReactNode;
   loading: boolean;
   loadingMessage: string;
+  pagination?: ErpTablePaginationProps;
+  sideSlot?: ReactNode;
   className?: string;
   children: ReactNode;
   overlays?: ReactNode;
@@ -65,6 +74,7 @@ export function ErpListWorkspaceShell<T extends string = string>({
   search,
   createAction,
   headerActions,
+  actionsPlacement = "header",
   subNav,
   tabs,
   feedback,
@@ -72,6 +82,8 @@ export function ErpListWorkspaceShell<T extends string = string>({
   beforeContent,
   loading,
   loadingMessage,
+  pagination,
+  sideSlot,
   className,
   children,
   overlays,
@@ -82,10 +94,9 @@ export function ErpListWorkspaceShell<T extends string = string>({
     feedback.notice ?? (redirectBanner?.kind === "notice" ? redirectBanner.text : null);
 
   const showCreate = Boolean(createAction && createAction.visible !== false);
-  const resolvedActions =
-    headerActions ??
-    (search || showCreate ? (
-      <div className="flex flex-wrap items-center gap-2">
+  const builtInActions =
+    search || showCreate ? (
+      <div className="flex flex-wrap items-center justify-end gap-2">
         {search ? (
           <ErpSearchInput
             id={search.id}
@@ -104,29 +115,49 @@ export function ErpListWorkspaceShell<T extends string = string>({
           </ErpLinkButton>
         ) : null}
       </div>
-    ) : undefined);
+    ) : undefined;
+
+  const resolvedHeaderActions =
+    headerActions ?? (actionsPlacement === "header" ? builtInActions : undefined);
+  const resolvedSheetActions =
+    actionsPlacement === "sheet" ? builtInActions : undefined;
 
   return (
-    <div className={cn("space-y-5", className)}>
-      <ErpPageHeader title={title} description={description} actions={resolvedActions} />
-      {subNav}
-      {tabs ? (
-        <ErpTabBar<T>
-          ariaLabel={tabs.ariaLabel}
-          activeKey={tabs.activeKey}
-          onChange={tabs.onChange}
-          items={tabs.items}
-        />
-      ) : null}
-      <ErpFeedbackAlerts
-        blockPayload={feedback.blockPayload}
-        onDismissBlock={() => feedback.setBlockPayload(null)}
-        errorMessage={activeErrorMessage}
-        notice={activeNotice}
-      />
-      {beforeContent}
-      {loading ? <ErpStatusBox message={loadingMessage} /> : children}
+    <>
+      <div className={cn("space-y-5", className)}>
+        <ErpPageHeader title={title} description={description} actions={resolvedHeaderActions} />
+        {subNav}
+        <ErpPageSheet sideSlot={sideSlot} sheetClassName="space-y-5">
+          {tabs ? (
+            <ErpTabBar<T>
+              ariaLabel={tabs.ariaLabel}
+              activeKey={tabs.activeKey}
+              onChange={tabs.onChange}
+              items={tabs.items}
+              actions={resolvedSheetActions}
+            />
+          ) : resolvedSheetActions ? (
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {resolvedSheetActions}
+            </div>
+          ) : null}
+          <ErpFeedbackAlerts
+            blockPayload={feedback.blockPayload}
+            onDismissBlock={() => feedback.setBlockPayload(null)}
+            errorMessage={activeErrorMessage}
+            notice={activeNotice}
+          />
+          {beforeContent}
+          {loading ? (
+            <ErpStatusBox message={loadingMessage} />
+          ) : (
+            <ErpTablePaginationProvider value={pagination}>
+              {children}
+            </ErpTablePaginationProvider>
+          )}
+        </ErpPageSheet>
+      </div>
       {overlays}
-    </div>
+    </>
   );
 }

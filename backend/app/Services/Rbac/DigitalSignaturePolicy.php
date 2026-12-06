@@ -6,16 +6,19 @@ namespace App\Services\Rbac;
 
 use App\Models\Role;
 use App\Models\User;
+use Carbon\CarbonInterface;
 
 /**
- * Resolves which roles/users require digital signatures for Purchase Order & Approval authorization,
- * and normalizes uploaded or canvas-drawn signature images safely into compact transparent PNGs.
+ * Resolves which roles/users require digital signatures for Purchase Order, Sales Quotation,
+ * Sales Order, and Approval authorization, and normalizes uploaded or canvas-drawn signature
+ * images safely into compact transparent PNGs.
  */
 final class DigitalSignaturePolicy
 {
     /** @var list<string> */
     public const REQUIRED_PERMISSION_CODES = [
         'purchasing.create_po',
+        'sales.create_order',
         'approvals.approve_level1',
         'approvals.approve_executive',
         'approvals.payroll_final',
@@ -27,6 +30,7 @@ final class DigitalSignaturePolicy
         'CO_ADMIN',
         'BRANCH_MANAGER',
         'PURCHASING',
+        'SALES_STAFF',
     ];
 
     private const MAX_DECODED_BYTES = 1_048_576; // 1 MB
@@ -147,5 +151,82 @@ final class DigitalSignaturePolicy
         }
 
         return 'data:image/png;base64,'.base64_encode($pngBytes);
+    }
+
+    /**
+     * Resolves the effective creator signature data URL (snapshotted signature first, with
+     * live creator fallback only while the document is still DRAFT).
+     */
+    public static function resolveCreatorSignature(?string $snapshot, string $status, ?User $creator): ?string
+    {
+        return $snapshot ?: ($status === 'DRAFT' ? $creator?->signature_data_url : null);
+    }
+
+    /**
+     * Resolves the effective approver signature data URL (snapshotted signature first, with
+     * live approver fallback once the document has moved past pending/cancelled states).
+     *
+     * @param  list<string>  $inactiveStatuses
+     */
+    public static function resolveApproverSignature(
+        ?string $snapshot,
+        string $status,
+        ?User $approver,
+        array $inactiveStatuses = ['DRAFT', 'PENDING_APPROVAL', 'CANCELLED'],
+    ): ?string {
+        return $snapshot ?: (! in_array($status, $inactiveStatuses, true) ? $approver?->signature_data_url : null);
+    }
+
+    /**
+     * Builds the creator signature stamp attributes when an eligible actor acts on a document.
+     *
+     * @return array{creator_signature?: string, creator_signed_at?: CarbonInterface}
+     */
+    public static function creatorSignatureStampUpdates(
+        User $actor,
+        ?string $createdBy,
+        ?string $existingSignature,
+        bool $allowOverwrite = true,
+        ?CarbonInterface $signedAt = null,
+    ): array {
+        if (! $actor->signature_data_url) {
+            return [];
+        }
+
+        $canStamp = ($allowOverwrite || $existingSignature === null)
+            && ($actor->id === $createdBy || $existingSignature === null);
+
+        if (! $canStamp) {
+            return [];
+        }
+
+        return [
+            'creator_signature' => $actor->signature_data_url,
+            'creator_signed_at' => $signedAt ?? now(),
+        ];
+    }
+
+    /**
+     * @return array{approved_by: string, approver_signature: ?string, approved_at: CarbonInterface}
+     */
+    public static function approvedSignatureAttributes(User $actor, ?CarbonInterface $approvedAt = null): array
+    {
+        return [
+            'approved_by' => $actor->id,
+            'approver_signature' => $actor->signature_data_url,
+            'approved_at' => $approvedAt ?? now(),
+        ];
+    }
+
+    /**
+     * @return array{approved_by: null, approver_signature: null, approved_at: null}
+     */
+    public static function clearedApproverAttributes(): array
+    {
+        return [
+            'approved_by' => null,
+            'approver_signature' => null,
+            'approved_at' => null,
+        ];
     }
 }

@@ -11,22 +11,54 @@ export {
   ErpPinInput,
 } from "./ErpFormInputs";
 export {
+  ErpCreatableSelect,
+  type ErpCreatableSelectProps,
+} from "./ErpCreatableSelect";
+export {
+  ErpAvatarUploadStrip,
+  type ErpAvatarUploadStripProps,
+} from "./ErpAvatarUploadStrip";
+export {
+  DEFAULT_PAYMENT_TERM_PRESETS,
+  ErpPaymentTermsField,
+  type ErpPaymentTermPreset,
+  type ErpPaymentTermsFieldProps,
+} from "./ErpPaymentTermsField";
+export {
+  ErpImageUploadDropzone,
+  type ErpImageUploadDropzoneProps,
+} from "./ErpImageUploadDropzone";
+export {
   ErpSelect,
   ErpTextarea,
 } from "./ErpFormSelectControls";
 export {
   ErpButton,
+  ErpCtaPillButton,
   ErpExternalLinkButton,
   ErpLinkButton,
+  ErpToolbarPillButton,
   type ErpButtonVariant,
 } from "./ErpFormButtons";
 export { ErpCheckbox, ErpCheckboxField } from "./ErpFormCheckbox";
 export { ErpRadio, ErpRadioField } from "./ErpFormRadio";
+export { ErpSwitch, type ErpSwitchProps } from "./ErpFormSwitch";
+export { ErpSwitchField, type ErpSwitchFieldProps } from "./ErpSwitchField";
+export {
+  ErpSegmentedControl,
+  type ErpSegmentedControlProps,
+  type ErpSegmentedOption,
+} from "./ErpSegmentedControl";
+export { ErpFileTrigger, type ErpFileTriggerProps } from "./ErpFileTrigger";
+export {
+  ErpSelectableChip,
+  type ErpSelectableChipProps,
+} from "./ErpSelectableChip";
 
 interface ErpFormSectionCardProps {
   icon?: LucideIcon;
   iconClassName?: string;
-  title: ReactNode;
+  title?: ReactNode;
   titleAs?: "h2" | "h3";
   titleClassName?: string;
   description?: ReactNode;
@@ -57,28 +89,34 @@ export function ErpFormSectionCard({
 }: ErpFormSectionCardProps) {
   const HeadingTag = titleAs;
 
+  const hasHeader = Boolean(title || Icon || description || actions);
+
   return (
     <section className={cn("rounded-2xl border border-line bg-surface p-5", className)}>
-      <div
-        className={cn(
-          "flex flex-wrap items-center justify-between gap-2",
-          headerBorder && "border-b border-line pb-3",
-          headerClassName,
-        )}
-      >
-        <div className="flex items-center gap-2">
-          {Icon ? <Icon className={cn("size-4 shrink-0", iconClassName)} aria-hidden /> : null}
-          <div>
-            <HeadingTag className={cn("text-sm font-semibold text-ink", titleClassName)}>
-              {title}
-            </HeadingTag>
-            {description ? (
-              <p className={cn("text-[11px] text-muted", descriptionClassName)}>{description}</p>
-            ) : null}
+      {hasHeader ? (
+        <div
+          className={cn(
+            "flex flex-wrap items-center justify-between gap-2",
+            headerBorder && "border-b border-line pb-3",
+            headerClassName,
+          )}
+        >
+          <div className="flex items-center gap-2">
+            {Icon ? <Icon className={cn("size-4 shrink-0", iconClassName)} aria-hidden /> : null}
+            <div>
+              {title ? (
+                <HeadingTag className={cn("text-sm font-semibold text-ink", titleClassName)}>
+                  {title}
+                </HeadingTag>
+              ) : null}
+              {description ? (
+                <p className={cn("text-[11px] text-muted", descriptionClassName)}>{description}</p>
+              ) : null}
+            </div>
           </div>
+          {actions}
         </div>
-        {actions}
-      </div>
+      ) : null}
       {children}
     </section>
   );

@@ -119,7 +119,7 @@ final class DocumentResponsibilityResolver
     }
 
     /**
-     * @return array{0: list<array{id: string, full_name: string, role_label: string}>, 1: list<string>}
+     * @return array{0: list<array{id: string, full_name: string, role_label: string, avatar_data_url: ?string}>, 1: list<string>}
      */
     private function resolveTierCandidates(Tenant $tenant, ?string $branchId, int $approvalTier): array
     {
@@ -154,6 +154,7 @@ final class DocumentResponsibilityResolver
                     'id' => $user->id,
                     'full_name' => $user->full_name,
                     'role_label' => 'Branch Manager',
+                    'avatar_data_url' => $user->avatar_data_url,
                 ];
             }
 
@@ -199,6 +200,7 @@ final class DocumentResponsibilityResolver
                 'id' => $user->id,
                 'full_name' => $user->full_name,
                 'role_label' => $roleLabel,
+                'avatar_data_url' => $user->avatar_data_url,
             ];
         }
 
@@ -208,7 +210,7 @@ final class DocumentResponsibilityResolver
     /**
      * @param  list<string>  $requiredPermissions
      * @param  list<string>  $requiredRoleCodes
-     * @return array{0: list<array{id: string, full_name: string, role_label: string}>, 1: list<string>}
+     * @return array{0: list<array{id: string, full_name: string, role_label: string, avatar_data_url: ?string}>, 1: list<string>}
      */
     private function resolveOperationalCandidates(
         Tenant $tenant,
@@ -279,6 +281,7 @@ final class DocumentResponsibilityResolver
                 'id' => $user->id,
                 'full_name' => $user->full_name,
                 'role_label' => $roleLabel,
+                'avatar_data_url' => $user->avatar_data_url,
             ];
         }
 

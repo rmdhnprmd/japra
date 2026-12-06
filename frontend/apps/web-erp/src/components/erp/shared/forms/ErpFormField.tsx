@@ -39,6 +39,7 @@ interface ErpFormFieldProps {
   srOnlyLabel?: boolean;
   required?: boolean;
   hint?: ReactNode;
+  error?: ReactNode;
   size?: FieldSize;
   labelTone?: "ink" | "muted";
   className?: string;
@@ -52,6 +53,7 @@ export function ErpFormField({
   srOnlyLabel = false,
   required = false,
   hint,
+  error,
   size = "default",
   labelTone = "ink",
   className,
@@ -74,7 +76,13 @@ export function ErpFormField({
         {labelAction}
       </div>
       {children}
-      {hint ? <p className="mt-1 text-[11px] text-muted">{hint}</p> : null}
+      {error ? (
+        <p role="alert" className="mt-1 text-[11px] font-medium text-danger">
+          {error}
+        </p>
+      ) : hint ? (
+        <p className="mt-1 text-[11px] text-muted">{hint}</p>
+      ) : null}
     </div>
   );
 }

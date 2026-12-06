@@ -9,4 +9,8 @@ export {
   ErpLineItemRowShell,
   ErpLineItemsEditorShell,
 } from "./ErpLineItemShells";
-export { ErpProductSkuLineFields, ErpTaxRateSelect } from "./ErpLineItemFields";
+export {
+  ERP_SHEET_LINE_CONTROL_CLASS,
+  ErpProductSkuLineFields,
+  ErpTaxRateSelect,
+} from "./ErpLineItemFields";

@@ -14,6 +14,7 @@ interface ErpDocumentCardProps {
   badges?: ReactNode;
   subtitle?: ReactNode;
   meta?: ReactNode;
+  creatorSlot?: ReactNode;
   totalAmount?: ReactNode;
   breakdown?: ReactNode;
   headerRight?: ReactNode;
@@ -37,6 +38,7 @@ export function ErpDocumentCard({
   badges,
   subtitle,
   meta,
+  creatorSlot,
   totalAmount,
   breakdown,
   headerRight,
@@ -80,13 +82,18 @@ export function ErpDocumentCard({
               {meta}
             </p>
           ) : null}
+          {creatorSlot ? (
+            <div className={cn((hasTopRow || subtitle || meta) && "mt-2")}>
+              {creatorSlot}
+            </div>
+          ) : null}
         </div>
 
         {headerRight ??
           (totalAmount !== undefined ? (
             <div className="text-right">
               <p className="font-mono text-xs font-semibold text-ink">{totalAmount}</p>
-              {breakdown ? <p className="mt-1 font-mono text-[10px] text-muted">{breakdown}</p> : null}
+              {breakdown ? <div className="mt-1 font-mono text-[10px] text-muted">{breakdown}</div> : null}
             </div>
           ) : null)}
       </div>

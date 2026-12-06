@@ -1,13 +1,30 @@
 import type { StructuredBlockPayload, WorkspaceContextDto } from "@japra/api-contract";
 import { apiRequest, getApiBaseUrl, type ApiResponse } from "@/lib/apiClient";
 
+const RAW_SERVER_ERROR_PATTERN =
+  /\b(SQLSTATE\[|PDOException|QueryException|Illuminate\\|Symfony\\Component\\)/i;
+
+export function createIdempotencyKey(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
 export function postJson<TResponse = Record<string, unknown>>(
   path: string,
   payload?: unknown,
+  init?: Omit<RequestInit, "method" | "body">,
 ): Promise<ApiResponse<TResponse>> {
+  const headers = new Headers(init?.headers);
+  if (!headers.has("Idempotency-Key")) {
+    headers.set("Idempotency-Key", createIdempotencyKey());
+  }
   return apiRequest<TResponse>(
     path,
-    payload === undefined ? { method: "POST" } : { method: "POST", body: JSON.stringify(payload) },
+    payload === undefined
+      ? { ...init, method: "POST", headers }
+      : { ...init, method: "POST", headers, body: JSON.stringify(payload) },
   );
 }
 
@@ -53,13 +70,26 @@ export function isStructuredBlockPayload(data: unknown): data is StructuredBlock
   );
 }
 
-export function extractApiErrorMessage(data: unknown, fallback: string): string {
+export function extractApiErrorMessage(
+  data: unknown,
+  fallback: string,
+  status?: number,
+): string {
+  if (typeof status === "number" && status >= 500) {
+    return fallback;
+  }
   if (isStructuredBlockPayload(data)) {
     return data.user_message;
   }
   if (data && typeof data === "object") {
     const obj = data as Record<string, unknown>;
+    if (typeof obj.exception === "string" || Array.isArray(obj.trace)) {
+      return fallback;
+    }
     if (typeof obj.message === "string" && obj.message.trim().length > 0) {
+      if (RAW_SERVER_ERROR_PATTERN.test(obj.message)) {
+        return fallback;
+      }
       return obj.message;
     }
     if (obj.errors && typeof obj.errors === "object") {
@@ -101,13 +131,13 @@ export async function fetchPdfBlob(
 
     if (!response.ok) {
       let message = fallbackError;
-      try {
-        const body = (await response.json()) as { message?: string };
-        if (typeof body.message === "string" && body.message.trim().length > 0) {
-          message = body.message;
+      if (response.status < 500) {
+        try {
+          const body: unknown = await response.json();
+          message = extractApiErrorMessage(body, fallbackError, response.status);
+        } catch {
+          // fallback message
         }
-      } catch {
-        // fallback message
       }
       return { ok: false, error: message };
     }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 
 export interface OverlayPresenceResult {
   shouldRender: boolean;
@@ -121,4 +121,35 @@ export function useOverlayDismissAndScrollLock(open: boolean, onClose: () => voi
       document.body.style.overflow = prevOverflow;
     };
   }, [open, lockScroll]);
+}
+
+/**
+ * Captures the element focused before an overlay opens, moves initial focus
+ * into the dialog panel if not already inside, and restores focus to the
+ * trigger element when the overlay closes or unmounts.
+ */
+export function useOverlayFocusManagement(
+  open: boolean,
+  panelRef: RefObject<HTMLElement | null>,
+) {
+  useEffect(() => {
+    if (!open) return;
+
+    const active = document.activeElement;
+    const panel = panelRef.current;
+    const previousFocus =
+      active instanceof HTMLElement && (!panel || !panel.contains(active))
+        ? active
+        : null;
+
+    if (panel && !panel.contains(document.activeElement)) {
+      panel.focus({ preventScroll: true });
+    }
+
+    return () => {
+      if (previousFocus && previousFocus.isConnected) {
+        previousFocus.focus({ preventScroll: true });
+      }
+    };
+  }, [open, panelRef]);
 }

@@ -1,7 +1,9 @@
 "use client";
 
+import { useRef } from "react";
 import {
   useOverlayDismissAndScrollLock,
+  useOverlayFocusManagement,
   useOverlayPresence,
 } from "../hooks/useOverlayPresence";
 
@@ -33,9 +35,11 @@ export function ErpModal({
   children,
 }: ErpModalProps) {
   const exitMs = variant === "command" ? 160 : 170;
+  const panelRef = useRef<HTMLDivElement>(null);
   const { shouldRender, dataState } = useOverlayPresence(open, exitMs, onExited);
 
   useOverlayDismissAndScrollLock(open, onClose, lockScroll);
+  useOverlayFocusManagement(open, panelRef);
 
   if (!shouldRender) return null;
 
@@ -62,7 +66,9 @@ export function ErpModal({
       />
       <div className={`relative z-10 flex w-full ${containerAlignment} pointer-events-none`}>
         <div
-          className={`pointer-events-auto ${panelAnimClass} rounded-[22px] ${panelClassName}`}
+          ref={panelRef}
+          tabIndex={-1}
+          className={`pointer-events-auto ${panelAnimClass} rounded-[22px] focus:outline-none ${panelClassName}`}
           data-state={dataState}
           onClick={(e) => e.stopPropagation()}
         >
@@ -100,9 +106,11 @@ export function ErpDrawer({
   lockScroll = true,
   children,
 }: ErpDrawerProps) {
+  const panelRef = useRef<HTMLDivElement>(null);
   const { shouldRender, dataState } = useOverlayPresence(open, 200, onExited);
 
   useOverlayDismissAndScrollLock(open, onClose, lockScroll);
+  useOverlayFocusManagement(open, panelRef);
 
   if (!shouldRender) return null;
 
@@ -126,7 +134,9 @@ export function ErpDrawer({
         aria-hidden
       />
       <div
-        className={`relative z-10 ${panelAnimClass} ${panelClassName}`}
+        ref={panelRef}
+        tabIndex={-1}
+        className={`relative z-10 ${panelAnimClass} focus:outline-none ${panelClassName}`}
         data-state={dataState}
         onClick={(e) => e.stopPropagation()}
       >

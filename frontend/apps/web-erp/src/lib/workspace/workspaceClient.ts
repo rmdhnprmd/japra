@@ -21,3 +21,4 @@ export * from "./client/hrClient";
 export * from "./client/posClient";
 export * from "./client/notificationsClient";
 export * from "./client/documentsClient";
+export * from "./client/dashboardPreferencesClient";

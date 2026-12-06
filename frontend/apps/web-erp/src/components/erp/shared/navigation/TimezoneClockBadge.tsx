@@ -1,60 +1,87 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { cn } from "@/lib/utils";
+import { useTimezoneClock } from "../hooks/useTimezoneClock";
+import { ErpSolidIcon } from "../ui/ErpSolidIcon";
 
-interface TimezoneClockBadgeProps {
+export interface TimezoneClockBadgeProps {
   timezone: string;
-  timezoneAbbr: string;
+  timezoneAbbr?: string;
+  label?: string;
+  locale?: string;
+  compact?: boolean;
   title?: string;
-}
-
-function formatTime24Hour(timezone: string): string | null {
-  try {
-    return new Intl.DateTimeFormat("en-GB", {
-      timeZone: timezone,
-      hour: "2-digit",
-      minute: "2-digit",
-      hourCycle: "h23",
-    }).format(new Date());
-  } catch {
-    return null;
-  }
+  className?: string;
 }
 
 /**
- * Displays the active branch/workspace timezone badge with a live 24-hour (hh:mm) clock.
+ * Displays the active branch/workspace date, live 24-hour clock, and timezone label.
  */
 export function TimezoneClockBadge({
   timezone,
   timezoneAbbr,
+  label = "Today",
+  locale = "en-GB",
+  compact = false,
   title,
+  className,
 }: TimezoneClockBadgeProps) {
-  const [time, setTime] = useState<string | null>(null);
-
-  useEffect(() => {
-    const syncTime = () => {
-      if (document.hidden) return;
-      const next = formatTime24Hour(timezone);
-      setTime((prev) => (prev === next ? prev : next));
-    };
-
-    const initialTimer = window.setTimeout(syncTime, 0);
-    const intervalId = window.setInterval(syncTime, 10_000);
-    document.addEventListener("visibilitychange", syncTime);
-
-    return () => {
-      window.clearTimeout(initialTimer);
-      window.clearInterval(intervalId);
-      document.removeEventListener("visibilitychange", syncTime);
-    };
-  }, [timezone]);
+  const snapshot = useTimezoneClock(timezone, { locale });
 
   return (
-    <span
+    <div
       title={title}
-      className="inline-flex h-9 items-center rounded-full border border-line/80 bg-surface/85 px-3.5 font-mono text-[11px] font-medium tabular-nums text-ink shadow-xs backdrop-blur-sm"
+      className={cn("inline-flex shrink-0 items-center gap-2.5 select-none", className)}
     >
-      <span>{time ? `${time} ${timezoneAbbr}` : timezoneAbbr}</span>
-    </span>
+      <span
+        className={cn(
+          "inline-flex shrink-0 items-center justify-center rounded-full border border-line/70 bg-surface text-ink shadow-xs transition-[width,height] duration-200 ease-out",
+          compact ? "size-9 lg:size-8" : "size-10",
+        )}
+        aria-hidden
+      >
+        <ErpSolidIcon
+          name="clock"
+          solid={false}
+          className={cn(
+            "transition-[width,height] duration-200 ease-out",
+            compact ? "size-4 lg:size-3.5" : "size-[18px]",
+          )}
+        />
+      </span>
+      <div className="flex flex-col justify-center leading-tight">
+        <span className="inline-flex items-center gap-1.5 text-[11px] font-normal text-muted">
+          <span>{label}</span>
+          {timezoneAbbr ? (
+            <>
+              <span className="text-muted/60" aria-hidden>
+                ·
+              </span>
+              <span className="font-mono text-[10px] font-medium tracking-[0.02em] text-muted/90">
+                {timezoneAbbr}
+              </span>
+            </>
+          ) : null}
+        </span>
+        <span
+          className={cn(
+            "inline-flex items-center gap-1.5 font-medium tracking-[-0.015em] text-ink tabular-nums transition-[font-size] duration-200 ease-out",
+            compact ? "text-[14px] lg:text-[13px]" : "text-[14.5px]",
+          )}
+        >
+          {snapshot ? (
+            <>
+              <span>{snapshot.dateLabel}</span>
+              <span className="text-muted/65" aria-hidden>
+                ·
+              </span>
+              <span>{snapshot.timeLabel}</span>
+            </>
+          ) : (
+            <span className="text-muted/50">--:--</span>
+          )}
+        </span>
+      </div>
+    </div>
   );
 }

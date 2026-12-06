@@ -50,6 +50,12 @@
   [id] {
     scroll-margin-top: 88px;
   }
+
+  /* Urbanist and Switzer draw tiny bullet glyphs; use system sans for masked password dots. */
+  input[type="password"]:not(:placeholder-shown) {
+    font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    letter-spacing: 0.08em;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -59,4 +65,5 @@
     transition-duration: 0.01ms !important;
   }
 }
+
 

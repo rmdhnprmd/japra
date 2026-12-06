@@ -3,34 +3,79 @@
 import Link from "next/link";
 import { useCallback, useRef, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
-import type { ErpButtonTabItem, ErpLinkTabItem } from "./ErpTabBar";
+import type { ErpButtonTabItem, ErpLinkTabItem } from "./ErpTabBar.types";
 import { measureActiveTab, queueLinkTabSlide, useSlidingTabIndicator } from "../hooks/useSlidingTabIndicator";
 
+const PILL_TRACK_CLASS =
+  "flex w-fit max-w-full rounded-full border border-line/80 bg-surface p-1 shadow-[0_1px_2px_rgba(17,18,21,0.04)]";
+const PILL_TRACK_SM_CLASS =
+  "inline-flex max-w-full rounded-full border border-line bg-surface-2/60 p-0.5";
 const INLINE_NAV_CLASS =
-  "group/tabbar relative flex min-h-10 items-center gap-5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden";
-const INLINE_INDICATOR_CLASS =
-  "pointer-events-none absolute bottom-0 left-0 h-[2px] rounded-full bg-accent opacity-0 will-change-[transform,width] motion-safe:transition-[transform,width] motion-safe:duration-[220ms] motion-safe:ease-[cubic-bezier(0.16,1,0.3,1)] [.light_&]:bg-ink";
+  "group/tabbar relative flex min-w-0 items-center gap-0.5 overflow-x-auto rounded-full [scrollbar-width:none] [&::-webkit-scrollbar]:hidden";
 
-function inlineTabClass(active: boolean): string {
+function inlineIndicatorClass(tone: "cta" | "surface") {
   return cn(
-    "inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap border-b-2 px-1 font-sans text-[13.5px] transition-colors",
-    active
-      ? "border-accent font-medium text-ink [.light_&]:border-ink group-data-[indicator-ready=true]/tabbar:border-transparent"
-      : "border-transparent font-normal text-muted hover:text-ink",
+    "pointer-events-none absolute inset-y-0 left-0 z-0 rounded-full opacity-0 will-change-[transform,width] motion-safe:transition-[transform,width] motion-safe:duration-[220ms] motion-safe:ease-[cubic-bezier(0.16,1,0.3,1)]",
+    tone === "surface" ? "bg-surface shadow-xs" : "bg-[var(--cta-bg)]",
   );
 }
 
-export function TabCountBadge({ count, active }: { count?: number; active: boolean }) {
+function inlineTabClass(
+  active: boolean,
+  size: "default" | "sm" = "default",
+  tone: "cta" | "surface" = "cta",
+): string {
+  return cn(
+    "relative z-10 inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full font-sans font-medium transition-colors duration-200",
+    size === "sm" ? "h-6 px-2.5 text-[11px]" : "h-9 px-4 text-[13.5px]",
+    active
+      ? cn(
+          tone === "surface"
+            ? "bg-surface text-ink shadow-xs"
+            : "bg-[var(--cta-bg)] text-[var(--cta-ink)]",
+          "group-data-[indicator-ready=true]/tabbar:bg-transparent group-data-[indicator-ready=true]/tabbar:shadow-none",
+        )
+      : tone === "surface"
+        ? "text-muted hover:text-ink"
+        : "text-ink/85 hover:text-ink",
+  );
+}
+
+export function ErpTabCount({
+  count,
+  className,
+}: {
+  count?: number;
+  className?: string;
+}) {
   if (typeof count !== "number" || count <= 0) return null;
   return (
-    <span
-      className={cn(
-        "rounded-full px-2 py-0.5 font-mono text-[10px] font-medium leading-none",
-        active ? "bg-tint-lavender text-[var(--tint-ink-lavender)]" : "bg-surface-2 text-muted",
-      )}
-    >
+    <span className={cn("tabular-nums transition-colors duration-200", className)}>
       {count}
     </span>
+  );
+}
+
+function InlineTabCount({
+  count,
+  active,
+  tone = "cta",
+}: {
+  count?: number;
+  active: boolean;
+  tone?: "cta" | "surface";
+}) {
+  return (
+    <ErpTabCount
+      count={count}
+      className={
+        active
+          ? tone === "surface"
+            ? "text-ink/60"
+            : "text-[var(--cta-ink)]/60"
+          : "text-muted/80"
+      }
+    />
   );
 }
 
@@ -67,7 +112,7 @@ export function InlineLinkTabBar({
   );
 
   return (
-    <div className={cn("rounded-[14px] border border-line bg-surface-2/60 px-3", className)}>
+    <div className={cn(PILL_TRACK_CLASS, className)}>
       <nav ref={navRef} aria-label={ariaLabel} className={INLINE_NAV_CLASS}>
         {items.map((item) => (
           <Link
@@ -79,10 +124,10 @@ export function InlineLinkTabBar({
             className={inlineTabClass(item.active)}
           >
             <span>{item.label}</span>
-            <TabCountBadge count={item.count} active={item.active} />
+            <InlineTabCount count={item.count} active={item.active} />
           </Link>
         ))}
-        <span ref={indicatorRef} aria-hidden="true" className={INLINE_INDICATOR_CLASS} />
+        <span ref={indicatorRef} aria-hidden="true" className={inlineIndicatorClass("cta")} />
       </nav>
     </div>
   );
@@ -94,6 +139,8 @@ export function InlineButtonTabBar<T extends string>({
   onChange,
   ariaLabel,
   actions,
+  size = "default",
+  tone = "cta",
   className,
 }: {
   items: ReadonlyArray<ErpButtonTabItem<T>>;
@@ -101,6 +148,8 @@ export function InlineButtonTabBar<T extends string>({
   onChange: (key: T) => void;
   ariaLabel?: string;
   actions?: ReactNode;
+  size?: "default" | "sm";
+  tone?: "cta" | "surface";
   className?: string;
 }) {
   const tabListRef = useRef<HTMLDivElement | null>(null);
@@ -109,19 +158,14 @@ export function InlineButtonTabBar<T extends string>({
 
   useSlidingTabIndicator(tabListRef, indicatorRef, activeKey, signature);
 
-  return (
+  const tabBar = (
     <div
       className={cn(
-        "flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-line bg-surface-2/60 px-3",
-        className,
+        size === "sm" ? PILL_TRACK_SM_CLASS : PILL_TRACK_CLASS,
+        !actions && className,
       )}
     >
-      <div
-        ref={tabListRef}
-        role="tablist"
-        aria-label={ariaLabel}
-        className={cn(INLINE_NAV_CLASS, actions ? "min-w-0 flex-1" : "w-full")}
-      >
+      <div ref={tabListRef} role="tablist" aria-label={ariaLabel} className={INLINE_NAV_CLASS}>
         {items.map((item) => {
           const active = item.key === activeKey;
           return (
@@ -132,16 +176,24 @@ export function InlineButtonTabBar<T extends string>({
               data-tab-active={active ? "true" : undefined}
               aria-selected={active}
               onClick={() => onChange(item.key)}
-              className={inlineTabClass(active)}
+              className={inlineTabClass(active, size, tone)}
             >
               <span>{item.label}</span>
-              <TabCountBadge count={item.count} active={active} />
+              <InlineTabCount count={item.count} active={active} tone={tone} />
             </button>
           );
         })}
-        <span ref={indicatorRef} aria-hidden="true" className={INLINE_INDICATOR_CLASS} />
+        <span ref={indicatorRef} aria-hidden="true" className={inlineIndicatorClass(tone)} />
       </div>
-      {actions ? <div className="py-1.5">{actions}</div> : null}
+    </div>
+  );
+
+  if (!actions) return tabBar;
+
+  return (
+    <div className={cn("flex min-w-0 flex-wrap items-center justify-between gap-3", className)}>
+      {tabBar}
+      <div className="ml-auto max-w-full min-w-0 shrink-0">{actions}</div>
     </div>
   );
 }

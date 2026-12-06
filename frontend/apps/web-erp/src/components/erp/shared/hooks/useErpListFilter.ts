@@ -25,6 +25,11 @@ export function useErpListFilter<TItem extends { status: string }, TStatus exten
   const [statusFilter, setStatusFilter] = useState<TStatus>(statusLabels[0].key);
   const customMatchesStatus = options?.matchesStatus;
 
+  const activeStatusFilter = useMemo<TStatus>(
+    () => (statusLabels.some((tab) => tab.key === statusFilter) ? statusFilter : statusLabels[0].key),
+    [statusFilter, statusLabels],
+  );
+
   const searchedItems = useMemo(() => {
     const query = search.trim().toLowerCase();
     if (!query) return items;
@@ -56,20 +61,20 @@ export function useErpListFilter<TItem extends { status: string }, TStatus exten
   }, [customMatchesStatus, searchedItems, statusLabels]);
 
   const filteredItems = useMemo(() => {
-    if (statusFilter === "ALL") return searchedItems;
+    if (activeStatusFilter === "ALL") return searchedItems;
     if (customMatchesStatus) {
-      return searchedItems.filter((item) => customMatchesStatus(item, statusFilter));
+      return searchedItems.filter((item) => customMatchesStatus(item, activeStatusFilter));
     }
-    return searchedItems.filter((item) => item.status === statusFilter);
-  }, [customMatchesStatus, searchedItems, statusFilter]);
+    return searchedItems.filter((item) => item.status === activeStatusFilter);
+  }, [activeStatusFilter, customMatchesStatus, searchedItems]);
 
   return {
     search,
     setSearch,
-    statusFilter,
+    statusFilter: activeStatusFilter,
     setStatusFilter,
     statusTabs,
     filteredItems,
-    isFiltered: statusFilter !== "ALL" || Boolean(search.trim()),
+    isFiltered: activeStatusFilter !== "ALL" || Boolean(search.trim()),
   };
 }

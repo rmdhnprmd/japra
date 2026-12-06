@@ -3,6 +3,11 @@ import type { ActiveDeputySummaryDto } from "./members";
 import type { BusinessUnitSummaryDto, QuotaSummaryDto } from "./organization";
 import type { TaskMarker } from "./rbac";
 
+export interface QuickNavSlotPreferenceDto {
+  key: string;
+  icon: string;
+}
+
 export interface WorkspaceContextDto {
   user: {
     id: string;
@@ -24,6 +29,7 @@ export interface WorkspaceContextDto {
     has_signature?: boolean;
     signature_data_url?: string | null;
     signature_updated_at?: string | null;
+    quick_nav_slots?: QuickNavSlotPreferenceDto[] | null;
     force_change_credentials: boolean;
     acting_as_bm_branch_id: string | null;
     context_version: number;

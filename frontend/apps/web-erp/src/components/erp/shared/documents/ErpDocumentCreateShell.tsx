@@ -3,6 +3,7 @@
 import { ArrowLeft } from "lucide-react";
 import type { FormEvent, ReactNode } from "react";
 import { ErpFeedbackAlerts } from "@/components/erp/shared/ui/ErpFeedbackAlerts";
+import { ErpPageSheet } from "@/components/erp/shared/ui/ErpPageSheet";
 import { ErpLinkButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { ErpPageHeader } from "@/components/erp/shared/navigation/ErpPageHeader";
 import { ErpStatusBox } from "@/components/erp/shared/ui/ErpStatusBox";
@@ -66,32 +67,34 @@ export function ErpDocumentCreateShell({
 
       {subNav}
 
-      <ErpFeedbackAlerts
-        blockPayload={feedback.blockPayload}
-        onDismissBlock={() => feedback.setBlockPayload(null)}
-        errorMessage={feedback.errorMessage}
-        notice={feedback.notice}
-      />
+      <ErpPageSheet sheetClassName="space-y-5">
+        <ErpFeedbackAlerts
+          blockPayload={feedback.blockPayload}
+          onDismissBlock={() => feedback.setBlockPayload(null)}
+          errorMessage={feedback.errorMessage}
+          notice={feedback.notice}
+        />
 
-      {loadingMaster ? (
-        <ErpStatusBox message={loadingMessage} />
-      ) : (
-        <form onSubmit={onSubmit} className="grid gap-5 lg:grid-cols-12 lg:items-start">
-          <div className="space-y-5 lg:col-span-8">
-            {detailsSection}
-            {linesSection ? (
-              wrapLinesSection ? (
-                <section className="rounded-2xl border border-line bg-surface p-5">
-                  {linesSection}
-                </section>
-              ) : (
-                linesSection
-              )
-            ) : null}
-          </div>
-          {sidebar}
-        </form>
-      )}
+        {loadingMaster ? (
+          <ErpStatusBox message={loadingMessage} />
+        ) : (
+          <form onSubmit={onSubmit} className="grid gap-5 lg:grid-cols-12 lg:items-start">
+            <div className="space-y-5 lg:col-span-8">
+              {detailsSection}
+              {linesSection ? (
+                wrapLinesSection ? (
+                  <section className="rounded-2xl border border-line bg-surface p-5">
+                    {linesSection}
+                  </section>
+                ) : (
+                  linesSection
+                )
+              ) : null}
+            </div>
+            {sidebar}
+          </form>
+        )}
+      </ErpPageSheet>
 
       {overlays}
     </div>

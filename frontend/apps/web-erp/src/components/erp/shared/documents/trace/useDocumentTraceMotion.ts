@@ -6,13 +6,11 @@ import { useCallback, useEffect, useRef } from "react";
 
 interface UseDocumentTraceMotionParams {
   trace: DocumentTraceDto;
-  replayNonce: number;
   selectedKey: string;
 }
 
 export function useDocumentTraceMotion({
   trace,
-  replayNonce,
   selectedKey,
 }: UseDocumentTraceMotionParams) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -22,6 +20,8 @@ export function useDocumentTraceMotion({
 
   const syncAmbientPlayback = useCallback(() => {
     const shouldPlay = isVisibleRef.current && !document.hidden;
+    // CSS connector loops: pause via attribute (animation-play-state)
+    containerRef.current?.toggleAttribute("data-trace-paused", !shouldPlay);
     for (const anim of ambientTimelinesRef.current) {
       if (shouldPlay) {
         anim.play();
@@ -45,19 +45,12 @@ export function useDocumentTraceMotion({
     const ctx = gsap.context(() => {
       const nodes = container.querySelectorAll<HTMLElement>("[data-trace-node]");
       const checkPaths = container.querySelectorAll<SVGPathElement>("[data-trace-check]");
-      const connectorPaths = container.querySelectorAll<SVGPathElement>("[data-trace-connector]");
+      const connectorPaths = container.querySelectorAll<HTMLElement>("[data-trace-connector]");
       const pulseRings = container.querySelectorAll<HTMLElement>("[data-trace-pulse-ring]");
-      const flowDots = container.querySelectorAll<SVGCircleElement>("[data-trace-flow-dot]");
       const progressBar = container.querySelector<HTMLElement>("[data-trace-progress-bar]");
 
-      // Prepare SVG stroke lengths
-      connectorPaths.forEach((path) => {
-        const len = path.getTotalLength();
-        gsap.set(path, {
-          strokeDasharray: len,
-          strokeDashoffset: prefersReducedMotion ? 0 : len,
-        });
-      });
+      // Connector rails draw left → right via compositor-only scaleX (origin-left)
+      gsap.set(connectorPaths, { scaleX: prefersReducedMotion ? 1 : 0 });
 
       checkPaths.forEach((path) => {
         const len = path.getTotalLength();
@@ -74,7 +67,6 @@ export function useDocumentTraceMotion({
             scaleX: Math.max(0, Math.min(1, trace.progress_percent / 100)),
           });
         }
-        gsap.set(flowDots, { opacity: 0 });
         return;
       }
 
@@ -116,7 +108,7 @@ export function useDocumentTraceMotion({
         tl.to(
           connectorPaths,
           {
-            strokeDashoffset: 0,
+            scaleX: 1,
             duration: 0.42,
             stagger: 0.1,
             ease: "power2.inOut",
@@ -155,25 +147,8 @@ export function useDocumentTraceMotion({
         ambientTimelinesRef.current.push(ringTween);
       }
 
-      // 3. Ambient flowing pulse dot along active connectors (transform x + opacity only)
-      flowDots.forEach((dot, idx) => {
-        const travel = Number(dot.dataset.travel ?? 96);
-        const axis = dot.dataset.axis === "y" ? "y" : "x";
-        const dotTl = gsap.timeline({
-          repeat: -1,
-          repeatDelay: 0.9,
-          delay: 0.65 + idx * 0.25,
-        });
-        dotTl
-          .fromTo(
-            dot,
-            { [axis]: 0, opacity: 0 },
-            { [axis]: travel * 0.2, opacity: 1, duration: 0.25, ease: "power1.in" },
-          )
-          .to(dot, { [axis]: travel * 0.85, opacity: 1, duration: 0.7, ease: "none" })
-          .to(dot, { [axis]: travel, opacity: 0, duration: 0.25, ease: "power1.out" });
-        ambientTimelinesRef.current.push(dotTl);
-      });
+      // 3. Connector flow loops (dash march, sheen, comet) live in
+      //    styles/components/document-trace.css — compositor-only CSS keyframes.
 
       syncAmbientPlayback();
     }, container);
@@ -182,7 +157,7 @@ export function useDocumentTraceMotion({
       ambientTimelinesRef.current = [];
       ctx.revert();
     };
-  }, [trace, replayNonce, syncAmbientPlayback]);
+  }, [trace, syncAmbientPlayback]);
 
   // Smooth explainer strip transition when focused step changes
   useEffect(() => {

@@ -1,5 +1,7 @@
 "use client";
 
+import { ERP_SPLIT_INPUT_CLASS } from "@/components/erp/shared/documents/ErpSplitCreateShell";
+import { cn } from "@/lib/utils";
 import { ErpFormField, ErpSelect } from "./ErpFormPrimitives";
 import type { ActiveModuleBranch, EffectiveBranchInfo } from "../utils/moduleBranchScope";
 
@@ -16,6 +18,7 @@ interface ErpBranchScopeFieldProps {
   onChange: (branchId: string) => void;
   showUnitName?: boolean;
   required?: boolean;
+  variant?: "default" | "sheet";
   className?: string;
 }
 
@@ -36,13 +39,22 @@ export function ErpBranchScopeField({
   onChange,
   showUnitName = false,
   required = true,
+  variant = "default",
   className,
 }: ErpBranchScopeFieldProps) {
   const resolvedLabelId = labelId ?? `${id}-label`;
+  const isSheet = variant === "sheet";
+  const resolvedLabel =
+    isSheet && label === "Target Branch *" ? "Target Branch" : label;
 
   if (isAllBranchesScope) {
     return (
-      <ErpFormField htmlFor={id} label={label} className={className}>
+      <ErpFormField
+        htmlFor={id}
+        label={resolvedLabel}
+        required={isSheet ? required : undefined}
+        className={className}
+      >
         <ErpSelect
           id={id}
           name={name}
@@ -50,7 +62,7 @@ export function ErpBranchScopeField({
           value={effectiveBranchId}
           onChange={(e) => onChange(e.target.value)}
           noMargin
-          className="mt-1.5"
+          className={isSheet ? ERP_SPLIT_INPUT_CLASS : "mt-1.5"}
         >
           <option value="">{placeholder}</option>
           {activeBranches.map((branch) => (
@@ -67,12 +79,20 @@ export function ErpBranchScopeField({
   return (
     <div className={className}>
       <p id={resolvedLabelId} className="block text-xs font-medium text-ink">
-        {label}
+        {resolvedLabel}
+        {isSheet && required ? (
+          <span className="ml-0.5 text-danger-ink" aria-hidden>
+            *
+          </span>
+        ) : null}
       </p>
       <div
         id={id}
         aria-labelledby={resolvedLabelId}
-        className="mt-1.5 flex min-h-9 items-center rounded-lg border border-line bg-bg/70 px-3 py-2 text-xs font-medium text-ink"
+        className={cn(
+          "mt-1.5 flex items-center rounded-lg border border-line bg-bg/70 px-3 text-xs font-medium text-ink",
+          isSheet ? "h-10 text-[13px]" : "min-h-9 py-2",
+        )}
       >
         {effectiveBranch
           ? effectiveBranch.code

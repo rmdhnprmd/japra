@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from "react";
 import type { DocumentTraceReminderDto } from "@japra/api-contract";
-import { BellRing, CheckCircle2, Clock, Loader2 } from "lucide-react";
+import { BellRing, CheckCircle2, Clock } from "lucide-react";
 import { ErpButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { Spinner } from "@/components/shared/Spinner";
 import { extractApiErrorMessage, sendDocumentReminder } from "@/lib/workspace/workspaceClient";
 
 interface DocumentReminderActionProps {
@@ -109,10 +110,10 @@ export function DocumentReminderAction({
             rounded="lg"
             onClick={handleSend}
             disabled={isSubmitting}
-            className="gap-1.5"
+            className="h-8 gap-1.5 px-3 text-xs font-medium"
           >
             {isSubmitting ? (
-              <Loader2 className="size-3.5 animate-spin" aria-hidden />
+              <Spinner className="size-3.5" />
             ) : (
               <BellRing className="size-3.5" aria-hidden />
             )}
@@ -120,7 +121,7 @@ export function DocumentReminderAction({
           </ErpButton>
         ) : inCooldown ? (
           <span
-            className="inline-flex items-center gap-1.5 rounded-lg border border-line/80 bg-surface px-2.5 py-1.5 text-[11px] font-medium text-muted"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line/80 bg-surface px-3 text-xs font-medium text-muted"
             title={
               nextTimeLabel
                 ? `Next reminder available at ${nextTimeLabel}`

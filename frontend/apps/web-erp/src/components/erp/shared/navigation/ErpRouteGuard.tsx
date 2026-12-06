@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, LayoutDashboard } from "lucide-react";
+import { ArrowLeft, Building2, KeyRound, LayoutDashboard, Shield } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useWorkspaceContext } from "@/components/erp/WorkspaceContextProvider";
 import { ErpButton, ErpLinkButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
@@ -14,6 +14,7 @@ import {
   hasWorkspacePermission,
 } from "@/components/erp/shared/utils/erpPermissions";
 import { hasAddonAccess, resolveOperationChildren } from "@/lib/workspace/ddnsNav";
+import { formatEnumLabel } from "@/lib/workspace/formatters";
 
 interface ErpRouteGuardProps {
   children: React.ReactNode;
@@ -29,7 +30,7 @@ interface ErpRouteGuardProps {
 }
 
 function formatRoleSummary(isTenantAdmin: boolean, roles: readonly string[]): string {
-  if (roles.length > 0) return roles.join(", ");
+  if (roles.length > 0) return roles.map((role) => formatEnumLabel(role)).join(", ");
   return isTenantAdmin ? "Tenant Admin" : "Workspace Member";
 }
 
@@ -134,6 +135,8 @@ export function ErpRouteGuard({
       {
         label: "Active Role",
         value: formatRoleSummary(context.user.is_tenant_admin, context.user.roles),
+        mono: true,
+        icon: Shield,
       },
       {
         label: "Workspace Scope",
@@ -142,10 +145,12 @@ export function ErpRouteGuard({
           context.user.branch?.name,
           context.organization.business_units,
         ),
+        icon: Building2,
       },
       {
         label: "Required Access",
         value: formatRequirementLabel(denialReason, requireAddon, requireOperationSubItem),
+        icon: KeyRound,
       },
     ];
 

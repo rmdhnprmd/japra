@@ -143,7 +143,7 @@ export const GateExplainerSvg = memo(function GateExplainerSvg({
           strokeWidth="1.5"
         />
         <circle
-          className="m-gate-orbit"
+          className="m-gate-orbit motion-safe:animate-[spin_24s_linear_infinite]"
           cx="210"
           cy="100"
           r="46"
@@ -151,7 +151,7 @@ export const GateExplainerSvg = memo(function GateExplainerSvg({
           stroke="var(--border-strong)"
           strokeWidth="1"
           strokeDasharray="6 6 2 6"
-          style={{ willChange: "transform" }}
+          style={{ transformBox: "fill-box", transformOrigin: "center" }}
         />
         <g className="m-gate-ring">
           <circle

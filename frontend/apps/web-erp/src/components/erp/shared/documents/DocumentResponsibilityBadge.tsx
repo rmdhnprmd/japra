@@ -2,6 +2,8 @@
 
 import type { DocumentTraceResponsibilityDto } from "@japra/api-contract";
 import { AlertTriangle, UserCheck, Users } from "lucide-react";
+import { ErpUserAvatar } from "@/components/erp/shared/ui/ErpUserAvatar";
+import { cn } from "@/lib/utils";
 
 interface DocumentResponsibilityBadgeProps {
   responsibility: DocumentTraceResponsibilityDto;
@@ -9,12 +11,14 @@ interface DocumentResponsibilityBadgeProps {
 }
 
 /**
- * Reusable presentational badge showing who is responsible for the next action
- * on a Document Trace stage (viewer-eligible highlight, waiting-for PICs, or branch gap warning).
+ * Reusable presentational indicator showing who is responsible for the next action
+ * on a Document Trace stage.
+ * - Neutral waiting state renders inline without a nested card border.
+ * - Viewer-eligible and missing-PIC states carry restrained semantic emphasis.
  */
 export function DocumentResponsibilityBadge({
   responsibility,
-  className = "",
+  className,
 }: DocumentResponsibilityBadgeProps) {
   const {
     action_label,
@@ -28,27 +32,33 @@ export function DocumentResponsibilityBadge({
 
   if (is_viewer_eligible) {
     return (
-      <div
-        className={`inline-flex flex-wrap items-center gap-1.5 rounded-lg border border-accent/30 bg-accent/10 px-2.5 py-1 text-[11px] font-medium text-accent ${className}`.trim()}
+      <span
+        className={cn(
+          "inline-flex flex-wrap items-center gap-1.5 rounded-md border border-accent/25 bg-accent/[0.06] px-2 py-0.5 text-xs leading-snug text-accent",
+          className,
+        )}
       >
         <UserCheck className="size-3.5 shrink-0" aria-hidden />
-        <span className="font-semibold">Your action required</span>
-        <span className="opacity-70" aria-hidden>
+        <span className="font-medium">Your action required</span>
+        <span className="opacity-60" aria-hidden>
           ·
         </span>
-        <span>{action_label}</span>
-      </div>
+        <span className="text-ink/85">{action_label}</span>
+      </span>
     );
   }
 
   if (total_eligible_count === 0) {
     return (
-      <div
-        className={`inline-flex flex-wrap items-center gap-1.5 rounded-lg border border-warning/35 bg-warning/10 px-2.5 py-1 text-[11px] font-medium text-warning ${className}`.trim()}
+      <span
+        className={cn(
+          "inline-flex flex-wrap items-center gap-1.5 text-xs font-medium leading-snug text-warning",
+          className,
+        )}
       >
         <AlertTriangle className="size-3.5 shrink-0" aria-hidden />
         <span>No eligible {roleSummary} assigned in this branch</span>
-      </div>
+      </span>
     );
   }
 
@@ -59,28 +69,49 @@ export function DocumentResponsibilityBadge({
     .join(", ");
 
   return (
-    <div
-      className={`inline-flex flex-wrap items-center gap-1.5 rounded-lg border border-line/80 bg-surface px-2.5 py-1 text-[11px] text-ink ${className}`.trim()}
+    <span
+      className={cn(
+        "inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs leading-snug text-muted",
+        className,
+      )}
       title={fullListTitle || undefined}
     >
-      <Users className="size-3.5 shrink-0 text-muted" aria-hidden />
-      <span className="text-muted">Waiting for</span>
-      <span className="font-semibold text-ink">{roleSummary}</span>
+      <Users className="size-3.5 shrink-0 text-muted/80" aria-hidden />
+      <span>Waiting for</span>
+      <span className="font-medium text-ink">{roleSummary}</span>
       {visibleUsers.length > 0 ? (
         <>
-          <span className="text-muted" aria-hidden>
+          <span className="text-muted/50" aria-hidden>
             ·
           </span>
-          <span className="text-ink">
-            {visibleUsers.map((u) => u.full_name).join(", ")}
+          <span className="inline-flex items-center gap-1.5">
+            <span
+              className={cn(
+                "inline-flex items-center",
+                visibleUsers.length > 1 && "-space-x-1.5",
+              )}
+            >
+              {visibleUsers.map((user) => (
+                <ErpUserAvatar
+                  key={user.id}
+                  src={user.avatar_data_url}
+                  name={user.full_name}
+                  size="xs"
+                  className={visibleUsers.length > 1 ? "ring-1 ring-surface" : undefined}
+                />
+              ))}
+            </span>
+            <span className="text-ink/85">
+              {visibleUsers.map((u) => u.full_name).join(", ")}
+            </span>
           </span>
           {overflowCount > 0 ? (
-            <span className="rounded bg-bg px-1.5 py-0.5 font-mono text-[10px] font-semibold text-muted">
+            <span className="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums text-muted">
               +{overflowCount}
             </span>
           ) : null}
         </>
       ) : null}
-    </div>
+    </span>
   );
 }

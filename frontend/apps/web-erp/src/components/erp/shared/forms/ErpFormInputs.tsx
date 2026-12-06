@@ -1,6 +1,7 @@
 "use client";
 
-import type { ComponentPropsWithRef, ReactNode } from "react";
+import { Eye, EyeOff } from "lucide-react";
+import { useState, type ComponentPropsWithRef, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import {
   erpControlClasses,
@@ -14,6 +15,8 @@ interface ErpInputProps extends ComponentPropsWithRef<"input"> {
   rounded?: FieldRadius;
   mutedDisabled?: boolean;
   noMargin?: boolean;
+  showPasswordToggle?: boolean;
+  containerClassName?: string;
 }
 
 export function ErpInput({
@@ -22,21 +25,67 @@ export function ErpInput({
   rounded = "lg",
   mutedDisabled = false,
   noMargin = false,
+  showPasswordToggle = true,
+  containerClassName,
   className,
+  type,
   ...props
 }: ErpInputProps) {
+  const [passwordVisible, setPasswordVisible] = useState(false);
+  const isPasswordWithToggle = type === "password" && showPasswordToggle;
+
+  if (!isPasswordWithToggle) {
+    return (
+      <input
+        {...props}
+        type={type}
+        className={erpControlClasses({
+          sizeVariant,
+          mono,
+          rounded,
+          mutedDisabled: mutedDisabled || Boolean(props.disabled),
+          noMargin,
+          className,
+        })}
+      />
+    );
+  }
+
   return (
-    <input
-      {...props}
-      className={erpControlClasses({
-        sizeVariant,
-        mono,
-        rounded,
-        mutedDisabled: mutedDisabled || Boolean(props.disabled),
-        noMargin,
-        className,
-      })}
-    />
+    <div className={cn("relative", !noMargin && "mt-1", containerClassName)}>
+      <input
+        {...props}
+        type={passwordVisible ? "text" : "password"}
+        className={cn(
+          erpControlClasses({
+            sizeVariant,
+            mono,
+            rounded,
+            mutedDisabled: mutedDisabled || Boolean(props.disabled),
+            noMargin: true,
+            className,
+          }),
+          sizeVariant === "compact" ? "pr-8" : "pr-9",
+        )}
+      />
+      <button
+        type="button"
+        disabled={props.disabled}
+        onClick={() => setPasswordVisible((prev) => !prev)}
+        aria-label={passwordVisible ? "Hide password" : "Show password"}
+        aria-pressed={passwordVisible}
+        className={cn(
+          "absolute top-1/2 right-1.5 inline-flex -translate-y-1/2 items-center justify-center rounded-md text-muted transition hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:pointer-events-none disabled:opacity-50",
+          sizeVariant === "compact" ? "size-6" : "size-7",
+        )}
+      >
+        {passwordVisible ? (
+          <EyeOff className={sizeVariant === "compact" ? "size-3.5" : "size-4"} aria-hidden />
+        ) : (
+          <Eye className={sizeVariant === "compact" ? "size-3.5" : "size-4"} aria-hidden />
+        )}
+      </button>
+    </div>
   );
 }
 

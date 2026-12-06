@@ -3,10 +3,12 @@
 import type { DocumentTraceStepDto } from "@japra/api-contract";
 import { AlertTriangle, ArrowRight, X } from "lucide-react";
 import Link from "next/link";
+import type { CSSProperties } from "react";
 import { cn } from "@/lib/utils";
 import {
-  isConnectorFlowing,
+  formatStepIndex,
   isConnectorLit,
+  isConnectorMomentum,
   resolveStepIcon,
   STATUS_STYLE,
 } from "./documentTraceConfig";
@@ -23,9 +25,9 @@ export function DocumentTraceDesktopPipeline({
   onSelectStep,
 }: DocumentTraceDesktopPipelineProps) {
   return (
-    <div className="mt-6 hidden md:block">
+    <div className="hidden md:block">
       <div
-        className="grid items-start gap-0"
+        className="grid items-stretch gap-1"
         style={{
           gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))`,
         }}
@@ -36,176 +38,219 @@ export function DocumentTraceDesktopPipeline({
           const isSelected = selectedStepKey === step.key;
           const nextStep = steps[index + 1];
           const connectorLit = nextStep ? isConnectorLit(step.status, nextStep.status) : false;
-          const connectorFlowing = nextStep
-            ? isConnectorFlowing(step.status, nextStep.status)
+          const connectorMomentum = nextStep
+            ? !connectorLit && isConnectorMomentum(step.status, nextStep.status)
             : false;
           const nextStyle = nextStep ? STATUS_STYLE[nextStep.status] : style;
+          const sheenIndex = connectorLit
+            ? steps
+                .slice(0, index)
+                .filter((s, i) => isConnectorLit(s.status, steps[i + 1].status)).length
+            : 0;
 
           return (
-            <div key={step.key} className="relative flex flex-col items-center px-2 text-center">
-              {/* Connector to next node */}
+            <div key={step.key} className="relative flex flex-col">
+              {/* Connector to next stage node: centered on the 52px node (12px card padding + 26px),
+                  40px clearance from each node center (grid gap-1 = 4px is subtracted on the right). */}
               {nextStep ? (
                 <div
                   aria-hidden
-                  className="pointer-events-none absolute top-5 left-[calc(50%+24px)] right-[calc(-50%+24px)] h-4"
+                  className="pointer-events-none absolute top-[30px] left-[calc(50%+40px)] right-[calc(-50%+36px)] z-10 h-4 overflow-hidden"
                 >
-                  <svg
-                    viewBox="0 0 100 16"
-                    preserveAspectRatio="none"
-                    className="h-4 w-full overflow-visible"
-                  >
-                    {/* Base muted rail */}
-                    <line
-                      x1="0"
-                      y1="8"
-                      x2="100"
-                      y2="8"
-                      strokeWidth="2"
-                      strokeDasharray={connectorLit ? undefined : "4 4"}
-                      className="stroke-line-strong/80"
-                    />
-                    {/* Animated foreground progress path */}
-                    {connectorLit ? (
-                      <path
-                        data-trace-connector
-                        d="M 0 8 L 100 8"
-                        fill="none"
-                        strokeWidth="2.5"
-                        strokeLinecap="round"
-                        className={
-                          nextStep.status === "completed"
-                            ? "stroke-emerald-500"
-                            : nextStyle.connectorStroke
-                        }
-                      />
-                    ) : null}
-                    {/* Lightweight GPU-friendly flowing dot on active transition */}
-                    {connectorFlowing ? (
-                      <circle
-                        data-trace-flow-dot
-                        data-travel="96"
-                        data-axis="x"
-                        cx="2"
-                        cy="8"
-                        r="3"
-                        className="fill-accent"
-                      />
-                    ) : null}
-                  </svg>
-                </div>
-              ) : null}
-
-              {/* Clickable Stage Node */}
-              <button
-                type="button"
-                data-trace-node
-                onClick={() => onSelectStep(step.key)}
-                onMouseEnter={() => onSelectStep(step.key)}
-                aria-pressed={isSelected}
-                className={cn(
-                  "group relative z-10 flex flex-col items-center rounded-xl px-2 py-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
-                  isSelected ? "bg-bg/70" : "hover:bg-bg/40",
-                )}
-              >
-                <div className="relative flex size-10 items-center justify-center">
-                  {step.status === "active" || step.status === "partial" ? (
+                  {/* Upcoming rail: 1px, 3px dash / 6px gap, border-strong. Extends 9px left so the
+                      ambient march (x: 0 → 9px, one dash period) loops seamlessly. */}
+                  {!connectorLit ? (
                     <span
-                      data-trace-pulse-ring
-                      aria-hidden
+                      data-trace-dash
+                      className="absolute top-[7.5px] -left-[9px] right-0 h-px bg-[repeating-linear-gradient(90deg,var(--border-strong)_0_3px,transparent_3px_9px)]"
+                    />
+                  ) : null}
+
+                  {/* Completed rail: solid 1.5px deep accent, drawn left → right via scaleX */}
+                  {connectorLit ? (
+                    <span
+                      data-trace-connector
                       className={cn(
-                        "pointer-events-none absolute inset-0 rounded-full border-2",
-                        style.ringColor,
+                        "absolute inset-x-0 top-[7.25px] h-[1.5px] origin-left rounded-full",
+                        nextStyle.connectorBg,
                       )}
                     />
                   ) : null}
-                  <span
-                    className={cn(
-                      "relative flex size-10 items-center justify-center rounded-full border-2 transition-transform duration-150 group-hover:scale-105",
-                      style.nodeBg,
-                      style.nodeBorder,
-                      style.nodeText,
-                      isSelected && "ring-2 ring-accent/30 ring-offset-2 ring-offset-surface",
-                    )}
-                  >
-                    {step.status === "completed" ? (
-                      <svg viewBox="0 0 24 24" className="size-4.5" fill="none" aria-hidden>
-                        <path
-                          data-trace-check
-                          d="M5 13l4 4L19 7"
-                          stroke="currentColor"
-                          strokeWidth="2.5"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        />
-                      </svg>
-                    ) : step.status === "warning" ? (
-                      <AlertTriangle className="size-4" aria-hidden />
-                    ) : step.status === "cancelled" ? (
-                      <X className="size-4" aria-hidden />
-                    ) : (
-                      <Icon className="size-4" aria-hidden />
-                    )}
-                  </span>
-                </div>
 
-                <span className="mt-2 text-xs font-semibold text-ink">{step.label}</span>
+                  {/* Completed rail sheen: soft highlight gliding along the solid rail (CSS loop) */}
+                  {connectorLit ? (
+                    <span
+                      data-trace-sheen-track
+                      className="absolute inset-x-0 top-[7.25px] h-[1.5px]"
+                      style={{ "--trace-delay": `${0.9 + sheenIndex * 0.35}s` } as CSSProperties}
+                    >
+                      <span
+                        data-trace-sheen
+                        className="absolute top-0 -left-14 h-full w-14 rounded-full bg-[linear-gradient(90deg,transparent,rgba(255,255,255,0.9),transparent)] opacity-0"
+                      />
+                    </span>
+                  ) : null}
 
-                <div className="mt-1 flex flex-wrap items-center justify-center gap-1">
-                  <span
-                    className={cn(
-                      "rounded-full px-2 py-0.5 text-[10px] font-medium",
-                      style.badgeBg,
-                      style.badgeText,
-                    )}
-                  >
-                    {step.status_label}
-                  </span>
-                  {step.is_current_stage ? (
-                    <span className="rounded-full bg-accent px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-white">
-                      Viewing
+                  {/* Momentum: 110px accent fade leaving the current stage */}
+                  {connectorMomentum ? (
+                    <span
+                      data-trace-connector
+                      className="absolute top-[7.25px] left-0 h-[1.5px] w-[min(110px,70%)] origin-left rounded-full bg-[linear-gradient(90deg,color-mix(in_srgb,var(--accent)_67%,transparent),transparent)]"
+                    />
+                  ) : null}
+
+                  {/* Momentum comet: accent streak travelling toward the next stage (CSS loop) */}
+                  {connectorMomentum ? (
+                    <span
+                      data-trace-comet-track
+                      className="absolute inset-x-0 top-[7.25px] h-[1.5px]"
+                    >
+                      <span
+                        data-trace-comet
+                        className="absolute top-0 -left-16 h-full w-16 rounded-full bg-[linear-gradient(90deg,transparent,var(--accent))] opacity-0"
+                      />
                     </span>
                   ) : null}
                 </div>
-              </button>
-
-              {/* Linked Documents Pills */}
-              {step.documents.length > 0 ? (
-                <div className="mt-2 flex flex-wrap items-center justify-center gap-1">
-                  {step.documents.map((doc) =>
-                    doc.is_current ? (
-                      <span
-                        key={doc.id}
-                        className="inline-flex items-center gap-1 rounded-md border border-accent/40 bg-accent/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-accent"
-                      >
-                        {doc.number}
-                      </span>
-                    ) : (
-                      <Link
-                        key={doc.id}
-                        href={doc.href}
-                        className="inline-flex items-center gap-1 rounded-md border border-line bg-bg/80 px-2 py-0.5 font-mono text-[10px] font-medium text-ink transition-colors hover:border-accent/50 hover:text-accent"
-                      >
-                        <span>{doc.number}</span>
-                        {doc.status === "REVERSED" ? (
-                          <span className="text-[9px] text-amber-600 dark:text-amber-400">
-                            (Rev)
-                          </span>
-                        ) : null}
-                      </Link>
-                    ),
-                  )}
-                </div>
-              ) : step.next_action ? (
-                <div className="mt-2">
-                  <Link
-                    href={step.next_action.href}
-                    className="inline-flex items-center gap-1 rounded-md border border-dashed border-accent/50 bg-accent/5 px-2 py-0.5 text-[10px] font-medium text-accent transition-colors hover:bg-accent/15"
-                  >
-                    <span>{step.next_action.label}</span>
-                    <ArrowRight className="size-2.5" aria-hidden />
-                  </Link>
-                </div>
               ) : null}
+
+              {/* Stage Card */}
+              <div
+                onMouseEnter={() => onSelectStep(step.key)}
+                className={cn(
+                  "relative flex flex-1 flex-col items-center rounded-2xl border px-3 pt-3 pb-5 text-center transition-all duration-200",
+                  isSelected
+                    ? "border-accent/25 bg-accent/[0.045]"
+                    : "border-transparent hover:bg-surface-2/50",
+                )}
+              >
+                {/* VIEWING badge on current document's stage */}
+                {step.is_current_stage ? (
+                  <span className="pointer-events-none absolute top-3 right-3 z-20 rounded-full bg-accent px-2 py-[3px] font-mono text-[9px] font-semibold uppercase tracking-[0.14em] text-[var(--accent-ink)]">
+                    Viewing
+                  </span>
+                ) : null}
+
+                {/* Clickable Node + Stage Text */}
+                <button
+                  type="button"
+                  data-trace-node
+                  onClick={() => onSelectStep(step.key)}
+                  aria-pressed={isSelected}
+                  className="group relative z-20 flex w-full cursor-pointer flex-col items-center rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                >
+                  <div className="relative flex size-[52px] items-center justify-center">
+                    {step.status === "active" || step.status === "partial" ? (
+                      <span
+                        data-trace-pulse-ring
+                        aria-hidden
+                        className={cn(
+                          "pointer-events-none absolute inset-0 rounded-full border-2",
+                          style.ringColor,
+                        )}
+                      />
+                    ) : null}
+
+                    <span
+                      className={cn(
+                        "relative flex size-[52px] items-center justify-center rounded-full transition-transform duration-200 group-hover:scale-[1.04]",
+                        style.nodeClass,
+                        style.haloClass,
+                      )}
+                    >
+                      {step.status === "completed" ? (
+                        <svg viewBox="0 0 24 24" className="size-5" fill="none" aria-hidden>
+                          <path
+                            data-trace-check
+                            d="M5 13l4 4L19 7"
+                            stroke="currentColor"
+                            strokeWidth="2.25"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        </svg>
+                      ) : step.status === "warning" ? (
+                        <AlertTriangle className="size-5" aria-hidden />
+                      ) : step.status === "cancelled" ? (
+                        <X className="size-5" aria-hidden />
+                      ) : (
+                        <Icon className="size-5" aria-hidden />
+                      )}
+                    </span>
+                  </div>
+
+                  {/* Step Index + Stage Name + Status */}
+                  <div className="mt-4 flex flex-col items-center gap-1">
+                    <span
+                      className={cn(
+                        "font-mono text-[10px] tracking-[0.18em]",
+                        isSelected ? "text-accent" : style.indexText,
+                      )}
+                    >
+                      {formatStepIndex(index)}
+                    </span>
+                    <span
+                      className={cn(
+                        "text-[15px] font-semibold leading-snug tracking-tight lg:text-[16px]",
+                        isSelected ? "text-ink" : style.titleText,
+                      )}
+                    >
+                      {step.label}
+                    </span>
+                    <span className={cn("text-xs leading-snug", style.statusText)}>
+                      {step.status_label}
+                    </span>
+                  </div>
+                </button>
+
+                {/* Linked Document Chips */}
+                {step.documents.length > 0 ? (
+                  <div className="relative z-10 mt-3.5 flex flex-wrap items-center justify-center gap-1.5">
+                    {step.documents.map((doc) => {
+                      const isAccentChip = doc.is_current || isSelected;
+                      if (doc.is_current) {
+                        return (
+                          <span
+                            key={doc.id}
+                            className="inline-flex items-center gap-1 rounded-lg border border-accent/35 bg-accent/10 px-2.5 py-1 font-mono text-[11px] font-medium tracking-[0.03em] text-accent"
+                          >
+                            {doc.number}
+                          </span>
+                        );
+                      }
+                      return (
+                        <Link
+                          key={doc.id}
+                          href={doc.href}
+                          className={cn(
+                            "inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 font-mono text-[11px] tracking-[0.03em] transition-colors",
+                            isAccentChip
+                              ? "border-accent/35 bg-accent/10 text-accent hover:bg-accent/15"
+                              : "border-line bg-surface-2 text-muted hover:border-accent/40 hover:text-accent",
+                          )}
+                        >
+                          <span>{doc.number}</span>
+                          {doc.status === "REVERSED" ? (
+                            <span className="text-[9px] text-amber-600 dark:text-amber-400">
+                              (Rev)
+                            </span>
+                          ) : null}
+                        </Link>
+                      );
+                    })}
+                  </div>
+                ) : step.next_action ? (
+                  <div className="relative z-10 mt-3.5">
+                    <Link
+                      href={step.next_action.href}
+                      className="inline-flex items-center gap-1 rounded-lg border border-dashed border-accent/45 bg-accent/[0.05] px-2.5 py-1 text-[11px] font-medium text-accent transition-colors hover:bg-accent/12"
+                    >
+                      <span>{step.next_action.label}</span>
+                      <ArrowRight className="size-3" aria-hidden />
+                    </Link>
+                  </div>
+                ) : null}
+              </div>
             </div>
           );
         })}

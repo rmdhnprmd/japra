@@ -7,6 +7,7 @@ import type {
   ReactNode,
 } from "react";
 import { cn } from "@/lib/utils";
+import { ErpSolidIcon } from "../ui/ErpSolidIcon";
 
 type ActionRadius = "lg" | "xl" | "full";
 type ActionSize = "xs" | "sm" | "md" | "lg";
@@ -63,7 +64,7 @@ export function erpActionButtonClasses({
   className?: string;
 }) {
   return cn(
-    "inline-flex items-center justify-center gap-1.5 transition",
+    "inline-flex cursor-pointer items-center justify-center gap-1.5 transition disabled:cursor-not-allowed",
     disabledOpacity && "disabled:opacity-50",
     minHeight && size !== "xs" && rounded !== "full" && "min-h-9",
     ACTION_RADIUS_CLASS[rounded],
@@ -184,5 +185,68 @@ export function ErpExternalLinkButton({
     >
       {children}
     </a>
+  );
+}
+
+type ErpToolbarPillButtonProps = Omit<ErpButtonProps, "variant" | "size" | "rounded">;
+
+/**
+ * Glass-surface pill button for secondary sheet toolbar actions (e.g. Refresh, Export).
+ */
+export function ErpToolbarPillButton({
+  className,
+  children,
+  ...props
+}: ErpToolbarPillButtonProps) {
+  return (
+    <ErpButton
+      variant="secondary"
+      size="sm"
+      rounded="full"
+      {...props}
+      className={cn(
+        "h-9 border-line/80 bg-surface/85 px-3.5 shadow-xs backdrop-blur-sm hover:-translate-y-px hover:border-line-strong hover:bg-surface",
+        className,
+      )}
+    >
+      {children}
+    </ErpButton>
+  );
+}
+
+interface ErpCtaPillButtonProps extends Omit<ErpButtonProps, "variant" | "size" | "rounded"> {
+  icon?: ReactNode;
+  hideIcon?: boolean;
+}
+
+/**
+ * Primary dark pill CTA button with a lime circular icon badge for sheet toolbars.
+ */
+export function ErpCtaPillButton({
+  icon,
+  hideIcon = false,
+  className,
+  children,
+  ...props
+}: ErpCtaPillButtonProps) {
+  return (
+    <ErpButton
+      variant="cta"
+      size="sm"
+      rounded="full"
+      {...props}
+      className={cn(
+        "h-9 gap-2 pr-4 shadow-[0_8px_20px_-10px_rgba(17,18,21,0.55)] hover:-translate-y-px hover:bg-[var(--cta-hover)] hover:opacity-100 active:translate-y-0",
+        hideIcon ? "pl-4" : "pl-2",
+        className,
+      )}
+    >
+      {!hideIcon ? (
+        <span className="inline-flex size-5 items-center justify-center rounded-full bg-[var(--erp-lime)] text-[var(--erp-lime-ink)]">
+          {icon ?? <ErpSolidIcon name="plus" solid={false} className="size-3.5" />}
+        </span>
+      ) : null}
+      {children}
+    </ErpButton>
   );
 }

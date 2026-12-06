@@ -6,6 +6,7 @@ interface ErpStatCardProps {
   badge?: ReactNode;
   aside?: ReactNode;
   value: ReactNode;
+  valueClassName?: string;
   footer?: ReactNode;
   children?: ReactNode;
   className?: string;
@@ -19,17 +20,27 @@ export function ErpStatCard({
   badge,
   aside,
   value,
+  valueClassName,
   footer,
   children,
   className,
 }: ErpStatCardProps) {
+  const renderedValue =
+    typeof value === "string" || typeof value === "number" ? (
+      <p className={cn("font-mono text-2xl font-semibold tabular-nums text-ink", valueClassName)}>
+        {value}
+      </p>
+    ) : (
+      value
+    );
+
   const headerAndValue = (
     <>
       <div className="flex items-center justify-between gap-2">
         <p className="font-mono text-[10.5px] uppercase tracking-wider text-muted">{label}</p>
         {badge}
       </div>
-      <div className="mt-2">{value}</div>
+      <div className="mt-2">{renderedValue}</div>
     </>
   );
 

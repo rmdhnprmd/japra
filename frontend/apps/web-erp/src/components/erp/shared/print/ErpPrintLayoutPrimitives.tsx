@@ -160,15 +160,19 @@ export function PrintPartyCard({
   title,
   name,
   code,
+  picName,
   address,
   fields,
 }: {
   title: ReactNode;
   name: string;
   code?: string | null;
+  picName?: string | null;
   address?: string | null;
   fields: readonly PrintPartyField[];
 }) {
+  const trimmedPic = picName?.trim() || null;
+
   return (
     <PrintInfoCard title={title}>
       <div className="space-y-1 p-3.5 text-xs text-zinc-700">
@@ -176,6 +180,7 @@ export function PrintPartyCard({
           {name}
           {code ? ` [${code}]` : ""}
         </p>
+        {trimmedPic ? <p className="font-medium text-zinc-800">PIC / Attn: {trimmedPic}</p> : null}
         {address ? <p className="whitespace-pre-line">{address}</p> : null}
         {fields.map((field) => (
           <p key={field.label} className={field.mono ? "font-mono" : undefined}>

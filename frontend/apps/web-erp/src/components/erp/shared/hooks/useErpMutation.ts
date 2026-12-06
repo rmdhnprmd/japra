@@ -93,3 +93,41 @@ export function useErpMutation(
     executeMutation,
   };
 }
+
+/**
+ * Lightweight companion mutation hook for domain clients that throw `Error` on failure (e.g. CRM, Warehouse, Manufacturing).
+ */
+export function useErpAsyncAction(onError?: (message: string) => void) {
+  const [submitting, setSubmitting] = useState(false);
+
+  const runAction = useCallback(
+    async <TData>(
+      action: () => Promise<TData>,
+      options: {
+        errorFallback: string;
+        onSuccess?: (result: TData) => Promise<void> | void;
+        onError?: (message: string) => void;
+      },
+    ): Promise<TData | null> => {
+      setSubmitting(true);
+      try {
+        const result = await action();
+        await options.onSuccess?.(result);
+        return result;
+      } catch (err) {
+        const message = err instanceof Error ? err.message : options.errorFallback;
+        if (options.onError) {
+          options.onError(message);
+        } else {
+          onError?.(message);
+        }
+        return null;
+      } finally {
+        setSubmitting(false);
+      }
+    },
+    [onError],
+  );
+
+  return { submitting, runAction };
+}

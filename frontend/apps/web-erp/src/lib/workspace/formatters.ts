@@ -6,13 +6,46 @@ export function formatIdr(value: number): string {
   }).format(value);
 }
 
+export function formatCompactIdr(value: number): string {
+  const abs = Math.abs(value);
+  const sign = value < 0 ? "-" : "";
+  const fmt = (n: number) =>
+    new Intl.NumberFormat("id-ID", { maximumFractionDigits: 1 }).format(n);
+
+  if (abs >= 1_000_000_000_000) return `${sign}Rp ${fmt(abs / 1_000_000_000_000)} T`;
+  if (abs >= 1_000_000_000) return `${sign}Rp ${fmt(abs / 1_000_000_000)} M`;
+  if (abs >= 1_000_000) return `${sign}Rp ${fmt(abs / 1_000_000)} jt`;
+  if (abs >= 1_000) return `${sign}Rp ${fmt(abs / 1_000)} rb`;
+  return formatIdr(value);
+}
+
 export function formatGroupedNumber(value: number): string {
   return new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 }).format(value);
 }
 
-export function formatDateTimeId(value: string | null | undefined, fallback = "—"): string {
+export function formatDateTimeId(
+  value: string | null | undefined,
+  fallback = "—",
+  timezone?: string | null,
+): string {
   if (!value) return fallback;
-  return new Date(value).toLocaleString("en-US");
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return fallback;
+
+  try {
+    return new Intl.DateTimeFormat("en-US", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+      timeZone: timezone || "Asia/Jakarta",
+      timeZoneName: "short",
+    }).format(date);
+  } catch {
+    return date.toLocaleString("en-US");
+  }
 }
 
 export function formatDateId(value: string | null | undefined, fallback = "—"): string {
@@ -40,6 +73,7 @@ const ENUM_EXACT_LABELS: Record<string, string> = {
   MULTI_BRANCH: "Multi-Branch",
   CASH_BANK: "Cash & Bank",
   INTER_BRANCH: "Inter-Branch",
+  REQUEST_CHANGES: "Changes Requested",
   PPH21: "PPh 21",
   PPH23: "PPh 23",
 };

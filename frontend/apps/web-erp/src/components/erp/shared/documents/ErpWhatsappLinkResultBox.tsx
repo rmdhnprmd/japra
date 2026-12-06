@@ -1,8 +1,11 @@
 "use client";
 
-import { Check, Copy, ExternalLink } from "lucide-react";
+import { ExternalLink } from "lucide-react";
+import { ErpCopyButton } from "@/components/erp/shared/ui/ErpCopyButton";
+import { cn } from "@/lib/utils";
 import { formatDateTimeId } from "@/lib/workspace/formatters";
-import { ErpButton, ErpExternalLinkButton, ErpInput } from "../forms/ErpFormPrimitives";
+import { ERP_SPLIT_INPUT_CLASS } from "./ErpSplitCreateShell";
+import { ErpExternalLinkButton, ErpInput } from "../forms/ErpFormPrimitives";
 
 export interface WhatsappLinkSharePayload {
   signed_pdf_url: string;
@@ -18,6 +21,11 @@ interface ErpWhatsappLinkResultBoxProps {
   onCopy: (text: string, target: "link" | "message") => void;
 }
 
+/**
+ * Unboxed hairline-separated section shown after generating a signed PDF link
+ * for WhatsApp sharing. Avoids nested-card framing while keeping the URL,
+ * message preview, and quick actions scannable.
+ */
 export function ErpWhatsappLinkResultBox({
   inputId,
   result,
@@ -25,10 +33,16 @@ export function ErpWhatsappLinkResultBox({
   onCopy,
 }: ErpWhatsappLinkResultBoxProps) {
   return (
-    <div className="space-y-2.5 rounded-xl border border-accent/30 bg-bg/90 p-3 text-xs">
+    <section className="space-y-3.5 py-5 first:pt-0 last:pb-0">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="font-semibold text-ink">Signed PDF Link Ready</span>
-        <span className="font-mono text-[10px] text-muted">
+        <span className="inline-flex items-center gap-2 text-xs font-semibold text-ink">
+          <span
+            className="size-2 rounded-full bg-[var(--tint-ink-mint)]"
+            aria-hidden
+          />
+          Signed PDF Link Ready
+        </span>
+        <span className="font-mono text-[11px] text-muted tabular-nums">
           Expires {formatDateTimeId(result.expires_at)}
         </span>
       </div>
@@ -42,53 +56,35 @@ export function ErpWhatsappLinkResultBox({
           readOnly
           noMargin
           mono
-          sizeVariant="compact"
           value={result.signed_pdf_url}
-          className="border-line bg-surface text-[10.5px]"
-        />
-        <ErpButton
-          variant="secondary"
-          size="sm"
-          onClick={() => onCopy(result.signed_pdf_url, "link")}
-          className="shrink-0 bg-transparent px-2.5 text-[11px]"
-        >
-          {copiedTarget === "link" ? (
-            <>
-              <Check className="size-3 text-positive" aria-hidden />
-              <span>Copied</span>
-            </>
-          ) : (
-            <>
-              <Copy className="size-3" aria-hidden />
-              <span>Copy Link</span>
-            </>
+          className={cn(
+            ERP_SPLIT_INPUT_CLASS,
+            "mt-0 h-9 flex-1 bg-bg/60 text-[11.5px] text-muted",
           )}
-        </ErpButton>
+        />
+        <ErpCopyButton
+          copied={copiedTarget === "link"}
+          onCopy={() => onCopy(result.signed_pdf_url, "link")}
+          label="Copy Link"
+          copiedLabel="Copied"
+          size="md"
+          className="h-9 shrink-0 rounded-xl bg-surface px-3 text-xs"
+        />
       </div>
 
-      <pre className="max-h-36 overflow-y-auto whitespace-pre-wrap rounded-lg border border-line bg-surface p-2.5 font-sans text-[11px] text-muted">
+      <pre className="max-h-32 overflow-y-auto whitespace-pre-wrap rounded-xl border border-line/80 bg-bg/55 px-3.5 py-2.5 font-sans text-xs leading-relaxed text-muted">
         {result.message_text}
       </pre>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <ErpButton
-          variant="secondary"
+        <ErpCopyButton
+          copied={copiedTarget === "message"}
+          onCopy={() => onCopy(result.message_text, "message")}
+          label="Copy Message + Link"
+          copiedLabel="Message Copied"
           size="sm"
-          onClick={() => onCopy(result.message_text, "message")}
-          className="bg-transparent px-2.5 text-[11px]"
-        >
-          {copiedTarget === "message" ? (
-            <>
-              <Check className="size-3 text-positive" aria-hidden />
-              <span>Message Copied</span>
-            </>
-          ) : (
-            <>
-              <Copy className="size-3" aria-hidden />
-              <span>Copy Message + Link</span>
-            </>
-          )}
-        </ErpButton>
+          className="rounded-lg bg-surface px-3 text-xs"
+        />
 
         {result.whatsapp_url ? (
           <ErpExternalLinkButton
@@ -98,13 +94,13 @@ export function ErpWhatsappLinkResultBox({
             variant="primary"
             size="sm"
             rounded="lg"
-            className="text-[11px]"
+            className="px-3 text-xs"
           >
-            <ExternalLink className="size-3" aria-hidden />
+            <ExternalLink className="size-3.5" aria-hidden />
             <span>Open WhatsApp Now</span>
           </ErpExternalLinkButton>
         ) : null}
       </div>
-    </div>
+    </section>
   );
 }

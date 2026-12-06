@@ -3,7 +3,6 @@ import type { ErpAlertPreset } from "../ErpAlertScene.types";
 
 export interface AlertExplainerMotionHandles {
   timeline: gsap.core.Timeline;
-  ambientTween: gsap.core.Tween | null;
 }
 
 export function buildAlertExplainerTimeline(
@@ -16,8 +15,6 @@ export function buildAlertExplainerTimeline(
     defaults: { ease: "power3.out" },
   });
 
-  let ambientTween: gsap.core.Tween | null = null;
-
   if (sceneType === "gate") {
     // Reset initial states (compositor-only transform & opacity)
     gsap.set(".m-left-halo", { scale: 0.85, opacity: 0, transformOrigin: "center" });
@@ -29,15 +26,6 @@ export function buildAlertExplainerTimeline(
     gsap.set(".m-barrier-bar", { scaleY: 0, opacity: 0, transformOrigin: "center" });
     gsap.set(".m-right-shield", { scale: 0.9, opacity: 0.45, transformOrigin: "center" });
     gsap.set(".m-right-frame", { opacity: 0.65 });
-
-    // Continuous slow calibration rotation on outer ring
-    ambientTween = gsap.to(".m-gate-orbit", {
-      rotation: 360,
-      duration: 24,
-      repeat: -1,
-      ease: "none",
-      transformOrigin: "center",
-    });
 
     // STEP 0: Identity / Session signal fires
     tl.addLabel("step-0")
@@ -135,5 +123,5 @@ export function buildAlertExplainerTimeline(
       .set(".m-missing-mark", { scale: 0.82, opacity: 0.4 });
   }
 
-  return { timeline: tl, ambientTween };
+  return { timeline: tl };
 }

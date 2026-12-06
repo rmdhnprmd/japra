@@ -8,6 +8,7 @@ import { ErpPageHeader } from "@/components/erp/shared/navigation/ErpPageHeader"
 import { ErpAlertScene } from "@/components/erp/shared/ui/ErpAlertScene";
 import { ErpCallout } from "@/components/erp/shared/ui/ErpCallout";
 import { ErpFeedbackAlerts } from "@/components/erp/shared/ui/ErpFeedbackAlerts";
+import { ErpPageSheet } from "@/components/erp/shared/ui/ErpPageSheet";
 import type { ErpIconKey } from "@/components/erp/shared/ui/ErpSolidIcon";
 import { cn } from "@/lib/utils";
 
@@ -93,112 +94,114 @@ export function ErpDocumentDetailShell({
         }
       />
 
-      <ErpFeedbackAlerts
-        blockPayload={blockPayload}
-        onDismissBlock={onDismissBlock ?? (() => {})}
-        errorMessage={errorMessage}
-        notice={notice}
-      />
-
-      {loading ? (
-        <div className="space-y-4" aria-busy="true" aria-label="Loading document details">
-          <div className="h-44 animate-pulse rounded-2xl border border-line bg-surface" />
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <div
-                key={i}
-                className="h-20 animate-pulse rounded-2xl border border-line bg-surface"
-              />
-            ))}
-          </div>
-          <div className="h-64 animate-pulse rounded-2xl border border-line bg-surface" />
-        </div>
-      ) : notFound ? (
-        <ErpAlertScene
-          variant="not-found"
-          placement="section"
-          description={notFoundMessage}
-          actions={
-            <>
-              <ErpLinkButton href={backHref} variant="cta" size="md" rounded="xl" className="px-4">
-                <ArrowLeft className="size-3.5" aria-hidden />
-                <span>{backLabel}</span>
-              </ErpLinkButton>
-              {onRetry ? (
-                <ErpButton
-                  type="button"
-                  variant="secondary"
-                  size="md"
-                  rounded="xl"
-                  onClick={onRetry}
-                  className="min-h-9 gap-1.5 px-3.5"
-                >
-                  <RefreshCw className="size-3.5" aria-hidden />
-                  <span>Retry</span>
-                </ErpButton>
-              ) : null}
-            </>
-          }
+      <ErpPageSheet sheetClassName="space-y-6">
+        <ErpFeedbackAlerts
+          blockPayload={blockPayload}
+          onDismissBlock={onDismissBlock ?? (() => {})}
+          errorMessage={errorMessage}
+          notice={notice}
         />
-      ) : (
-        <>
-          {traceSlot}
 
-          {metadataItems && metadataItems.length > 0 ? (
-            <section
-              aria-label="Document metadata"
-              className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
-            >
-              {metadataItems.map((item) => (
+        {loading ? (
+          <div className="space-y-4" aria-busy="true" aria-label="Loading document details">
+            <div className="h-44 animate-pulse rounded-2xl border border-line bg-surface-2" />
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {Array.from({ length: 4 }).map((_, i) => (
                 <div
-                  key={item.label}
-                  className="rounded-2xl border border-line bg-surface px-4 py-3.5"
-                >
-                  <p className="text-[11px] font-medium uppercase tracking-wide text-muted">
-                    {item.label}
-                  </p>
-                  <div
-                    className={cn(
-                      "mt-1 text-sm font-semibold text-ink",
-                      item.mono && "font-mono",
-                    )}
-                  >
-                    {item.value}
-                  </div>
-                  {item.subvalue ? (
-                    <p className="mt-0.5 text-[11px] text-muted">{item.subvalue}</p>
-                  ) : null}
-                </div>
+                  key={i}
+                  className="h-20 animate-pulse rounded-2xl border border-line bg-surface-2"
+                />
               ))}
-            </section>
-          ) : null}
-
-          {sidebar ? (
-            <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
-              <div className="space-y-6 lg:col-span-8">{children}</div>
-              <aside className="space-y-4 lg:col-span-4 lg:sticky lg:top-24">{sidebar}</aside>
             </div>
-          ) : (
-            <div className="space-y-6">{children}</div>
-          )}
+            <div className="h-64 animate-pulse rounded-2xl border border-line bg-surface-2" />
+          </div>
+        ) : notFound ? (
+          <ErpAlertScene
+            variant="not-found"
+            placement="section"
+            description={notFoundMessage}
+            actions={
+              <>
+                <ErpLinkButton href={backHref} variant="cta" size="md" rounded="xl" className="px-4">
+                  <ArrowLeft className="size-3.5" aria-hidden />
+                  <span>{backLabel}</span>
+                </ErpLinkButton>
+                {onRetry ? (
+                  <ErpButton
+                    type="button"
+                    variant="secondary"
+                    size="md"
+                    rounded="xl"
+                    onClick={onRetry}
+                    className="min-h-9 gap-1.5 px-3.5"
+                  >
+                    <RefreshCw className="size-3.5" aria-hidden />
+                    <span>Retry</span>
+                  </ErpButton>
+                ) : null}
+              </>
+            }
+          />
+        ) : (
+          <>
+            {traceSlot}
 
-          {errorMessage && onRetry ? (
-            <ErpCallout
-              tone="warning"
-              size="sm"
-              align="center"
-              icon={<RefreshCw className="size-4 shrink-0" aria-hidden />}
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span>Could not refresh the latest document data.</span>
-                <ErpButton type="button" variant="secondary" size="sm" rounded="lg" onClick={onRetry}>
-                  Retry
-                </ErpButton>
+            {metadataItems && metadataItems.length > 0 ? (
+              <section
+                aria-label="Document metadata"
+                className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
+              >
+                {metadataItems.map((item) => (
+                  <div
+                    key={item.label}
+                    className="min-w-0 rounded-2xl border border-line bg-surface px-4 py-3.5"
+                  >
+                    <p className="text-[11px] font-medium uppercase tracking-wide text-muted">
+                      {item.label}
+                    </p>
+                    <div
+                      className={cn(
+                        "mt-1 text-sm font-semibold text-ink",
+                        item.mono && "font-mono",
+                      )}
+                    >
+                      {item.value}
+                    </div>
+                    {item.subvalue ? (
+                      <p className="mt-0.5 text-[11px] text-muted">{item.subvalue}</p>
+                    ) : null}
+                  </div>
+                ))}
+              </section>
+            ) : null}
+
+            {sidebar ? (
+              <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
+                <div className="space-y-6 lg:col-span-8">{children}</div>
+                <aside className="space-y-4 lg:col-span-4 lg:sticky lg:top-24">{sidebar}</aside>
               </div>
-            </ErpCallout>
-          ) : null}
-        </>
-      )}
+            ) : (
+              <div className="space-y-6">{children}</div>
+            )}
+
+            {errorMessage && onRetry ? (
+              <ErpCallout
+                tone="warning"
+                size="sm"
+                align="center"
+                icon={<RefreshCw className="size-4 shrink-0" aria-hidden />}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span>Could not refresh the latest document data.</span>
+                  <ErpButton type="button" variant="secondary" size="sm" rounded="lg" onClick={onRetry}>
+                    Retry
+                  </ErpButton>
+                </div>
+              </ErpCallout>
+            ) : null}
+          </>
+        )}
+      </ErpPageSheet>
     </div>
   );
 }

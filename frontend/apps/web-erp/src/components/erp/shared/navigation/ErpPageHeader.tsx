@@ -89,8 +89,8 @@ export function ErpPageHeader({
       ref={headerRef}
       data-compact={isHeaderCompact ? "true" : "false"}
       className={cn(
-        "erp-page-header erp-hero-surface -mx-[var(--erp-frame-px)] border-b border-line/80 px-[var(--erp-frame-px)] transition-[padding,box-shadow] duration-200 ease-out lg:sticky lg:top-[var(--erp-banner-h,0px)] lg:z-20",
-        isHeaderCompact ? "pt-5 pb-7 lg:py-3" : "pt-5 pb-7 lg:pt-6 lg:pb-9",
+        "erp-page-header erp-hero-surface -mx-[var(--erp-frame-px)] px-[var(--erp-frame-px)] transition-[padding,box-shadow] duration-200 ease-out lg:sticky lg:top-[var(--erp-banner-h,0px)] lg:z-20",
+        isHeaderCompact ? "pt-5 pb-5 lg:py-3" : "pt-5 pb-5 lg:pt-6 lg:pb-6",
       )}
     >
       <div
@@ -155,7 +155,16 @@ export function ErpPageHeader({
         </div>
 
         {showSearch || hasClock || actions ? (
-          <div className="ml-auto flex flex-wrap items-center justify-end gap-3">
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-4">
+            {scopeMeta ? (
+              <TimezoneClockBadge
+                timezone={scopeMeta.timezone}
+                timezoneAbbr={scopeMeta.timezoneAbbr}
+                compact={isHeaderCompact}
+                title={`${scopeMeta.scopeLabel} · ${scopeMeta.timezone} · SoD: ${sodProfile}`}
+                className="lg:hidden"
+              />
+            ) : null}
             {showSearch ? (
               <ErpButton
                 variant="ghost"
@@ -170,15 +179,8 @@ export function ErpPageHeader({
                 <kbd className="font-mono text-[10px] text-muted/80">⌘K</kbd>
               </ErpButton>
             ) : null}
-            {hasClock || actions ? (
+            {actions ? (
               <div className="flex flex-wrap items-center justify-end gap-2">
-                {scopeMeta ? (
-                  <TimezoneClockBadge
-                    timezone={scopeMeta.timezone}
-                    timezoneAbbr={scopeMeta.timezoneAbbr}
-                    title={`${scopeMeta.scopeLabel} · ${scopeMeta.timezone} · SoD: ${sodProfile}`}
-                  />
-                ) : null}
                 {actions}
               </div>
             ) : null}

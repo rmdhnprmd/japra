@@ -4,13 +4,19 @@ import { ExternalLink, Mail, Paperclip } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { ErpDocumentShareSummaryCard } from "./ErpDocumentShareSummaryCard";
 import {
-  ErpExternalLinkButton,
+  ERP_SPLIT_INPUT_CLASS,
+  ERP_SPLIT_TEXTAREA_CLASS,
+  ErpSplitFormCanvas,
+} from "./ErpSplitCreateShell";
+import {
   ErpFormField,
   ErpInput,
   ErpTextarea,
 } from "../forms/ErpFormPrimitives";
-import { ErpModalError, ErpModalFooter, ErpModalFrame } from "../overlays/ErpModalFrame";
-import { ErpModal } from "../overlays/ErpOverlay";
+import {
+  ErpLockedCodeBadge,
+  ErpSheetModal,
+} from "../overlays/ErpSheetModal";
 
 export interface ErpDocumentEmailModalProps {
   open: boolean;
@@ -20,7 +26,10 @@ export interface ErpDocumentEmailModalProps {
   title: string;
   subtitle?: string;
   recipientName: string;
+  recipientLabel?: string;
+  recipientAvatarUrl?: string | null;
   totalAmount: number;
+  amountLabel?: string;
   initialEmail: string;
   emailFieldId: string;
   emailLabel: string;
@@ -35,58 +44,27 @@ export interface ErpDocumentEmailModalProps {
   buildMailtoUrl: (recipientEmail: string, customMessage: string) => string;
   onClose: () => void;
   onExited?: () => void;
-  onSend: (payload: { recipient_email: string; custom_message?: string }) => Promise<boolean>;
+  onSend: (payload: {
+    recipient_email: string;
+    custom_message?: string;
+  }) => Promise<boolean>;
 }
 
 /**
- * Shared modal for emailing an ERP document PDF with server delivery and mailto fallback.
+ * Shared Quiet-Luxury modal for emailing an ERP document PDF with server
+ * delivery and a subtle mailto fallback.
  */
 export function ErpDocumentEmailModal({
   open,
   entityKey,
-  ariaLabel,
   documentNumber,
   title,
-  subtitle = "Sends the official PDF attachment from the server and logs delivery in the audit trail.",
-  onClose,
-  onExited,
-  submitting,
-  ...formProps
-}: ErpDocumentEmailModalProps) {
-  return (
-    <ErpModal
-      open={open}
-      onClose={onClose}
-      onExited={onExited}
-      panelClassName="w-full max-w-lg"
-      ariaLabel={ariaLabel}
-    >
-      {entityKey ? (
-        <ErpModalFrame
-          eyebrow={documentNumber}
-          title={title}
-          subtitle={subtitle}
-          onClose={onClose}
-          closeDisabled={submitting}
-          scrollable={false}
-        >
-          <ErpDocumentEmailForm
-            key={entityKey}
-            documentNumber={documentNumber}
-            submitting={submitting}
-            onClose={onClose}
-            {...formProps}
-          />
-        </ErpModalFrame>
-      ) : null}
-    </ErpModal>
-  );
-}
-
-function ErpDocumentEmailForm({
-  documentNumber,
+  subtitle = "Attaches the official PDF and records delivery in the audit trail.",
   recipientName,
+  recipientLabel,
+  recipientAvatarUrl,
   totalAmount,
+  amountLabel,
   initialEmail,
   emailFieldId,
   emailLabel,
@@ -100,19 +78,33 @@ function ErpDocumentEmailForm({
   errorMessage,
   buildMailtoUrl,
   onClose,
+  onExited,
   onSend,
-}: Omit<
-  ErpDocumentEmailModalProps,
-  "open" | "entityKey" | "ariaLabel" | "title" | "subtitle" | "onExited"
->) {
+}: ErpDocumentEmailModalProps) {
+  const isOpen = open && Boolean(entityKey);
   const [recipientEmail, setRecipientEmail] = useState(initialEmail);
   const [customMessage, setCustomMessage] = useState("");
   const [validationError, setValidationError] = useState<string | null>(null);
 
-  const trimmedEmail = recipientEmail.trim();
-  const mailtoUrl = trimmedEmail ? buildMailtoUrl(trimmedEmail, customMessage) : null;
+  const [prevEntityKey, setPrevEntityKey] = useState<string | null>(null);
+  const [prevOpen, setPrevOpen] = useState(false);
 
-  async function handleSubmit(e: FormEvent) {
+  if (entityKey !== prevEntityKey || isOpen !== prevOpen) {
+    setPrevEntityKey(entityKey);
+    setPrevOpen(isOpen);
+    if (isOpen) {
+      setRecipientEmail(initialEmail);
+      setCustomMessage("");
+      setValidationError(null);
+    }
+  }
+
+  const trimmedEmail = recipientEmail.trim();
+  const mailtoUrl = trimmedEmail
+    ? buildMailtoUrl(trimmedEmail, customMessage)
+    : null;
+
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setValidationError(null);
     if (!trimmedEmail) {
@@ -127,81 +119,100 @@ function ErpDocumentEmailForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="mt-4 space-y-4">
-      <ErpDocumentShareSummaryCard
-        recipientName={recipientName}
-        totalAmount={totalAmount}
-        documentNumber={documentNumber}
-        attachmentIcon={<Paperclip className="size-3.5 shrink-0" aria-hidden />}
-        attachmentNote="Official PDF attached automatically"
-        lastSentPrefix="Last sent"
-        lastSentAt={lastSentAt}
-        lastSentTo={lastSentTo}
-      />
-
-      <ErpModalError message={validationError ?? errorMessage} />
-
-      <ErpFormField
-        htmlFor={emailFieldId}
-        label={emailLabel}
-        required
-        size="compact"
-        labelTone="muted"
-      >
-        <ErpInput
-          id={emailFieldId}
-          name="recipient_email"
-          type="email"
-          autoComplete="email"
-          required
-          rounded="xl"
-          value={recipientEmail}
-          onChange={(e) => setRecipientEmail(e.target.value)}
-          placeholder={emailPlaceholder}
+    <ErpSheetModal
+      open={isOpen}
+      onClose={onClose}
+      onExited={onExited}
+      title={title}
+      titleId={`${emailFieldId}-modal-title`}
+      titleBadge={
+        <ErpLockedCodeBadge
+          code={documentNumber}
+          title="Official document number"
         />
-      </ErpFormField>
-
-      <ErpFormField
-        htmlFor={messageFieldId}
-        label="Additional Message (Optional)"
-        size="compact"
-        labelTone="muted"
-      >
-        <ErpTextarea
-          id={messageFieldId}
-          name="custom_message"
-          rows={3}
-          rounded="xl"
-          value={customMessage}
-          onChange={(e) => setCustomMessage(e.target.value)}
-          placeholder={messagePlaceholder}
+      }
+      subtitle={subtitle}
+      panelClassName="w-full max-w-xl"
+      errorMessage={validationError ?? errorMessage}
+      onSubmit={handleSubmit}
+      submitting={submitting}
+      submitDisabled={!trimmedEmail}
+      submitIcon={<Mail className="size-3.5" aria-hidden />}
+      submitLabel={submitting ? "Sending..." : "Send Email"}
+      footerLeading={
+        mailtoUrl ? (
+          <a
+            href={mailtoUrl}
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-muted transition hover:text-ink focus-visible:rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
+            <ExternalLink className="size-3.5" aria-hidden />
+            <span>Open in Mail App</span>
+          </a>
+        ) : (
+          <span className="text-xs text-muted">
+            Enter an email to enable Mail App
+          </span>
+        )
+      }
+    >
+      <ErpSplitFormCanvas className="px-5 py-5 sm:px-7 sm:py-6 lg:px-7 lg:py-6">
+        <ErpDocumentShareSummaryCard
+          recipientName={recipientName}
+          recipientLabel={recipientLabel}
+          recipientAvatarUrl={recipientAvatarUrl}
+          totalAmount={totalAmount}
+          amountLabel={amountLabel}
+          documentNumber={documentNumber}
+          attachmentIcon={<Paperclip className="size-3.5 shrink-0" aria-hidden />}
+          attachmentNote="Official PDF attached automatically"
+          lastSentPrefix="Last sent"
+          lastSentAt={lastSentAt}
+          lastSentTo={lastSentTo}
         />
-      </ErpFormField>
 
-      <ErpModalFooter
-        buttonRounded="xl"
-        className="pt-4"
-        onCancel={onClose}
-        submitting={submitting}
-        submitIcon={<Mail className="size-3.5" aria-hidden />}
-        submitLabel={submitting ? "Sending..." : "Send Official Email"}
-        leading={
-          mailtoUrl ? (
-            <ErpExternalLinkButton
-              href={mailtoUrl}
-              variant="secondary"
-              size="md"
-              rounded="xl"
-              className="bg-transparent px-3 text-muted hover:border-line-strong hover:text-ink"
-            >
-              <ExternalLink className="size-3.5" aria-hidden />
-              <span>Open Mail App (mailto:)</span>
-            </ErpExternalLinkButton>
-          ) : (
-            <span className="text-[11px] text-muted">Enter an email address to use mailto:</span>
-          )
-        }
-      />
-    </form>
+        <section className="space-y-4 py-5 first:pt-0 last:pb-0">
+          <ErpFormField
+            htmlFor={emailFieldId}
+            label={emailLabel}
+            required
+          >
+            <ErpInput
+              id={emailFieldId}
+              name="recipient_email"
+              type="email"
+              autoComplete="email"
+              required
+              noMargin
+              disabled={submitting}
+              value={recipientEmail}
+              onChange={(e) => {
+                setRecipientEmail(e.target.value);
+                if (validationError) setValidationError(null);
+              }}
+              placeholder={emailPlaceholder}
+              className={ERP_SPLIT_INPUT_CLASS}
+            />
+          </ErpFormField>
+
+          <ErpFormField
+            htmlFor={messageFieldId}
+            label="Personal Note"
+            hint="Optional — included in the email body above the PDF attachment."
+          >
+            <ErpTextarea
+              id={messageFieldId}
+              name="custom_message"
+              rows={3}
+              noMargin
+              disabled={submitting}
+              value={customMessage}
+              onChange={(e) => setCustomMessage(e.target.value)}
+              placeholder={messagePlaceholder}
+              className={ERP_SPLIT_TEXTAREA_CLASS}
+            />
+          </ErpFormField>
+        </section>
+      </ErpSplitFormCanvas>
+    </ErpSheetModal>
   );
 }

@@ -1,11 +1,17 @@
 "use client";
 
+import { Clock } from "lucide-react";
 import type { ReactNode } from "react";
+import { ErpSheetSummaryStrip } from "@/components/erp/shared/overlays/ErpSheetModal";
+import { ErpUserAvatar } from "@/components/erp/shared/ui/ErpUserAvatar";
 import { formatDateTimeId, formatIdr } from "@/lib/workspace/formatters";
 
-interface ErpDocumentShareSummaryCardProps {
+export interface ErpDocumentShareSummaryCardProps {
   recipientName: string;
+  recipientLabel?: string;
+  recipientAvatarUrl?: string | null;
   totalAmount: number;
+  amountLabel?: string;
   documentNumber: string;
   attachmentIcon: ReactNode;
   attachmentNote: string;
@@ -14,9 +20,17 @@ interface ErpDocumentShareSummaryCardProps {
   lastSentTo?: string | null;
 }
 
+/**
+ * Unboxed, hairline-divided document summary band for Email and WhatsApp share
+ * modals. Displays the recipient (with avatar), document value in monospace,
+ * official PDF attachment indicator, and prior delivery metadata.
+ */
 export function ErpDocumentShareSummaryCard({
   recipientName,
+  recipientLabel = "Recipient",
+  recipientAvatarUrl,
   totalAmount,
+  amountLabel = "Document Value",
   documentNumber,
   attachmentIcon,
   attachmentNote,
@@ -25,21 +39,51 @@ export function ErpDocumentShareSummaryCard({
   lastSentTo,
 }: ErpDocumentShareSummaryCardProps) {
   return (
-    <div className="rounded-xl border border-line bg-bg/70 p-3 text-xs">
-      <div className="flex items-center justify-between gap-2">
-        <span className="font-medium text-ink">{recipientName}</span>
-        <span className="font-mono font-semibold text-accent">{formatIdr(totalAmount)}</span>
+    <section className="py-5 first:pt-0 last:pb-0">
+      <ErpSheetSummaryStrip
+        items={[
+          {
+            label: recipientLabel,
+            value: (
+              <span className="inline-flex min-w-0 items-center gap-2">
+                <ErpUserAvatar
+                  src={recipientAvatarUrl}
+                  name={recipientName}
+                  size="xs"
+                />
+                <span className="truncate">{recipientName}</span>
+              </span>
+            ),
+          },
+          {
+            label: amountLabel,
+            value: formatIdr(totalAmount),
+            mono: true,
+            tone: "positive",
+          },
+        ]}
+      />
+
+      <div className="mt-4 flex flex-col gap-1.5 border-t border-line/70 pt-3.5 text-[11.5px] text-muted">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-accent">{attachmentIcon}</span>
+          <span className="font-mono font-medium text-ink">
+            {documentNumber}.pdf
+          </span>
+          <span aria-hidden>·</span>
+          <span>{attachmentNote}</span>
+        </div>
+
+        {lastSentAt ? (
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
+            <Clock className="size-3 shrink-0 text-muted/80" aria-hidden />
+            <span>
+              {lastSentPrefix} {formatDateTimeId(lastSentAt)}
+              {lastSentTo ? ` · ${lastSentTo}` : ""}
+            </span>
+          </div>
+        ) : null}
       </div>
-      <div className="mt-1.5 flex items-center gap-1.5 text-[11px] text-muted">
-        {attachmentIcon}
-        <span className="font-mono">{documentNumber}.pdf</span>
-        <span>· {attachmentNote}</span>
-      </div>
-      {lastSentAt ? (
-        <p className="mt-1 text-[11px] text-muted">
-          {lastSentPrefix} {formatDateTimeId(lastSentAt)} to {lastSentTo ?? "-"}
-        </p>
-      ) : null}
-    </div>
+    </section>
   );
 }
