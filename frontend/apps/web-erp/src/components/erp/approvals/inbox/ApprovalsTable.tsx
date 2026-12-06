@@ -1,27 +1,32 @@
 "use client";
 
-import type { ApprovalItemDto } from "@japra/api-contract";
-import { ClipboardCheck, FileText, Lock } from "lucide-react";
+import type {
+  ApprovalItemDto,
+  ApprovalSortDir,
+  ApprovalSortKey,
+  ApprovalTabKey,
+} from "@japra/api-contract";
+import { ArrowDown, ArrowUp, ClipboardCheck, FileText } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { ErpCheckbox } from "@/components/erp/shared/forms/ErpFormPrimitives";
-import {
-  ErpRowActionMenu,
-  type ErpRowActionItem,
-} from "@/components/erp/shared/ui/ErpRowActionMenu";
-import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
+import { ErpSelect, ErpToolbarPillButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import type { ErpRowActionItem } from "@/components/erp/shared/ui/ErpRowActionMenu";
+import { ErpSortableTableHeader } from "@/components/erp/shared/ui/ErpSortableTableHeader";
 import { ErpStatusBox } from "@/components/erp/shared/ui/ErpStatusBox";
+import { ErpAttachedPagination } from "@/components/erp/shared/ui/ErpTablePagination";
 import { ErpTableShell } from "@/components/erp/shared/ui/ErpTableShell";
-import { formatDateTimeId, formatEnumLabel, formatIdr } from "@/lib/workspace/formatters";
-import {
-  APPROVAL_STATUS_TONE,
-  isApprovalQueueStatus,
-} from "../approvalDisplayUtils";
 import { ApprovalMobileCard } from "./ApprovalMobileCard";
+import { ApprovalsTableRow } from "./ApprovalsTableRow";
 
 interface ApprovalsTableProps {
   items: ApprovalItemDto[];
+  activeTab: ApprovalTabKey;
+  sortKey: ApprovalSortKey;
+  sortDir: ApprovalSortDir;
+  onToggleSort: (column: ApprovalSortKey) => void;
   loading: boolean;
   hasData: boolean;
+  isFiltered?: boolean;
+  showBulkSelect?: boolean;
   selectedIds: Record<string, boolean>;
   onToggleSelect: (id: string, checked: boolean) => void;
   onInspect: (item: ApprovalItemDto) => void;
@@ -29,70 +34,151 @@ interface ApprovalsTableProps {
 
 export function ApprovalsTable({
   items,
+  activeTab,
+  sortKey,
+  sortDir,
+  onToggleSort,
   loading,
   hasData,
+  isFiltered = false,
+  showBulkSelect = true,
   selectedIds,
   onToggleSelect,
   onInspect,
 }: ApprovalsTableProps) {
   const router = useRouter();
+  const isHistoryTab = activeTab === "history";
+  const isSubmissionsTab = activeTab === "my_submissions";
 
   if (loading || !hasData) {
-    return <ErpStatusBox message="Loading approval queue from Primary DB..." />;
+    return (
+      <ErpStatusBox
+        message={showBulkSelect ? "Loading approval queue..." : "Loading your submissions..."}
+      />
+    );
   }
 
   if (items.length === 0) {
-    return <ErpStatusBox message="This queue is clear — no documents awaiting review." />;
+    const emptyMessage = isFiltered
+      ? "No approvals match your filters."
+      : isHistoryTab
+        ? "No decision history yet."
+        : isSubmissionsTab || !showBulkSelect
+          ? "No submissions yet."
+          : "No documents await review.";
+    return <ErpStatusBox message={emptyMessage} />;
   }
 
   const buildRowActions = (item: ApprovalItemDto): ErpRowActionItem[] => [
     {
       id: "review",
-      label: "Review",
+      label: showBulkSelect ? "Review" : "Preview",
       icon: ClipboardCheck,
       onSelect: () => onInspect(item),
     },
     {
       id: "details",
-      label: "Details",
+      label: "Open details",
       icon: FileText,
       onSelect: () => router.push(`/approvals/${item.id}`),
     },
   ];
 
+  const timelineSort: { label: string; column: ApprovalSortKey } = isHistoryTab
+    ? { label: "Decided", column: "date" }
+    : isSubmissionsTab
+      ? { label: "SLA / Decided", column: "date" }
+      : { label: "SLA", column: "sla" };
+
+  const sortableColumns: ReadonlyArray<{
+    label: string;
+    column: ApprovalSortKey;
+    align?: "left" | "right";
+  }> = [
+    { label: "Document", column: "document" },
+    { label: "Party", column: "party" },
+    { label: "Submitted By", column: "submitter" },
+    { label: "Amount", column: "amount", align: "right" },
+    { label: "Status", column: "status" },
+    { label: timelineSort.label, column: timelineSort.column },
+  ];
+
+  const SortDirIcon = sortDir === "asc" ? ArrowUp : ArrowDown;
+
   return (
     <div className="space-y-3">
-      <div className="space-y-3 md:hidden">
+      <div className="flex items-center justify-between gap-2 lg:hidden">
+        <span className="text-xs font-medium text-muted">Sort by</span>
+        <div className="flex items-center gap-1.5">
+          <ErpSelect
+            id="approvals-mobile-sort"
+            name="approvals-mobile-sort"
+            aria-label="Sort approvals by"
+            sizeVariant="compact"
+            rounded="xl"
+            noMargin
+            value={sortKey}
+            onChange={(e) => onToggleSort(e.target.value as ApprovalSortKey)}
+            className="w-auto min-w-[8.5rem] rounded-full px-3"
+          >
+            {sortableColumns.map((col) => (
+              <option key={col.column} value={col.column}>
+                {col.label}
+              </option>
+            ))}
+          </ErpSelect>
+          <ErpToolbarPillButton
+            onClick={() => onToggleSort(sortKey)}
+            aria-label={sortDir === "asc" ? "Sort descending" : "Sort ascending"}
+          >
+            <SortDirIcon className="size-3.5 text-accent" aria-hidden />
+            <span className="uppercase">{sortDir}</span>
+          </ErpToolbarPillButton>
+        </div>
+      </div>
+
+      <div className="space-y-3 lg:hidden">
         {items.map((item) => (
           <ApprovalMobileCard
             key={item.id}
             item={item}
+            activeTab={activeTab}
+            showBulkSelect={showBulkSelect}
             selected={Boolean(selectedIds[item.id])}
             onToggleSelect={(checked) => onToggleSelect(item.id, checked)}
             actions={buildRowActions(item)}
           />
         ))}
+        <ErpAttachedPagination />
       </div>
 
       <ErpTableShell
-        className="hidden md:block"
-        minWidthClassName="min-w-[820px] border-collapse"
+        className="hidden lg:block"
+        minWidthClassName="min-w-[960px] border-collapse"
         head={
           <tr className="tracking-wider">
-            <th className="w-10 px-3 py-3 text-center">Bulk</th>
-            <th className="px-3 py-3">Document &amp; Branch</th>
-            <th className="px-3 py-3">Submitter</th>
-            <th className="px-3 py-3 text-right">Amount</th>
-            <th className="px-3 py-3">Status &amp; Rule</th>
-            <th className="px-3 py-3">Age / SLA</th>
+            {showBulkSelect ? <th className="w-10 px-3 py-3 text-center">Bulk</th> : null}
+            {sortableColumns.map((col) => (
+              <ErpSortableTableHeader
+                key={col.column}
+                label={col.label}
+                column={col.column}
+                activeKey={sortKey}
+                activeDir={sortDir}
+                align={col.align}
+                onToggle={onToggleSort}
+              />
+            ))}
             <th className="px-3 py-3 text-right">Actions</th>
           </tr>
         }
       >
         {items.map((item) => (
-          <ApprovalTableRow
+          <ApprovalsTableRow
             key={item.id}
             item={item}
+            activeTab={activeTab}
+            showBulkSelect={showBulkSelect}
             selected={Boolean(selectedIds[item.id])}
             onToggleSelect={(checked) => onToggleSelect(item.id, checked)}
             actions={buildRowActions(item)}
@@ -100,100 +186,5 @@ export function ApprovalsTable({
         ))}
       </ErpTableShell>
     </div>
-  );
-}
-
-interface ApprovalTableRowProps {
-  item: ApprovalItemDto;
-  selected: boolean;
-  onToggleSelect: (checked: boolean) => void;
-  actions: ErpRowActionItem[];
-}
-
-function ApprovalTableRow({
-  item,
-  selected,
-  onToggleSelect,
-  actions,
-}: ApprovalTableRowProps) {
-  const actionable = isApprovalQueueStatus(item.status);
-
-  return (
-    <tr className="hover:bg-surface-2/60">
-      <td className="px-3 py-3 text-center">
-        {item.bulk_eligible ? (
-          <ErpCheckbox
-            checked={selected}
-            onChange={(e) => onToggleSelect(e.target.checked)}
-            aria-label={`Select ${item.subject_reference ?? formatEnumLabel(item.subject_type)}`}
-          />
-        ) : actionable ? (
-          <span title={item.bulk_ineligible_reason ?? "Requires individual review"}>
-            <Lock className="mx-auto size-3.5 text-muted" aria-hidden />
-          </span>
-        ) : (
-          <span className="text-muted" aria-hidden="true">
-            —
-          </span>
-        )}
-      </td>
-      <td className="px-3 py-3">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="font-mono font-semibold text-ink">
-            {item.subject_reference ?? formatEnumLabel(item.subject_type)}
-          </span>
-          <ErpStatusBadge
-            tone="surface"
-            shape="rounded"
-            className="border-transparent px-1.5 font-normal text-muted"
-          >
-            {item.branch_code ?? "HQ"}
-          </ErpStatusBadge>
-          <ErpStatusBadge
-            tone="surface"
-            shape="rounded"
-            className="border-transparent px-1.5 font-normal text-muted"
-          >
-            Tier {item.tier_level}
-          </ErpStatusBadge>
-        </div>
-        <p className="mt-0.5 line-clamp-1 text-[11.5px] text-muted">{item.subject_summary}</p>
-      </td>
-      <td className="px-3 py-3">
-        <p className="font-medium text-ink">{item.maker_name}</p>
-        {item.resubmit_count > 0 ? (
-          <p className="font-mono text-[10px] text-warning">Resubmit #{item.resubmit_count}</p>
-        ) : null}
-      </td>
-      <td className="px-3 py-3 text-right font-mono font-semibold text-ink">
-        {formatIdr(item.amount)}
-      </td>
-      <td className="px-3 py-3">
-        <div className="flex flex-col gap-1">
-          <ErpStatusBadge
-            tone={APPROVAL_STATUS_TONE[item.status] ?? "surface"}
-            className="w-fit px-2"
-          >
-            {formatEnumLabel(item.status)}
-          </ErpStatusBadge>
-          {item.rule_code ? (
-            <span className="text-[10.5px] text-muted">{formatEnumLabel(item.rule_code)}</span>
-          ) : null}
-        </div>
-      </td>
-      <td className="px-3 py-3 font-mono text-[11px]">
-        <p className={item.is_overdue ? "font-semibold text-danger" : "text-ink"}>
-          {item.is_overdue ? "Overdue" : "On-time"} · {item.cumulative_age_hours}h
-        </p>
-        <p className="text-[10.5px] text-muted">SLA: {formatDateTimeId(item.sla_due_at)}</p>
-      </td>
-      <td className="px-3 py-3 text-right">
-        <ErpRowActionMenu
-          ariaLabel={`Actions for ${item.subject_reference ?? formatEnumLabel(item.subject_type)}`}
-          title="Approval actions"
-          items={actions}
-        />
-      </td>
-    </tr>
   );
 }

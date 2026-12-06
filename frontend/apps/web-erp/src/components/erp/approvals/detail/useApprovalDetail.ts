@@ -10,11 +10,13 @@ import { useErpAsyncLoad } from "@/components/erp/shared/hooks/useErpAsyncLoad";
 import { useErpFeedback } from "@/components/erp/shared/hooks/useErpFeedback";
 import { useErpMutation } from "@/components/erp/shared/hooks/useErpMutation";
 import { useWorkspaceContext } from "@/components/erp/WorkspaceContextProvider";
+import { resolveApprovalAccess } from "@/lib/workspace/ddnsNav";
 import { fetchApprovalItem } from "@/lib/workspace/workspaceClient";
 
 export function useApprovalDetail(approvalId: string) {
   const { context } = useWorkspaceContext();
-  const isTa = Boolean(context?.user.is_tenant_admin);
+  const access = resolveApprovalAccess(context);
+  const { isTa, isApprover } = access;
   const feedback = useErpFeedback();
   const { handleApiError, clearFeedback } = feedback;
   const [item, setItem] = useState<ApprovalItemDto | null>(null);
@@ -53,10 +55,13 @@ export function useApprovalDetail(approvalId: string) {
   const { loading, reload } = useErpAsyncLoad(loadItem);
 
   const sourceHref = item ? resolveApprovalSourceHref(item) : null;
-  const canDecide = item ? isApprovalQueueStatus(item.status) : false;
+  const canDecide = isApprover && item ? isApprovalQueueStatus(item.status) : false;
 
   return {
     isTa,
+    isApprover,
+    backHref: access.defaultHref,
+    backLabel: `Back to ${access.navLabel}`,
     feedback,
     item,
     trace,

@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Http\Resources\Approvals;
 
 use App\Models\ApprovalItem;
+use App\Models\DeputyAssignment;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Shared\Documents\DocumentSlaBuilder;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Carbon;
@@ -25,7 +27,7 @@ class ApprovalItemResource extends JsonResource
         private readonly Tenant $tenant,
         private readonly User $actor,
         private readonly bool $isTa,
-        private readonly bool $isDeputy,
+        private readonly ?DeputyAssignment $deputy,
         private readonly array $bulkCheck,
         private readonly ?array $subjectDetails = null,
     ) {
@@ -58,17 +60,35 @@ class ApprovalItemResource extends JsonResource
             ? round($item->first_submitted_at->diffInMinutes($now) / 60, 1)
             : 0.0;
 
-        $isBm = ! $this->isTa && ! $this->isDeputy && $this->actor->hasRole('BRANCH_MANAGER');
-        $hasApprovalAuthority = $this->isTa || $this->isDeputy || $isBm;
-        $canApproveTier = $this->isTa || $this->isDeputy || ($isBm && (int) $item->tier_level === 1);
-        $branchMatches = $this->isTa || $this->isDeputy || ($isBm && $this->actor->branch_id === $item->branch_id);
+        $isDeputy = ! $this->isTa && $this->deputy !== null;
+        $isBm = ! $this->isTa && $this->actor->hasRole('BRANCH_MANAGER');
+        $hasApprovalAuthority = $this->isTa || $isDeputy || $isBm;
+        $canApproveTier = $this->isTa || $isDeputy || ($isBm && (int) $item->tier_level === 1);
+        $branchMatches = $this->isTa || $isDeputy || ($isBm && $this->actor->branch_id === $item->branch_id);
         $isReadOnlyTenant = $this->tenant->status === 'SUSPENDED_READ_ONLY';
+
+        $deputyHomeBranchConflict = $isDeputy
+            && $this->actor->branch_id !== null
+            && $item->branch_id === $this->actor->branch_id
+            && ((int) $item->tier_level === 2 || ! $isBm);
+        $deputyPayrollRestricted = $isDeputy
+            && $item->is_payroll_final
+            && (! $this->deputy->grant_payroll_final || in_array($item->payroll_sub_batch, ['EXECUTIVE', 'OWNER'], true));
+        $periodReopenRequiresTa = ! $this->isTa
+            && ($item->is_period_reopen || strtoupper((string) $item->subject_type) === 'PERIOD_REOPEN');
+        $deputyBankSettlementLocked = $isDeputy
+            && strtoupper((string) $item->subject_type) === 'AP_SETTLEMENT'
+            && ! $this->deputy->grant_bank_settlement;
 
         $actorBulkIneligibleReason = match (true) {
             $isReadOnlyTenant => 'Subscription is in read-only mode.',
             ! $hasApprovalAuthority => 'Your role does not have approval authority.',
             ! $branchMatches => 'Item belongs to a different branch.',
             ! $canApproveTier => 'Escalated Tier 2 items require Tenant Admin or Deputy authority.',
+            $deputyHomeBranchConflict => 'Deputy Approver cannot approve transactions from their own home branch.',
+            $deputyPayrollRestricted => 'Deputy Approver is restricted from this payroll finalization batch.',
+            $periodReopenRequiresTa => 'Accounting Period Reopen requires Tenant Admin authorization.',
+            $deputyBankSettlementLocked => 'Cash/Bank settlement execution is locked for Deputy Approvers without bank settlement grant.',
             $isMaker => 'Maker cannot bulk-approve own transaction.',
             default => null,
         };
@@ -90,6 +110,7 @@ class ApprovalItemResource extends JsonResource
             'subject_summary' => $item->subject_summary,
             'maker_user_id' => $item->maker_user_id,
             'maker_name' => $item->maker?->full_name ?? 'Unknown',
+            'maker_avatar_data_url' => $item->maker?->avatar_data_url,
             'amount' => (float) $item->amount,
             'tier_level' => (int) $item->tier_level,
             'status' => $item->status,
@@ -101,6 +122,11 @@ class ApprovalItemResource extends JsonResource
             'sla_due_at' => $item->sla_due_at?->toIso8601String(),
             'sla_paused_at' => $item->sla_paused_at?->toIso8601String(),
             'is_overdue' => $isOverdue,
+            'sla' => (new DocumentSlaBuilder)->fromApprovalItem(
+                item: $item,
+                fallbackTimezone: $this->tenant->default_timezone,
+                now: $now,
+            ),
             'decided_by' => $item->decided_by,
             'decided_by_name' => $item->decider?->full_name,
             'decided_at' => $item->decided_at?->toIso8601String(),
@@ -123,11 +149,14 @@ class ApprovalItemResource extends JsonResource
                 && (! $isMaker || $canSingleOwnerOverride || $canSoloPayrollOwnerApprove)
                 && $hasApprovalAuthority
                 && $canApproveTier
-                && $branchMatches,
+                && $branchMatches
+                && ! $deputyHomeBranchConflict
+                && ! $deputyPayrollRestricted
+                && ! $periodReopenRequiresTa
+                && ! $deputyBankSettlementLocked,
             'can_resubmit' => $isMaker && $item->status === 'REQUEST_CHANGES',
             'subject_details' => $this->subjectDetails,
             'timeline' => is_array($item->timeline) ? $item->timeline : [],
         ];
     }
 }
-

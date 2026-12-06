@@ -126,4 +126,3 @@ final class BusinessDaySlaCalculator
         return $set;
     }
 }
-

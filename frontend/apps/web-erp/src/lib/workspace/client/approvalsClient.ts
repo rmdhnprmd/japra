@@ -1,6 +1,8 @@
 import type {
   ApprovalItemDto,
   ApprovalShowResponseDto,
+  ApprovalSortDir,
+  ApprovalSortKey,
   ApprovalsIndexResponseDto,
   ApprovalTabKey,
   BulkApproveResultDto,
@@ -11,6 +13,14 @@ import { buildQueryString, postJson } from "./helpers";
 export interface ApprovalsInboxQueryParams {
   tab?: ApprovalTabKey;
   branch_id?: string | null;
+  page?: number;
+  per_page?: number;
+  filter?: string;
+  search?: string;
+  sort?: ApprovalSortKey;
+  dir?: ApprovalSortDir;
+  date_from?: string;
+  date_to?: string;
 }
 
 export interface SubmitApprovalRequestPayload {
@@ -62,9 +72,18 @@ type ApproveItemMutationResponse = { item?: ApprovalItemDto; escalated?: boolean
 export async function fetchApprovalsInbox(
   params?: ApprovalsInboxQueryParams,
 ): Promise<ApiResponse<ApprovalsIndexResponseDto>> {
+  const trimmedSearch = params?.search?.trim();
   const suffix = buildQueryString({
     tab: params?.tab,
     branch_id: params?.branch_id && params.branch_id !== "ALL" ? params.branch_id : undefined,
+    page: params?.page,
+    per_page: params?.per_page,
+    filter: params?.filter && params.filter !== "ALL" ? params.filter : undefined,
+    search: trimmedSearch ? trimmedSearch : undefined,
+    sort: params?.sort,
+    dir: params?.dir,
+    date_from: params?.date_from || undefined,
+    date_to: params?.date_to || undefined,
   });
   return apiRequest<ApprovalsIndexResponseDto>(`/api/approvals${suffix}`, { method: "GET" });
 }

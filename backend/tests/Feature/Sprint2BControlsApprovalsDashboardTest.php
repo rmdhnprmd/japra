@@ -2,6 +2,12 @@
 
 declare(strict_types=1);
 
+use App\Models\ApprovalItem;
+use App\Models\Tenant;
+use App\Models\User;
+use App\Services\Approvals\ApprovalWorkflowService;
+use App\Services\Auth\TotpService;
+use App\Services\TenantContext;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -477,7 +483,7 @@ it('enforces Approval Inbox Primary Read, Tier 1/2 routing, optimistic lock 409,
         ->assertJsonPath('item.rule_code', 'APPROVAL_RESUBMIT_LIMIT_ESCALATED');
 
     // 6. SUSPENDED_READ_ONLY: Approve is blocked, Reject remains allowed for queue cleanup!
-    $totp = app(\App\Services\Auth\TotpService::class);
+    $totp = app(TotpService::class);
     $secret = $totp->generateSecret();
     DB::connection('pgsql_super_admin')->table('users')
         ->where('id', $ctx['user_id'])
@@ -924,7 +930,7 @@ it('scopes TA inbox tab counts by branch_id, keeps My Submissions active-only, a
         ->not->toContain('PO-DELTA-DONE');
 
     // O-07: TA switching branch_id to SUB-02 must zero out branch-scoped badges while keeping needs_my_decision tenant-wide
-    $totp = app(\App\Services\Auth\TotpService::class);
+    $totp = app(TotpService::class);
     $taSecret = $totp->generateSecret();
     DB::connection('pgsql_super_admin')->table('users')
         ->where('id', $ctx['user_id'])
@@ -1036,7 +1042,7 @@ it('requires version optimistic lock on resubmit and restricts bulk_eligible by 
     $taEmail = 'ta.epsilon@ptepsilon.co.id';
     $ctx = bootstrapSprint2BTenant($this, $taEmail, 'PT Epsilon Niaga', 'BUSINESS', 'PT', 'STRICT');
     $branchId = $ctx['branch_id'];
-    $totp = app(\App\Services\Auth\TotpService::class);
+    $totp = app(TotpService::class);
     $secret = $totp->generateSecret();
 
     DB::connection('pgsql_super_admin')->table('users')
@@ -1250,12 +1256,14 @@ it('resolves subject_details for AP_SETTLEMENT, SALES_ORDER, MANUAL_JOURNAL, ad-
         'is_sample_data' => false,
     ]);
 
+    $customerAvatar = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
     $customerId = Uuid::v7()->toRfc4122();
     DB::connection('pgsql_super_admin')->table('customers')->insert([
         'id' => $customerId,
         'tenant_id' => $tenantId,
         'code' => 'CUST-ZETA-01',
         'name' => 'PT Pelanggan Zeta',
+        'avatar_data_url' => $customerAvatar,
         'payment_terms_days' => 14,
         'credit_limit' => 50000000,
         'is_sample_data' => false,
@@ -1292,6 +1300,7 @@ it('resolves subject_details for AP_SETTLEMENT, SALES_ORDER, MANUAL_JOURNAL, ad-
 
     $settleItemId = Uuid::v7()->toRfc4122();
     $soItemId = Uuid::v7()->toRfc4122();
+    $creditLimitItemId = Uuid::v7()->toRfc4122();
     $mjItemId = Uuid::v7()->toRfc4122();
     $adhocItemId = Uuid::v7()->toRfc4122();
     $legacyBankItemId = Uuid::v7()->toRfc4122();
@@ -1321,6 +1330,7 @@ it('resolves subject_details for AP_SETTLEMENT, SALES_ORDER, MANUAL_JOURNAL, ad-
 
     $insertItem($settleItemId, 'AP_SETTLEMENT', $billId, 'BILL-ZETA-01', 'Settle BILL-ZETA-01', 1250000, 'PENDING', ['amount' => 1250000]);
     $insertItem($soItemId, 'SO', $soId, 'SO-ZETA-01', 'Sales Order SO-ZETA-01', 945000, 'PENDING', null);
+    $insertItem($creditLimitItemId, 'CUSTOMER_CREDIT_LIMIT', $customerId, 'CUST-ZETA-01', 'Credit limit update', 75000000, 'PENDING', ['proposed_credit_limit' => 75000000]);
     $insertItem($mjItemId, 'MANUAL_JOURNAL', Uuid::v7()->toRfc4122(), 'MJ-20261130', 'Accrual adjustment', 500000, 'PENDING', [
         'posting_date' => '2026-11-30',
         'description' => 'Monthly accrual adjustment',
@@ -1345,7 +1355,12 @@ it('resolves subject_details for AP_SETTLEMENT, SALES_ORDER, MANUAL_JOURNAL, ad-
     expect($pendingById[$soItemId]['subject_details']['kind'])->toBe('SALES_ORDER');
     expect($pendingById[$soItemId]['subject_details']['so_number'])->toBe('SO-ZETA-01');
     expect($pendingById[$soItemId]['subject_details']['customer_name'])->toBe('PT Pelanggan Zeta');
+    expect($pendingById[$soItemId]['subject_details']['customer_avatar_data_url'])->toBe($customerAvatar);
     expect($pendingById[$soItemId]['subject_details']['payment_terms_type'])->toBe('CREDIT');
+
+    expect($pendingById[$creditLimitItemId]['subject_details']['kind'])->toBe('GENERIC');
+    expect($pendingById[$creditLimitItemId]['subject_details']['customer_name'])->toBe('PT Pelanggan Zeta');
+    expect($pendingById[$creditLimitItemId]['subject_details']['customer_avatar_data_url'])->toBe($customerAvatar);
 
     expect($pendingById[$mjItemId]['subject_details']['kind'])->toBe('MANUAL_JOURNAL');
     expect($pendingById[$mjItemId]['subject_details']['posting_date'])->toBe('2026-11-30');
@@ -1365,4 +1380,1052 @@ it('resolves subject_details for AP_SETTLEMENT, SALES_ORDER, MANUAL_JOURNAL, ad-
     expect($legacyBank['subject_details']['proposed_bank'])->toBeNull();
     expect($legacyBank['subject_details']['proposed_bank_missing'])->toBeTrue();
     expect($legacyBank['subject_details']['previous_bank']['bank_code'])->toBe('MANDIRI');
+});
+
+it('blocks forged subject_id and privileged flags on public submit and guards domain outcomes by origin and status', function (): void {
+    $ctx = bootstrapSprint2BTenant($this, 'ta.s02@pts02.co.id', 'PT S02 Security', 'BUSINESS', 'PT', 'STRICT');
+
+    $rolesResp = $this->withHeaders(['Host' => 'app.japra.com'])->getJson('https://app.japra.com/api/workspace/roles');
+    $purchasingRoleId = collect($rolesResp->json('roles'))->firstWhere('code', 'PURCHASING')['id'];
+    $bmRoleId = collect($rolesResp->json('roles'))->firstWhere('code', 'BRANCH_MANAGER')['id'];
+
+    $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/workspace/members', [
+        'full_name' => 'Staff S02',
+        'branch_id' => $ctx['branch_id'],
+        'credential_method' => 'EMAIL',
+        'email' => 'staff.s02@pts02.co.id',
+        'password' => 'StaffS02#2026',
+        'role_ids' => [$purchasingRoleId],
+    ])->assertStatus(201);
+
+    $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/workspace/members', [
+        'full_name' => 'BM S02',
+        'branch_id' => $ctx['branch_id'],
+        'credential_method' => 'EMAIL',
+        'email' => 'bm.s02@pts02.co.id',
+        'password' => 'BmS02#2026',
+        'role_ids' => [$bmRoleId],
+    ])->assertStatus(201);
+
+    $supplierId = Uuid::v7()->toRfc4122();
+    DB::connection('pgsql_super_admin')->table('suppliers')->insert([
+        'id' => $supplierId,
+        'tenant_id' => $ctx['tenant_id'],
+        'code' => 'SUP-S02',
+        'name' => 'PT Supplier S02',
+        'is_sample_data' => false,
+    ]);
+
+    $poId = Uuid::v7()->toRfc4122();
+    DB::connection('pgsql_super_admin')->table('purchase_orders')->insert([
+        'id' => $poId,
+        'tenant_id' => $ctx['tenant_id'],
+        'branch_id' => $ctx['branch_id'],
+        'supplier_id' => $supplierId,
+        'po_number' => 'PO-S02-DRAFT',
+        'status' => 'DRAFT',
+        'total_amount' => '50000000.0000',
+        'created_by' => $ctx['user_id'],
+        'is_sample_data' => false,
+    ]);
+
+    $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/auth/logout')->assertStatus(200);
+    $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/auth/login/email', [
+        'email' => 'staff.s02@pts02.co.id',
+        'password' => 'StaffS02#2026',
+    ])->assertStatus(200);
+
+    // 1. Public API rejects forged subject_id and action_payload
+    $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/approvals/submit', [
+        'subject_type' => 'PURCHASE_ORDER',
+        'subject_id' => $poId,
+        'subject_summary' => 'Forged PO binding',
+        'amount' => 100,
+    ])->assertStatus(422)->assertJsonValidationErrors(['subject_id']);
+
+    $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/approvals/submit', [
+        'subject_type' => 'PURCHASE_ORDER',
+        'subject_summary' => 'Forged payload',
+        'amount' => 100,
+        'action_payload' => ['proposed_credit_limit' => 999999999],
+    ])->assertStatus(422)->assertJsonValidationErrors(['action_payload']);
+
+    // 2. Public API strips forged internal flags (anomaly, payroll_sub_batch, is_payroll_final, is_period_reopen)
+    $manualRes = $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/approvals/submit', [
+        'subject_type' => 'PURCHASE_ORDER',
+        'subject_reference' => 'PO-MANUAL-S02',
+        'subject_summary' => 'Manual PO request',
+        'amount' => 500000,
+        'has_anomaly_flag' => true,
+        'is_payroll_final' => true,
+        'payroll_sub_batch' => 'OWNER',
+        'is_period_reopen' => true,
+    ])->assertStatus(201);
+
+    $manualId = (string) $manualRes->json('item.id');
+    $storedManual = DB::connection('pgsql_super_admin')->table('approval_items')->where('id', $manualId)->first();
+    expect($storedManual)->not->toBeNull();
+    expect((bool) $storedManual->has_anomaly_flag)->toBeFalse();
+    expect((bool) $storedManual->is_payroll_final)->toBeFalse();
+    expect($storedManual->payroll_sub_batch)->toBeNull();
+    expect((bool) $storedManual->is_period_reopen)->toBeFalse();
+    expect(json_decode((string) $storedManual->action_payload, true)['submission_origin'] ?? null)->toBe('MANUAL_PUBLIC_API');
+
+    // 3. Even if a row directly points at a DRAFT PO (or has MANUAL_PUBLIC_API origin), approving it never mutates the PO
+    $forgedItemId = Uuid::v7()->toRfc4122();
+    $staffUserId = (string) DB::connection('pgsql_super_admin')->table('users')->where('email', 'staff.s02@pts02.co.id')->value('id');
+    DB::connection('pgsql_super_admin')->table('approval_items')->insert([
+        'id' => $forgedItemId,
+        'tenant_id' => $ctx['tenant_id'],
+        'branch_id' => $ctx['branch_id'],
+        'subject_type' => 'PURCHASE_ORDER',
+        'subject_id' => $poId,
+        'subject_reference' => 'PO-S02-DRAFT',
+        'subject_summary' => 'Draft PO guard test',
+        'maker_user_id' => $staffUserId,
+        'amount' => '100.0000',
+        'tier_level' => 1,
+        'status' => 'PENDING',
+        'rule_code' => null,
+        'resubmit_count' => 0,
+        'version' => 1,
+        'sla_due_at' => now()->addDay(),
+        'action_payload' => null,
+        'timeline' => json_encode([]),
+        'is_sample_data' => false,
+    ]);
+
+    $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/auth/logout')->assertStatus(200);
+    $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/auth/login/email', [
+        'email' => 'bm.s02@pts02.co.id',
+        'password' => 'BmS02#2026',
+    ])->assertStatus(200);
+
+    $this->withHeaders(['Host' => 'app.japra.com'])->postJson("https://app.japra.com/api/approvals/{$forgedItemId}/approve", [
+        'version' => 1,
+        'decision_notes' => 'Approve forged draft PO',
+    ])->assertStatus(200);
+
+    $poStatus = DB::connection('pgsql_super_admin')->table('purchase_orders')->where('id', $poId)->value('status');
+    expect($poStatus)->toBe('DRAFT');
+});
+
+test('approval mutations enforce idempotency, row-locked concurrency check, and UUID route/query guards (W2.2: B-08, S-01, B-09)', function () {
+    $ctx = bootstrapSprint2BTenant($this, 'ta.w22@ptw22.co.id', 'PT W22 Guard', 'BUSINESS', 'PT', 'STRICT');
+
+    $rolesRes = $this->withHeaders(['Host' => 'app.japra.com'])->getJson('https://app.japra.com/api/workspace/roles')->assertStatus(200);
+    $staffRoleId = collect($rolesRes->json('roles'))->firstWhere('code', 'PURCHASING')['id'];
+    $bmRoleId = collect($rolesRes->json('roles'))->firstWhere('code', 'BRANCH_MANAGER')['id'];
+
+    $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/workspace/members', [
+        'full_name' => 'Staff W22',
+        'branch_id' => $ctx['branch_id'],
+        'credential_method' => 'EMAIL',
+        'email' => 'staff.w22@ptw22.co.id',
+        'password' => 'StaffW22#2026',
+        'role_ids' => [$staffRoleId],
+    ])->assertStatus(201);
+
+    $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/workspace/members', [
+        'full_name' => 'BM W22',
+        'branch_id' => $ctx['branch_id'],
+        'credential_method' => 'EMAIL',
+        'email' => 'bm.w22@ptw22.co.id',
+        'password' => 'BmW22#2026',
+        'role_ids' => [$bmRoleId],
+    ])->assertStatus(201);
+
+    // 1. B-09: Non-UUID branch_id query param as TA returns 200 (never 500 22P02)
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/approvals?tab=pending&branch_id=not-a-valid-uuid')
+        ->assertStatus(200);
+
+    // 2. B-09: Non-UUID approvalId returns 404 across GET & POST routes
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/approvals/not-a-uuid')
+        ->assertStatus(404);
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/approvals/not-a-uuid/approve', ['version' => 1])
+        ->assertStatus(404);
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/approvals/not-a-uuid/reject', ['version' => 1, 'decision_notes' => 'x'])
+        ->assertStatus(404);
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/approvals/not-a-uuid/request-changes', ['version' => 1, 'decision_notes' => 'x'])
+        ->assertStatus(404);
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/approvals/not-a-uuid/resubmit', ['resubmit_notes' => 'x'])
+        ->assertStatus(404);
+
+    // 3. S-01: Idempotency-Key replays POST /api/approvals/submit without duplicating rows
+    $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/auth/logout')->assertStatus(200);
+    $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/auth/login/email', [
+        'email' => 'staff.w22@ptw22.co.id',
+        'password' => 'StaffW22#2026',
+    ])->assertStatus(200);
+
+    $submitKey = 'w22-submit-'.Uuid::v7()->toRfc4122();
+    $firstSubmit = $this->withHeaders([
+        'Host' => 'app.japra.com',
+        'Idempotency-Key' => $submitKey,
+    ])->postJson('https://app.japra.com/api/approvals/submit', [
+        'subject_type' => 'GENERIC',
+        'subject_reference' => 'GEN-W22-001',
+        'subject_summary' => 'Idempotent submission test',
+        'amount' => 500000,
+    ])->assertStatus(201);
+
+    $secondSubmit = $this->withHeaders([
+        'Host' => 'app.japra.com',
+        'Idempotency-Key' => $submitKey,
+    ])->postJson('https://app.japra.com/api/approvals/submit', [
+        'subject_type' => 'GENERIC',
+        'subject_reference' => 'GEN-W22-001',
+        'subject_summary' => 'Idempotent submission test',
+        'amount' => 500000,
+    ])->assertStatus(201)->assertHeader('X-Idempotency-Replay', 'true');
+
+    $approvalId = (string) $firstSubmit->json('item.id');
+    expect($secondSubmit->json('item.id'))->toBe($approvalId);
+    expect(DB::connection('pgsql_super_admin')->table('approval_items')->where('subject_reference', 'GEN-W22-001')->count())->toBe(1);
+
+    // 4. S-01: Idempotency-Key replays POST /api/approvals/{id}/approve safely
+    $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/auth/logout')->assertStatus(200);
+    $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/auth/login/email', [
+        'email' => 'bm.w22@ptw22.co.id',
+        'password' => 'BmW22#2026',
+    ])->assertStatus(200);
+
+    $approveKey = 'w22-approve-'.Uuid::v7()->toRfc4122();
+    $this->withHeaders([
+        'Host' => 'app.japra.com',
+        'Idempotency-Key' => $approveKey,
+    ])->postJson("https://app.japra.com/api/approvals/{$approvalId}/approve", [
+        'version' => 1,
+        'decision_notes' => 'Idempotent approve',
+    ])->assertStatus(200);
+
+    $this->withHeaders([
+        'Host' => 'app.japra.com',
+        'Idempotency-Key' => $approveKey,
+    ])->postJson("https://app.japra.com/api/approvals/{$approvalId}/approve", [
+        'version' => 1,
+        'decision_notes' => 'Idempotent approve',
+    ])->assertStatus(200)->assertHeader('X-Idempotency-Replay', 'true');
+
+    // 5. B-08: Stale in-memory ApprovalItem caught inside DB::transaction lockForUpdate() -> 409 conflict
+    $staleItemId = Uuid::v7()->toRfc4122();
+    $staffUserId = (string) DB::connection('pgsql_super_admin')->table('users')->where('email', 'staff.w22@ptw22.co.id')->value('id');
+    $bmUserId = (string) DB::connection('pgsql_super_admin')->table('users')->where('email', 'bm.w22@ptw22.co.id')->value('id');
+    DB::connection('pgsql_super_admin')->table('approval_items')->insert([
+        'id' => $staleItemId,
+        'tenant_id' => $ctx['tenant_id'],
+        'branch_id' => $ctx['branch_id'],
+        'subject_type' => 'GENERIC',
+        'subject_id' => Uuid::v7()->toRfc4122(),
+        'subject_reference' => 'GEN-W22-RACE',
+        'subject_summary' => 'Race condition guard test',
+        'maker_user_id' => $staffUserId,
+        'amount' => '100000.0000',
+        'tier_level' => 1,
+        'status' => 'PENDING',
+        'rule_code' => null,
+        'resubmit_count' => 0,
+        'version' => 1,
+        'sla_due_at' => now()->addDay(),
+        'action_payload' => json_encode(['submission_origin' => 'MANUAL_PUBLIC_API']),
+        'timeline' => json_encode([]),
+        'is_sample_data' => false,
+    ]);
+
+    // Simulate concurrent request winning the DB row after this request already loaded $staleItem in memory
+    DB::selectOne("SELECT set_config('app.current_tenant_id', ?, false)", [$ctx['tenant_id']]);
+    app(TenantContext::class)->set($ctx['tenant_id'], $ctx['branch_id'], $bmUserId);
+
+    $tenant = Tenant::query()->findOrFail($ctx['tenant_id']);
+    $bmUser = User::query()->findOrFail($bmUserId);
+    $staleItem = ApprovalItem::query()->where('tenant_id', $tenant->id)->findOrFail($staleItemId);
+
+    DB::connection('pgsql_super_admin')->table('approval_items')
+        ->where('id', $staleItemId)
+        ->update(['status' => 'APPROVED', 'version' => 2, 'decided_by' => $bmUserId, 'decided_at' => now()]);
+
+    $workflow = app(ApprovalWorkflowService::class);
+    $raceResult = $workflow->decide($tenant, $bmUser, $staleItem, 'APPROVE', ['version' => 1, 'decision_notes' => 'Late concurrent approve']);
+
+    expect($raceResult['ok'])->toBeFalse();
+    expect($raceResult['status'])->toBe(409);
+    expect(DB::connection('pgsql_super_admin')->table('approval_items')->where('id', $staleItemId)->value('version'))->toBe(2);
+
+    DB::selectOne("SELECT set_config('app.current_tenant_id', '', false)");
+    app(TenantContext::class)->clear();
+});
+
+it('enforces W2.3a Deputy history payroll isolation, Tier-1 non-BM COI, resource/filter parity, and history newest-first sorting (S-03, B-10, B-06)', function () {
+    $ctx = bootstrapSprint2BTenant($this, 'ta.w23a@ptw23a.co.id', 'PT W23A Parity', 'BUSINESS', 'PT', 'STRICT');
+
+    // Create Branch B for cross-branch Deputy approval tests
+    $branchBId = Uuid::v7()->toRfc4122();
+    DB::connection('pgsql_super_admin')->table('branches')->insert([
+        'id' => $branchBId,
+        'tenant_id' => $ctx['tenant_id'],
+        'business_unit_id' => $ctx['unit_id'],
+        'code' => 'BDG-W23A',
+        'name' => 'Cabang Bandung W23A',
+        'timezone' => 'Asia/Jakarta',
+        'status' => 'ACTIVE',
+    ]);
+
+    // Create a non-BM Deputy on Branch A (PURCHASING role) + another maker on Branch A + maker on Branch B
+    $purchasingRoleId = (string) DB::connection('pgsql_super_admin')->table('roles')
+        ->where('tenant_id', $ctx['tenant_id'])
+        ->where('code', 'PURCHASING')
+        ->value('id');
+
+    $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/workspace/members', [
+        'full_name' => 'Deputy Non-BM W23A',
+        'branch_id' => $ctx['branch_id'],
+        'credential_method' => 'EMAIL',
+        'email' => 'deputy.w23a@ptw23a.co.id',
+        'password' => 'DepW23a#2026',
+        'role_ids' => [$purchasingRoleId],
+    ])->assertStatus(201);
+    $deputyUserId = (string) DB::connection('pgsql_super_admin')->table('users')->where('email', 'deputy.w23a@ptw23a.co.id')->value('id');
+
+    $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/workspace/members', [
+        'full_name' => 'Maker Branch A W23A',
+        'branch_id' => $ctx['branch_id'],
+        'credential_method' => 'EMAIL',
+        'email' => 'maker.a.w23a@ptw23a.co.id',
+        'password' => 'MakA23a#2026',
+        'role_ids' => [$purchasingRoleId],
+    ])->assertStatus(201);
+    $makerAId = (string) DB::connection('pgsql_super_admin')->table('users')->where('email', 'maker.a.w23a@ptw23a.co.id')->value('id');
+
+    $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/workspace/members', [
+        'full_name' => 'Maker Branch B W23A',
+        'branch_id' => $branchBId,
+        'credential_method' => 'EMAIL',
+        'email' => 'maker.b.w23a@ptw23a.co.id',
+        'password' => 'MakB23a#2026',
+        'role_ids' => [$purchasingRoleId],
+    ])->assertStatus(201);
+    $makerBId = (string) DB::connection('pgsql_super_admin')->table('users')->where('email', 'maker.b.w23a@ptw23a.co.id')->value('id');
+
+    $deputyAssignmentId = Uuid::v7()->toRfc4122();
+    DB::connection('pgsql_super_admin')->table('deputy_assignments')->insert([
+        'id' => $deputyAssignmentId,
+        'tenant_id' => $ctx['tenant_id'],
+        'delegator_admin_id' => $ctx['user_id'],
+        'deputy_user_id' => $deputyUserId,
+        'starts_at' => now()->subHour(),
+        'ends_at' => now()->addDays(5),
+        'grant_payroll_final' => true,
+        'grant_bank_settlement' => false,
+        'status' => 'ACTIVE',
+        'created_at' => now(),
+    ]);
+
+    // Seed historical items for S-03 & B-06
+    $histExecId = Uuid::v7()->toRfc4122();
+    $histRegId = Uuid::v7()->toRfc4122();
+    $histCancelledId = Uuid::v7()->toRfc4122();
+    $histOldGenId = Uuid::v7()->toRfc4122();
+
+    DB::connection('pgsql_super_admin')->table('approval_items')->insert([
+        [
+            'id' => $histExecId,
+            'tenant_id' => $ctx['tenant_id'],
+            'branch_id' => $branchBId,
+            'subject_type' => 'PAYROLL_FINAL',
+            'subject_id' => Uuid::v7()->toRfc4122(),
+            'subject_reference' => 'PR-EXEC-W23A',
+            'subject_summary' => 'Executive payroll batch',
+            'maker_user_id' => $ctx['user_id'],
+            'amount' => '100000000.0000',
+            'tier_level' => 2,
+            'status' => 'APPROVED',
+            'is_payroll_final' => true,
+            'payroll_sub_batch' => 'EXECUTIVE',
+            'resubmit_count' => 0,
+            'version' => 2,
+            'decided_by' => $ctx['user_id'],
+            'decided_at' => now()->subMinutes(5),
+            'sla_due_at' => now()->addDay(),
+            'updated_at' => now()->subMinutes(5),
+            'created_at' => now()->subDays(3),
+            'timeline' => json_encode([]),
+            'is_sample_data' => false,
+        ],
+        [
+            'id' => $histRegId,
+            'tenant_id' => $ctx['tenant_id'],
+            'branch_id' => $branchBId,
+            'subject_type' => 'PAYROLL_FINAL',
+            'subject_id' => Uuid::v7()->toRfc4122(),
+            'subject_reference' => 'PR-REG-W23A',
+            'subject_summary' => 'Regular payroll batch',
+            'maker_user_id' => $makerBId,
+            'amount' => '25000000.0000',
+            'tier_level' => 2,
+            'status' => 'APPROVED',
+            'is_payroll_final' => true,
+            'payroll_sub_batch' => 'REGULAR',
+            'resubmit_count' => 0,
+            'version' => 2,
+            'decided_by' => $ctx['user_id'],
+            'decided_at' => now()->subHour(),
+            'sla_due_at' => now()->addDay(),
+            'updated_at' => now()->subHour(),
+            'created_at' => now()->subDays(3),
+            'timeline' => json_encode([]),
+            'is_sample_data' => false,
+        ],
+        [
+            'id' => $histCancelledId,
+            'tenant_id' => $ctx['tenant_id'],
+            'branch_id' => $branchBId,
+            'subject_type' => 'GENERIC',
+            'subject_id' => Uuid::v7()->toRfc4122(),
+            'subject_reference' => 'GEN-CANCELLED-W23A',
+            'subject_summary' => 'Cancelled item with null decided_at',
+            'maker_user_id' => $makerBId,
+            'amount' => '200000.0000',
+            'tier_level' => 1,
+            'status' => 'CANCELLED',
+            'is_payroll_final' => false,
+            'payroll_sub_batch' => null,
+            'resubmit_count' => 0,
+            'version' => 2,
+            'decided_by' => null,
+            'decided_at' => null,
+            'sla_due_at' => now()->addDay(),
+            'updated_at' => now()->subHours(12),
+            'created_at' => now()->subDays(2),
+            'timeline' => json_encode([]),
+            'is_sample_data' => false,
+        ],
+        [
+            'id' => $histOldGenId,
+            'tenant_id' => $ctx['tenant_id'],
+            'branch_id' => $branchBId,
+            'subject_type' => 'GENERIC',
+            'subject_id' => Uuid::v7()->toRfc4122(),
+            'subject_reference' => 'GEN-OLD-W23A',
+            'subject_summary' => 'Older decided generic item',
+            'maker_user_id' => $makerBId,
+            'amount' => '150000.0000',
+            'tier_level' => 1,
+            'status' => 'APPROVED',
+            'is_payroll_final' => false,
+            'payroll_sub_batch' => null,
+            'resubmit_count' => 0,
+            'version' => 2,
+            'decided_by' => $ctx['user_id'],
+            'decided_at' => now()->subDays(2),
+            'sla_due_at' => now()->addDay(),
+            'updated_at' => now()->subDays(2),
+            'created_at' => now()->subDays(4),
+            'timeline' => json_encode([]),
+            'is_sample_data' => false,
+        ],
+    ]);
+
+    // Seed active items for S-03 Tier 1 COI & B-10 parity
+    $tier1HomeId = Uuid::v7()->toRfc4122();
+    $apSettlementOtherId = Uuid::v7()->toRfc4122();
+    $bulkOkOtherId = Uuid::v7()->toRfc4122();
+
+    DB::connection('pgsql_super_admin')->table('approval_items')->insert([
+        [
+            'id' => $tier1HomeId,
+            'tenant_id' => $ctx['tenant_id'],
+            'branch_id' => $ctx['branch_id'],
+            'subject_type' => 'GENERIC',
+            'subject_id' => Uuid::v7()->toRfc4122(),
+            'subject_reference' => 'GEN-T1-HOME-W23A',
+            'subject_summary' => 'Tier 1 on Deputy home branch',
+            'maker_user_id' => $makerAId,
+            'amount' => '100000.0000',
+            'tier_level' => 1,
+            'status' => 'PENDING',
+            'is_payroll_final' => false,
+            'is_period_reopen' => false,
+            'has_anomaly_flag' => false,
+            'requires_single_owner_override' => false,
+            'resubmit_count' => 0,
+            'version' => 1,
+            'sla_due_at' => now()->addDay(),
+            'timeline' => json_encode([]),
+            'is_sample_data' => false,
+        ],
+        [
+            'id' => $apSettlementOtherId,
+            'tenant_id' => $ctx['tenant_id'],
+            'branch_id' => $branchBId,
+            'subject_type' => 'AP_SETTLEMENT',
+            'subject_id' => Uuid::v7()->toRfc4122(),
+            'subject_reference' => 'APS-B-W23A',
+            'subject_summary' => 'AP Settlement on Branch B without bank grant',
+            'maker_user_id' => $makerBId,
+            'amount' => '100000.0000',
+            'tier_level' => 2,
+            'status' => 'ESCALATED',
+            'is_payroll_final' => false,
+            'is_period_reopen' => false,
+            'has_anomaly_flag' => false,
+            'requires_single_owner_override' => false,
+            'resubmit_count' => 0,
+            'version' => 1,
+            'sla_due_at' => now()->addDay(),
+            'timeline' => json_encode([]),
+            'is_sample_data' => false,
+        ],
+        [
+            'id' => $bulkOkOtherId,
+            'tenant_id' => $ctx['tenant_id'],
+            'branch_id' => $branchBId,
+            'subject_type' => 'GENERIC',
+            'subject_id' => Uuid::v7()->toRfc4122(),
+            'subject_reference' => 'GEN-B-BULK-W23A',
+            'subject_summary' => 'Small Tier 2 item on Branch B',
+            'maker_user_id' => $makerBId,
+            'amount' => '100000.0000',
+            'tier_level' => 2,
+            'status' => 'ESCALATED',
+            'is_payroll_final' => false,
+            'is_period_reopen' => false,
+            'has_anomaly_flag' => false,
+            'requires_single_owner_override' => false,
+            'resubmit_count' => 0,
+            'version' => 1,
+            'sla_due_at' => now()->addDay(),
+            'timeline' => json_encode([]),
+            'is_sample_data' => false,
+        ],
+    ]);
+
+    // Login as non-BM Deputy
+    $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/auth/logout')->assertStatus(200);
+    $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/auth/login/email', [
+        'email' => 'deputy.w23a@ptw23a.co.id',
+        'password' => 'DepW23a#2026',
+    ])->assertStatus(200);
+
+    // 1. S-03 & B-06: History tab excludes EXECUTIVE payroll and sorts newest-first via COALESCE(decided_at, updated_at)
+    $histWithGrant = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/approvals?tab=history')
+        ->assertStatus(200);
+    $histIds = array_column($histWithGrant->json('items'), 'id');
+    expect($histIds)->toBe([$histRegId, $histCancelledId, $histOldGenId]);
+    expect($histIds)->not->toContain($histExecId);
+
+    // Revoke grant_payroll_final -> REGULAR payroll also excluded from Deputy history
+    DB::connection('pgsql_super_admin')->table('deputy_assignments')
+        ->where('id', $deputyAssignmentId)
+        ->update(['grant_payroll_final' => false]);
+
+    $histNoGrant = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/approvals?tab=history')
+        ->assertStatus(200);
+    expect(array_column($histNoGrant->json('items'), 'id'))->toBe([$histCancelledId, $histOldGenId]);
+
+    // 2. S-03: Non-BM Deputy blocked from approving Tier 1 item on own home branch (DEPUTY_CONFLICT_OF_INTEREST)
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson("https://app.japra.com/api/approvals/{$tier1HomeId}/approve", [
+            'version' => 1,
+            'decision_notes' => 'Attempting home-branch Tier 1 approve',
+        ])
+        ->assertStatus(403)
+        ->assertJsonPath('rule_code', 'DEPUTY_CONFLICT_OF_INTEREST');
+
+    // 3. B-10: Resource flags & BULK_ELIGIBLE filter parity for Deputy
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson("https://app.japra.com/api/approvals/{$tier1HomeId}")
+        ->assertStatus(200)
+        ->assertJsonPath('item.can_approve', false)
+        ->assertJsonPath('item.bulk_eligible', false);
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson("https://app.japra.com/api/approvals/{$apSettlementOtherId}")
+        ->assertStatus(200)
+        ->assertJsonPath('item.can_approve', false)
+        ->assertJsonPath('item.bulk_eligible', false);
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson("https://app.japra.com/api/approvals/{$bulkOkOtherId}")
+        ->assertStatus(200)
+        ->assertJsonPath('item.can_approve', true)
+        ->assertJsonPath('item.bulk_eligible', true);
+
+    $bulkList = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/approvals?tab=needs_my_decision&filter=BULK_ELIGIBLE')
+        ->assertStatus(200);
+    expect(array_column($bulkList->json('items'), 'id'))->toBe([$bulkOkOtherId]);
+    expect($bulkList->json('filter_counts.BULK_ELIGIBLE'))->toBe(1);
+});
+
+it('enforces W2.3b resubmit routing parity for solo-BM, hard_cap, payroll_final, period_reopen, and 2nd resubmit (B-11)', function () {
+    $ctx = bootstrapSprint2BTenant($this, 'ta.w23b@ptw23b.co.id', 'CV W23B Resubmit', 'BUSINESS', 'CV', 'LIGHT');
+
+    $bmRoleId = (string) DB::connection('pgsql_super_admin')->table('roles')
+        ->where('tenant_id', $ctx['tenant_id'])
+        ->where('code', 'BRANCH_MANAGER')
+        ->value('id');
+    $purchasingRoleId = (string) DB::connection('pgsql_super_admin')->table('roles')
+        ->where('tenant_id', $ctx['tenant_id'])
+        ->where('code', 'PURCHASING')
+        ->value('id');
+
+    // Branch A has an independent BM + a regular maker
+    $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/workspace/members', [
+        'full_name' => 'BM Branch A W23B',
+        'branch_id' => $ctx['branch_id'],
+        'credential_method' => 'EMAIL',
+        'email' => 'bm.a.w23b@ptw23b.co.id',
+        'password' => 'BmA23b#2026',
+        'role_ids' => [$bmRoleId],
+    ])->assertStatus(201);
+
+    $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/workspace/members', [
+        'full_name' => 'Maker Branch A W23B',
+        'branch_id' => $ctx['branch_id'],
+        'credential_method' => 'EMAIL',
+        'email' => 'maker.a.w23b@ptw23b.co.id',
+        'password' => 'MakA23b#2026',
+        'role_ids' => [$purchasingRoleId],
+    ])->assertStatus(201);
+    $makerAId = (string) DB::connection('pgsql_super_admin')->table('users')->where('email', 'maker.a.w23b@ptw23b.co.id')->value('id');
+
+    // Branch B has ONLY a solo BM (no other independent BM on Branch B)
+    $branchBId = Uuid::v7()->toRfc4122();
+    DB::connection('pgsql_super_admin')->table('branches')->insert([
+        'id' => $branchBId,
+        'tenant_id' => $ctx['tenant_id'],
+        'business_unit_id' => $ctx['unit_id'],
+        'code' => 'BDG-W23B',
+        'name' => 'Cabang Solo BM W23B',
+        'timezone' => 'Asia/Jakarta',
+        'status' => 'ACTIVE',
+    ]);
+
+    $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/workspace/members', [
+        'full_name' => 'Solo BM Branch B W23B',
+        'branch_id' => $branchBId,
+        'credential_method' => 'EMAIL',
+        'email' => 'solobm.b.w23b@ptw23b.co.id',
+        'password' => 'SoloB23b#2026',
+        'role_ids' => [$bmRoleId],
+    ])->assertStatus(201);
+    $soloBmId = (string) DB::connection('pgsql_super_admin')->table('users')->where('email', 'solobm.b.w23b@ptw23b.co.id')->value('id');
+
+    // Seed REQUEST_CHANGES items for each B-11 routing parity scenario
+    $soloBmItemId = Uuid::v7()->toRfc4122();
+    $hardCapItemId = Uuid::v7()->toRfc4122();
+    $payrollItemId = Uuid::v7()->toRfc4122();
+    $periodReopenItemId = Uuid::v7()->toRfc4122();
+
+    DB::connection('pgsql_super_admin')->table('approval_items')->insert([
+        [
+            'id' => $soloBmItemId,
+            'tenant_id' => $ctx['tenant_id'],
+            'branch_id' => $branchBId,
+            'subject_type' => 'PURCHASE_ORDER',
+            'subject_id' => Uuid::v7()->toRfc4122(),
+            'subject_reference' => 'PO-SOLOBM-W23B',
+            'subject_summary' => 'Solo BM small PO returned for changes',
+            'maker_user_id' => $soloBmId,
+            'amount' => '500000.0000',
+            'tier_level' => 2,
+            'status' => 'REQUEST_CHANGES',
+            'rule_code' => 'SOD_NO_INDEPENDENT_CHECKER',
+            'is_payroll_final' => false,
+            'is_period_reopen' => false,
+            'has_anomaly_flag' => false,
+            'requires_single_owner_override' => false,
+            'resubmit_count' => 0,
+            'version' => 2,
+            'sla_due_at' => now()->addDay(),
+            'timeline' => json_encode([]),
+            'is_sample_data' => false,
+        ],
+        [
+            'id' => $hardCapItemId,
+            'tenant_id' => $ctx['tenant_id'],
+            'branch_id' => $ctx['branch_id'],
+            'subject_type' => 'PURCHASE_ORDER',
+            'subject_id' => Uuid::v7()->toRfc4122(),
+            'subject_reference' => 'PO-HARDCAP-W23B',
+            'subject_summary' => 'PO raised above hard cap on resubmit',
+            'maker_user_id' => $makerAId,
+            'amount' => '1000000.0000',
+            'tier_level' => 1,
+            'status' => 'REQUEST_CHANGES',
+            'rule_code' => null,
+            'is_payroll_final' => false,
+            'is_period_reopen' => false,
+            'has_anomaly_flag' => false,
+            'requires_single_owner_override' => false,
+            'resubmit_count' => 0,
+            'version' => 2,
+            'sla_due_at' => now()->addDay(),
+            'timeline' => json_encode([]),
+            'is_sample_data' => false,
+        ],
+        [
+            'id' => $payrollItemId,
+            'tenant_id' => $ctx['tenant_id'],
+            'branch_id' => $ctx['branch_id'],
+            'subject_type' => 'PAYROLL_FINAL',
+            'subject_id' => Uuid::v7()->toRfc4122(),
+            'subject_reference' => 'PAY-W23B',
+            'subject_summary' => 'Small payroll final returned for changes',
+            'maker_user_id' => $makerAId,
+            'amount' => '100000.0000',
+            'tier_level' => 2,
+            'status' => 'REQUEST_CHANGES',
+            'rule_code' => null,
+            'is_payroll_final' => true,
+            'is_period_reopen' => false,
+            'has_anomaly_flag' => false,
+            'requires_single_owner_override' => false,
+            'resubmit_count' => 0,
+            'version' => 2,
+            'sla_due_at' => now()->addDay(),
+            'timeline' => json_encode([]),
+            'is_sample_data' => false,
+        ],
+        [
+            'id' => $periodReopenItemId,
+            'tenant_id' => $ctx['tenant_id'],
+            'branch_id' => $ctx['branch_id'],
+            'subject_type' => 'PERIOD_REOPEN',
+            'subject_id' => Uuid::v7()->toRfc4122(),
+            'subject_reference' => 'REOPEN-W23B',
+            'subject_summary' => 'Period reopen returned for changes',
+            'maker_user_id' => $makerAId,
+            'amount' => '0.0000',
+            'tier_level' => 2,
+            'status' => 'REQUEST_CHANGES',
+            'rule_code' => null,
+            'is_payroll_final' => false,
+            'is_period_reopen' => true,
+            'has_anomaly_flag' => false,
+            'requires_single_owner_override' => false,
+            'resubmit_count' => 0,
+            'version' => 2,
+            'sla_due_at' => now()->addDay(),
+            'timeline' => json_encode([]),
+            'is_sample_data' => false,
+        ],
+    ]);
+
+    // 1. Solo BM resubmit #1 with amount <= manager_limit MUST stay Tier 2 ESCALATED (SOD_NO_INDEPENDENT_CHECKER)
+    $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/auth/logout')->assertStatus(200);
+    $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/auth/login/email', [
+        'email' => 'solobm.b.w23b@ptw23b.co.id',
+        'password' => 'SoloB23b#2026',
+    ])->assertStatus(200);
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson("https://app.japra.com/api/approvals/{$soloBmItemId}/resubmit", [
+            'version' => 2,
+            'amount' => 500000,
+            'resubmit_notes' => 'Fixed attachment',
+        ])
+        ->assertStatus(200)
+        ->assertJsonPath('item.tier_level', 2)
+        ->assertJsonPath('item.status', 'ESCALATED')
+        ->assertJsonPath('item.rule_code', 'SOD_NO_INDEPENDENT_CHECKER')
+        ->assertJsonPath('item.resubmit_count', 1);
+
+    // Switch to Maker A for hard_cap, payroll_final, period_reopen, and resubmit #2 checks
+    $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/auth/logout')->assertStatus(200);
+    $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/auth/login/email', [
+        'email' => 'maker.a.w23b@ptw23b.co.id',
+        'password' => 'MakA23b#2026',
+    ])->assertStatus(200);
+
+    // 2. Resubmit #1 with amount > hard_cap (default 50,000,000) in LIGHT profile -> HARD_CAP_EXCEEDED + requires_single_owner_override = true
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson("https://app.japra.com/api/approvals/{$hardCapItemId}/resubmit", [
+            'version' => 2,
+            'amount' => 75000000,
+            'resubmit_notes' => 'Updated quote above hard cap',
+        ])
+        ->assertStatus(200)
+        ->assertJsonPath('item.tier_level', 2)
+        ->assertJsonPath('item.status', 'ESCALATED')
+        ->assertJsonPath('item.rule_code', 'HARD_CAP_EXCEEDED')
+        ->assertJsonPath('item.requires_single_owner_override', true)
+        ->assertJsonPath('item.resubmit_count', 1);
+
+    // 3. Resubmit #1 on is_payroll_final with small amount -> stays Tier 2 ESCALATED
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson("https://app.japra.com/api/approvals/{$payrollItemId}/resubmit", [
+            'version' => 2,
+            'amount' => 100000,
+            'resubmit_notes' => 'Recalculated payroll',
+        ])
+        ->assertStatus(200)
+        ->assertJsonPath('item.tier_level', 2)
+        ->assertJsonPath('item.status', 'ESCALATED')
+        ->assertJsonPath('item.rule_code', null);
+
+    // 4. Resubmit #1 on is_period_reopen -> stays Tier 2 ESCALATED
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson("https://app.japra.com/api/approvals/{$periodReopenItemId}/resubmit", [
+            'version' => 2,
+            'resubmit_notes' => 'Added justification',
+        ])
+        ->assertStatus(200)
+        ->assertJsonPath('item.tier_level', 2)
+        ->assertJsonPath('item.status', 'ESCALATED')
+        ->assertJsonPath('item.rule_code', null);
+
+    // 5. Resubmit #2 -> APPROVAL_RESUBMIT_LIMIT_ESCALATED while preserving requires_single_owner_override for amount > hard_cap in LIGHT profile
+    DB::connection('pgsql_super_admin')->table('approval_items')
+        ->where('id', $hardCapItemId)
+        ->update(['status' => 'REQUEST_CHANGES', 'version' => 4]);
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson("https://app.japra.com/api/approvals/{$hardCapItemId}/resubmit", [
+            'version' => 4,
+            'amount' => 80000000,
+            'resubmit_notes' => 'Second revision',
+        ])
+        ->assertStatus(200)
+        ->assertJsonPath('item.tier_level', 2)
+        ->assertJsonPath('item.status', 'ESCALATED')
+        ->assertJsonPath('item.rule_code', 'APPROVAL_RESUBMIT_LIMIT_ESCALATED')
+        ->assertJsonPath('item.requires_single_owner_override', true)
+        ->assertJsonPath('item.resubmit_count', 2);
+});
+
+test('W2.4: ApprovalInboxQuery consolidates tabCounts and filterCounts into COUNT(*) FILTER queries with accurate totals', function () {
+    $ctx = bootstrapSprint2BTenant($this, 'owner.w24@ptw24.co.id', 'PT W24 Consolidation');
+    $tenantId = $ctx['tenant_id'];
+    $branchId = $ctx['branch_id'];
+    $ownerId = $ctx['user_id'];
+
+    // Create a maker so items are bulk-eligible for TA (not self-submitted)
+    $salesRoleId = DB::connection('pgsql_super_admin')->table('roles')->where('code', 'SALES_STAFF')->value('id');
+    $makerRes = $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/workspace/members', [
+        'full_name' => 'Maker W24',
+        'email' => 'maker.w24@ptw24.co.id',
+        'credential_method' => 'EMAIL',
+        'role_ids' => [$salesRoleId],
+        'branch_id' => $branchId,
+        'password' => 'MakW24#2026',
+    ]);
+    $makerRes->assertStatus(201);
+    $makerId = $makerRes->json('member.id');
+
+    $now = now();
+    DB::connection('pgsql_super_admin')->table('approval_items')->insert([
+        [
+            'id' => (string) Str::uuid(),
+            'tenant_id' => $tenantId,
+            'branch_id' => $branchId,
+            'subject_type' => 'PO',
+            'subject_id' => (string) Str::uuid(),
+            'subject_reference' => 'PO-W24-BULK',
+            'subject_summary' => 'Small Tier-2 escalated bulk-eligible item',
+            'amount' => 500000,
+            'maker_user_id' => $makerId,
+            'tier_level' => 2,
+            'status' => 'ESCALATED',
+            'is_payroll_final' => false,
+            'is_period_reopen' => false,
+            'has_anomaly_flag' => false,
+            'requires_single_owner_override' => false,
+            'sla_due_at' => $now->copy()->subHour(), // OVERDUE
+            'decided_at' => null,
+            'version' => 1,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ],
+        [
+            'id' => (string) Str::uuid(),
+            'tenant_id' => $tenantId,
+            'branch_id' => $branchId,
+            'subject_type' => 'PO',
+            'subject_id' => (string) Str::uuid(),
+            'subject_reference' => 'PO-W24-T1',
+            'subject_summary' => 'Tier-1 pending item',
+            'amount' => 2000000,
+            'maker_user_id' => $makerId,
+            'tier_level' => 1,
+            'status' => 'PENDING',
+            'is_payroll_final' => false,
+            'is_period_reopen' => false,
+            'has_anomaly_flag' => false,
+            'requires_single_owner_override' => false,
+            'sla_due_at' => $now->copy()->addHours(4),
+            'decided_at' => null,
+            'version' => 1,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ],
+        [
+            'id' => (string) Str::uuid(),
+            'tenant_id' => $tenantId,
+            'branch_id' => $branchId,
+            'subject_type' => 'PAYROLL_BATCH',
+            'subject_id' => (string) Str::uuid(),
+            'subject_reference' => 'PAY-W24-01',
+            'subject_summary' => 'Payroll final item',
+            'amount' => 15000000,
+            'maker_user_id' => $makerId,
+            'tier_level' => 2,
+            'status' => 'ESCALATED',
+            'is_payroll_final' => true,
+            'is_period_reopen' => false,
+            'has_anomaly_flag' => false,
+            'requires_single_owner_override' => false,
+            'sla_due_at' => $now->copy()->addHours(4),
+            'decided_at' => null,
+            'version' => 1,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ],
+        [
+            'id' => (string) Str::uuid(),
+            'tenant_id' => $tenantId,
+            'branch_id' => $branchId,
+            'subject_type' => 'PO',
+            'subject_id' => (string) Str::uuid(),
+            'subject_reference' => 'PO-W24-HIST',
+            'subject_summary' => 'Approved history item',
+            'amount' => 1000000,
+            'maker_user_id' => $ownerId,
+            'tier_level' => 1,
+            'status' => 'APPROVED',
+            'is_payroll_final' => false,
+            'is_period_reopen' => false,
+            'has_anomaly_flag' => false,
+            'requires_single_owner_override' => false,
+            'sla_due_at' => $now->copy()->addHours(4),
+            'decided_at' => $now,
+            'version' => 2,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ],
+    ]);
+
+    $countQueries = [];
+    DB::listen(function ($query) use (&$countQueries): void {
+        if (str_contains(strtolower($query->sql), 'from "approval_items"') && str_contains(strtoupper($query->sql), 'COUNT(*)')) {
+            $countQueries[] = $query->sql;
+        }
+    });
+
+    $res = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/approvals?tab=needs_my_decision');
+
+    $res->assertStatus(200)
+        ->assertJsonPath('counts.needs_my_decision', 1)
+        ->assertJsonPath('counts.payroll_final', 1)
+        ->assertJsonPath('counts.pending', 1)
+        ->assertJsonPath('counts.escalated', 2)
+        ->assertJsonPath('counts.my_submissions', 0)
+        ->assertJsonPath('filter_counts.ALL', 1)
+        ->assertJsonPath('filter_counts.OVERDUE', 1)
+        ->assertJsonPath('filter_counts.BULK_ELIGIBLE', 1)
+        ->assertJsonPath('filter_counts.TIER_1', 0)
+        ->assertJsonPath('filter_counts.TIER_2', 1);
+
+    // O-02: tabCounts (1) + filterCounts (1) + OffsetPaginator count (1) = <= 3 COUNT(*) queries total (down from 11+)
+    expect(count($countQueries))->toBeLessThanOrEqual(3);
+
+    $historyRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/approvals?tab=history');
+
+    $historyRes->assertStatus(200)
+        ->assertJsonPath('filter_counts.ALL', 1)
+        ->assertJsonPath('filter_counts.APPROVED', 1)
+        ->assertJsonPath('filter_counts.REJECTED', 0);
+});
+
+it('serves role-gated composable Operational Staff dashboard widgets across all operational roles', function (): void {
+    $ctx = bootstrapSprint2BTenant($this, 'ta.opsdash@ptops.co.id', 'PT Ops Dashboard', 'BUSINESS', 'PT', 'LIGHT');
+
+    $rolesResp = $this->withHeaders(['Host' => 'app.japra.com'])->getJson('https://app.japra.com/api/workspace/roles');
+    $rolesByCode = collect($rolesResp->json('roles'))->keyBy('code');
+
+    // 1. Single-role Cashier: should receive cashier_workspace + shared widgets, and NOT finance/hr widgets
+    $cashierPass = 'CashierOps#2026';
+    $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/workspace/members', [
+        'full_name' => 'Kasir Utama',
+        'branch_id' => $ctx['branch_id'],
+        'credential_method' => 'EMAIL',
+        'email' => 'kasir.ops@ptops.co.id',
+        'password' => $cashierPass,
+        'pos_pin' => '192837',
+        'role_ids' => [$rolesByCode['CASHIER']['id']],
+    ])->assertStatus(201);
+
+    // 2. Multi-role Operational Staff holding all 6 operational roles to exercise every SQL aggregator
+    $multiPass = 'MultiOps#2026';
+    $allOpRoleIds = collect(['ACCOUNTANT', 'PURCHASING', 'WAREHOUSE_STAFF', 'SALES_STAFF', 'HR_PAYROLL', 'CASHIER'])
+        ->map(static fn (string $code): string => (string) $rolesByCode[$code]['id'])
+        ->values()
+        ->all();
+
+    $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/workspace/members', [
+        'full_name' => 'Staff Multi Ops',
+        'branch_id' => $ctx['branch_id'],
+        'credential_method' => 'EMAIL',
+        'email' => 'multi.ops@ptops.co.id',
+        'password' => $multiPass,
+        'pos_pin' => '647382',
+        'role_ids' => $allOpRoleIds,
+    ])->assertStatus(201);
+
+    // Log in as Cashier
+    $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/auth/logout')->assertStatus(200);
+    $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/auth/login/email', [
+        'email' => 'kasir.ops@ptops.co.id',
+        'password' => $cashierPass,
+    ])->assertStatus(200);
+
+    $cashierDash = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/dashboard/summary');
+    $cashierDash->assertStatus(200)
+        ->assertJsonPath('view_mode', 'OPERATIONAL_STAFF')
+        ->assertJsonStructure([
+            'my_submissions' => ['pending_count', 'revision_needed_count', 'approved_30d_count', 'items'],
+            'my_attendance' => ['date', 'has_employee_profile', 'leave_quota', 'leave_remaining'],
+            'cashier_workspace' => ['active_shift', 'recent_shifts', 'open_shortage_claims_count'],
+        ]);
+    expect($cashierDash->json('ar_ap_aging'))->toBeNull()
+        ->and($cashierDash->json('hr_operations'))->toBeNull()
+        ->and($cashierDash->json('purchasing_tracker'))->toBeNull();
+
+    // Log in as Multi-role Staff
+    $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/auth/logout')->assertStatus(200);
+    $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/auth/login/email', [
+        'email' => 'multi.ops@ptops.co.id',
+        'password' => $multiPass,
+    ])->assertStatus(200);
+
+    $multiDash = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/dashboard/summary');
+    $multiDash->assertStatus(200)
+        ->assertJsonPath('view_mode', 'OPERATIONAL_STAFF')
+        ->assertJsonStructure([
+            'my_submissions',
+            'my_attendance',
+            'ar_ap_aging',
+            'closing_readiness',
+            'accountant_queue',
+            'purchasing_tracker',
+            'critical_stock_items',
+            'inbound_queue',
+            'warehouse_outbound',
+            'sales_pipeline',
+            'today_attendance',
+            'hr_operations',
+            'cashier_workspace',
+        ]);
 });

@@ -5,51 +5,33 @@ import type {
   ApprovalsIndexResponseDto,
   ApprovalTabKey,
   BulkApproveResultDto,
+  PaginationMetaDto,
 } from "@japra/api-contract";
-import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useState } from "react";
-import { useOverlayTarget } from "@/components/erp/shared/overlays/ErpOverlay";
+import { useCallback, useMemo, useState } from "react";
 import { useErpAsyncLoad } from "@/components/erp/shared/hooks/useErpAsyncLoad";
 import { useErpFeedback } from "@/components/erp/shared/hooks/useErpFeedback";
 import { useErpMutation } from "@/components/erp/shared/hooks/useErpMutation";
+import { useOverlayTarget } from "@/components/erp/shared/overlays/ErpOverlay";
 import { useWorkspaceContext } from "@/components/erp/WorkspaceContextProvider";
+import { resolveApprovalAccess } from "@/lib/workspace/ddnsNav";
 import { bulkApproveItems, fetchApprovalsInbox } from "@/lib/workspace/workspaceClient";
+import {
+  buildApprovalInboxTabs,
+  buildApprovalListFilter,
+  isApprovalDateFilterTab,
+  resolveApprovalDateRange,
+} from "./approvalsInboxControls";
+import { useApprovalsInboxFilters } from "./useApprovalsInboxFilters";
 
-function parseApprovalTabParam(
-  rawTab: string | null,
-  fallback: ApprovalTabKey,
-  allowedKeys: ReadonlySet<ApprovalTabKey>,
-): ApprovalTabKey {
-  if (rawTab && allowedKeys.has(rawTab as ApprovalTabKey)) {
-    return rawTab as ApprovalTabKey;
-  }
-  return fallback;
-}
+export type { ApprovalInboxFilterKey } from "./approvalsInboxControls";
 
 export function useApprovalsInbox() {
-  const router = useRouter();
   const { context, selectedScope: selectedBranchId } = useWorkspaceContext();
-  const searchParams = useSearchParams();
   const feedback = useErpFeedback();
-  const isTa = Boolean(context?.user.is_tenant_admin);
-  const isDeputy = Boolean(context?.deputy);
-  const isBm = Boolean(context?.user.roles.includes("BRANCH_MANAGER"));
+  const access = resolveApprovalAccess(context);
+  const { isTa, isDeputy, isBm, hasApprovalsPerm, isApprover, defaultTab, navLabel } = access;
+  const canViewBranchQueue = isTa || isBm || hasApprovalsPerm;
 
-  const defaultTab: ApprovalTabKey =
-    isTa || isDeputy ? "needs_my_decision" : isBm ? "pending" : "my_submissions";
-  const allowedTabs = new Set<ApprovalTabKey>([
-    ...(isTa || isDeputy ? (["needs_my_decision"] as const) : []),
-    ...(isTa || Boolean(context?.deputy?.grant_payroll_final) ? (["payroll_final"] as const) : []),
-    ...(isTa || isBm ? (["pending", "escalated"] as const) : []),
-    "my_submissions",
-    "history",
-  ]);
-  const queryTabKey = searchParams.toString();
-  const [tabOverride, setTabOverride] = useState<{ query: string; tab: ApprovalTabKey } | null>(null);
-  const activeTab =
-    tabOverride && tabOverride.query === queryTabKey
-      ? tabOverride.tab
-      : parseApprovalTabParam(searchParams.get("tab"), defaultTab, allowedTabs);
   const [data, setData] = useState<ApprovalsIndexResponseDto | null>(null);
   const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({});
   const detailDrawer = useOverlayTarget<ApprovalItemDto>();
@@ -58,21 +40,62 @@ export function useApprovalsInbox() {
   const [devAuditorToken, setDevAuditorToken] = useState<string | null>(null);
   const { submitting: isPending, runMutation } = useErpMutation(feedback);
 
+  const items = useMemo(() => data?.items ?? [], [data?.items]);
+
+  const {
+    activeTab, selectTab, page, perPage, setPage, setPerPage, search, setSearch, debouncedSearch,
+    filterOptions, activeStatusFilter, setStatusFilter, sortOverride, activeSort, onToggleSort,
+    showDateFilter, activeDatePreset, setDatePreset,
+  } = useApprovalsInboxFilters({
+    selectedBranchId, defaultTab, isTa, isDeputy, canViewBranchQueue,
+    hasPayrollFinalGrant: Boolean(context?.deputy?.grant_payroll_final),
+  });
   const { setErrorMessage, handleApiError, clearFeedback } = feedback;
+  const sortKey = sortOverride?.sort;
+  const sortDir = sortOverride?.dir;
+
+  const listFilter = useMemo(
+    () => buildApprovalListFilter({
+      filterOptions, filterCounts: data?.filter_counts, search, setSearch,
+      activeStatusFilter, setStatusFilter, items, activeDatePreset,
+    }),
+    [filterOptions, data?.filter_counts, search, setSearch, activeStatusFilter, setStatusFilter, items, activeDatePreset],
+  );
 
   const loadInboxForTab = useCallback(
     async (tab: ApprovalTabKey, isCurrent?: () => boolean) => {
-      const res = await fetchApprovalsInbox({ tab, branch_id: selectedBranchId });
+      const dateRange = isApprovalDateFilterTab(tab)
+        ? resolveApprovalDateRange(activeDatePreset)
+        : {};
+      const res = await fetchApprovalsInbox({
+        tab,
+        branch_id: selectedBranchId,
+        page,
+        per_page: perPage,
+        filter: activeStatusFilter,
+        search: debouncedSearch,
+        sort: sortKey,
+        dir: sortDir,
+        date_from: dateRange.date_from,
+        date_to: dateRange.date_to,
+      });
       if (isCurrent && !isCurrent()) return;
       if (res.ok) {
         setData(res.data);
         setSelectedIds({});
         setErrorMessage(null);
+        const serverPage = res.data.pagination?.current_page;
+        if (serverPage && serverPage !== page) {
+          setPage(serverPage);
+        }
       } else {
         handleApiError(res.data, "Failed to load the Approval Inbox.");
       }
     },
-    [selectedBranchId, setErrorMessage, handleApiError],
+    [
+      selectedBranchId, page, perPage, setPage, activeStatusFilter,
+      debouncedSearch, sortKey, sortDir, activeDatePreset, setErrorMessage, handleApiError, setSelectedIds,
+    ],
   );
 
   const fetchInbox = useCallback(
@@ -100,14 +123,9 @@ export function useApprovalsInbox() {
     setBulkSummary(null);
   }
 
-  function selectTab(nextTab: ApprovalTabKey) {
-    setTabOverride({ query: queryTabKey, tab: nextTab });
-    router.replace(`/approvals?tab=${nextTab}`, { scroll: false });
-  }
-
   function handleBulkApprove() {
     if (!data) return;
-    const chosen = data.items
+    const chosen = items
       .filter((item) => selectedIds[item.id])
       .map((item) => ({ id: item.id, version: item.version }));
     if (chosen.length === 0) return;
@@ -122,27 +140,44 @@ export function useApprovalsInbox() {
     });
   }
 
-  const tabs: Array<{ key: ApprovalTabKey; label: string; count?: number; visible: boolean }> = [
-    { key: "needs_my_decision", label: "Needs my decision", count: data?.counts.needs_my_decision, visible: isTa || isDeputy },
-    { key: "payroll_final", label: "Payroll final", count: data?.counts.payroll_final, visible: isTa || Boolean(data?.can_access_payroll_final) },
-    { key: "pending", label: "Pending (Branch)", count: data?.counts.pending, visible: isTa || isBm },
-    { key: "escalated", label: "Escalated", count: data?.counts.escalated, visible: isTa || isBm },
-    { key: "my_submissions", label: "My Submissions", count: data?.counts.my_submissions, visible: true },
-    { key: "history", label: "History", visible: true },
-  ];
+  const tabs = buildApprovalInboxTabs({
+    data,
+    isTa,
+    isDeputy,
+    isApprover,
+    canViewBranchQueue,
+  });
+
+  const selectedCount = useMemo(
+    () => items.filter((item) => selectedIds[item.id]).length,
+    [items, selectedIds],
+  );
+
+  const paginationMeta: PaginationMetaDto | null = data?.pagination ?? null;
 
   return {
     selectedBranchId,
     feedback,
     isTa,
     isDeputy,
+    isApprover,
+    navLabel,
     activeTab,
     selectTab,
     data,
+    listFilter,
+    activeSort,
+    onToggleSort,
+    showDateFilter,
+    datePreset: activeDatePreset,
+    setDatePreset,
+    paginationMeta,
+    onPageChange: setPage,
+    onPerPageChange: setPerPage,
     loading,
     selectedIds,
     setSelectedIds,
-    selectedCount: Object.values(selectedIds).filter(Boolean).length,
+    selectedCount,
     detailDrawer,
     showSubmitModal,
     setShowSubmitModal,

@@ -2,17 +2,15 @@
 
 import { ExternalLink, RefreshCw } from "lucide-react";
 import { APPROVAL_STATUS_TONE } from "@/components/erp/approvals/approvalDisplayUtils";
-import { ApprovalAuditTimeline } from "@/components/erp/approvals/detail/ApprovalAuditTimeline";
-import {
-  ApprovalDetailSidebar,
-  buildApprovalMetaItems,
-} from "@/components/erp/approvals/detail/ApprovalDetailSidebar";
+import { ApprovalDetailOverviewSection } from "@/components/erp/approvals/detail/ApprovalDetailOverviewSection";
+import { ApprovalDetailSidebar } from "@/components/erp/approvals/detail/ApprovalDetailSidebar";
 import { ApprovalSubjectDetailsCard } from "@/components/erp/approvals/detail/ApprovalSubjectDetailsCard";
-import { ApprovalSummaryCard } from "@/components/erp/approvals/detail/ApprovalSummaryCard";
 import { useApprovalDetail } from "@/components/erp/approvals/detail/useApprovalDetail";
-import { ErpDocumentDetailShell } from "@/components/erp/shared/documents/ErpDocumentDetailShell";
 import { ErpDocumentTraceWidget } from "@/components/erp/shared/documents/ErpDocumentTraceWidget";
+import { ErpSplitFormCanvas } from "@/components/erp/shared/documents/ErpSplitCreateShell";
+import { ErpSplitDetailShell } from "@/components/erp/shared/documents/ErpSplitDetailShell";
 import { ErpButton, ErpLinkButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { ErpSlaWidget } from "@/components/erp/shared/sla/ErpSlaWidget";
 import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
 import { formatEnumLabel } from "@/lib/workspace/formatters";
 
@@ -25,9 +23,9 @@ export function ApprovalDetailWorkspace({ approvalId }: ApprovalDetailWorkspaceP
   const { item, trace, feedback } = vm;
 
   return (
-    <ErpDocumentDetailShell
-      backHref="/approvals"
-      backLabel="Back to Approvals"
+    <ErpSplitDetailShell
+      backHref={vm.backHref}
+      backLabel={vm.backLabel}
       icon="approvals"
       title={item ? (item.subject_reference ?? item.id.slice(0, 8)) : "Approval Details"}
       statusBadge={
@@ -65,10 +63,11 @@ export function ApprovalDetailWorkspace({ approvalId }: ApprovalDetailWorkspaceP
             onClick={() => {
               void vm.reload();
             }}
-            className="gap-1.5"
+            aria-label="Refresh approval details"
+            title="Refresh"
+            className="w-8 px-0"
           >
             <RefreshCw className="size-3.5" aria-hidden />
-            <span>Refresh</span>
           </ErpButton>
         </>
       }
@@ -82,17 +81,32 @@ export function ApprovalDetailWorkspace({ approvalId }: ApprovalDetailWorkspaceP
       onRetry={() => {
         void vm.reload();
       }}
-      traceSlot={trace ? <ErpDocumentTraceWidget trace={trace} title="Approval Trace" /> : null}
-      metadataItems={buildApprovalMetaItems(item)}
-      sidebar={item ? <ApprovalDetailSidebar item={item} vm={vm} /> : undefined}
-    >
-      {item ? (
-        <>
-          <ApprovalSummaryCard item={item} />
-          <ApprovalSubjectDetailsCard details={item.subject_details} />
-          <ApprovalAuditTimeline timeline={item.timeline} />
-        </>
-      ) : null}
-    </ErpDocumentDetailShell>
+      topBand={
+        trace ? (
+          <ErpDocumentTraceWidget trace={trace} title="Approval Trace" variant="sheet" />
+        ) : item?.sla ? (
+          <ErpSlaWidget
+            sla={item.sla}
+            hideApprovalLink
+            variant="sheet"
+            className="border-b-0 pb-0"
+          />
+        ) : null
+      }
+      mainCanvas={
+        item ? (
+          <ErpSplitFormCanvas>
+            <ApprovalDetailOverviewSection item={item} />
+            {item.subject_details ? (
+              <section className="py-7 first:pt-0 last:pb-0">
+                <ApprovalSubjectDetailsCard details={item.subject_details} variant="sheet" />
+              </section>
+            ) : null}
+          </ErpSplitFormCanvas>
+        ) : null
+      }
+      dossierRail={item ? <ApprovalDetailSidebar item={item} vm={vm} /> : undefined}
+      railWidth="wide"
+    />
   );
 }

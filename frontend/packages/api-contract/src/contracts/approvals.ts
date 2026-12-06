@@ -1,4 +1,4 @@
-import type { DocumentTraceDto } from "./common";
+import type { DocumentSlaDto, DocumentTraceDto, PaginationMetaDto } from "./common";
 
 export interface ApprovalTimelineEntryDto {
   action: string;
@@ -13,6 +13,10 @@ export interface ApprovalTimelineEntryDto {
 }
 
 export type ApprovalTabKey = "needs_my_decision" | "payroll_final" | "pending" | "escalated" | "history" | "my_submissions";
+
+export type ApprovalSortKey = "document" | "party" | "submitter" | "amount" | "status" | "sla" | "date";
+export type ApprovalSortDir = "asc" | "desc";
+export type ApprovalDateRangePreset = "ALL" | "7D" | "30D" | "THIS_MONTH";
 
 export interface ApprovalBankSnapshotDto {
   bank_code: string | null;
@@ -59,6 +63,7 @@ export type ApprovalSubjectDetailsDto =
   | {
       kind: "SUPPLIER_BILL";
       bill_number: string;
+      supplier_code?: string | null;
       supplier_name: string | null;
       po_number: string | null;
       vendor_invoice_no: string | null;
@@ -80,6 +85,7 @@ export type ApprovalSubjectDetailsDto =
   | {
       kind: "AP_SETTLEMENT";
       bill_number: string;
+      supplier_code?: string | null;
       supplier_name: string | null;
       po_number: string | null;
       vendor_invoice_no: string | null;
@@ -98,6 +104,8 @@ export type ApprovalSubjectDetailsDto =
       status: string;
       customer_code: string | null;
       customer_name: string | null;
+      customer_pic_name?: string | null;
+      customer_avatar_data_url?: string | null;
       payment_terms_type: string;
       discount_amount: number;
       has_special_discount: boolean;
@@ -120,6 +128,10 @@ export type ApprovalSubjectDetailsDto =
       subject_reference: string | null;
       subject_summary: string | null;
       amount: number;
+      customer_code?: string | null;
+      customer_name?: string | null;
+      customer_pic_name?: string | null;
+      customer_avatar_data_url?: string | null;
       payload_highlights: Array<{ label: string; value: string }>;
     };
 
@@ -135,6 +147,7 @@ export interface ApprovalItemDto {
   subject_summary: string | null;
   maker_user_id: string;
   maker_name: string;
+  maker_avatar_data_url?: string | null;
   amount: number;
   tier_level: 1 | 2;
   status: "PENDING" | "APPROVED" | "REJECTED" | "REQUEST_CHANGES" | "ESCALATED" | "CANCELLED";
@@ -146,6 +159,7 @@ export interface ApprovalItemDto {
   sla_due_at: string | null;
   sla_paused_at: string | null;
   is_overdue: boolean;
+  sla?: DocumentSlaDto | null;
   decided_by: string | null;
   decided_by_name: string | null;
   decided_at: string | null;
@@ -174,6 +188,8 @@ export interface ApprovalsIndexResponseDto {
     escalated: number;
     my_submissions: number;
   };
+  filter_counts?: Record<string, number>;
+  pagination?: PaginationMetaDto;
   subscription_read_only: boolean;
   can_access_payroll_final: boolean;
   is_deputy: boolean;

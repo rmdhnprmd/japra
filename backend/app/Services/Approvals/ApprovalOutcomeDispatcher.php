@@ -4,22 +4,34 @@ declare(strict_types=1);
 
 namespace App\Services\Approvals;
 
+use App\Actions\Approvals\SubmitApprovalAction;
+use App\Actions\Assets\ManageAssetDisposalAction;
+use App\Actions\Assets\ManageAssetMaintenanceAction;
+use App\Actions\Assets\RunAssetDepreciationAction;
 use App\Actions\Inventory\PostApprovedOpnameAction;
 use App\Actions\Pos\ManagePosShiftAction;
 use App\Actions\Pos\PosAnomalyAndQuarantineAction;
 use App\Actions\Pos\PosSyncResolutionAction;
 use App\Actions\Pos\PosVoidAndRefundAction;
 use App\Actions\Sales\ManageSalesOrderAction;
+use App\Exceptions\DomainBlockException;
 use App\Models\ApprovalItem;
 use App\Models\BranchTransfer;
 use App\Models\CreditNote;
 use App\Models\Customer;
+use App\Models\Project;
+use App\Models\ProjectMilestone;
+use App\Models\ProjectTimesheet;
+use App\Models\ProjectTimesheetEntry;
 use App\Models\PurchaseOrder;
 use App\Models\SalesOrder;
 use App\Models\StockOpname;
 use App\Models\Supplier;
 use App\Models\User;
+use App\Services\Accounting\AccountingPeriodGuard;
+use App\Services\Rbac\DigitalSignaturePolicy;
 use Illuminate\Contracts\Container\Container;
+use Illuminate\Support\Carbon;
 
 /**
  * Atomically applies operational document transitions & GL postings when an ApprovalItem is decided.
@@ -46,6 +58,10 @@ final class ApprovalOutcomeDispatcher
             return;
         }
 
+        if (($item->action_payload['submission_origin'] ?? null) === SubmitApprovalAction::ORIGIN_MANUAL_PUBLIC_API) {
+            return;
+        }
+
         $type = strtoupper((string) $item->subject_type);
 
         if ($this->financeHandler->handle($type, $item, $outcome, $actor, $input, $ipAddress)) {
@@ -65,6 +81,11 @@ final class ApprovalOutcomeDispatcher
             'POS_COVER_SHIFT_VARIANCE' => $outcome === 'APPROVED' ? $this->container->make(ManagePosShiftAction::class)->applyApprovedCoverShiftVariance($item, $actor) : null,
             'POS_SYNC_FAILED_COVER_SHIFT' => $this->container->make(PosSyncResolutionAction::class)->applyApprovedCoverShiftSyncResolution($item, $outcome, $actor),
             'POS_QUARANTINE_RECONCILE' => $this->container->make(PosAnomalyAndQuarantineAction::class)->applyApprovedQuarantineReconcile($item, $outcome, $actor),
+            'PROJECT_MILESTONE_BILLING' => $this->handleProjectMilestoneBilling($item, $outcome, $actor),
+            'PROJECT_TIMESHEET' => $this->handleProjectTimesheet($item, $outcome, $actor),
+            'ASSET_MAINTENANCE' => $this->container->make(ManageAssetMaintenanceAction::class)->applyApprovedTicket($item, $outcome, $actor),
+            'ASSET_DEPRECIATION' => $this->container->make(RunAssetDepreciationAction::class)->applyApprovedDepreciation($item, $outcome, $actor),
+            'ASSET_DISPOSAL' => $this->container->make(ManageAssetDisposalAction::class)->applyApprovedDisposal($item, $outcome, $actor),
             default => null,
         };
     }
@@ -75,25 +96,21 @@ final class ApprovalOutcomeDispatcher
             ->where('tenant_id', $item->tenant_id)
             ->find($item->subject_id);
 
-        if (! $po instanceof PurchaseOrder) {
+        if (! $po instanceof PurchaseOrder || $po->status !== 'PENDING_APPROVAL') {
             return;
         }
 
         if ($outcome === 'APPROVED') {
             $po->forceFill([
                 'status' => 'APPROVED',
-                'approved_by' => $actor->id,
-                'approver_signature' => $actor->signature_data_url,
-                'approved_at' => now(),
+                ...DigitalSignaturePolicy::approvedSignatureAttributes($actor),
             ])->save();
         } elseif ($outcome === 'REJECTED') {
             $po->forceFill(['status' => 'CANCELLED'])->save();
         } elseif ($outcome === 'REQUEST_CHANGES') {
             $po->forceFill([
                 'status' => 'DRAFT',
-                'approved_by' => null,
-                'approver_signature' => null,
-                'approved_at' => null,
+                ...DigitalSignaturePolicy::clearedApproverAttributes(),
             ])->save();
         }
     }
@@ -104,7 +121,7 @@ final class ApprovalOutcomeDispatcher
             ->where('tenant_id', $item->tenant_id)
             ->find($item->subject_id);
 
-        if (! $opname instanceof StockOpname) {
+        if (! $opname instanceof StockOpname || $opname->status !== 'PENDING_APPROVAL') {
             return;
         }
 
@@ -123,7 +140,7 @@ final class ApprovalOutcomeDispatcher
             ->where('tenant_id', $item->tenant_id)
             ->find($item->subject_id);
 
-        if (! $transfer instanceof BranchTransfer) {
+        if (! $transfer instanceof BranchTransfer || $transfer->status !== 'PENDING_APPROVAL') {
             return;
         }
 
@@ -140,7 +157,7 @@ final class ApprovalOutcomeDispatcher
             ->where('tenant_id', $item->tenant_id)
             ->find($item->subject_id);
 
-        if (! $supplier instanceof Supplier) {
+        if (! $supplier instanceof Supplier || $supplier->bank_change_status !== 'PENDING_APPROVAL') {
             return;
         }
 
@@ -168,33 +185,37 @@ final class ApprovalOutcomeDispatcher
             ->lockForUpdate()
             ->find($item->subject_id);
 
-        if (! $so instanceof SalesOrder) {
+        if (! $so instanceof SalesOrder || $so->status !== 'PENDING_APPROVAL') {
             return;
         }
 
         if ($outcome === 'APPROVED') {
+            $now = now();
             $so->forceFill([
                 'status' => 'CONFIRMED',
-                'approved_by' => $actor->id,
-                'confirmed_at' => now(),
+                'confirmed_at' => $now,
+                ...DigitalSignaturePolicy::approvedSignatureAttributes($actor, $now),
             ])->save();
         } elseif ($outcome === 'REJECTED') {
             $this->container->make(ManageSalesOrderAction::class)->releaseCommittedStock($so);
             $so->forceFill(['status' => 'CANCELLED'])->save();
         } elseif ($outcome === 'REQUEST_CHANGES') {
             $this->container->make(ManageSalesOrderAction::class)->releaseCommittedStock($so);
-            $so->forceFill(['status' => 'DRAFT'])->save();
+            $so->forceFill([
+                'status' => 'DRAFT',
+                ...DigitalSignaturePolicy::clearedApproverAttributes(),
+            ])->save();
         }
     }
 
     private function handleCustomerCreditLimit(ApprovalItem $item, string $outcome): void
     {
-        $customer = Customer::query()
+        $customer = Customer::withTrashed()
             ->where('tenant_id', $item->tenant_id)
             ->lockForUpdate()
             ->find($item->subject_id);
 
-        if (! $customer instanceof Customer) {
+        if (! $customer instanceof Customer || $customer->credit_limit_change_status !== 'PENDING_APPROVAL') {
             return;
         }
 
@@ -220,7 +241,7 @@ final class ApprovalOutcomeDispatcher
             ->lockForUpdate()
             ->find($item->subject_id);
 
-        if (! $cn instanceof CreditNote) {
+        if (! $cn instanceof CreditNote || $cn->status !== 'PENDING_APPROVAL') {
             return;
         }
 
@@ -230,6 +251,100 @@ final class ApprovalOutcomeDispatcher
             $cn->forceFill(['status' => 'REJECTED'])->save();
         } elseif ($outcome === 'REQUEST_CHANGES') {
             $cn->forceFill(['status' => 'DRAFT'])->save();
+        }
+    }
+
+    private function handleProjectMilestoneBilling(ApprovalItem $item, string $outcome, User $actor): void
+    {
+        $milestone = ProjectMilestone::query()
+            ->where('tenant_id', $item->tenant_id)
+            ->lockForUpdate()
+            ->find($item->subject_id);
+
+        if (! $milestone instanceof ProjectMilestone || $milestone->status !== 'BILLING_REQUESTED') {
+            return;
+        }
+
+        if ($outcome === 'APPROVED') {
+            $periodGuard = $this->container->make(AccountingPeriodGuard::class);
+            $billingDate = $milestone->billing_date ?? Carbon::now();
+            $check = $periodGuard->assertPostingAllowed($item->tenant_id, $milestone->branch_id, $billingDate);
+            if (! $check['ok']) {
+                throw new DomainBlockException($check['block'], $check['status']);
+            }
+
+            $milestone->forceFill([
+                'status' => 'APPROVED',
+                'approved_by' => $actor->id,
+                'approved_at' => now(),
+            ])->save();
+
+            $project = Project::query()->where('tenant_id', $item->tenant_id)->lockForUpdate()->find($milestone->project_id);
+            if ($project instanceof Project && ! in_array($project->status, ['INVOICED', 'CLOSED'], true)) {
+                $project->forceFill(['status' => 'MILESTONE_BILLED'])->save();
+            }
+        } elseif (in_array($outcome, ['REJECTED', 'REQUEST_CHANGES'], true)) {
+            $milestone->forceFill([
+                'status' => $milestone->deliverable_file_path !== null ? 'DELIVERABLE_UPLOADED' : 'IN_PROGRESS',
+            ])->save();
+        }
+    }
+
+    private function handleProjectTimesheet(ApprovalItem $item, string $outcome, User $actor): void
+    {
+        $timesheet = ProjectTimesheet::query()
+            ->with('entries')
+            ->where('tenant_id', $item->tenant_id)
+            ->lockForUpdate()
+            ->find($item->subject_id);
+
+        if (! $timesheet instanceof ProjectTimesheet || $timesheet->status !== 'SUBMITTED') {
+            return;
+        }
+
+        if ($outcome === 'APPROVED') {
+            $periodGuard = $this->container->make(AccountingPeriodGuard::class);
+            foreach ($timesheet->entries as $entry) {
+                if ($entry->work_date === null) {
+                    continue;
+                }
+                $check = $periodGuard->assertPostingAllowed($item->tenant_id, $timesheet->branch_id, $entry->work_date);
+                if (! $check['ok']) {
+                    throw new DomainBlockException($check['block'], $check['status']);
+                }
+            }
+
+            $timesheet->forceFill([
+                'status' => 'APPROVED',
+                'approved_by' => $actor->id,
+                'approved_at' => now(),
+                'decision_notes' => $item->decision_notes,
+            ])->save();
+
+            ProjectTimesheetEntry::query()
+                ->where('tenant_id', $item->tenant_id)
+                ->where('timesheet_id', $timesheet->id)
+                ->update(['status' => 'APPROVED', 'updated_at' => now()]);
+        } elseif ($outcome === 'REQUEST_CHANGES') {
+            $timesheet->forceFill([
+                'status' => 'DRAFT',
+                'decision_notes' => $item->decision_notes,
+            ])->save();
+
+            ProjectTimesheetEntry::query()
+                ->where('tenant_id', $item->tenant_id)
+                ->where('timesheet_id', $timesheet->id)
+                ->update(['status' => 'DRAFT', 'updated_at' => now()]);
+        } elseif ($outcome === 'REJECTED') {
+            $timesheet->forceFill([
+                'status' => 'REJECTED',
+                'decision_notes' => $item->decision_notes,
+            ])->save();
+
+            ProjectTimesheetEntry::query()
+                ->where('tenant_id', $item->tenant_id)
+                ->where('timesheet_id', $timesheet->id)
+                ->update(['status' => 'REJECTED', 'updated_at' => now()]);
         }
     }
 }

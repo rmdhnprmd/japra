@@ -101,3 +101,22 @@ export async function fetchDashboardSummary(branchId?: string | null): Promise<A
   const suffix = branchId && branchId !== "ALL" ? `?branch_id=${encodeURIComponent(branchId)}` : "";
   return apiRequest<DashboardSummaryDto>(`/api/dashboard/summary${suffix}`, { method: "GET" });
 }
+
+export interface UpsertMonthlySalesTargetsPayload {
+  year_month: string;
+  targets: Array<{
+    branch_id: string;
+    target_amount: number;
+    notes?: string | null;
+  }>;
+}
+
+export async function upsertMonthlySalesTargets(
+  payload: UpsertMonthlySalesTargetsPayload,
+): Promise<ApiResponse<{ year_month: string; updated_count: number }>> {
+  return apiRequest<{ year_month: string; updated_count: number }>("/api/workspace/sales-targets", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}

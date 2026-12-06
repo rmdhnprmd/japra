@@ -10,7 +10,9 @@ import {
 import { ErpModalFooter, ErpModalFrame } from "@/components/erp/shared/overlays/ErpModalFrame";
 import { ErpModal } from "@/components/erp/shared/overlays/ErpOverlay";
 import { useErpMutation } from "@/components/erp/shared/hooks/useErpMutation";
-import { submitApprovalRequest } from "@/lib/workspace/workspaceClient";
+import { ErpCallout } from "@/components/erp/shared/ui/ErpCallout";
+import { formatEnumLabel } from "@/lib/workspace/formatters";
+import { extractApiErrorMessage, submitApprovalRequest } from "@/lib/workspace/workspaceClient";
 
 const SUBJECT_TYPES = [
   "PURCHASE_ORDER",
@@ -74,24 +76,39 @@ function SubmitApprovalModalContent({
   const [submitRef, setSubmitRef] = useState("");
   const [submitSummary, setSubmitSummary] = useState("");
   const [submitAmount, setSubmitAmount] = useState("1500000");
+  const [formError, setFormError] = useState<string | null>(null);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    const trimmedSummary = submitSummary.trim();
+    if (!trimmedSummary) {
+      setFormError("Document Summary is required and cannot be blank.");
+      return;
+    }
+
+    const parsedAmount = Number(submitAmount);
+    if (!Number.isFinite(parsedAmount) || parsedAmount < 0) {
+      setFormError("Amount must be a valid non-negative number.");
+      return;
+    }
+
+    setFormError(null);
     await runMutation(
       () =>
         submitApprovalRequest({
           branch_id: selectedBranchId !== "ALL" ? selectedBranchId : undefined,
           subject_type: submitType,
           subject_reference: submitRef.trim() || undefined,
-          subject_summary: submitSummary.trim(),
-          amount: Number(submitAmount || 0),
-          is_payroll_final: submitType === "PAYROLL_FINAL",
-          payroll_sub_batch: submitType === "PAYROLL_FINAL" ? "REGULAR" : undefined,
-          is_period_reopen: submitType === "PERIOD_REOPEN",
+          subject_summary: trimmedSummary,
+          amount: parsedAmount,
         }),
       {
         errorFallback: "Failed to submit the document for approval.",
-        onError: (res) => onError(res.data, "Failed to submit the document for approval."),
+        onError: (res) => {
+          const fallback = "Failed to submit the document for approval.";
+          setFormError(extractApiErrorMessage(res.data, fallback));
+          onError(res.data, fallback);
+        },
         onSuccess: onSubmitted,
       },
     );
@@ -107,15 +124,24 @@ function SubmitApprovalModalContent({
       scrollable={false}
     >
       <form onSubmit={handleSubmit} className="mt-4 space-y-3 text-xs">
+        {formError ? (
+          <ErpCallout tone="danger" size="sm" role="alert">
+            {formError}
+          </ErpCallout>
+        ) : null}
+
         <ErpFormField htmlFor="submit-approval-type" label="Transaction Type">
           <ErpSelect
             id="submit-approval-type"
             value={submitType}
-            onChange={(e) => setSubmitType(e.target.value)}
+            onChange={(e) => {
+              setSubmitType(e.target.value);
+              setFormError(null);
+            }}
           >
             {SUBJECT_TYPES.map((st) => (
               <option key={st} value={st}>
-                {st}
+                {formatEnumLabel(st)}
               </option>
             ))}
           </ErpSelect>
@@ -150,7 +176,10 @@ function SubmitApprovalModalContent({
             rows={2}
             required
             value={submitSummary}
-            onChange={(e) => setSubmitSummary(e.target.value)}
+            onChange={(e) => {
+              setSubmitSummary(e.target.value);
+              if (formError) setFormError(null);
+            }}
             placeholder="Branch operational stock purchase..."
           />
         </ErpFormField>

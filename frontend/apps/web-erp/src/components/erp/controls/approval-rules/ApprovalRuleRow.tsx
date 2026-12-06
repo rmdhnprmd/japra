@@ -71,7 +71,8 @@ export function ApprovalRuleRow({
           placeholder="PIN if raised"
           value={draft.onlinePin}
           onValueChange={(onlinePin) => onChange({ onlinePin })}
-          className="h-9 w-[120px] bg-surface px-2.5 placeholder:text-muted/75 focus:ring-2 focus:ring-accent/15"
+          containerClassName="w-[136px]"
+          className="h-9 bg-surface px-2.5 placeholder:text-muted/75 focus:ring-2 focus:ring-accent/15"
         />
       </td>
       <td className="py-3.5 pl-2.5 pr-4 text-right">

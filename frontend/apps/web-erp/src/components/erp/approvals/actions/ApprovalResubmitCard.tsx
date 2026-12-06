@@ -1,16 +1,20 @@
 "use client";
 
 import type { ApprovalItemDto } from "@japra/api-contract";
-import { Send } from "lucide-react";
+import { AlertTriangle, Send } from "lucide-react";
 import { useState } from "react";
+import type { ApprovalDetailVariant } from "@/components/erp/approvals/detail/ApprovalSubjectLayout";
+import { ERP_SPLIT_INPUT_CLASS } from "@/components/erp/shared/documents/ErpSplitCreateShell";
 import type { useErpMutation } from "@/components/erp/shared/hooks/useErpMutation";
 import { ErpCallout } from "@/components/erp/shared/ui/ErpCallout";
+import { ErpGovernanceNote } from "@/components/erp/shared/ui/ErpGovernanceNote";
 import { ErpButton, ErpInput } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { resubmitApprovalItem } from "@/lib/workspace/workspaceClient";
 
 interface ApprovalResubmitCardProps {
   item: ApprovalItemDto;
   isPending: boolean;
+  variant?: ApprovalDetailVariant;
   runMutation: ReturnType<typeof useErpMutation>["runMutation"];
   onError: (data: unknown, fallback: string) => void;
   onCompleted: (notice: string) => Promise<void> | void;
@@ -19,6 +23,7 @@ interface ApprovalResubmitCardProps {
 export function ApprovalResubmitCard({
   item,
   isPending,
+  variant = "card",
   runMutation,
   onError,
   onCompleted,
@@ -44,6 +49,54 @@ export function ApprovalResubmitCard({
           );
         },
       },
+    );
+  }
+
+  if (variant === "sheet") {
+    return (
+      <div className="space-y-3.5">
+        <div>
+          <h3 className="text-[13px] font-semibold tracking-tight text-ink">
+            Resubmit Document
+          </h3>
+          <p className="mt-0.5 text-xs text-muted">
+            Attempt #{item.resubmit_count + 1} · Summarize the revisions made before sending back to
+            review.
+          </p>
+        </div>
+
+        {item.resubmit_count >= 1 ? (
+          <ErpGovernanceNote
+            icon={AlertTriangle}
+            tone="warning"
+            title="Automatic Escalation"
+          >
+            A second resubmission escalates automatically to the Tenant Admin
+            (APPROVAL_RESUBMIT_LIMIT_ESCALATED).
+          </ErpGovernanceNote>
+        ) : null}
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <ErpInput
+            noMargin
+            type="text"
+            aria-label="Summary of document revisions"
+            value={resubmitNotes}
+            onChange={(e) => setResubmitNotes(e.target.value)}
+            placeholder="Summary of document revisions..."
+            className={`${ERP_SPLIT_INPUT_CLASS} mt-0 min-w-[180px] flex-1`}
+          />
+          <ErpButton
+            rounded="xl"
+            disabled={isPending}
+            onClick={handleResubmit}
+            className="h-10 shrink-0 px-4"
+          >
+            <Send className="size-3.5" aria-hidden />
+            <span>Resubmit Now</span>
+          </ErpButton>
+        </div>
+      </div>
     );
   }
 

@@ -8,17 +8,42 @@ use App\Models\ApprovalItem;
 use App\Models\DeputyAssignment;
 use App\Models\Tenant;
 use App\Models\User;
-use Illuminate\Database\Eloquent\Builder;
+use App\Services\Shared\Pagination\OffsetPaginator;
+use App\Services\Shared\Pagination\PageRequest;
 use Illuminate\Database\Eloquent\Collection;
 
 /**
- * Unifies Approval Inbox tab scoping and badge counting so list queries and counters
- * never drift out of sync (PRD 03 §6.3 & PRD 16 §4.1).
+ * Unifies Approval Inbox tab scoping, filtering, search, pagination, and badge counting
+ * so list queries and counters never drift out of sync (PRD 03 §6.3 & PRD 16 §4.1).
  */
 final class ApprovalInboxQuery
 {
+    public function __construct(
+        private readonly ApprovalInboxScopeBuilder $scopeBuilder,
+        private readonly ApprovalInboxFilterSortBuilder $filterSortBuilder,
+        private readonly ApprovalInboxCountQuery $countQuery,
+        private readonly OffsetPaginator $paginator,
+    ) {}
+
+    public function canViewBranchApprovals(User $actor, bool $isTa, ?DeputyAssignment $deputy): bool
+    {
+        return $this->scopeBuilder->canViewBranchApprovals($actor, $isTa, $deputy);
+    }
+
     /**
-     * @return array{tab: string, items: Collection<int, ApprovalItem>}
+     * @return array{
+     *   tab: string,
+     *   items: Collection<int, ApprovalItem>,
+     *   pagination: array{
+     *     current_page: int,
+     *     per_page: int,
+     *     total: int,
+     *     last_page: int,
+     *     from: int|null,
+     *     to: int|null,
+     *     has_more: bool
+     *   }
+     * }
      */
     public function fetchTabItems(
         Tenant $tenant,
@@ -27,20 +52,57 @@ final class ApprovalInboxQuery
         ?DeputyAssignment $deputy,
         string $tab,
         string $requestedBranchId = '',
-        int $limit = 100,
+        ?PageRequest $pageRequest = null,
+        string $filter = 'ALL',
+        string $search = '',
+        string $sort = '',
+        string $dir = '',
+        string $dateFrom = '',
+        string $dateTo = '',
     ): array {
-        $query = $this->baseQuery($tenant->id)
-            ->with(['branch:id,name,code,timezone', 'maker:id,full_name,email', 'decider:id,full_name,email']);
+        $query = $this->scopeBuilder->baseQuery($tenant->id)
+            ->with(['branch:id,name,code,timezone', 'maker:id,full_name,email,avatar_data_url', 'decider:id,full_name,email']);
 
-        $normalizedTab = $this->applyTabScope($query, $tab, $actor, $isTa, $deputy, $requestedBranchId);
+        $normalizedTab = $this->scopeBuilder->applyTabScope($query, $tab, $actor, $isTa, $deputy, $requestedBranchId);
+        $this->scopeBuilder->applySearch($query, $search);
+        $this->scopeBuilder->applyDateRange($query, $normalizedTab, $tenant, $dateFrom, $dateTo);
+        $this->filterSortBuilder->applyFilter($query, $filter, $tenant, $actor, $isTa, $deputy);
+        $this->filterSortBuilder->applySort($query, $normalizedTab, $sort, $dir);
 
-        $items = $query
-            ->orderBy('sla_due_at', 'asc')
-            ->orderByDesc('created_at')
-            ->limit($limit)
-            ->get();
+        $paginator = $this->paginator->paginate($query, $pageRequest ?? new PageRequest);
 
-        return ['tab' => $normalizedTab, 'items' => $items];
+        return [
+            'tab' => $normalizedTab,
+            'items' => new Collection($paginator->items()),
+            'pagination' => $this->paginator->formatMeta($paginator),
+        ];
+    }
+
+    /**
+     * @return array<string, int>
+     */
+    public function filterCounts(
+        Tenant $tenant,
+        User $actor,
+        bool $isTa,
+        ?DeputyAssignment $deputy,
+        string $tab,
+        string $requestedBranchId = '',
+        string $search = '',
+        string $dateFrom = '',
+        string $dateTo = '',
+    ): array {
+        return $this->countQuery->filterCounts(
+            $tenant,
+            $actor,
+            $isTa,
+            $deputy,
+            $tab,
+            $requestedBranchId,
+            $search,
+            $dateFrom,
+            $dateTo,
+        );
     }
 
     /**
@@ -54,143 +116,13 @@ final class ApprovalInboxQuery
         bool $isBm,
         string $requestedBranchId = '',
     ): array {
-        $needsDecision = ($isTa || $deputy !== null)
-            ? $this->countForTab('needs_my_decision', $tenant->id, $actor, $isTa, $deputy, $requestedBranchId)
-            : 0;
-
-        $payrollFinal = ($isTa || ($deputy !== null && $deputy->grant_payroll_final))
-            ? $this->countForTab('payroll_final', $tenant->id, $actor, $isTa, $deputy, $requestedBranchId)
-            : 0;
-
-        $pending = ($isTa || $isBm)
-            ? $this->countForTab('pending', $tenant->id, $actor, $isTa, $deputy, $requestedBranchId)
-            : 0;
-
-        $escalated = ($isTa || $isBm)
-            ? $this->countForTab('escalated', $tenant->id, $actor, $isTa, $deputy, $requestedBranchId)
-            : 0;
-
-        $mySubmissions = $this->countForTab('my_submissions', $tenant->id, $actor, $isTa, $deputy, $requestedBranchId);
-
-        return [
-            'needs_my_decision' => $needsDecision,
-            'payroll_final' => $payrollFinal,
-            'pending' => $pending,
-            'escalated' => $escalated,
-            'my_submissions' => $mySubmissions,
-        ];
-    }
-
-    /**
-     * @return Builder<ApprovalItem>
-     */
-    private function baseQuery(string $tenantId): Builder
-    {
-        return ApprovalItem::query()->where('tenant_id', $tenantId);
-    }
-
-    private function countForTab(
-        string $tab,
-        string $tenantId,
-        User $actor,
-        bool $isTa,
-        ?DeputyAssignment $deputy,
-        string $requestedBranchId = '',
-    ): int {
-        $query = $this->baseQuery($tenantId);
-        $this->applyTabScope($query, $tab, $actor, $isTa, $deputy, $requestedBranchId);
-
-        return $query->count();
-    }
-
-    /**
-     * @param  Builder<ApprovalItem>  $query
-     */
-    private function applyTabScope(
-        Builder $query,
-        string $tab,
-        User $actor,
-        bool $isTa,
-        ?DeputyAssignment $deputy,
-        string $requestedBranchId,
-    ): string {
-        switch ($tab) {
-            case 'needs_my_decision':
-                // PRD 16 §4.1: ignores sidebar branch filter so no escalated item is ever missed!
-                if (! $isTa && $deputy === null) {
-                    $query->whereRaw('1 = 0');
-                } else {
-                    $query->where('tier_level', 2)
-                        ->whereIn('status', ['PENDING', 'ESCALATED'])
-                        ->where('is_payroll_final', false);
-
-                    if ($deputy !== null) {
-                        $query->where('maker_user_id', '!=', $actor->id);
-                        if ($actor->branch_id !== null) {
-                            $query->where('branch_id', '!=', $actor->branch_id);
-                        }
-                    }
-                }
-
-                return 'needs_my_decision';
-
-            case 'payroll_final':
-                if ($isTa) {
-                    $query->where('is_payroll_final', true)
-                        ->whereIn('status', ['PENDING', 'ESCALATED']);
-                } elseif ($deputy !== null && $deputy->grant_payroll_final) {
-                    // Deputy can ONLY see REGULAR staff payroll (strictly excluding EXECUTIVE & OWNER & self)
-                    $query->where('is_payroll_final', true)
-                        ->whereIn('status', ['PENDING', 'ESCALATED'])
-                        ->where('payroll_sub_batch', 'REGULAR')
-                        ->where('maker_user_id', '!=', $actor->id);
-                } else {
-                    $query->whereRaw('1 = 0');
-                }
-
-                return 'payroll_final';
-
-            case 'pending':
-                $query->where('tier_level', 1)->where('status', 'PENDING');
-                $this->applyBranchScope($query, $actor, $isTa, $requestedBranchId);
-
-                return 'pending';
-
-            case 'escalated':
-                $query->where('tier_level', 2)->whereIn('status', ['PENDING', 'ESCALATED']);
-                $this->applyBranchScope($query, $actor, $isTa, $requestedBranchId);
-
-                return 'escalated';
-
-            case 'history':
-                $query->whereIn('status', ['APPROVED', 'REJECTED', 'REQUEST_CHANGES', 'CANCELLED']);
-                if ($isTa && $requestedBranchId !== '') {
-                    $query->where('branch_id', $requestedBranchId);
-                } elseif (! $isTa && $deputy === null && $actor->branch_id !== null) {
-                    $query->where('branch_id', $actor->branch_id);
-                }
-
-                return 'history';
-
-            case 'my_submissions':
-            default:
-                $query->where('maker_user_id', $actor->id)
-                    ->whereIn('status', ['PENDING', 'ESCALATED', 'REQUEST_CHANGES']);
-
-                return 'my_submissions';
-        }
-    }
-
-    /**
-     * @param  Builder<ApprovalItem>  $query
-     */
-    private function applyBranchScope(Builder $query, User $actor, bool $isTa, string $requestedBranchId): void
-    {
-        if ($isTa && $requestedBranchId !== '') {
-            $query->where('branch_id', $requestedBranchId);
-        } elseif (! $isTa && $actor->branch_id !== null) {
-            $query->where('branch_id', $actor->branch_id);
-        }
+        return $this->countQuery->tabCounts(
+            $tenant,
+            $actor,
+            $isTa,
+            $deputy,
+            $isBm,
+            $requestedBranchId,
+        );
     }
 }
-

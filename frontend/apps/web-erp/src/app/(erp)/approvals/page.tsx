@@ -1,16 +1,22 @@
 "use client";
 
+import type { ApprovalDateRangePreset } from "@japra/api-contract";
 import { CheckCheck, RefreshCw } from "lucide-react";
 import { Suspense } from "react";
 import { ApprovalDetailDrawer } from "@/components/erp/approvals/detail/ApprovalDetailDrawer";
 import { ApprovalsBanners } from "@/components/erp/approvals/inbox/ApprovalsBanners";
+import { APPROVAL_DATE_PRESET_OPTIONS } from "@/components/erp/approvals/inbox/approvalsInboxControls";
 import { ApprovalsTable } from "@/components/erp/approvals/inbox/ApprovalsTable";
 import { SubmitApprovalModal } from "@/components/erp/approvals/actions/SubmitApprovalModal";
 import { useApprovalsInbox } from "@/components/erp/approvals/inbox/useApprovalsInbox";
-import { ErpButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import {
+  ErpButton, ErpCtaPillButton, ErpSelect, ErpToolbarPillButton,
+} from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { ErpSearchInput } from "@/components/erp/shared/forms/ErpSearchInput";
 import { ErpPageHeader } from "@/components/erp/shared/navigation/ErpPageHeader";
-import { ErpSolidIcon } from "@/components/erp/shared/ui/ErpSolidIcon";
+import { ErpPageSheet } from "@/components/erp/shared/ui/ErpPageSheet";
 import { ErpStatusBox } from "@/components/erp/shared/ui/ErpStatusBox";
+import { ErpTablePaginationProvider } from "@/components/erp/shared/ui/ErpTablePagination";
 import { ErpTabBar } from "@/components/erp/shared/navigation/ErpTabBar";
 
 function ApprovalsInboxContent() {
@@ -21,57 +27,34 @@ function ApprovalsInboxContent() {
     <div>
       <ErpPageHeader
         icon="approvals"
-        showSearch
-        title="Multi-Tier Approvals & SoD"
+        showClock
+        title={inbox.isApprover ? "Multi-Tier Approvals & SoD" : "My Submissions"}
         description={
-          <>
-            {inbox.isTa || inbox.isDeputy ? (
-              <>
-                The <strong>Needs my decision</strong> tab ignores the sidebar branch filter so every escalation stays visible.{" "}
-              </>
-            ) : (
-              <>Displays your branch queue and escalated submissions. </>
-            )}
-            Bulk Approve applies only to 5 low-risk criteria (≤ 10% of the Manager Limit).
-          </>
-        }
-        actions={
-          <>
-            <ErpButton
-              variant="secondary"
-              size="sm"
-              rounded="full"
-              onClick={() => inbox.loadInbox(activeTab)}
-              disabled={inbox.loading || inbox.isPending}
-              className="h-9 border-line/80 bg-surface/85 px-3.5 shadow-xs backdrop-blur-sm hover:-translate-y-px hover:border-line-strong hover:bg-surface"
-            >
-              <RefreshCw className="size-3.5" aria-hidden />
-              <span>Refresh</span>
-            </ErpButton>
-            <ErpButton
-              variant="cta"
-              size="sm"
-              rounded="full"
-              onClick={() => inbox.setShowSubmitModal(true)}
-              className="h-9 gap-2 pl-2 pr-4 shadow-[0_8px_20px_-10px_rgba(17,18,21,0.55)] hover:-translate-y-px hover:bg-[var(--cta-hover)] hover:opacity-100 active:translate-y-0"
-            >
-              <span className="inline-flex size-5 items-center justify-center rounded-full bg-[var(--erp-lime)] text-[var(--erp-lime-ink)]">
-                <ErpSolidIcon name="plus" solid={false} className="size-3.5" />
-              </span>
-              <span>Submit Document</span>
-            </ErpButton>
-          </>
+          inbox.isApprover ? (
+            <>
+              {inbox.isTa || inbox.isDeputy ? (
+                <>
+                  The <strong>Needs my decision</strong> tab ignores the sidebar branch filter so every escalation stays visible.{" "}
+                </>
+              ) : (
+                <>Displays your branch queue and escalated submissions. </>
+              )}
+              Bulk Approve applies only to 5 low-risk criteria (≤ 10% of the Manager Limit).
+            </>
+          ) : (
+            "Track your submitted documents, monitor review progress, and resubmit items when changes are requested."
+          )
         }
       />
 
       <ErpTabBar
         variant="folder"
-        ariaLabel="Approval inbox tabs"
+        ariaLabel={inbox.isApprover ? "Approval inbox tabs" : "My submissions tabs"}
         activeKey={activeTab}
         onChange={inbox.selectTab}
         items={inbox.tabs}
         actions={
-          inbox.selectedCount > 0 ? (
+          inbox.isApprover && inbox.selectedCount > 0 ? (
             <ErpButton
               variant="positive"
               size="sm"
@@ -87,7 +70,58 @@ function ApprovalsInboxContent() {
         }
       />
 
-      <div className="space-y-5 pt-5 lg:pt-6">
+      <ErpPageSheet sheetClassName="space-y-5">
+        <ErpTabBar
+          ariaLabel="Filter approval items"
+          activeKey={inbox.listFilter.statusFilter}
+          onChange={inbox.listFilter.setStatusFilter}
+          items={inbox.listFilter.statusTabs}
+          actions={
+            <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto">
+              <ErpToolbarPillButton
+                onClick={() => inbox.loadInbox(activeTab)}
+                disabled={inbox.loading || inbox.isPending}
+                aria-label="Refresh"
+                title="Refresh"
+                className="w-9 px-0"
+              >
+                <RefreshCw className="size-3.5" aria-hidden />
+              </ErpToolbarPillButton>
+              <ErpCtaPillButton onClick={() => inbox.setShowSubmitModal(true)}>
+                <span>Doc</span>
+              </ErpCtaPillButton>
+              {inbox.showDateFilter ? (
+                <ErpSelect
+                  id="approvals-date-range"
+                  name="approvals-date-range"
+                  aria-label="Filter by date range"
+                  sizeVariant="compact"
+                  rounded="xl"
+                  noMargin
+                  value={inbox.datePreset}
+                  onChange={(e) => inbox.setDatePreset(e.target.value as ApprovalDateRangePreset)}
+                  className="w-auto min-w-[8.5rem] rounded-full px-3"
+                >
+                  {APPROVAL_DATE_PRESET_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </ErpSelect>
+              ) : null}
+              <ErpSearchInput
+                id="approvals-search"
+                name="approvals-search"
+                aria-label="Search approvals"
+                value={inbox.listFilter.search}
+                onChange={(e) => inbox.listFilter.setSearch(e.target.value)}
+                placeholder="Search document, party, or submitter..."
+                containerClassName="min-w-0 w-full sm:w-64"
+              />
+            </div>
+          }
+        />
+
         <ApprovalsBanners
           blockPayload={feedback.blockPayload}
           onDismissBlock={() => feedback.setBlockPayload(null)}
@@ -98,22 +132,38 @@ function ApprovalsInboxContent() {
           subscriptionReadOnly={Boolean(data?.subscription_read_only)}
         />
 
-        <ApprovalsTable
-          items={data?.items ?? []}
-          loading={inbox.loading}
-          hasData={Boolean(data)}
-          selectedIds={inbox.selectedIds}
-          onToggleSelect={(id, checked) =>
-            inbox.setSelectedIds((prev) => ({ ...prev, [id]: checked }))
-          }
-          onInspect={(item) => inbox.detailDrawer.openWith(item)}
-        />
-      </div>
+        <ErpTablePaginationProvider
+          value={{
+            pagination: inbox.paginationMeta,
+            onPageChange: inbox.onPageChange,
+            onPerPageChange: inbox.onPerPageChange,
+            disabled: inbox.loading || inbox.isPending,
+          }}
+        >
+          <ApprovalsTable
+            items={inbox.listFilter.filteredItems}
+            activeTab={activeTab}
+            sortKey={inbox.activeSort.sort}
+            sortDir={inbox.activeSort.dir}
+            onToggleSort={inbox.onToggleSort}
+            loading={inbox.loading}
+            hasData={Boolean(data)}
+            isFiltered={inbox.listFilter.isFiltered}
+            showBulkSelect={inbox.isApprover}
+            selectedIds={inbox.selectedIds}
+            onToggleSelect={(id, checked) =>
+              inbox.setSelectedIds((prev) => ({ ...prev, [id]: checked }))
+            }
+            onInspect={(item) => inbox.detailDrawer.openWith(item)}
+          />
+        </ErpTablePaginationProvider>
+      </ErpPageSheet>
 
       <ApprovalDetailDrawer
         open={inbox.detailDrawer.open}
         item={inbox.detailDrawer.target}
         isTa={inbox.isTa}
+        isApprover={inbox.isApprover}
         onClose={inbox.detailDrawer.close}
         onExited={inbox.detailDrawer.clear}
         onBeforeAction={inbox.clearAllAlerts}

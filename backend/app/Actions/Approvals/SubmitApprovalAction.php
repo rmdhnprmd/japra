@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace App\Actions\Approvals;
 
 use App\Data\StructuredBlockPayload;
-use App\Enums\RuleCode;
 use App\Models\ApprovalItem;
 use App\Models\Branch;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Approvals\ApprovalRoutingResolver;
 use App\Services\Approvals\ApprovalTimelineRecorder;
 use App\Services\Approvals\ApprovalWorkflowService;
 use App\Services\Approvals\BusinessDaySlaCalculator;
@@ -25,12 +25,15 @@ use Symfony\Component\Uid\Uuid;
  */
 final class SubmitApprovalAction
 {
+    public const ORIGIN_MANUAL_PUBLIC_API = 'MANUAL_PUBLIC_API';
+
     public function __construct(
         private readonly BusinessDaySlaCalculator $slaCalculator,
         private readonly SodRuleEngine $sodEngine,
         private readonly SecurityAuditLogger $auditLogger,
         private readonly ApprovalTimelineRecorder $timelineRecorder,
         private readonly NotificationDispatcher $notifications,
+        private readonly ApprovalRoutingResolver $routingResolver,
     ) {}
 
     /**
@@ -47,14 +50,27 @@ final class SubmitApprovalAction
     ): array {
         $maker->loadMissing('roles');
 
+        $isPublicManual = ($input['_submission_origin'] ?? null) === self::ORIGIN_MANUAL_PUBLIC_API;
         $subjectType = strtoupper((string) $input['subject_type']);
         $amount = (float) ($input['amount'] ?? 0);
-        $isPayrollFinal = (bool) ($input['is_payroll_final'] ?? ($subjectType === 'PAYROLL_FINAL'));
-        $payrollSubBatch = isset($input['payroll_sub_batch']) && $input['payroll_sub_batch'] !== ''
-            ? strtoupper((string) $input['payroll_sub_batch'])
-            : ($isPayrollFinal ? 'REGULAR' : null);
-        $isPeriodReopen = (bool) ($input['is_period_reopen'] ?? ($subjectType === 'PERIOD_REOPEN'));
-        $hasAnomalyFlag = (bool) ($input['has_anomaly_flag'] ?? false);
+        $isPayrollFinal = $isPublicManual
+            ? ($subjectType === 'PAYROLL_FINAL')
+            : (bool) ($input['is_payroll_final'] ?? ($subjectType === 'PAYROLL_FINAL'));
+        $payrollSubBatch = $isPublicManual
+            ? ($isPayrollFinal ? 'REGULAR' : null)
+            : (isset($input['payroll_sub_batch']) && $input['payroll_sub_batch'] !== ''
+                ? strtoupper((string) $input['payroll_sub_batch'])
+                : ($isPayrollFinal ? 'REGULAR' : null));
+        $isPeriodReopen = $isPublicManual
+            ? ($subjectType === 'PERIOD_REOPEN')
+            : (bool) ($input['is_period_reopen'] ?? ($subjectType === 'PERIOD_REOPEN'));
+        $hasAnomalyFlag = $isPublicManual ? false : (bool) ($input['has_anomaly_flag'] ?? false);
+        $subjectId = $isPublicManual || empty($input['subject_id'])
+            ? Uuid::v7()->toRfc4122()
+            : (string) $input['subject_id'];
+        $actionPayload = $isPublicManual
+            ? ['submission_origin' => self::ORIGIN_MANUAL_PUBLIC_API]
+            : (isset($input['action_payload']) && is_array($input['action_payload']) ? $input['action_payload'] : null);
 
         // 1. Strict TA cannot initiate branch transactions outside Trial sandbox (except TA-only Executive/Owner payroll)
         if (! ($isPayrollFinal && in_array($payrollSubBatch, ['EXECUTIVE', 'OWNER'], true))) {
@@ -81,11 +97,11 @@ final class SubmitApprovalAction
         $branchSlaDays = $rule !== null ? (int) $rule->branch_sla_business_days : 1;
         $taSlaDays = $rule !== null ? (int) $rule->ta_sla_business_days : 1;
 
-        [$tierLevel, $status, $ruleCode, $requiresSingleOwnerOverride] = $this->resolveInitialRouting(
+        [$tierLevel, $status, $ruleCode, $requiresSingleOwnerOverride] = $this->routingResolver->resolve(
             workflow: $workflow,
             tenant: $tenant,
             maker: $maker,
-            branch: $branch,
+            branchId: $branch->id,
             amount: $amount,
             managerLimit: $managerLimit,
             hardCap: $hardCap,
@@ -115,6 +131,7 @@ final class SubmitApprovalAction
             $maker,
             $input,
             $subjectType,
+            $subjectId,
             $amount,
             $tierLevel,
             $status,
@@ -127,13 +144,14 @@ final class SubmitApprovalAction
             $payrollSubBatch,
             $isPeriodReopen,
             $timeline,
+            $actionPayload,
             $ipAddress,
         ): ApprovalItem {
             $item = ApprovalItem::create([
                 'tenant_id' => $tenant->id,
                 'branch_id' => $branch->id,
                 'subject_type' => $subjectType,
-                'subject_id' => ! empty($input['subject_id']) ? (string) $input['subject_id'] : Uuid::v7()->toRfc4122(),
+                'subject_id' => $subjectId,
                 'subject_reference' => isset($input['subject_reference']) ? (string) $input['subject_reference'] : null,
                 'subject_summary' => isset($input['subject_summary']) ? (string) $input['subject_summary'] : null,
                 'maker_user_id' => $maker->id,
@@ -151,7 +169,7 @@ final class SubmitApprovalAction
                 'payroll_sub_batch' => $payrollSubBatch,
                 'is_period_reopen' => $isPeriodReopen,
                 'timeline' => $timeline,
-                'action_payload' => isset($input['action_payload']) && is_array($input['action_payload']) ? $input['action_payload'] : null,
+                'action_payload' => $actionPayload,
                 'is_sample_data' => false,
             ]);
 
@@ -179,50 +197,4 @@ final class SubmitApprovalAction
 
         return ['ok' => true, 'item' => $item->fresh(['branch', 'maker', 'decider'])];
     }
-
-    /**
-     * @return array{0: int, 1: string, 2: ?string, 3: bool}
-     */
-    private function resolveInitialRouting(
-        ApprovalWorkflowService $workflow,
-        Tenant $tenant,
-        User $maker,
-        Branch $branch,
-        float $amount,
-        float $managerLimit,
-        float $hardCap,
-        bool $isPayrollFinal,
-        bool $isPeriodReopen,
-    ): array {
-        $hasIndependentBranchManager = $workflow->hasIndependentBranchManager($tenant->id, $branch->id, $maker->id);
-
-        if ($isPayrollFinal || $isPeriodReopen) {
-            return [2, 'ESCALATED', null, false];
-        }
-
-        if ($amount > $hardCap) {
-            return [2, 'ESCALATED', RuleCode::HARD_CAP_EXCEEDED->value, $tenant->sod_profile === 'LIGHT'];
-        }
-
-        if ($amount > $managerLimit) {
-            return [
-                2,
-                'ESCALATED',
-                RuleCode::MANAGER_LIMIT_EXCEEDED->value,
-                $tenant->sod_profile === 'LIGHT' && $maker->isTenantAdmin(),
-            ];
-        }
-
-        if (! $hasIndependentBranchManager) {
-            return [
-                2,
-                'ESCALATED',
-                RuleCode::SOD_NO_INDEPENDENT_CHECKER->value,
-                $tenant->sod_profile === 'LIGHT' && $maker->isTenantAdmin(),
-            ];
-        }
-
-        return [1, 'PENDING', null, false];
-    }
 }
-

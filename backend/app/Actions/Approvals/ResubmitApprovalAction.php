@@ -8,6 +8,7 @@ use App\Enums\RuleCode;
 use App\Models\ApprovalItem;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Approvals\ApprovalRoutingResolver;
 use App\Services\Approvals\ApprovalTimelineRecorder;
 use App\Services\Approvals\ApprovalWorkflowService;
 use App\Services\Approvals\BusinessDaySlaCalculator;
@@ -27,6 +28,7 @@ final class ResubmitApprovalAction
         private readonly SecurityAuditLogger $auditLogger,
         private readonly ApprovalTimelineRecorder $timelineRecorder,
         private readonly NotificationDispatcher $notifications,
+        private readonly ApprovalRoutingResolver $routingResolver,
     ) {}
 
     /**
@@ -95,21 +97,26 @@ final class ResubmitApprovalAction
 
             $rule = $workflow->resolveRule($tenant->id, $lockedItem->subject_type);
             $managerLimit = $rule !== null ? (float) $rule->manager_limit : ApprovalWorkflowService::DEFAULT_MANAGER_LIMIT;
+            $hardCap = $rule !== null ? (float) $rule->hard_cap : ApprovalWorkflowService::DEFAULT_HARD_CAP;
             $branchSlaDays = $rule !== null ? (int) $rule->branch_sla_business_days : 1;
             $taSlaDays = $rule !== null ? (int) $rule->ta_sla_business_days : 1;
 
-            $tierLevel = 1;
-            $status = 'PENDING';
-            $ruleCode = null;
+            [$tierLevel, $status, $ruleCode, $requiresSingleOwnerOverride] = $this->routingResolver->resolve(
+                workflow: $workflow,
+                tenant: $tenant,
+                maker: $maker,
+                branchId: $lockedItem->branch_id,
+                amount: $newAmount,
+                managerLimit: $managerLimit,
+                hardCap: $hardCap,
+                isPayrollFinal: (bool) $lockedItem->is_payroll_final,
+                isPeriodReopen: (bool) $lockedItem->is_period_reopen,
+            );
 
             if ($newResubmitCount >= 2) {
                 $tierLevel = 2;
                 $status = 'ESCALATED';
                 $ruleCode = RuleCode::APPROVAL_RESUBMIT_LIMIT_ESCALATED->value;
-            } elseif ($newAmount > $managerLimit) {
-                $tierLevel = 2;
-                $status = 'ESCALATED';
-                $ruleCode = RuleCode::MANAGER_LIMIT_EXCEEDED->value;
             }
 
             $now = now();
@@ -134,6 +141,7 @@ final class ResubmitApprovalAction
                 'tier_level' => $tierLevel,
                 'status' => $status,
                 'rule_code' => $ruleCode,
+                'requires_single_owner_override' => $requiresSingleOwnerOverride,
                 'sla_due_at' => $slaDueAt,
                 'sla_paused_at' => null,
                 'decided_by' => null,
@@ -165,4 +173,3 @@ final class ResubmitApprovalAction
         });
     }
 }
-

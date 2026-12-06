@@ -1,23 +1,31 @@
 "use client";
 
 import type { ApprovalItemDto } from "@japra/api-contract";
-import { CheckCircle2, RotateCcw, XCircle } from "lucide-react";
+import { CheckCircle2, RotateCcw, ShieldAlert, ShieldCheck, XCircle } from "lucide-react";
 import { useState } from "react";
 import { ApprovalSettlementFields } from "@/components/erp/approvals/actions/ApprovalSettlementFields";
 import { useApprovalDecisionForm } from "@/components/erp/approvals/actions/useApprovalDecisionForm";
+import type { ApprovalDetailVariant } from "@/components/erp/approvals/detail/ApprovalSubjectLayout";
+import {
+  ERP_SPLIT_INPUT_CLASS,
+  ERP_SPLIT_TEXTAREA_CLASS,
+} from "@/components/erp/shared/documents/ErpSplitCreateShell";
 import type { useErpMutation } from "@/components/erp/shared/hooks/useErpMutation";
 import { ErpCallout } from "@/components/erp/shared/ui/ErpCallout";
+import { ErpGovernanceNote } from "@/components/erp/shared/ui/ErpGovernanceNote";
 import {
   ErpButton,
   ErpFormField,
   ErpPinInput,
   ErpTextarea,
 } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { cn } from "@/lib/utils";
 
 interface ApprovalDecisionFormProps {
   item: ApprovalItemDto;
   isTa: boolean;
   isPending: boolean;
+  variant?: ApprovalDetailVariant;
   runMutation: ReturnType<typeof useErpMutation>["runMutation"];
   onBeforeAction: () => void;
   onError: (data: unknown, fallback: string) => void;
@@ -26,7 +34,8 @@ interface ApprovalDecisionFormProps {
 }
 
 export function ApprovalDecisionForm(props: ApprovalDecisionFormProps) {
-  const { item, isPending } = props;
+  const { item, isPending, variant = "card" } = props;
+  const isSheet = variant === "sheet";
   const form = useApprovalDecisionForm(props);
   const [notesError, setNotesError] = useState<string | null>(null);
   const notesFieldId = `approval-decision-notes-${item.id}`;
@@ -49,15 +58,35 @@ export function ApprovalDecisionForm(props: ApprovalDecisionFormProps) {
   }
 
   return (
-    <div className="space-y-3 rounded-xl border border-line p-4">
+    <div className={cn(isSheet ? "space-y-4" : "space-y-3 rounded-xl border border-line p-4")}>
+      {isSheet ? (
+        <div>
+          <h3 className="text-[13px] font-semibold tracking-tight text-ink">Decision</h3>
+          <p className="mt-0.5 text-xs text-muted">
+            Approve directly, or add notes before requesting changes or rejecting.
+          </p>
+        </div>
+      ) : null}
+
       {form.isEscalatedTierBlocked ? (
-        <ErpCallout tone="caution" size="sm" className="rounded-lg p-2.5">
-          <p className="font-semibold">Tier 2 Authority Required</p>
-          <p className="mt-0.5 text-muted">
+        isSheet ? (
+          <ErpGovernanceNote
+            icon={ShieldAlert}
+            tone="warning"
+            title="Tier 2 Authority Required"
+          >
             This item has been escalated to Tenant Admin / Deputy level. Decision actions are
             locked for Tier 1 approvers.
-          </p>
-        </ErpCallout>
+          </ErpGovernanceNote>
+        ) : (
+          <ErpCallout tone="caution" size="sm" className="rounded-lg p-2.5">
+            <p className="font-semibold">Tier 2 Authority Required</p>
+            <p className="mt-0.5 text-muted">
+              This item has been escalated to Tenant Admin / Deputy level. Decision actions are
+              locked for Tier 1 approvers.
+            </p>
+          </ErpCallout>
+        )
       ) : null}
 
       <ErpFormField
@@ -67,7 +96,7 @@ export function ApprovalDecisionForm(props: ApprovalDecisionFormProps) {
       >
         <ErpTextarea
           id={notesFieldId}
-          rows={2}
+          rows={isSheet ? 3 : 2}
           disabled={isPending || form.isDecisionBlocked}
           title={form.decisionBlockReason}
           value={form.decisionNotes}
@@ -83,11 +112,10 @@ export function ApprovalDecisionForm(props: ApprovalDecisionFormProps) {
             form.decisionBlockReason ??
             "Add approval notes, rejection reason, or revision instructions..."
           }
-          className={
-            notesError
-              ? "border-danger bg-surface-2 focus:border-danger"
-              : "border-line bg-surface-2"
-          }
+          className={cn(
+            isSheet ? ERP_SPLIT_TEXTAREA_CLASS : "border-line bg-surface-2",
+            notesError && "border-danger focus:border-danger",
+          )}
         />
         {notesError ? (
           <p id={notesErrorId} role="alert" className="mt-1 text-[11px] font-medium text-danger-ink">
@@ -113,21 +141,32 @@ export function ApprovalDecisionForm(props: ApprovalDecisionFormProps) {
             value={form.onlinePin}
             onValueChange={form.setOnlinePin}
             placeholder="6–8 digit TA Online PIN"
-            className="border-line bg-surface-2"
+            className={isSheet ? ERP_SPLIT_INPUT_CLASS : "border-line bg-surface-2"}
           />
         </ErpFormField>
       ) : null}
 
       {item.auditor_oversight?.requires_auditor_oversight ? (
-        <ErpCallout tone="caution" size="sm" className="rounded-lg p-2.5">
-          <p className="font-semibold">
-            Awaiting External Auditor Signature (256-bit One-Time Link)
-          </p>
-          <p className="mt-0.5 text-muted">
+        isSheet ? (
+          <ErpGovernanceNote
+            icon={ShieldCheck}
+            tone="warning"
+            title="Awaiting External Auditor Signature"
+          >
             Under Solo-Admin Strict mode, an External Auditor must approve this Owner Payroll
-            sub-batch via the 24-hour link before disbursement.
-          </p>
-        </ErpCallout>
+            sub-batch via the 24-hour 256-bit link before disbursement.
+          </ErpGovernanceNote>
+        ) : (
+          <ErpCallout tone="caution" size="sm" className="rounded-lg p-2.5">
+            <p className="font-semibold">
+              Awaiting External Auditor Signature (256-bit One-Time Link)
+            </p>
+            <p className="mt-0.5 text-muted">
+              Under Solo-Admin Strict mode, an External Auditor must approve this Owner Payroll
+              sub-batch via the 24-hour link before disbursement.
+            </p>
+          </ErpCallout>
+        )
       ) : null}
 
       {form.supportsEmergencySettlement && !form.isDecisionBlocked ? (
@@ -143,17 +182,18 @@ export function ApprovalDecisionForm(props: ApprovalDecisionFormProps) {
         />
       ) : null}
 
-      <div className="flex flex-wrap gap-2 pt-1">
+      <div className="flex flex-wrap items-center gap-2 pt-1">
         <ErpButton
+          rounded={isSheet ? "xl" : "lg"}
           disabled={isPending || form.isDecisionBlocked}
           title={form.decisionBlockReason}
           onClick={() => {
             setNotesError(null);
             form.handleApprove();
           }}
-          className="min-h-9 px-3.5 disabled:opacity-40"
+          className="min-h-9 whitespace-nowrap px-3.5 disabled:opacity-40"
         >
-          <CheckCircle2 className="size-3.5" aria-hidden />
+          <CheckCircle2 className="size-3.5 shrink-0" aria-hidden />
           <span>
             {item.requires_single_owner_override ? "Approve (Single-Owner Override)" : "Approve"}
           </span>
@@ -161,23 +201,25 @@ export function ApprovalDecisionForm(props: ApprovalDecisionFormProps) {
 
         <ErpButton
           variant="secondary"
+          rounded={isSheet ? "xl" : "lg"}
           disabled={isPending || form.isDecisionBlocked}
           title={form.decisionBlockReason}
           onClick={() => handleDecisionWithNotes("REQUEST_CHANGES")}
-          className="min-h-9 border-warning/40 bg-tint-peach px-3 font-semibold text-[var(--tint-ink-peach)] hover:bg-tint-peach/90 disabled:opacity-40"
+          className="min-h-9 whitespace-nowrap border-warning/40 bg-tint-peach px-3 font-semibold text-[var(--tint-ink-peach)] hover:bg-tint-peach/90 disabled:opacity-40"
         >
-          <RotateCcw className="size-3.5" aria-hidden />
+          <RotateCcw className="size-3.5 shrink-0" aria-hidden />
           <span>Request Changes</span>
         </ErpButton>
 
         <ErpButton
           variant="danger"
+          rounded={isSheet ? "xl" : "lg"}
           disabled={isPending || form.isDecisionBlocked}
           title={form.decisionBlockReason}
           onClick={() => handleDecisionWithNotes("REJECT")}
-          className="min-h-9 border-danger/40 bg-tint-rose px-3 text-[var(--tint-ink-rose)] disabled:opacity-40"
+          className="min-h-9 whitespace-nowrap border-danger/40 bg-tint-rose px-3 text-[var(--tint-ink-rose)] disabled:opacity-40"
         >
-          <XCircle className="size-3.5" aria-hidden />
+          <XCircle className="size-3.5 shrink-0" aria-hidden />
           <span>Reject</span>
         </ErpButton>
       </div>

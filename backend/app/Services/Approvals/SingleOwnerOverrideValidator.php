@@ -92,4 +92,3 @@ final class SingleOwnerOverrideValidator
         return ['ok' => true, 'override_reason' => $overrideReason];
     }
 }
-

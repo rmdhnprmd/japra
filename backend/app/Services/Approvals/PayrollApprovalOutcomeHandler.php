@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Approvals;
 
-use App\Enums\SecurityErrorCode;
+use App\Actions\Approvals\SubmitApprovalAction;
 use App\Exceptions\DomainBlockException;
 use App\Models\ApprovalItem;
 use App\Models\PayrollBatch;
@@ -41,12 +41,16 @@ final class PayrollApprovalOutcomeHandler
         array $input = [],
         ?string $ipAddress = null,
     ): void {
+        if (($item->action_payload['submission_origin'] ?? null) === SubmitApprovalAction::ORIGIN_MANUAL_PUBLIC_API) {
+            return;
+        }
+
         $batch = PayrollBatch::query()
             ->where('tenant_id', $item->tenant_id)
             ->lockForUpdate()
             ->find($item->subject_id);
 
-        if (! $batch instanceof PayrollBatch) {
+        if (! $batch instanceof PayrollBatch || $batch->status !== 'VERIFIED' || $batch->approval_item_id !== $item->id) {
             return;
         }
 

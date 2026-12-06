@@ -1,0 +1,202 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Approvals;
+
+use App\Models\ApprovalItem;
+use App\Models\ChartOfAccount;
+use App\Models\CreditNote;
+use App\Models\Customer;
+use App\Models\ProjectMilestone;
+use App\Models\ProjectTimesheet;
+use App\Models\PurchaseOrder;
+use App\Models\SalesInvoice;
+use App\Models\SalesOrder;
+use App\Models\Supplier;
+use App\Models\SupplierBill;
+use Illuminate\Support\Collection;
+
+/**
+ * Batch-loads domain records referenced by Approval Inbox items without N+1 queries.
+ */
+final class ApprovalSubjectBatchLoader
+{
+    private const SUPPLIER_SUMMARY_SELECT = 'id,code,name';
+
+    private const CUSTOMER_SUMMARY_SELECT = 'id,code,name,pic_name,avatar_data_url';
+
+    /** @var list<string> */
+    private const CUSTOMER_SUMMARY_COLUMNS = ['id', 'code', 'name', 'pic_name', 'avatar_data_url'];
+
+    /**
+     * @param  Collection<int, ApprovalItem>  $items
+     * @return array{
+     *     suppliers: Collection<string, Supplier>,
+     *     purchase_orders: Collection<string, PurchaseOrder>,
+     *     bills: Collection<string, SupplierBill>,
+     *     sales_orders: Collection<string, SalesOrder>,
+     *     credit_notes: Collection<string, CreditNote>,
+     *     sales_invoices: Collection<string, SalesInvoice>,
+     *     customers: Collection<string, Customer>,
+     *     project_milestones: Collection<string, ProjectMilestone>,
+     *     project_timesheets: Collection<string, ProjectTimesheet>,
+     *     coa_names: Collection<string, string>,
+     * }
+     */
+    public function load(string $tenantId, Collection $items): array
+    {
+        $supplierIds = $this->pluckSubjectIds($items, ['SUPPLIER_BANK_CHANGE']);
+        $poIds = $this->pluckSubjectIds($items, ['PO', 'PURCHASE_ORDER']);
+        $billIds = $this->pluckSubjectIds($items, ['SUPPLIER_BILL', 'SUPPLIER_BILL_VERIFY', 'AP_SETTLEMENT']);
+        $soIds = $this->pluckSubjectIds($items, ['SO', 'SALES_ORDER']);
+        $creditNoteIds = $this->pluckSubjectIds($items, ['CREDIT_NOTE']);
+        $invoiceIds = $this->pluckSubjectIds($items, ['AR_VERIFICATION']);
+        $customerIds = $this->pluckSubjectIds($items, ['CUSTOMER_CREDIT_LIMIT']);
+        $projectMilestoneIds = $this->pluckSubjectIds($items, ['PROJECT_MILESTONE_BILLING']);
+        $projectTimesheetIds = $this->pluckSubjectIds($items, ['PROJECT_TIMESHEET']);
+        $journalCoaIds = $this->pluckManualJournalCoaIds($items);
+
+        /** @var Collection<string, Supplier> $suppliers */
+        $suppliers = $supplierIds === []
+            ? collect()
+            : Supplier::withTrashed()
+                ->where('tenant_id', $tenantId)
+                ->whereIn('id', $supplierIds)
+                ->get()
+                ->keyBy('id');
+
+        /** @var Collection<string, PurchaseOrder> $purchaseOrders */
+        $purchaseOrders = $poIds === []
+            ? collect()
+            : PurchaseOrder::query()
+                ->with(['supplier:'.self::SUPPLIER_SUMMARY_SELECT, 'lines.product:id,sku,name'])
+                ->where('tenant_id', $tenantId)
+                ->whereIn('id', $poIds)
+                ->get()
+                ->keyBy('id');
+
+        /** @var Collection<string, SupplierBill> $bills */
+        $bills = $billIds === []
+            ? collect()
+            : SupplierBill::query()
+                ->with(['supplier:'.self::SUPPLIER_SUMMARY_SELECT, 'purchaseOrder:id,po_number', 'lines'])
+                ->where('tenant_id', $tenantId)
+                ->whereIn('id', $billIds)
+                ->get()
+                ->keyBy('id');
+
+        /** @var Collection<string, SalesOrder> $salesOrders */
+        $salesOrders = $soIds === []
+            ? collect()
+            : SalesOrder::query()
+                ->with(['customer:'.self::CUSTOMER_SUMMARY_SELECT, 'lines.product:id,sku,name'])
+                ->where('tenant_id', $tenantId)
+                ->whereIn('id', $soIds)
+                ->get()
+                ->keyBy('id');
+
+        /** @var Collection<string, CreditNote> $creditNotes */
+        $creditNotes = $creditNoteIds === []
+            ? collect()
+            : CreditNote::query()
+                ->with(['salesInvoice:id,customer_id', 'salesInvoice.customer:'.self::CUSTOMER_SUMMARY_SELECT])
+                ->where('tenant_id', $tenantId)
+                ->whereIn('id', $creditNoteIds)
+                ->get(['id', 'sales_invoice_id'])
+                ->keyBy('id');
+
+        /** @var Collection<string, SalesInvoice> $salesInvoices */
+        $salesInvoices = $invoiceIds === []
+            ? collect()
+            : SalesInvoice::query()
+                ->with(['customer:'.self::CUSTOMER_SUMMARY_SELECT])
+                ->where('tenant_id', $tenantId)
+                ->whereIn('id', $invoiceIds)
+                ->get(['id', 'customer_id'])
+                ->keyBy('id');
+
+        /** @var Collection<string, Customer> $customers */
+        $customers = $customerIds === []
+            ? collect()
+            : Customer::withTrashed()
+                ->where('tenant_id', $tenantId)
+                ->whereIn('id', $customerIds)
+                ->get(self::CUSTOMER_SUMMARY_COLUMNS)
+                ->keyBy('id');
+
+        /** @var Collection<string, ProjectMilestone> $projectMilestones */
+        $projectMilestones = $projectMilestoneIds === []
+            ? collect()
+            : ProjectMilestone::query()
+                ->with(['project:id,customer_id', 'project.customer:'.self::CUSTOMER_SUMMARY_SELECT])
+                ->where('tenant_id', $tenantId)
+                ->whereIn('id', $projectMilestoneIds)
+                ->get(['id', 'project_id'])
+                ->keyBy('id');
+
+        /** @var Collection<string, ProjectTimesheet> $projectTimesheets */
+        $projectTimesheets = $projectTimesheetIds === []
+            ? collect()
+            : ProjectTimesheet::query()
+                ->with(['project:id,customer_id', 'project.customer:'.self::CUSTOMER_SUMMARY_SELECT])
+                ->where('tenant_id', $tenantId)
+                ->whereIn('id', $projectTimesheetIds)
+                ->get(['id', 'project_id'])
+                ->keyBy('id');
+
+        /** @var Collection<string, string> $coaNames */
+        $coaNames = $journalCoaIds === []
+            ? collect()
+            : ChartOfAccount::query()
+                ->where('tenant_id', $tenantId)
+                ->whereIn('id', $journalCoaIds)
+                ->pluck('name', 'id');
+
+        return [
+            'suppliers' => $suppliers,
+            'purchase_orders' => $purchaseOrders,
+            'bills' => $bills,
+            'sales_orders' => $salesOrders,
+            'credit_notes' => $creditNotes,
+            'sales_invoices' => $salesInvoices,
+            'customers' => $customers,
+            'project_milestones' => $projectMilestones,
+            'project_timesheets' => $projectTimesheets,
+            'coa_names' => $coaNames,
+        ];
+    }
+
+    /**
+     * @param  Collection<int, ApprovalItem>  $items
+     * @param  list<string>  $types
+     * @return list<string>
+     */
+    private function pluckSubjectIds(Collection $items, array $types): array
+    {
+        return $items
+            ->filter(static fn (ApprovalItem $item): bool => in_array(strtoupper((string) $item->subject_type), $types, true)
+                && $item->subject_id !== null)
+            ->pluck('subject_id')
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @param  Collection<int, ApprovalItem>  $items
+     * @return list<string>
+     */
+    private function pluckManualJournalCoaIds(Collection $items): array
+    {
+        return $items
+            ->filter(static fn (ApprovalItem $item): bool => strtoupper((string) $item->subject_type) === 'MANUAL_JOURNAL')
+            ->flatMap(static fn (ApprovalItem $item): array => is_array($item->action_payload['lines'] ?? null)
+                ? array_column($item->action_payload['lines'], 'coa_id')
+                : [])
+            ->filter(static fn (mixed $id): bool => is_string($id) && $id !== '')
+            ->unique()
+            ->values()
+            ->all();
+    }
+}

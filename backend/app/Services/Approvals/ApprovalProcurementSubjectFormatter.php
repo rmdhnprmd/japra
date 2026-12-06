@@ -1,0 +1,193 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Approvals;
+
+use App\Models\ApprovalItem;
+use App\Models\PurchaseOrder;
+use App\Models\Supplier;
+use App\Models\SupplierBill;
+use App\Services\Accounting\ApSodRoutingService;
+
+/**
+ * Formats procurement and AP verification metadata for Approval Inbox items.
+ */
+final class ApprovalProcurementSubjectFormatter
+{
+    public function __construct(
+        private readonly ApSodRoutingService $apRouting,
+    ) {}
+
+    /**
+     * @return ?array<string, mixed>
+     */
+    public function formatSupplierBankChange(ApprovalItem $item, ?Supplier $supplier): ?array
+    {
+        $payload = is_array($item->action_payload) ? $item->action_payload : [];
+        if (! $supplier instanceof Supplier && $payload === []) {
+            return null;
+        }
+
+        $previous = is_array($payload['previous_bank'] ?? null)
+            ? $payload['previous_bank']
+            : ($supplier instanceof Supplier ? [
+                'bank_code' => $supplier->bank_code,
+                'bank_account_number' => $supplier->bank_account_number,
+                'bank_account_holder' => $supplier->bank_account_holder,
+            ] : null);
+
+        $proposed = is_array($payload['proposed_bank'] ?? null)
+            ? $payload['proposed_bank']
+            : ($supplier instanceof Supplier && is_array($supplier->pending_bank_payload)
+                ? $supplier->pending_bank_payload
+                : null);
+
+        $previousNormalized = $this->normalizeBankSnapshot($previous);
+        $proposedNormalized = $this->normalizeBankSnapshot($proposed);
+
+        return [
+            'kind' => 'SUPPLIER_BANK_CHANGE',
+            'supplier_code' => $supplier?->code ?? $item->subject_reference,
+            'supplier_name' => $supplier?->name,
+            'previous_bank' => $previousNormalized,
+            'proposed_bank' => $proposedNormalized,
+            'proposed_bank_missing' => $this->isEmptyBankSnapshot($proposedNormalized),
+        ];
+    }
+
+    /**
+     * @return ?array<string, mixed>
+     */
+    public function formatPurchaseOrder(?PurchaseOrder $po): ?array
+    {
+        if (! $po instanceof PurchaseOrder) {
+            return null;
+        }
+
+        return [
+            'kind' => 'PO',
+            'po_number' => $po->po_number,
+            'supplier_code' => $po->supplier?->code,
+            'supplier_name' => $po->supplier?->name,
+            'expected_delivery_date' => $po->expected_delivery_date?->toDateString(),
+            'notes' => $po->notes,
+            'lines' => $po->lines->map(static fn ($line): array => [
+                'sku' => $line->product?->sku,
+                'product_name' => $line->product?->name,
+                'uom_name' => $line->uom_name,
+                'ordered_qty' => (float) $line->ordered_qty,
+                'unit_price' => (float) $line->unit_price,
+                'tax_rate' => (float) $line->tax_rate,
+                'line_total' => (float) $line->line_total,
+            ])->values()->all(),
+        ];
+    }
+
+    /**
+     * @return ?array<string, mixed>
+     */
+    public function formatSupplierBill(string $tenantId, ApprovalItem $item, ?SupplierBill $bill): ?array
+    {
+        if (! $bill instanceof SupplierBill) {
+            return null;
+        }
+
+        $payload = is_array($item->action_payload) ? $item->action_payload : [];
+        $sodPath = isset($payload['sod_path'])
+            ? (string) $payload['sod_path']
+            : $this->apRouting->resolvePath($tenantId, $bill)['path_code'];
+
+        return [
+            'kind' => 'SUPPLIER_BILL',
+            'bill_number' => $bill->bill_number,
+            'supplier_code' => $bill->supplier?->code,
+            'supplier_name' => $bill->supplier?->name,
+            'po_number' => $bill->purchaseOrder?->po_number,
+            'vendor_invoice_no' => $bill->vendor_invoice_no,
+            'tax_invoice_no' => $bill->tax_invoice_no,
+            'due_date' => $bill->due_date?->toDateString(),
+            'notes' => $bill->notes,
+            'sod_path' => $sodPath,
+            'three_way_match' => $this->apRouting->evaluateThreeWayMatch($bill),
+            'lines' => $this->mapBillLines($bill),
+        ];
+    }
+
+    /**
+     * @return ?array<string, mixed>
+     */
+    public function formatApSettlement(ApprovalItem $item, ?SupplierBill $bill): ?array
+    {
+        if (! $bill instanceof SupplierBill) {
+            return null;
+        }
+
+        $payload = is_array($item->action_payload) ? $item->action_payload : [];
+        $requested = isset($payload['amount']) ? (float) $payload['amount'] : (float) $item->amount;
+        $billTotal = (float) $bill->total_amount;
+        $alreadyPaid = (float) $bill->paid_amount;
+
+        return [
+            'kind' => 'AP_SETTLEMENT',
+            'bill_number' => $bill->bill_number,
+            'supplier_code' => $bill->supplier?->code,
+            'supplier_name' => $bill->supplier?->name,
+            'po_number' => $bill->purchaseOrder?->po_number,
+            'vendor_invoice_no' => $bill->vendor_invoice_no,
+            'due_date' => $bill->due_date?->toDateString(),
+            'bill_status' => $bill->status,
+            'bill_total_amount' => $billTotal,
+            'already_paid_amount' => $alreadyPaid,
+            'requested_settlement_amount' => $requested,
+            'remaining_after_settlement' => max(0.0, round($billTotal - $alreadyPaid - $requested, 4)),
+            'notes' => $bill->notes,
+            'lines' => $this->mapBillLines($bill),
+        ];
+    }
+
+    /**
+     * @param  ?array{bank_code: ?string, bank_account_number: ?string, bank_account_holder: ?string}  $snapshot
+     */
+    private function isEmptyBankSnapshot(?array $snapshot): bool
+    {
+        if ($snapshot === null) {
+            return true;
+        }
+
+        return trim((string) ($snapshot['bank_code'] ?? '')) === ''
+            && trim((string) ($snapshot['bank_account_number'] ?? '')) === ''
+            && trim((string) ($snapshot['bank_account_holder'] ?? '')) === '';
+    }
+
+    /**
+     * @param  ?array<string, mixed>  $snapshot
+     * @return ?array{bank_code: ?string, bank_account_number: ?string, bank_account_holder: ?string}
+     */
+    private function normalizeBankSnapshot(?array $snapshot): ?array
+    {
+        if (! is_array($snapshot)) {
+            return null;
+        }
+
+        return [
+            'bank_code' => isset($snapshot['bank_code']) ? (string) $snapshot['bank_code'] : null,
+            'bank_account_number' => isset($snapshot['bank_account_number']) ? (string) $snapshot['bank_account_number'] : null,
+            'bank_account_holder' => isset($snapshot['bank_account_holder']) ? (string) $snapshot['bank_account_holder'] : null,
+        ];
+    }
+
+    /**
+     * @return list<array{description: string, qty: float, unit_price: float, tax_rate: float, line_total: float}>
+     */
+    private function mapBillLines(SupplierBill $bill): array
+    {
+        return $bill->lines->map(static fn ($line): array => [
+            'description' => $line->description,
+            'qty' => (float) $line->qty,
+            'unit_price' => (float) $line->unit_price,
+            'tax_rate' => (float) $line->tax_rate,
+            'line_total' => (float) $line->line_total,
+        ])->values()->all();
+    }
+}
