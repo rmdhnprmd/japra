@@ -12,6 +12,7 @@ use App\Models\JournalEntry;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Accounting\LedgerPostingService;
+use App\Services\Auth\TotpService;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -102,6 +103,12 @@ function bootstrapCashBankAuditWorkspace(mixed $test, string $prefix = 'cba'): a
             'subscription_tier' => 'BUSINESS',
         ]);
 
+    $totp = app(TotpService::class);
+    $taMfaSecret = $totp->generateSecret();
+    DB::connection('pgsql_super_admin')->table('users')
+        ->where('id', $taUserId)
+        ->update(['is_mfa_enabled' => true, 'mfa_secret' => $taMfaSecret]);
+
     $branchBRes = $test->withHeaders(['Host' => 'app.japra.com'])
         ->postJson('https://app.japra.com/api/workspace/branches', [
             'business_unit_id' => $unitId,
@@ -180,6 +187,7 @@ function bootstrapCashBankAuditWorkspace(mixed $test, string $prefix = 'cba'): a
     return [
         'tenant_id' => $tenantId,
         'ta_user_id' => $taUserId,
+        'ta_mfa_secret' => $taMfaSecret,
         'branch_a_id' => $branchAId,
         'branch_b_id' => $branchBId,
         'ta_email' => $taEmail,
@@ -194,16 +202,24 @@ function bootstrapCashBankAuditWorkspace(mixed $test, string $prefix = 'cba'): a
     ];
 }
 
-function loginAsCashBankUser(mixed $test, string $email): void
+function loginAsCashBankUser(mixed $test, string $email, ?string $mfaSecret = null): void
 {
     $test->withHeaders(['Host' => 'app.japra.com'])
         ->postJson('https://app.japra.com/api/auth/logout');
 
-    $test->withHeaders(['Host' => 'app.japra.com'])
+    $res = $test->withHeaders(['Host' => 'app.japra.com'])
         ->postJson('https://app.japra.com/api/auth/login/email', [
             'email' => $email,
             'password' => 'StrongPass#2026',
         ])->assertStatus(200);
+
+    if ($res->json('status') === 'mfa_required' && $mfaSecret !== null) {
+        $totp = app(TotpService::class);
+        $test->withHeaders(['Host' => 'app.japra.com'])
+            ->postJson('https://app.japra.com/api/auth/mfa/verify', [
+                'code' => $totp->generateCode($mfaSecret),
+            ])->assertStatus(200);
+    }
 }
 
 it('S-12: rejects cross-branch COA and non-ASSET COA when creating Cash/Bank accounts', function (): void {
@@ -269,6 +285,15 @@ it('S-09a: blocks stale concurrent reconciliation submissions and makes applyApp
             'opening_balance' => 1000000,
         ])->assertStatus(201);
     $accountId = (string) $accRes->json('data.id');
+    $obApprovalId = (string) $accRes->json('opening_balance_approval_item_id');
+
+    loginAsCashBankUser($this, $ctx['ta_email'], $ctx['ta_mfa_secret']);
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson("https://app.japra.com/api/approvals/{$obApprovalId}/approve", [
+            'version' => 1,
+            'decision_notes' => 'Approve opening balance for concurrency test',
+        ])->assertStatus(200);
+    loginAsCashBankUser($this, $ctx['acc_email']);
 
     $recRes = $this->withHeaders(['Host' => 'app.japra.com'])
         ->postJson('https://app.japra.com/api/finance/cash-bank/reconciliations', [
@@ -353,6 +378,15 @@ it('S-09b: resets rejected or changes-requested reconciliation to IN_PROGRESS so
             'opening_balance' => 500000,
         ])->assertStatus(201);
     $accountId = (string) $accRes->json('data.id');
+    $obApprovalId = (string) $accRes->json('opening_balance_approval_item_id');
+
+    loginAsCashBankUser($this, $ctx['ta_email'], $ctx['ta_mfa_secret']);
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson("https://app.japra.com/api/approvals/{$obApprovalId}/approve", [
+            'version' => 1,
+            'decision_notes' => 'Approve opening balance for recovery test',
+        ])->assertStatus(200);
+    loginAsCashBankUser($this, $ctx['acc_email']);
 
     $recRes = $this->withHeaders(['Host' => 'app.japra.com'])
         ->postJson('https://app.japra.com/api/finance/cash-bank/reconciliations', [
@@ -425,6 +459,15 @@ it('S-09c: validates matched_journal_entry_id belongs to the active tenant and b
             'opening_balance' => 100000,
         ])->assertStatus(201);
     $accountId = (string) $accRes->json('data.id');
+    $obApprovalId = (string) $accRes->json('opening_balance_approval_item_id');
+
+    loginAsCashBankUser($this, $ctx['ta_email'], $ctx['ta_mfa_secret']);
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson("https://app.japra.com/api/approvals/{$obApprovalId}/approve", [
+            'version' => 1,
+            'decision_notes' => 'Approve opening balance for match scope test',
+        ])->assertStatus(200);
+    loginAsCashBankUser($this, $ctx['acc_email']);
 
     // Post one journal in Branch A and one journal in Branch B
     DB::statement("SELECT set_config('app.current_tenant_id', ?, false)", [$ctx['tenant_id']]);
@@ -511,4 +554,197 @@ it('S-09c: validates matched_journal_entry_id belongs to the active tenant and b
         ->assertStatus(200)
         ->assertJsonPath('data.status', 'RECONCILED')
         ->assertJsonPath('data.lines.0.matched_journal_entry_id', $journalBranchA->id);
+});
+
+it('S-04: routes non-zero Cash/Bank opening_balance through Tier-2 OPENING_BALANCE approval instead of direct GL posting', function (): void {
+    $ctx = bootstrapCashBankAuditWorkspace($this, 's04cb');
+    loginAsCashBankUser($this, $ctx['acc_email']);
+
+    $res = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/finance/cash-bank/accounts', [
+            'branch_id' => $ctx['branch_a_id'],
+            'name' => 'BCA SoD Opening Balance',
+            'account_type' => 'BANK',
+            'coa_id' => $ctx['coa_1102_id'],
+            'opening_balance' => 2500000,
+        ]);
+
+    $res->assertStatus(201)
+        ->assertJsonPath('data.balance', '0.0000');
+
+    $accountId = (string) $res->json('data.id');
+    $approvalItemId = (string) $res->json('opening_balance_approval_item_id');
+    expect($approvalItemId)->not->toBeEmpty();
+
+    DB::statement("SELECT set_config('app.current_tenant_id', ?, false)", [$ctx['tenant_id']]);
+    expect(
+        JournalEntry::query()
+            ->where('tenant_id', $ctx['tenant_id'])
+            ->where('source_type', 'OPENING_BALANCE')
+            ->count()
+    )->toBe(0);
+
+    $item = ApprovalItem::query()->findOrFail($approvalItemId);
+    expect($item->subject_type)->toBe('OPENING_BALANCE')
+        ->and($item->tier_level)->toBe(2)
+        ->and($item->status)->toBe('ESCALATED');
+
+    // Only after TA approves Tier-2 OPENING_BALANCE does balance credit & GL post
+    loginAsCashBankUser($this, $ctx['ta_email'], $ctx['ta_mfa_secret']);
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson("https://app.japra.com/api/approvals/{$approvalItemId}/approve", [
+            'version' => 1,
+            'decision_notes' => 'Verified bank statement opening balance',
+        ])->assertStatus(200);
+
+    DB::statement("SELECT set_config('app.current_tenant_id', ?, false)", [$ctx['tenant_id']]);
+    $accountAfter = CashBankAccount::query()->findOrFail($accountId);
+    expect((float) $accountAfter->balance)->toBe(2500000.0);
+    expect(
+        JournalEntry::query()
+            ->where('tenant_id', $ctx['tenant_id'])
+            ->where('source_type', 'OPENING_BALANCE')
+            ->where('source_id', $approvalItemId)
+            ->count()
+    )->toBe(1);
+});
+
+it('L-06: enforces single active reconciliation, OTHER_INCOME (4201) credit on positive diff, statement_date period lock, non-negative balance, and active account guard', function (): void {
+    $ctx = bootstrapCashBankAuditWorkspace($this, 'l06cb');
+    loginAsCashBankUser($this, $ctx['acc_email']);
+
+    $accRes = $this->withHeaders(['Host' => 'app.japra.com', 'Idempotency-Key' => Uuid::v7()->toRfc4122()])
+        ->postJson('https://app.japra.com/api/finance/cash-bank/accounts', [
+            'branch_id' => $ctx['branch_a_id'],
+            'name' => 'BCA L-06 Test',
+            'account_type' => 'BANK',
+            'coa_id' => $ctx['coa_1102_id'],
+            'opening_balance' => 1000000,
+        ])->assertStatus(201);
+    $accountId = (string) $accRes->json('data.id');
+    $obApprovalId = (string) $accRes->json('opening_balance_approval_item_id');
+
+    loginAsCashBankUser($this, $ctx['ta_email'], $ctx['ta_mfa_secret']);
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson("https://app.japra.com/api/approvals/{$obApprovalId}/approve", [
+            'version' => 1,
+            'decision_notes' => 'Approve opening balance for L-06',
+        ])->assertStatus(200);
+    loginAsCashBankUser($this, $ctx['acc_email']);
+
+    // 1. Create active reconciliation with positive diff (+50,000 bank interest)
+    $rec1 = $this->withHeaders(['Host' => 'app.japra.com', 'Idempotency-Key' => Uuid::v7()->toRfc4122()])
+        ->postJson('https://app.japra.com/api/finance/cash-bank/reconciliations', [
+            'branch_id' => $ctx['branch_a_id'],
+            'cash_bank_account_id' => $accountId,
+            'statement_date' => now()->toDateString(),
+            'statement_ending_balance' => 1050000,
+            'lines' => [[
+                'line_date' => now()->toDateString(),
+                'description' => 'Bunga Bank Bulanan',
+                'amount' => 50000,
+                'direction' => 'CREDIT',
+            ]],
+        ])->assertStatus(201);
+    $rec1Id = (string) $rec1->json('data.id');
+
+    // 2. Second concurrent reconciliation on same account -> 409 ACTIVE_RECONCILIATION_EXISTS
+    $this->withHeaders(['Host' => 'app.japra.com', 'Idempotency-Key' => Uuid::v7()->toRfc4122()])
+        ->postJson('https://app.japra.com/api/finance/cash-bank/reconciliations', [
+            'branch_id' => $ctx['branch_a_id'],
+            'cash_bank_account_id' => $accountId,
+            'statement_date' => now()->toDateString(),
+            'statement_ending_balance' => 1050000,
+            'lines' => [[
+                'line_date' => now()->toDateString(),
+                'description' => 'Duplicate Rec Attempt',
+                'amount' => 50000,
+                'direction' => 'CREDIT',
+            ]],
+        ])->assertStatus(409)
+        ->assertJsonPath('error', 'ACTIVE_RECONCILIATION_EXISTS');
+
+    // 3. Submit adjustment & approve -> positive diff MUST credit 4201 OTHER_INCOME (not 6101)
+    $match1 = $this->withHeaders(['Host' => 'app.japra.com', 'Idempotency-Key' => Uuid::v7()->toRfc4122()])
+        ->postJson("https://app.japra.com/api/finance/cash-bank/reconciliations/{$rec1Id}/match", [
+            'create_adjustment_for_diff' => true,
+            'adjustment_notes' => 'Interest income adjustment',
+        ])->assertStatus(200);
+    $adjApprovalId = (string) $match1->json('approval_item_id');
+
+    loginAsCashBankUser($this, $ctx['ta_email'], $ctx['ta_mfa_secret']);
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson("https://app.japra.com/api/approvals/{$adjApprovalId}/approve", [
+            'version' => 1,
+            'decision_notes' => 'Approve interest income adjustment',
+        ])->assertStatus(200);
+
+    DB::statement("SELECT set_config('app.current_tenant_id', ?, false)", [$ctx['tenant_id']]);
+    $recJournal = JournalEntry::query()
+        ->with('lines.account')
+        ->where('tenant_id', $ctx['tenant_id'])
+        ->where('source_type', 'BANK_RECONCILIATION')
+        ->where('source_id', $rec1Id)
+        ->firstOrFail();
+
+    $otherIncomeLine = $recJournal->lines->first(fn ($line): bool => $line->account?->code === '4201');
+    expect($otherIncomeLine)->not->toBeNull()
+        ->and((float) $otherIncomeLine->credit)->toBe(50000.0);
+
+    // 4. Negative adjustment that would overdraw account balance is blocked on approval (non-negative balance guard)
+    loginAsCashBankUser($this, $ctx['acc_email']);
+    $rec2 = $this->withHeaders(['Host' => 'app.japra.com', 'Idempotency-Key' => Uuid::v7()->toRfc4122()])
+        ->postJson('https://app.japra.com/api/finance/cash-bank/reconciliations', [
+            'branch_id' => $ctx['branch_a_id'],
+            'cash_bank_account_id' => $accountId,
+            'statement_date' => now()->toDateString(),
+            'statement_ending_balance' => 100000,
+            'lines' => [[
+                'line_date' => now()->toDateString(),
+                'description' => 'Large bank debit',
+                'amount' => 950000,
+                'direction' => 'DEBIT',
+            ]],
+        ])->assertStatus(201);
+    $rec2Id = (string) $rec2->json('data.id');
+
+    $match2 = $this->withHeaders(['Host' => 'app.japra.com', 'Idempotency-Key' => Uuid::v7()->toRfc4122()])
+        ->postJson("https://app.japra.com/api/finance/cash-bank/reconciliations/{$rec2Id}/match", [
+            'create_adjustment_for_diff' => true,
+            'adjustment_notes' => 'Large fee adjustment',
+        ])->assertStatus(200);
+    $adj2ApprovalId = (string) $match2->json('approval_item_id');
+
+    // Simulate balance dropping below 950,000 before TA approves adjustment
+    DB::connection('pgsql_super_admin')->table('cash_bank_accounts')
+        ->where('id', $accountId)
+        ->update(['balance' => '200000.0000']);
+
+    loginAsCashBankUser($this, $ctx['ta_email'], $ctx['ta_mfa_secret']);
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson("https://app.japra.com/api/approvals/{$adj2ApprovalId}/approve", [
+            'version' => 1,
+            'decision_notes' => 'Attempt overdrawing adjustment',
+        ])->assertStatus(422);
+
+    // 5. Inactive CashBankAccount cannot start a new reconciliation
+    DB::connection('pgsql_super_admin')->table('cash_bank_accounts')
+        ->where('id', $accountId)
+        ->update(['is_active' => false]);
+
+    loginAsCashBankUser($this, $ctx['acc_email']);
+    $this->withHeaders(['Host' => 'app.japra.com', 'Idempotency-Key' => Uuid::v7()->toRfc4122()])
+        ->postJson('https://app.japra.com/api/finance/cash-bank/reconciliations', [
+            'branch_id' => $ctx['branch_a_id'],
+            'cash_bank_account_id' => $accountId,
+            'statement_date' => now()->toDateString(),
+            'statement_ending_balance' => 200000,
+            'lines' => [[
+                'line_date' => now()->toDateString(),
+                'description' => 'Inactive account test',
+                'amount' => 1000,
+                'direction' => 'DEBIT',
+            ]],
+        ])->assertStatus(422)
+        ->assertJsonPath('error', 'CASH_BANK_ACCOUNT_INACTIVE');
 });

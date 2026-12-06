@@ -1,4 +1,8 @@
-import type { ApBillDto, CashBankAccountDto } from "@japra/api-contract";
+import type {
+  ApBillDetailDto,
+  ApBillDto,
+  CashBankAccountDto,
+} from "@japra/api-contract";
 import { apiRequest, type ApiResponse } from "@/lib/apiClient";
 import { buildQueryString, postJson } from "../helpers";
 
@@ -12,6 +16,20 @@ export function fetchApBills(
     data: ApBillDto[];
     cash_bank_accounts: CashBankAccountDto[];
   }>(`/api/finance/ap${qs}`, { method: "GET" });
+}
+
+export function fetchApBillDetail(
+  billId: string,
+): Promise<
+  ApiResponse<{
+    data: ApBillDetailDto;
+    cash_bank_accounts: CashBankAccountDto[];
+  }>
+> {
+  return apiRequest<{
+    data: ApBillDetailDto;
+    cash_bank_accounts: CashBankAccountDto[];
+  }>(`/api/finance/ap/${billId}`, { method: "GET" });
 }
 
 export function verifyBillThreeWay(

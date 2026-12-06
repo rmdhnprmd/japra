@@ -1,54 +1,70 @@
 "use client";
 
 import type { JournalEntryDto } from "@japra/api-contract";
-import { useState } from "react";
 import { JournalEntryCard } from "@/components/erp/finance/journals/JournalEntryCard";
+import { JournalReverseModal } from "@/components/erp/finance/journals/JournalReverseModal";
+import { useOverlayTarget } from "@/components/erp/shared/overlays/ErpOverlay";
 import { ErpStatusBox } from "@/components/erp/shared/ui/ErpStatusBox";
 
 interface JournalEntriesListProps {
   entries: JournalEntryDto[];
   canCreateJournal: boolean;
   submitting: boolean;
-  onReverse: (journalId: string, reason: string) => Promise<boolean>;
+  reverseError?: string | null;
+  onClearReverseError?: () => void;
+  onReverse: (journalId: string, reason: string, postingDate?: string) => Promise<boolean>;
 }
 
 export function JournalEntriesList({
   entries,
   canCreateJournal,
   submitting,
+  reverseError = null,
+  onClearReverseError,
   onReverse,
 }: JournalEntriesListProps) {
-  const [reversingId, setReversingId] = useState<string | null>(null);
-  const [reverseReason, setReverseReason] = useState("");
+  const reverseTarget = useOverlayTarget<JournalEntryDto>();
+
+  function handleOpenReverse(entry: JournalEntryDto) {
+    onClearReverseError?.();
+    reverseTarget.openWith(entry);
+  }
+
+  function handleCloseReverse() {
+    onClearReverseError?.();
+    reverseTarget.close();
+  }
 
   if (entries.length === 0) {
     return <ErpStatusBox message="No posted journal entries found." />;
   }
 
-  async function handleConfirmReverse(journalId: string) {
-    if (reverseReason.trim().length < 5) return;
-    const ok = await onReverse(journalId, reverseReason.trim());
-    if (ok) {
-      setReversingId(null);
-      setReverseReason("");
-    }
-  }
-
   return (
-    <div className="space-y-3">
-      {entries.map((je) => (
-        <JournalEntryCard
-          key={je.id}
-          entry={je}
-          canCreateJournal={canCreateJournal}
-          submitting={submitting}
-          isReversing={reversingId === je.id}
-          reverseReason={reverseReason}
-          onToggleReverse={() => setReversingId(reversingId === je.id ? null : je.id)}
-          onReverseReasonChange={setReverseReason}
-          onConfirmReverse={handleConfirmReverse}
-        />
-      ))}
-    </div>
+    <>
+      <div className="space-y-3">
+        {entries.map((je) => (
+          <JournalEntryCard
+            key={je.id}
+            entry={je}
+            canCreateJournal={canCreateJournal}
+            submitting={submitting}
+            onOpenReverseModal={handleOpenReverse}
+          />
+        ))}
+      </div>
+
+      <JournalReverseModal
+        entry={reverseTarget.target}
+        submitting={submitting}
+        errorMessage={reverseError}
+        onClose={handleCloseReverse}
+        onConfirm={async (journalId, reason, postingDate) => {
+          const ok = await onReverse(journalId, reason, postingDate);
+          if (ok) {
+            reverseTarget.close();
+          }
+        }}
+      />
+    </>
   );
 }

@@ -36,7 +36,7 @@ function seedMultiCurrencyTenant(string $suffix, string $tier = 'BUSINESS', stri
         'id' => $tenantId,
         'legal_name' => "PT MultiCurrency {$suffix}",
         'display_name' => "MultiCurrency {$suffix}",
-        'slug' => 'mc-' . strtolower($suffix) . '-' . substr($tenantId, 0, 8),
+        'slug' => 'mc-'.strtolower($suffix).'-'.substr($tenantId, 0, 8),
         'entity_type' => 'PT',
         'sod_profile' => 'STRICT',
         'subscription_tier' => $tier,
@@ -55,7 +55,7 @@ function seedMultiCurrencyTenant(string $suffix, string $tier = 'BUSINESS', stri
             'id' => $branchAId,
             'tenant_id' => $tenantId,
             'business_unit_id' => $unitId,
-            'code' => 'JKT' . strtoupper(substr($suffix, 0, 3)),
+            'code' => 'JKT'.strtoupper(substr($suffix, 0, 3)),
             'name' => 'Jakarta HQ',
             'status' => 'ACTIVE',
         ],
@@ -63,7 +63,7 @@ function seedMultiCurrencyTenant(string $suffix, string $tier = 'BUSINESS', stri
             'id' => $branchBId,
             'tenant_id' => $tenantId,
             'business_unit_id' => $unitId,
-            'code' => 'SBY' . strtoupper(substr($suffix, 0, 3)),
+            'code' => 'SBY'.strtoupper(substr($suffix, 0, 3)),
             'name' => 'Surabaya Branch',
             'status' => 'ACTIVE',
         ],
@@ -74,7 +74,7 @@ function seedMultiCurrencyTenant(string $suffix, string $tier = 'BUSINESS', stri
         'tenant_id' => $tenantId,
         'branch_id' => $branchAId,
         'full_name' => "Finance Admin {$suffix}",
-        'email' => 'mc-' . strtolower($suffix) . '-' . substr($tenantId, 0, 6) . '@japra.test',
+        'email' => 'mc-'.strtolower($suffix).'-'.substr($tenantId, 0, 6).'@japra.test',
         'password_hash' => Hash::make('AdminPass#2026!'),
         'status' => 'ACTIVE',
     ]);
@@ -97,12 +97,90 @@ function seedMultiCurrencyTenant(string $suffix, string $tier = 'BUSINESS', stri
     $user = User::on('pgsql_super_admin')->findOrFail($userId);
     $token = $user->createToken('mc-test')->plainTextToken;
 
+    $accRoleId = Uuid::v7()->toRfc4122();
+    $accUserId = Uuid::v7()->toRfc4122();
+    $bmRoleId = Uuid::v7()->toRfc4122();
+    $bmBUserId = Uuid::v7()->toRfc4122();
+    $cashierRoleId = Uuid::v7()->toRfc4122();
+    $cashierUserId = Uuid::v7()->toRfc4122();
+
+    $conn->table('roles')->insert([
+        [
+            'id' => $accRoleId,
+            'tenant_id' => $tenantId,
+            'code' => 'ACCOUNTANT',
+            'name' => 'Accountant',
+            'is_built_in' => true,
+            'base_built_in_code' => 'ACCOUNTANT',
+        ],
+        [
+            'id' => $bmRoleId,
+            'tenant_id' => $tenantId,
+            'code' => 'BRANCH_MANAGER',
+            'name' => 'Branch Manager',
+            'is_built_in' => true,
+            'base_built_in_code' => 'BRANCH_MANAGER',
+        ],
+        [
+            'id' => $cashierRoleId,
+            'tenant_id' => $tenantId,
+            'code' => 'CASHIER',
+            'name' => 'Cashier',
+            'is_built_in' => true,
+            'base_built_in_code' => 'CASHIER',
+        ],
+    ]);
+
+    $conn->table('users')->insert([
+        [
+            'id' => $accUserId,
+            'tenant_id' => $tenantId,
+            'branch_id' => $branchAId,
+            'full_name' => "Accountant {$suffix}",
+            'email' => 'mc-acc-'.strtolower($suffix).'-'.substr($tenantId, 0, 6).'@japra.test',
+            'password_hash' => Hash::make('AdminPass#2026!'),
+            'status' => 'ACTIVE',
+        ],
+        [
+            'id' => $bmBUserId,
+            'tenant_id' => $tenantId,
+            'branch_id' => $branchBId,
+            'full_name' => "BM Branch B {$suffix}",
+            'email' => 'mc-bmb-'.strtolower($suffix).'-'.substr($tenantId, 0, 6).'@japra.test',
+            'password_hash' => Hash::make('AdminPass#2026!'),
+            'status' => 'ACTIVE',
+        ],
+        [
+            'id' => $cashierUserId,
+            'tenant_id' => $tenantId,
+            'branch_id' => $branchAId,
+            'full_name' => "Cashier {$suffix}",
+            'email' => 'mc-cash-'.strtolower($suffix).'-'.substr($tenantId, 0, 6).'@japra.test',
+            'password_hash' => Hash::make('AdminPass#2026!'),
+            'status' => 'ACTIVE',
+        ],
+    ]);
+
+    $conn->table('role_user')->insert([
+        ['tenant_id' => $tenantId, 'role_id' => $accRoleId, 'user_id' => $accUserId],
+        ['tenant_id' => $tenantId, 'role_id' => $bmRoleId, 'user_id' => $bmBUserId],
+        ['tenant_id' => $tenantId, 'role_id' => $cashierRoleId, 'user_id' => $cashierUserId],
+    ]);
+
+    $accToken = User::on('pgsql_super_admin')->findOrFail($accUserId)->createToken('mc-acc')->plainTextToken;
+    $bmBToken = User::on('pgsql_super_admin')->findOrFail($bmBUserId)->createToken('mc-bmb')->plainTextToken;
+    $cashierToken = User::on('pgsql_super_admin')->findOrFail($cashierUserId)->createToken('mc-cash')->plainTextToken;
+
     return [
         'tenant_id' => $tenantId,
         'branch_a_id' => $branchAId,
         'branch_b_id' => $branchBId,
         'user_id' => $userId,
+        'acc_user_id' => $accUserId,
         'token' => $token,
+        'acc_token' => $accToken,
+        'bm_b_token' => $bmBToken,
+        'cashier_token' => $cashierToken,
     ];
 }
 
@@ -133,8 +211,8 @@ it('enforces MULTI_CURRENCY entitlement gating on BASIC active tenants until ena
 it('manages currencies, exchange rates, realized FX settlement journals, and unrealized FX revaluation journals', function (): void {
     $ctx = seedMultiCurrencyTenant('fxflow', 'BUSINESS', 'ACTIVE');
 
-    // 1. Add USD currency & dated exchange rates
-    $this->withToken($ctx['token'])
+    // 1. Add USD currency & dated exchange rates (as operational Accountant)
+    $this->withToken($ctx['acc_token'])
         ->withHeader('Idempotency-Key', Uuid::v7()->toRfc4122())
         ->postJson('/api/finance/multi-currency/currencies', [
             'currency_code' => 'USD',
@@ -145,7 +223,7 @@ it('manages currencies, exchange rates, realized FX settlement journals, and unr
         ->assertCreated()
         ->assertJsonPath('currency_code', 'USD');
 
-    $this->withToken($ctx['token'])
+    $this->withToken($ctx['acc_token'])
         ->withHeader('Idempotency-Key', Uuid::v7()->toRfc4122())
         ->postJson('/api/finance/multi-currency/exchange-rates', [
             'from_currency' => 'USD',
@@ -158,7 +236,7 @@ it('manages currencies, exchange rates, realized FX settlement journals, and unr
         ->assertJsonPath('rate', 15500);
 
     // 2. Book AR USD 1,000 @ 15,500 (auto-lookup rate) -> IDR 15,500,000
-    $arTx = $this->withToken($ctx['token'])
+    $arTx = $this->withToken($ctx['acc_token'])
         ->withHeader('Idempotency-Key', Uuid::v7()->toRfc4122())
         ->postJson('/api/finance/multi-currency/fx-transactions', [
             'branch_id' => $ctx['branch_a_id'],
@@ -175,7 +253,7 @@ it('manages currencies, exchange rates, realized FX settlement journals, and unr
         ->json();
 
     // 3. Settle AR @ 16,000 -> IDR 16,000,000 -> Realized FX Gain = +500,000
-    $settled = $this->withToken($ctx['token'])
+    $settled = $this->withToken($ctx['acc_token'])
         ->withHeader('Idempotency-Key', Uuid::v7()->toRfc4122())
         ->postJson("/api/finance/multi-currency/fx-transactions/{$arTx['id']}/settle", [
             'settlement_rate' => 16000,
@@ -202,7 +280,7 @@ it('manages currencies, exchange rates, realized FX settlement journals, and unr
     expect(round((float) $lines->sum('debit'), 2))->toBe(round((float) $lines->sum('credit'), 2));
 
     // 4. Book open AP USD 500 @ 15,500 (7,750,000) and run period-end revaluation @ 16,100 (8,050,000) -> Unrealized FX Loss = -300,000
-    $this->withToken($ctx['token'])
+    $this->withToken($ctx['acc_token'])
         ->withHeader('Idempotency-Key', Uuid::v7()->toRfc4122())
         ->postJson('/api/finance/multi-currency/fx-transactions', [
             'branch_id' => $ctx['branch_a_id'],
@@ -217,7 +295,7 @@ it('manages currencies, exchange rates, realized FX settlement journals, and unr
         ])
         ->assertCreated();
 
-    $reval = $this->withToken($ctx['token'])
+    $reval = $this->withToken($ctx['acc_token'])
         ->withHeader('Idempotency-Key', Uuid::v7()->toRfc4122())
         ->postJson('/api/finance/multi-currency/revaluations/run', [
             'branch_id' => $ctx['branch_a_id'],
@@ -247,8 +325,8 @@ it('manages currencies, exchange rates, realized FX settlement journals, and unr
 it('produces inter-branch consolidation with 1190/2190 elimination and USD presentation translation', function (): void {
     $ctx = seedMultiCurrencyTenant('consol', 'ENTERPRISE', 'ACTIVE');
 
-    // Seed USD rate = 16,000 IDR
-    $this->withToken($ctx['token'])
+    // Seed USD rate = 16,000 IDR (as operational Accountant)
+    $this->withToken($ctx['acc_token'])
         ->withHeader('Idempotency-Key', Uuid::v7()->toRfc4122())
         ->postJson('/api/finance/multi-currency/exchange-rates', [
             'from_currency' => 'USD',
@@ -303,7 +381,7 @@ it('enforces strict FORCE RLS tenant isolation on multi-currency tables', functi
     $tenantA = seedMultiCurrencyTenant('rlsA', 'BUSINESS', 'ACTIVE');
     $tenantB = seedMultiCurrencyTenant('rlsB', 'BUSINESS', 'ACTIVE');
 
-    $this->withToken($tenantA['token'])
+    $this->withToken($tenantA['acc_token'])
         ->withHeader('Idempotency-Key', Uuid::v7()->toRfc4122())
         ->postJson('/api/finance/multi-currency/currencies', [
             'currency_code' => 'SGD',
@@ -312,7 +390,7 @@ it('enforces strict FORCE RLS tenant isolation on multi-currency tables', functi
         ])
         ->assertCreated();
 
-    $this->withToken($tenantA['token'])
+    $this->withToken($tenantA['acc_token'])
         ->withHeader('Idempotency-Key', Uuid::v7()->toRfc4122())
         ->postJson('/api/finance/multi-currency/exchange-rates', [
             'from_currency' => 'SGD',
@@ -328,4 +406,211 @@ it('enforces strict FORCE RLS tenant isolation on multi-currency tables', functi
         ->json('data');
 
     expect($bRates)->toBeEmpty();
+});
+
+it('enforces RBAC, TA View-Only SoD, and branch isolation across multi-currency and FX endpoints (S-03)', function (): void {
+    $tenantA = seedMultiCurrencyTenant('rbacA', 'ENTERPRISE', 'ACTIVE');
+    $tenantB = seedMultiCurrencyTenant('rbacB', 'ENTERPRISE', 'ACTIVE');
+
+    // 1. STRICT TENANT_ADMIN is View-Only on all 5 operational POST mutations
+    $this->withToken($tenantA['token'])
+        ->postJson('/api/finance/multi-currency/currencies', [
+            'currency_code' => 'EUR',
+            'name' => 'Euro',
+            'symbol' => '€',
+        ])
+        ->assertStatus(403);
+
+    $this->withToken($tenantA['token'])
+        ->postJson('/api/finance/multi-currency/exchange-rates', [
+            'from_currency' => 'EUR',
+            'to_currency' => 'IDR',
+            'rate' => 17000,
+            'effective_date' => '2026-12-02',
+        ])
+        ->assertStatus(403);
+
+    $this->withToken($tenantA['token'])
+        ->postJson('/api/finance/multi-currency/fx-transactions', [
+            'branch_id' => $tenantA['branch_a_id'],
+            'direction' => 'AR',
+            'reference_code' => 'TA-BLOCK-001',
+            'currency_code' => 'USD',
+            'foreign_amount' => 100,
+            'booking_rate' => 16000,
+        ])
+        ->assertStatus(403);
+
+    // 2. Branch-scoped roles (BM-B & Accountant) are blocked from tenant-wide Consolidation
+    $this->withToken($tenantA['bm_b_token'])
+        ->getJson('/api/finance/multi-currency/consolidation?currency=IDR')
+        ->assertStatus(403)
+        ->assertJsonPath('error', 'CONSOLIDATION_TENANT_SCOPE_REQUIRED');
+
+    $this->withToken($tenantA['acc_token'])
+        ->getJson('/api/finance/multi-currency/consolidation?currency=IDR')
+        ->assertStatus(403)
+        ->assertJsonPath('error', 'CONSOLIDATION_TENANT_SCOPE_REQUIRED');
+
+    // 3. Non-finance role (CASHIER) is blocked on reads and mutations
+    $this->withToken($tenantA['cashier_token'])
+        ->getJson('/api/finance/multi-currency/overview')
+        ->assertStatus(403)
+        ->assertJsonPath('error', 'INSUFFICIENT_PERMISSION');
+
+    $this->withToken($tenantA['cashier_token'])
+        ->getJson('/api/finance/multi-currency/fx-transactions')
+        ->assertStatus(403);
+
+    // 4. Branch isolation: BM-B cannot read Branch A FX transactions; Accountant A cannot create in Branch B or foreign tenant
+    $this->withToken($tenantA['bm_b_token'])
+        ->getJson('/api/finance/multi-currency/fx-transactions?branch_id='.$tenantA['branch_a_id'])
+        ->assertStatus(403);
+
+    $this->withToken($tenantA['acc_token'])
+        ->postJson('/api/finance/multi-currency/fx-transactions', [
+            'branch_id' => $tenantA['branch_b_id'],
+            'direction' => 'AR',
+            'reference_code' => 'CROSS-BR-001',
+            'currency_code' => 'USD',
+            'foreign_amount' => 100,
+            'booking_rate' => 16000,
+        ])
+        ->assertStatus(403);
+
+    $this->withToken($tenantA['acc_token'])
+        ->postJson('/api/finance/multi-currency/fx-transactions', [
+            'branch_id' => $tenantB['branch_a_id'],
+            'direction' => 'AR',
+            'reference_code' => 'CROSS-TEN-001',
+            'currency_code' => 'USD',
+            'foreign_amount' => 100,
+            'booking_rate' => 16000,
+        ])
+        ->assertStatus(422);
+});
+
+it('blocks duplicate unrealized FX revaluation runs for the same branch/currency/date and returns structured block on locked periods (L-02)', function (): void {
+    $ctx = seedMultiCurrencyTenant('l02fx', 'BUSINESS', 'ACTIVE');
+
+    // Seed open AP USD 500 @ 15,500 on 2026-12-01
+    $apTx = $this->withToken($ctx['acc_token'])
+        ->withHeader('Idempotency-Key', Uuid::v7()->toRfc4122())
+        ->postJson('/api/finance/multi-currency/fx-transactions', [
+            'branch_id' => $ctx['branch_a_id'],
+            'direction' => 'AP',
+            'reference_type' => 'SUPPLIER_BILL',
+            'reference_code' => 'BILL-USD-L02',
+            'counterparty_name' => 'Global Supplier L02',
+            'currency_code' => 'USD',
+            'foreign_amount' => 500,
+            'booking_rate' => 15500,
+            'booking_date' => '2026-12-01',
+        ])
+        ->assertCreated()
+        ->json();
+
+    // 1. First revaluation on 2026-12-02 succeeds (201)
+    $firstRun = $this->withToken($ctx['acc_token'])
+        ->withHeader('Idempotency-Key', Uuid::v7()->toRfc4122())
+        ->postJson('/api/finance/multi-currency/revaluations/run', [
+            'branch_id' => $ctx['branch_a_id'],
+            'currency_code' => 'USD',
+            'as_of_date' => '2026-12-02',
+            'closing_rate' => 16100,
+        ])
+        ->assertCreated()
+        ->json();
+
+    // 2. Re-running with a NEW Idempotency-Key for the same (branch, currency, as_of_date) returns 409 without double-posting GL
+    $this->withToken($ctx['acc_token'])
+        ->withHeader('Idempotency-Key', Uuid::v7()->toRfc4122())
+        ->postJson('/api/finance/multi-currency/revaluations/run', [
+            'branch_id' => $ctx['branch_a_id'],
+            'currency_code' => 'USD',
+            'as_of_date' => '2026-12-02',
+            'closing_rate' => 16200,
+        ])
+        ->assertStatus(409)
+        ->assertJsonPath('error', 'FX_REVALUATION_ALREADY_RUN')
+        ->assertJsonPath('existing_run_id', $firstRun['id']);
+
+    $revalRunCount = DB::connection('pgsql_super_admin')
+        ->table('fx_revaluation_runs')
+        ->where('tenant_id', $ctx['tenant_id'])
+        ->where('branch_id', $ctx['branch_a_id'])
+        ->where('currency_code', 'USD')
+        ->where('as_of_date', '2026-12-02')
+        ->count();
+    expect($revalRunCount)->toBe(1);
+
+    $revalJournalCount = DB::connection('pgsql_super_admin')
+        ->table('journal_entries')
+        ->where('tenant_id', $ctx['tenant_id'])
+        ->where('source_type', 'FX_REVALUATION')
+        ->count();
+    expect($revalJournalCount)->toBe(1);
+
+    // 3. Lock period 2026-11 and verify both settleTransaction() and runRevaluation() catch DomainBlockException
+    //    returning structured PERIOD_LOCKED block payload (403) instead of uncaught 500
+    DB::connection('pgsql_super_admin')->table('accounting_periods')->insert([
+        'id' => Uuid::v7()->toRfc4122(),
+        'tenant_id' => $ctx['tenant_id'],
+        'branch_id' => $ctx['branch_a_id'],
+        'period_year_month' => '2026-11',
+        'status' => 'LOCKED',
+        'locked_by' => $ctx['user_id'],
+        'locked_at' => now(),
+    ]);
+
+    $this->withToken($ctx['acc_token'])
+        ->withHeader('Idempotency-Key', Uuid::v7()->toRfc4122())
+        ->postJson("/api/finance/multi-currency/fx-transactions/{$apTx['id']}/settle", [
+            'settlement_rate' => 16000,
+            'settlement_date' => '2026-11-30',
+        ])
+        ->assertStatus(403)
+        ->assertJsonPath('rule_code', 'PERIOD_LOCKED')
+        ->assertJsonPath('response_category', 'BLOCK');
+
+    // Transaction must remain OPEN after rollback
+    $txAfterBlockedSettle = DB::connection('pgsql_super_admin')
+        ->table('fx_transactions')
+        ->where('id', $apTx['id'])
+        ->first();
+    expect((string) $txAfterBlockedSettle->status)->toBe('OPEN');
+
+    // Book an earlier open FX position in 2026-11 so revaluation attempts to post a journal into the locked period
+    $this->withToken($ctx['acc_token'])
+        ->withHeader('Idempotency-Key', Uuid::v7()->toRfc4122())
+        ->postJson('/api/finance/multi-currency/fx-transactions', [
+            'branch_id' => $ctx['branch_a_id'],
+            'direction' => 'AR',
+            'reference_type' => 'SALES_INVOICE',
+            'reference_code' => 'INV-USD-NOV',
+            'currency_code' => 'USD',
+            'foreign_amount' => 200,
+            'booking_rate' => 15000,
+            'booking_date' => '2026-11-15',
+        ])
+        ->assertCreated();
+
+    $this->withToken($ctx['acc_token'])
+        ->withHeader('Idempotency-Key', Uuid::v7()->toRfc4122())
+        ->postJson('/api/finance/multi-currency/revaluations/run', [
+            'branch_id' => $ctx['branch_a_id'],
+            'currency_code' => 'USD',
+            'as_of_date' => '2026-11-30',
+            'closing_rate' => 15800,
+        ])
+        ->assertStatus(403)
+        ->assertJsonPath('rule_code', 'PERIOD_LOCKED')
+        ->assertJsonPath('response_category', 'BLOCK');
+
+    $novRunExists = DB::connection('pgsql_super_admin')
+        ->table('fx_revaluation_runs')
+        ->where('tenant_id', $ctx['tenant_id'])
+        ->where('as_of_date', '2026-11-30')
+        ->exists();
+    expect($novRunExists)->toBeFalse();
 });

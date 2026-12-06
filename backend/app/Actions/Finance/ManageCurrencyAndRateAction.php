@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Actions\Finance;
 
-use App\Services\Finance\FxAccountingService;
 use App\Services\SecurityAuditLogger;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\Uid\Uuid;
@@ -15,7 +14,6 @@ use Symfony\Component\Uid\Uuid;
 final class ManageCurrencyAndRateAction
 {
     public function __construct(
-        private readonly FxAccountingService $fxService,
         private readonly SecurityAuditLogger $auditLogger,
     ) {}
 
@@ -59,7 +57,54 @@ final class ManageCurrencyAndRateAction
             ->orderBy('currency_code')
             ->get();
 
-        $list = $rows->map(fn (object $r): array => [
+        $latestRateRows = DB::select(
+            'SELECT DISTINCT ON (from_currency, to_currency)
+                from_currency,
+                to_currency,
+                rate
+             FROM exchange_rates
+             WHERE tenant_id = ?
+               AND (to_currency = ? OR from_currency = ?)
+             ORDER BY from_currency, to_currency, effective_date DESC, id DESC',
+            [$tenantId, 'IDR', 'IDR'],
+        );
+
+        /** @var array<string, float> $directRates */
+        $directRates = [];
+        /** @var array<string, float> $inverseRates */
+        $inverseRates = [];
+
+        foreach ($latestRateRows as $rateRow) {
+            $from = strtoupper(trim((string) $rateRow->from_currency));
+            $to = strtoupper(trim((string) $rateRow->to_currency));
+            $rate = (float) $rateRow->rate;
+            if ($rate <= 0.0) {
+                continue;
+            }
+            if ($to === 'IDR') {
+                $directRates[$from] = $rate;
+            }
+            if ($from === 'IDR') {
+                $inverseRates[$to] = $rate;
+            }
+        }
+
+        $resolveRateToIdr = static function (string $code) use ($directRates, $inverseRates): ?float {
+            $normalized = strtoupper(trim($code));
+            if ($normalized === 'IDR') {
+                return 1.0;
+            }
+            if (isset($directRates[$normalized])) {
+                return $directRates[$normalized];
+            }
+            if (isset($inverseRates[$normalized])) {
+                return round(1.0 / $inverseRates[$normalized], 6);
+            }
+
+            return null;
+        };
+
+        $list = $rows->map(static fn (object $r): array => [
             'id' => (string) $r->id,
             'currency_code' => (string) $r->currency_code,
             'name' => (string) $r->name,
@@ -67,7 +112,7 @@ final class ManageCurrencyAndRateAction
             'decimal_places' => (int) $r->decimal_places,
             'is_base' => (bool) $r->is_base,
             'is_active' => (bool) $r->is_active,
-            'latest_rate_to_idr' => $this->fxService->resolveLatestRate($tenantId, (string) $r->currency_code, 'IDR'),
+            'latest_rate_to_idr' => $resolveRateToIdr((string) $r->currency_code),
         ])->all();
 
         $hasIdr = array_filter($list, static fn (array $c): bool => $c['currency_code'] === 'IDR') !== [];

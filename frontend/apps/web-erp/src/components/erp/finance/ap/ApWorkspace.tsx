@@ -11,13 +11,12 @@ export function ApWorkspace() {
     feedback,
     loading,
     submitting,
-    accounts,
     canVerify,
-    canPay,
+    canEscalateVerify,
+    canRequestSettlement,
     filter,
     handleVerify,
     handleEscalateVerify,
-    handlePay,
     handleRequestEmergencySettlement,
   } = useApWorkspace();
 
@@ -47,14 +46,13 @@ export function ApWorkspace() {
       <ApBillsList
         bills={filter.filteredItems}
         isFiltered={filter.isFiltered}
-        accounts={accounts}
         currentUserId={currentUserId}
         canVerify={canVerify}
-        canPay={canPay}
+        canEscalateVerify={canEscalateVerify}
+        canRequestSettlement={canRequestSettlement}
         submitting={submitting}
         onVerify={handleVerify}
         onEscalateVerify={handleEscalateVerify}
-        onPay={handlePay}
         onRequestEmergencySettlement={handleRequestEmergencySettlement}
       />
     </ErpListWorkspaceShell>

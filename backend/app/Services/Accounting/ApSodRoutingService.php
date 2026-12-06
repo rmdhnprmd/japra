@@ -17,18 +17,32 @@ use Illuminate\Support\Facades\DB;
  */
 final class ApSodRoutingService
 {
+    /**
+     * Supplier bill statuses that have already passed 3-way match verification and consume PO GRN capacity.
+     *
+     * @var list<string>
+     */
+    private const COMMITTED_BILL_STATUSES = [
+        'VERIFIED',
+        'APPROVED',
+        'PARTIALLY_PAID',
+        'PAID',
+    ];
+
     public function __construct(
         private readonly BranchRoleDirectoryService $roleDirectory,
     ) {}
 
     /**
-     * Precomputes branch role counts and PO-level GRN aggregates for a batch of bills
-     * so AP index evaluation runs in constant SQL query count (no N+1 per bill).
+     * Precomputes branch role counts, PO-level GRN aggregates, and committed PO bill aggregates
+     * for a batch of bills so AP index evaluation runs in constant SQL query count (no N+1 per bill).
      *
      * @param  Collection<int, SupplierBill>  $bills
      * @return array{
      *   branch_role_counts: array<string, array{ACCOUNTANT: int, PURCHASING: int}>,
-     *   grn_totals_by_po: array<string, array{qty: float, subtotal: float}>
+     *   grn_totals_by_po: array<string, array{qty: float, subtotal: float}>,
+     *   billed_totals_by_po: array<string, array{qty: float, subtotal: float}>,
+     *   billed_by_bill: array<string, array{qty: float, subtotal: float}>
      * }
      */
     public function buildBatchContext(string $tenantId, Collection $bills): array
@@ -65,8 +79,11 @@ final class ApSodRoutingService
 
         $poIds = $bills->pluck('purchase_order_id')->filter()->unique()->values()->all();
         $grnTotalsByPo = [];
+        $billedTotalsByPo = [];
+        $billedByBill = [];
         foreach ($poIds as $poId) {
             $grnTotalsByPo[(string) $poId] = ['qty' => 0.0, 'subtotal' => 0.0];
+            $billedTotalsByPo[(string) $poId] = ['qty' => 0.0, 'subtotal' => 0.0];
         }
 
         if ($poIds !== []) {
@@ -85,11 +102,37 @@ final class ApSodRoutingService
                     'subtotal' => round((float) $row->total_subtotal, 4),
                 ];
             }
+
+            $billedRows = DB::table('supplier_bill_lines as sbl')
+                ->join('supplier_bills as sb', 'sb.id', '=', 'sbl.supplier_bill_id')
+                ->where('sbl.tenant_id', $tenantId)
+                ->where('sb.tenant_id', $tenantId)
+                ->whereIn('sb.purchase_order_id', $poIds)
+                ->whereIn('sb.status', self::COMMITTED_BILL_STATUSES)
+                ->groupBy('sb.purchase_order_id', 'sb.id')
+                ->selectRaw('sb.purchase_order_id, sb.id as supplier_bill_id, COALESCE(SUM(sbl.qty), 0) as total_qty, COALESCE(SUM(ROUND(sbl.qty * sbl.unit_price, 4)), 0) as total_subtotal')
+                ->get();
+
+            foreach ($billedRows as $row) {
+                $poId = (string) $row->purchase_order_id;
+                $billId = (string) $row->supplier_bill_id;
+                $qty = (float) $row->total_qty;
+                $subtotal = round((float) $row->total_subtotal, 4);
+
+                $billedByBill[$billId] = [
+                    'qty' => $qty,
+                    'subtotal' => $subtotal,
+                ];
+                $billedTotalsByPo[$poId]['qty'] += $qty;
+                $billedTotalsByPo[$poId]['subtotal'] = round($billedTotalsByPo[$poId]['subtotal'] + $subtotal, 4);
+            }
         }
 
         return [
             'branch_role_counts' => $branchRoleCounts,
             'grn_totals_by_po' => $grnTotalsByPo,
+            'billed_totals_by_po' => $billedTotalsByPo,
+            'billed_by_bill' => $billedByBill,
         ];
     }
 
@@ -150,7 +193,9 @@ final class ApSodRoutingService
     /**
      * @param  ?array{
      *   branch_role_counts: array<string, array{ACCOUNTANT: int, PURCHASING: int}>,
-     *   grn_totals_by_po: array<string, array{qty: float, subtotal: float}>
+     *   grn_totals_by_po: array<string, array{qty: float, subtotal: float}>,
+     *   billed_totals_by_po?: array<string, array{qty: float, subtotal: float}>,
+     *   billed_by_bill?: array<string, array{qty: float, subtotal: float}>
      * }  $batchContext
      * @return array{
      *   matched: bool,
@@ -257,7 +302,30 @@ final class ApSodRoutingService
             ];
         }
 
-        if ($billQty > ($grnQty + 0.0001) || $billSubtotal > ($grnSubtotal + 1.0)) {
+        if ($batchContext !== null && array_key_exists('billed_totals_by_po', $batchContext)) {
+            $poBilled = $batchContext['billed_totals_by_po'][$po->id] ?? ['qty' => 0.0, 'subtotal' => 0.0];
+            $selfBilled = $batchContext['billed_by_bill'][$bill->id] ?? ['qty' => 0.0, 'subtotal' => 0.0];
+            $previouslyBilledQty = max(0.0, round($poBilled['qty'] - $selfBilled['qty'], 4));
+            $previouslyBilledSubtotal = max(0.0, round($poBilled['subtotal'] - $selfBilled['subtotal'], 4));
+        } else {
+            $otherBilled = DB::table('supplier_bill_lines as sbl')
+                ->join('supplier_bills as sb', 'sb.id', '=', 'sbl.supplier_bill_id')
+                ->where('sbl.tenant_id', $bill->tenant_id)
+                ->where('sb.tenant_id', $bill->tenant_id)
+                ->where('sb.purchase_order_id', $po->id)
+                ->where('sb.id', '!=', $bill->id)
+                ->whereIn('sb.status', self::COMMITTED_BILL_STATUSES)
+                ->selectRaw('COALESCE(SUM(sbl.qty), 0) as total_qty, COALESCE(SUM(ROUND(sbl.qty * sbl.unit_price, 4)), 0) as total_subtotal')
+                ->first();
+
+            $previouslyBilledQty = $otherBilled !== null ? round((float) $otherBilled->total_qty, 4) : 0.0;
+            $previouslyBilledSubtotal = $otherBilled !== null ? round((float) $otherBilled->total_subtotal, 4) : 0.0;
+        }
+
+        $availableGrnQty = max(0.0, round($grnQty - $previouslyBilledQty, 4));
+        $availableGrnSubtotal = max(0.0, round($grnSubtotal - $previouslyBilledSubtotal, 4));
+
+        if ($billQty > ($availableGrnQty + 0.0001) || $billSubtotal > ($availableGrnSubtotal + 1.0)) {
             return [
                 'matched' => false,
                 'is_po_linked' => true,
@@ -265,13 +333,25 @@ final class ApSodRoutingService
                 'grn_received_subtotal' => $grnSubtotal,
                 'bill_subtotal' => $billSubtotal,
                 'bill_tax' => $billTax,
-                'mismatch_reason' => sprintf(
-                    '3-Way Match mismatch: billed qty/subtotal (%.2f / Rp %s) exceeds physical GRN received (%.2f / Rp %s).',
-                    $billQty,
-                    number_format($billSubtotal, 0, ',', '.'),
-                    $grnQty,
-                    number_format($grnSubtotal, 0, ',', '.'),
-                ),
+                'mismatch_reason' => $previouslyBilledQty > 0.0 || $previouslyBilledSubtotal > 0.0
+                    ? sprintf(
+                        '3-Way Match mismatch: billed qty/subtotal (%.2f / Rp %s) exceeds remaining unbilled GRN capacity (%.2f / Rp %s of %.2f / Rp %s received; %.2f / Rp %s already billed).',
+                        $billQty,
+                        number_format($billSubtotal, 0, ',', '.'),
+                        $availableGrnQty,
+                        number_format($availableGrnSubtotal, 0, ',', '.'),
+                        $grnQty,
+                        number_format($grnSubtotal, 0, ',', '.'),
+                        $previouslyBilledQty,
+                        number_format($previouslyBilledSubtotal, 0, ',', '.'),
+                    )
+                    : sprintf(
+                        '3-Way Match mismatch: billed qty/subtotal (%.2f / Rp %s) exceeds physical GRN received (%.2f / Rp %s).',
+                        $billQty,
+                        number_format($billSubtotal, 0, ',', '.'),
+                        $grnQty,
+                        number_format($grnSubtotal, 0, ',', '.'),
+                    ),
             ];
         }
 
@@ -286,4 +366,3 @@ final class ApSodRoutingService
         ];
     }
 }
-

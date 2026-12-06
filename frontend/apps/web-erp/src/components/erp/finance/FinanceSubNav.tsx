@@ -8,6 +8,7 @@ const FINANCE_LABELS = {
   "finance-journals": "Journals & GL",
   "finance-cash-bank": "Cash, Bank & Recs",
   "finance-periods": "Periods, SPT & Claims",
+  "finance-currencies": "Multi-Currency & FX",
 } as const;
 
 export function FinanceSubNav() {

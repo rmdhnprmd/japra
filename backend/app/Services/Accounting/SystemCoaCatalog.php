@@ -36,6 +36,10 @@ final class SystemCoaCatalog
 
     public const INTERBRANCH_DUE_FROM = '1190';
 
+    public const FIXED_ASSET = '1501';
+
+    public const ACCUMULATED_DEPRECIATION = '1502';
+
     public const AP = '2101';
 
     public const GRN_CLEARING = '2105';
@@ -66,9 +70,13 @@ final class SystemCoaCatalog
 
     public const POS_PROMOTIONAL_DISCOUNT = '4103';
 
+    public const PROJECT_REVENUE = '4104';
+
     public const OTHER_INCOME = '4201';
 
     public const FX_GAIN = '4205';
+
+    public const ASSET_DISPOSAL_GAIN = '4206';
 
     public const COGS = '5101';
 
@@ -90,9 +98,30 @@ final class SystemCoaCatalog
 
     public const FX_LOSS = '6108';
 
+    public const ASSET_DISPOSAL_LOSS = '6109';
+
     public const SALARY_EXPENSE = '6201';
 
     public const BPJS_EMPLOYER_EXPENSE = '6202';
+
+    public const DEPRECIATION_EXPENSE = '6301';
+
+    public const MAINTENANCE_EXPENSE = '6302';
+
+    /**
+     * Add-on accounts provisioned lazily via ensureAccount() during write transactions
+     * rather than eagerly seeded into every tenant's default CoA table.
+     *
+     * @var list<string>
+     */
+    private const ON_DEMAND_ADDON_CODES = [
+        self::FIXED_ASSET,
+        self::ACCUMULATED_DEPRECIATION,
+        self::ASSET_DISPOSAL_GAIN,
+        self::ASSET_DISPOSAL_LOSS,
+        self::DEPRECIATION_EXPENSE,
+        self::MAINTENANCE_EXPENSE,
+    ];
 
     /**
      * @return array<string, array{name: string, type: string, interbranch: bool}>
@@ -112,6 +141,8 @@ final class SystemCoaCatalog
             self::POS_DEVICE_LOSS_SUSPENSE => ['name' => 'Unreconciled POS Device Loss / Suspense', 'type' => 'ASSET', 'interbranch' => false],
             self::VAT_INPUT => ['name' => 'PPN Masukan', 'type' => 'ASSET', 'interbranch' => false],
             self::INTERBRANCH_DUE_FROM => ['name' => 'Piutang Antar Cabang (Due From)', 'type' => 'ASSET', 'interbranch' => true],
+            self::FIXED_ASSET => ['name' => 'Aset Tetap', 'type' => 'ASSET', 'interbranch' => false],
+            self::ACCUMULATED_DEPRECIATION => ['name' => 'Akumulasi Penyusutan Aset Tetap', 'type' => 'ASSET', 'interbranch' => false],
             self::AP => ['name' => 'Utang Usaha', 'type' => 'LIABILITY', 'interbranch' => false],
             self::GRN_CLEARING => ['name' => 'Utang Penerimaan Belum Ditagih (GRN Clearing)', 'type' => 'LIABILITY', 'interbranch' => false],
             self::VAT_OUTPUT => ['name' => 'Utang Pajak / PPN Keluaran', 'type' => 'LIABILITY', 'interbranch' => false],
@@ -127,8 +158,10 @@ final class SystemCoaCatalog
             self::SALES_REVENUE => ['name' => 'Pendapatan Penjualan', 'type' => 'REVENUE', 'interbranch' => false],
             self::SALES_RETURNS => ['name' => 'Retur & Potongan Penjualan', 'type' => 'REVENUE', 'interbranch' => false],
             self::POS_PROMOTIONAL_DISCOUNT => ['name' => 'Diskon Promosi & Penyesuaian POS', 'type' => 'REVENUE', 'interbranch' => false],
+            self::PROJECT_REVENUE => ['name' => 'Pendapatan Jasa & Proyek', 'type' => 'REVENUE', 'interbranch' => false],
             self::OTHER_INCOME => ['name' => 'Pendapatan Lain-Lain (Selisih Lebih Kas)', 'type' => 'REVENUE', 'interbranch' => false],
             self::FX_GAIN => ['name' => 'Pendapatan Selisih Kurs (FX Gain)', 'type' => 'REVENUE', 'interbranch' => false],
+            self::ASSET_DISPOSAL_GAIN => ['name' => 'Keuntungan Pelepasan Aset Tetap', 'type' => 'REVENUE', 'interbranch' => false],
             self::COGS => ['name' => 'Harga Pokok Penjualan (COGS)', 'type' => 'COGS', 'interbranch' => false],
             self::COGS_VARIANCE => ['name' => 'Selisih HPP / COGS Variance', 'type' => 'COGS', 'interbranch' => false],
             self::INVENTORY_SHRINKAGE => ['name' => 'Selisih & Susut Persediaan', 'type' => 'COGS', 'interbranch' => false],
@@ -139,8 +172,11 @@ final class SystemCoaCatalog
             self::BAD_DEBT_EXPENSE => ['name' => 'Beban Piutang Tak Tertagih', 'type' => 'EXPENSE', 'interbranch' => false],
             self::CASH_SHORTAGE_EXPENSE => ['name' => 'Beban Selisih Kurang Kas', 'type' => 'EXPENSE', 'interbranch' => false],
             self::FX_LOSS => ['name' => 'Beban Selisih Kurs (FX Loss)', 'type' => 'EXPENSE', 'interbranch' => false],
+            self::ASSET_DISPOSAL_LOSS => ['name' => 'Kerugian Pelepasan Aset Tetap', 'type' => 'EXPENSE', 'interbranch' => false],
             self::SALARY_EXPENSE => ['name' => 'Beban Gaji & Tunjangan', 'type' => 'EXPENSE', 'interbranch' => false],
             self::BPJS_EMPLOYER_EXPENSE => ['name' => 'Beban BPJS Perusahaan', 'type' => 'EXPENSE', 'interbranch' => false],
+            self::DEPRECIATION_EXPENSE => ['name' => 'Beban Penyusutan Aset Tetap', 'type' => 'EXPENSE', 'interbranch' => false],
+            self::MAINTENANCE_EXPENSE => ['name' => 'Beban Pemeliharaan & Perbaikan Aset', 'type' => 'EXPENSE', 'interbranch' => false],
         ];
     }
 
@@ -179,7 +215,8 @@ final class SystemCoaCatalog
         $existingSet = array_flip($existingCodes);
 
         foreach (self::definitions() as $code => $def) {
-            if (isset($existingSet[$code])) {
+            $codeStr = (string) $code;
+            if (in_array($codeStr, self::ON_DEMAND_ADDON_CODES, true) || isset($existingSet[$codeStr])) {
                 continue;
             }
 
@@ -187,7 +224,7 @@ final class SystemCoaCatalog
                 'id' => Uuid::v7()->toRfc4122(),
                 'tenant_id' => $tenantId,
                 'branch_id' => null,
-                'code' => $code,
+                'code' => $codeStr,
                 'name' => $def['name'],
                 'account_type' => $def['type'],
                 'is_interbranch_clearing' => $def['interbranch'],

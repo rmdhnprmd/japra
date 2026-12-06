@@ -1,5 +1,6 @@
 import type {
   BalanceSheetReportDto,
+  BankReconciliationDetailDto,
   BankReconciliationDto,
   CashBankAccountDto,
   ProfitAndLossReportDto,
@@ -16,6 +17,15 @@ export function fetchCashBankOverview(branchId?: string | null): Promise<
 > {
   const qs = buildQueryString({ branch_id: branchId });
   return apiRequest(`/api/finance/cash-bank${qs}`, { method: "GET" });
+}
+
+export function fetchBankReconciliationDetail(
+  recId: string,
+): Promise<ApiResponse<{ data: BankReconciliationDetailDto }>> {
+  return apiRequest<{ data: BankReconciliationDetailDto }>(
+    `/api/finance/cash-bank/reconciliations/${recId}`,
+    { method: "GET" },
+  );
 }
 
 export function createCashBankAccount(payload: {

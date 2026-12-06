@@ -1,3 +1,6 @@
+import type { ApprovalTimelineEntryDto } from "../approvals";
+import type { DocumentTraceDto } from "../common";
+
 export type AccountingPeriodStatus =
   | "OPEN"
   | "LOCKED"
@@ -61,4 +64,53 @@ export interface EmployeeShortageClaimDto {
   resolved_by_name: string | null;
   resolved_at: string | null;
   resolution_notes: string | null;
+}
+
+export interface PeriodPreLockGuardItemDto {
+  key: string;
+  passed: boolean;
+  count: number;
+  failed_sync_count?: number;
+  quarantined_count?: number;
+  concurrent_opname_count?: number;
+  pending_anomaly_audits?: number;
+  label: string;
+  detail: string;
+}
+
+export interface AccountingPeriodDetailDto extends AccountingPeriodDto {
+  branch_code?: string | null;
+  locked_by_name?: string | null;
+  reopen_requested_by_name?: string | null;
+  reopen_requested_at?: string | null;
+  compliance_decided_by_name?: string | null;
+  compliance_decided_at?: string | null;
+  pre_lock_guards: PeriodPreLockGuardItemDto[];
+  active_approval?: {
+    id: string;
+    subject_type: string;
+    status: string;
+    tier_level: number;
+  } | null;
+  trace: DocumentTraceDto;
+  audit_timeline?: ApprovalTimelineEntryDto[];
+}
+
+export interface EmployeeShortageClaimDetailDto extends EmployeeShortageClaimDto {
+  created_at?: string | null;
+  updated_at?: string | null;
+  cash_bank_account_id?: string | null;
+  cash_bank_account_name?: string | null;
+  settlement_journal_entry_id?: string | null;
+  settlement_journal_number?: string | null;
+  last_payroll_batch_id?: string | null;
+  active_write_off_approval_id?: string | null;
+  trace: DocumentTraceDto;
+  audit_timeline?: ApprovalTimelineEntryDto[];
+}
+
+export interface TaxAmendmentDetailDto extends TaxAmendmentRecordDto {
+  branch_code?: string | null;
+  trace: DocumentTraceDto;
+  audit_timeline?: ApprovalTimelineEntryDto[];
 }

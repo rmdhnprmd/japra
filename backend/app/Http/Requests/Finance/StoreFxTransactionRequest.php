@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Requests\Finance;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 final class StoreFxTransactionRequest extends FormRequest
 {
@@ -18,8 +19,14 @@ final class StoreFxTransactionRequest extends FormRequest
      */
     public function rules(): array
     {
+        $tenantId = $this->user()?->tenant_id;
+
         return [
-            'branch_id' => ['required', 'uuid'],
+            'branch_id' => [
+                'required',
+                'uuid',
+                Rule::exists('branches', 'id')->where('tenant_id', $tenantId),
+            ],
             'direction' => ['required', 'string', 'in:AR,AP'],
             'reference_type' => ['nullable', 'string', 'max:30'],
             'reference_code' => ['required', 'string', 'max:80'],

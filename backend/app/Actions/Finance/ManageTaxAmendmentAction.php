@@ -69,32 +69,53 @@ final class ManageTaxAmendmentAction
      */
     public function fileAmendment(Tenant $tenant, User $actor, TaxAmendmentRecord $record, array $data, ?string $ipAddress = null): array
     {
-        if ($record->status === 'AMENDMENT_FILED') {
-            return ['ok' => false, 'status' => Response::HTTP_UNPROCESSABLE_ENTITY, 'error' => 'ALREADY_FILED', 'message' => 'This SPT Pembetulan record has already been filed with a BPE number.'];
-        }
+        /** @var array{ok: true, record: TaxAmendmentRecord}|array{ok: false, status: int, error: string, message: string} $result */
+        $result = DB::transaction(function () use ($tenant, $actor, $record, $data, $ipAddress): array {
+            $lockedRecord = TaxAmendmentRecord::query()
+                ->where('tenant_id', $tenant->id)
+                ->lockForUpdate()
+                ->find($record->id);
 
-        DB::transaction(function () use ($tenant, $actor, $record, $data, $ipAddress): void {
-            $record->forceFill([
+            if (! $lockedRecord instanceof TaxAmendmentRecord) {
+                return [
+                    'ok' => false,
+                    'status' => Response::HTTP_NOT_FOUND,
+                    'error' => 'TAX_AMENDMENT_NOT_FOUND',
+                    'message' => 'SPT Pembetulan record not found.',
+                ];
+            }
+
+            if ($lockedRecord->status === 'AMENDMENT_FILED') {
+                return [
+                    'ok' => false,
+                    'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                    'error' => 'ALREADY_FILED',
+                    'message' => 'This SPT Pembetulan record has already been filed with a BPE number.',
+                ];
+            }
+
+            $lockedRecord->forceFill([
                 'status' => 'AMENDMENT_FILED',
                 'bpe_number' => trim((string) $data['bpe_number']),
                 'filed_by' => $actor->id,
                 'filed_at' => now(),
-                'notes' => $data['notes'] ?? $record->notes,
+                'notes' => $data['notes'] ?? $lockedRecord->notes,
             ])->save();
 
             $this->auditLogger->logTenantEvent(
                 tenantId: $tenant->id,
-                branchId: $record->branch_id,
+                branchId: $lockedRecord->branch_id,
                 actorId: $actor->id,
                 eventType: 'TAX_AMENDMENT_FILED',
                 targetType: 'tax_amendment_record',
-                targetId: $record->id,
-                auditMetadata: ['bpe_number' => $record->bpe_number, 'original_period_ym' => $record->original_period_ym],
+                targetId: $lockedRecord->id,
+                auditMetadata: ['bpe_number' => $lockedRecord->bpe_number, 'original_period_ym' => $lockedRecord->original_period_ym],
                 ipAddress: $ipAddress,
             );
+
+            return ['ok' => true, 'record' => $lockedRecord->fresh(['branch', 'filer'])];
         });
 
-        return ['ok' => true, 'record' => $record->fresh(['branch', 'filer'])];
+        return $result;
     }
 }
-

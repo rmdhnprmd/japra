@@ -13,24 +13,24 @@ import { ErpStatusBox } from "@/components/erp/shared/ui/ErpStatusBox";
 
 interface PeriodsPanelProps {
   periods: AccountingPeriodDto[];
-  canLock: boolean;
+  canDirectLock: boolean;
+  canRequestLock: boolean;
   canEnsure?: boolean;
   submitting: boolean;
   onEnsurePeriod: (yearMonth: string) => Promise<void>;
   onLockPeriod: (periodId: string) => Promise<void>;
   onRequestLock: (periodId: string) => Promise<void>;
-  onRequestReopen: (periodId: string, reason: string) => Promise<void>;
 }
 
 export function PeriodsPanel({
   periods,
-  canLock,
+  canDirectLock,
+  canRequestLock,
   canEnsure = true,
   submitting,
   onEnsurePeriod,
   onLockPeriod,
   onRequestLock,
-  onRequestReopen,
 }: PeriodsPanelProps) {
   const [newYm, setNewYm] = useState(() => new Date().toISOString().slice(0, 7));
 
@@ -53,6 +53,7 @@ export function PeriodsPanel({
               >
                 <ErpInput
                   id="ensure-period-ym"
+                  name="period_year_month"
                   required
                   noMargin
                   mono
@@ -84,11 +85,11 @@ export function PeriodsPanel({
             <PeriodCard
               key={period.id}
               period={period}
-              canLock={canLock}
+              canDirectLock={canDirectLock}
+              canRequestLock={canRequestLock}
               submitting={submitting}
               onLockPeriod={onLockPeriod}
               onRequestLock={onRequestLock}
-              onRequestReopen={onRequestReopen}
             />
           ))
         )}

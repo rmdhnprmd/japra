@@ -1,3 +1,5 @@
+import type { ApprovalTimelineEntryDto } from "../approvals";
+import type { DocumentTraceDto } from "../common";
 import type { CoaAccountType } from "./apAndLedger";
 
 export interface CashBankAccountDto {
@@ -26,6 +28,7 @@ export interface BankStatementLineDto {
   direction: "DEBIT" | "CREDIT";
   is_matched: boolean;
   matched_journal_entry_id: string | null;
+  matched_journal_number?: string | null;
 }
 
 export interface BankReconciliationDto {
@@ -39,10 +42,26 @@ export interface BankReconciliationDto {
   statement_ending_balance: number;
   book_balance_snapshot: number;
   difference_amount: number;
-  status: "DRAFT" | "PENDING_APPROVAL" | "RECONCILED";
+  status: "DRAFT" | "IN_PROGRESS" | "PENDING_APPROVAL" | "RECONCILED" | "CANCELLED";
   notes: string | null;
   reconciled_at: string | null;
   lines: BankStatementLineDto[];
+}
+
+export interface BankReconciliationDetailDto extends BankReconciliationDto {
+  account_type?: "CASH" | "BANK" | "XENDIT_CLEARING" | null;
+  bank_name?: string | null;
+  account_number?: string | null;
+  coa_code?: string | null;
+  coa_name?: string | null;
+  reconciled_by_name?: string | null;
+  approved_by_name?: string | null;
+  matched_count: number;
+  unmatched_count: number;
+  approval_item_id?: string | null;
+  adjustment_journal?: { id: string; journal_number: string } | null;
+  trace: DocumentTraceDto;
+  audit_timeline?: ApprovalTimelineEntryDto[];
 }
 
 export interface FinancialReportAccountRow {

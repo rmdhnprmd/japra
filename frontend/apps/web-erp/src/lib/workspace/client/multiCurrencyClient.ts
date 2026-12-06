@@ -8,21 +8,19 @@ import type {
   MultiCurrencyOverviewDto,
   TenantCurrencyRecord,
 } from "@japra/api-contract";
-import { apiRequest } from "@/lib/apiClient";
+import { apiRequest, type ApiResponse } from "@/lib/apiClient";
+import { createIdempotencyKey, extractApiErrorMessage } from "./helpers";
 
-function unwrap<T>(res: { ok: boolean; status: number; data: T; error?: string }): T {
+function unwrap<T>(res: ApiResponse<T>): T {
   if (!res.ok) {
-    throw new Error(res.error || `Multi-Currency API request failed (${res.status})`);
+    const fallback = `Multi-Currency API request failed (${res.status})`;
+    throw new Error(extractApiErrorMessage(res.data, fallback, res.status));
   }
   return res.data;
 }
 
 function idempotencyHeaders(): Record<string, string> {
-  const key =
-    typeof crypto !== "undefined" && "randomUUID" in crypto
-      ? crypto.randomUUID()
-      : `${Date.now()}-${Math.random()}`;
-  return { "Idempotency-Key": key };
+  return { "Idempotency-Key": createIdempotencyKey() };
 }
 
 export async function fetchMultiCurrencyOverview(): Promise<MultiCurrencyOverviewDto> {

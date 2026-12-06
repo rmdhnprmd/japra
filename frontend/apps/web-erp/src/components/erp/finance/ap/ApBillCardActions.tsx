@@ -1,80 +1,74 @@
-"use client";
-
 import type { ApBillDto } from "@japra/api-contract";
-import { ErpDocumentCardFooter } from "@/components/erp/shared/documents/ErpDocumentCardActions";
-import { ErpButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { CheckCircle2, ShieldAlert } from "lucide-react";
+import type { ErpRowActionItem } from "@/components/erp/shared/ui/ErpRowActionMenu";
 
-interface ApBillCardActionsProps {
+interface BuildApBillQuickActionsOptions {
   bill: ApBillDto;
   isSelfMaker: boolean;
   canVerify: boolean;
-  canPay: boolean;
+  canEscalateVerify: boolean;
+  canRequestSettlement: boolean;
   submitting: boolean;
   onVerify: (billId: string) => Promise<void>;
   onEscalateVerify: (billId: string) => Promise<void>;
-  onTogglePayDrawer: () => void;
   onRequestEmergencySettlement: (bill: ApBillDto) => Promise<void>;
 }
 
 /**
- * Status-gated verification, escalation, and payment triggers for an AP Bill card.
+ * Shared quick-action builder for compact AP Bill list cards.
+ * Payment disbursement lives on the dedicated /finance/ap/[id] detail page.
  */
-export function ApBillCardActions({
+export function buildApBillQuickActions({
   bill,
   isSelfMaker,
   canVerify,
-  canPay,
+  canEscalateVerify,
+  canRequestSettlement,
   submitting,
   onVerify,
   onEscalateVerify,
-  onTogglePayDrawer,
   onRequestEmergencySettlement,
-}: ApBillCardActionsProps) {
+}: BuildApBillQuickActionsOptions): ErpRowActionItem[] {
+  const items: ErpRowActionItem[] = [];
   const isPendingVerification = bill.status === "PENDING_VERIFICATION";
   const canEscalatePay = ["APPROVED", "PARTIALLY_PAID"].includes(bill.status);
 
-  return (
-    <ErpDocumentCardFooter
-      right={
-        <>
-          {canVerify && isPendingVerification && !isSelfMaker ? (
-            <ErpButton
-              size="sm"
-              disabled={submitting}
-              onClick={() => void onVerify(bill.id)}
-            >
-              Verify 3-Way Match
-            </ErpButton>
-          ) : null}
-          {isPendingVerification ? (
-            <ErpButton
-              variant="secondary"
-              size="sm"
-              disabled={submitting}
-              onClick={() => void onEscalateVerify(bill.id)}
-              className="px-2.5 text-[11px]"
-            >
-              Escalate Verify (TA)
-            </ErpButton>
-          ) : null}
-          {canPay && canEscalatePay && !isSelfMaker ? (
-            <ErpButton variant="cta" size="sm" onClick={onTogglePayDrawer}>
-              Pay AP
-            </ErpButton>
-          ) : null}
-          {canEscalatePay ? (
-            <ErpButton
-              variant="secondary"
-              size="sm"
-              disabled={submitting}
-              onClick={() => void onRequestEmergencySettlement(bill)}
-              className="px-2.5 text-[11px]"
-            >
-              Request TA Settlement
-            </ErpButton>
-          ) : null}
-        </>
-      }
-    />
-  );
+  if (canVerify && isPendingVerification && !isSelfMaker) {
+    items.push({
+      id: "verify-3way",
+      label: "Verify 3-Way Match",
+      icon: CheckCircle2,
+      tone: "accent",
+      disabled: submitting,
+      onSelect: () => {
+        void onVerify(bill.id);
+      },
+    });
+  }
+
+  if (canEscalateVerify && isPendingVerification) {
+    items.push({
+      id: "escalate-verify",
+      label: "Escalate Verify (TA)",
+      icon: ShieldAlert,
+      disabled: submitting,
+      onSelect: () => {
+        void onEscalateVerify(bill.id);
+      },
+    });
+  }
+
+  if (canRequestSettlement && canEscalatePay) {
+    items.push({
+      id: "request-settlement",
+      label: "Request TA Settlement",
+      icon: ShieldAlert,
+      disabled: submitting,
+      onSelect: () => {
+        void onRequestEmergencySettlement(bill);
+      },
+    });
+  }
+
+  return items;
 }

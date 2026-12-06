@@ -1,91 +1,73 @@
 "use client";
 
-import type { ApBillDto, CashBankAccountDto } from "@japra/api-contract";
+import type { ApBillDto } from "@japra/api-contract";
+import { AlertTriangle } from "lucide-react";
 import Link from "next/link";
-import { ApBillCardActions } from "@/components/erp/finance/ap/ApBillCardActions";
-import { ApBillPayDrawer } from "@/components/erp/finance/ap/ApBillPayDrawer";
-import { ErpCallout } from "@/components/erp/shared/ui/ErpCallout";
+import { buildApBillQuickActions } from "@/components/erp/finance/ap/ApBillCardActions";
+import {
+  BILL_STATUS_TONES,
+  getApBillMatchMeta,
+} from "@/components/erp/finance/shared/financeStatusTones";
 import { ErpDocumentCard } from "@/components/erp/shared/documents/ErpDocumentCard";
-import { ErpStatusBadge, type ErpStatusBadgeTone } from "@/components/erp/shared/ui/ErpStatusBadge";
-import { formatEnumLabel, formatIdr, formatSodPathLabel } from "@/lib/workspace/formatters";
+import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
+import { formatDateId, formatEnumLabel, formatIdr, formatSodPathLabel } from "@/lib/workspace/formatters";
 
-function getBillMatchMeta(bill: ApBillDto): { tone: ErpStatusBadgeTone; label: string } {
-  if (!bill.three_way_match.is_po_linked) {
-    return { tone: "neutral", label: "Direct / Non-PO" };
-  }
-  if (!bill.three_way_match.matched) {
-    return { tone: "danger", label: "Mismatch" };
-  }
-  if (bill.status === "DRAFT" || bill.status === "PENDING_VERIFICATION") {
-    return { tone: "sky", label: "Ready for 3-Way Match" };
-  }
-  return { tone: "mint", label: "3-Way Matched" };
-}
-
-function formatBillOpenBalance(bill: ApBillDto): string {
-  if (bill.status === "CANCELLED") return "Cancelled — No Open AP";
-  if (bill.status === "DRAFT") return "Draft — Pending Submission";
-  return `Open AP: ${formatIdr(bill.remaining_balance)}`;
+function formatBillSummary(bill: ApBillDto): string {
+  if (bill.status === "CANCELLED") return "Cancelled · No Open AP";
+  if (bill.status === "DRAFT") return "Draft · Pending submission";
+  if (bill.remaining_balance <= 0.01) return `Settled · ${bill.lines.length} items`;
+  return `${bill.lines.length} ${bill.lines.length === 1 ? "item" : "items"} · Open AP ${formatIdr(bill.remaining_balance)}`;
 }
 
 interface ApBillCardProps {
   bill: ApBillDto;
-  branchAccounts: CashBankAccountDto[];
   isSelfMaker: boolean;
   canVerify: boolean;
-  canPay: boolean;
+  canEscalateVerify: boolean;
+  canRequestSettlement: boolean;
   submitting: boolean;
-  isPaying: boolean;
-  cashBankAccountId: string;
-  payAmount: string;
-  transferRef: string;
   onVerify: (billId: string) => Promise<void>;
   onEscalateVerify: (billId: string) => Promise<void>;
-  onTogglePayDrawer: () => void;
   onRequestEmergencySettlement: (bill: ApBillDto) => Promise<void>;
-  onCashBankAccountChange: (value: string) => void;
-  onPayAmountChange: (value: string) => void;
-  onTransferRefChange: (value: string) => void;
-  onConfirmPay: (billId: string) => Promise<void>;
 }
 
 export function ApBillCard({
   bill,
-  branchAccounts,
   isSelfMaker,
   canVerify,
-  canPay,
+  canEscalateVerify,
+  canRequestSettlement,
   submitting,
-  isPaying,
-  cashBankAccountId,
-  payAmount,
-  transferRef,
   onVerify,
   onEscalateVerify,
-  onTogglePayDrawer,
   onRequestEmergencySettlement,
-  onCashBankAccountChange,
-  onPayAmountChange,
-  onTransferRefChange,
-  onConfirmPay,
 }: ApBillCardProps) {
-  const match = getBillMatchMeta(bill);
-  const metaParts = [
-    bill.vendor_invoice_no ? `Vendor Inv: ${bill.vendor_invoice_no}` : null,
-    bill.tax_invoice_no ? `Faktur Pajak: ${bill.tax_invoice_no}` : null,
-    `Paid: ${formatIdr(bill.paid_amount)}`,
-  ].filter(Boolean);
+  const match = getApBillMatchMeta(bill);
+  const quickActions = buildApBillQuickActions({
+    bill,
+    isSelfMaker,
+    canVerify,
+    canEscalateVerify,
+    canRequestSettlement,
+    submitting,
+    onVerify,
+    onEscalateVerify,
+    onRequestEmergencySettlement,
+  });
+
+  const hasMismatch = !bill.three_way_match.matched && Boolean(bill.three_way_match.mismatch_reason);
+  const detailHref = `/finance/ap/${bill.id}`;
 
   return (
     <ErpDocumentCard
       documentNumber={
-        <Link href={`/purchasing/bills/${bill.id}`} className="hover:underline">
+        <Link href={detailHref} className="hover:underline">
           {bill.bill_number}
         </Link>
       }
       badges={
         <>
-          <ErpStatusBadge tone={bill.status === "CANCELLED" ? "danger" : "neutral"}>
+          <ErpStatusBadge tone={BILL_STATUS_TONES[bill.status] ?? "neutral"}>
             {formatEnumLabel(bill.status)}
           </ErpStatusBadge>
           <ErpStatusBadge
@@ -98,11 +80,7 @@ export function ApBillCard({
           <ErpStatusBadge
             tone={match.tone}
             shape="rounded"
-            className={
-              !bill.three_way_match.is_po_linked
-                ? "px-2 font-normal text-muted"
-                : "px-2 font-normal"
-            }
+            className={!bill.three_way_match.is_po_linked ? "px-2 font-normal text-muted" : "px-2 font-normal"}
           >
             {match.label}
           </ErpStatusBadge>
@@ -110,48 +88,29 @@ export function ApBillCard({
       }
       subtitle={
         <>
-          {bill.supplier_name} {bill.po_number ? `· PO: ${bill.po_number}` : "· Non-PO"} ·{" "}
-          {bill.branch_name} · Due {bill.due_date ?? "—"}
+          {bill.supplier_name} {bill.po_number ? `· PO: ${bill.po_number}` : "· Direct Bill"} ·{" "}
+          {bill.branch_name}
         </>
       }
-      meta={metaParts.join(" · ")}
+      meta={`Due ${formatDateId(bill.due_date)}${bill.vendor_invoice_no ? ` · Inv ${bill.vendor_invoice_no}` : ""}`}
       totalAmount={formatIdr(bill.total_amount)}
-      breakdown={formatBillOpenBalance(bill)}
-      footer={
-        <ApBillCardActions
-          bill={bill}
-          isSelfMaker={isSelfMaker}
-          canVerify={canVerify}
-          canPay={canPay}
-          submitting={submitting}
-          onVerify={onVerify}
-          onEscalateVerify={onEscalateVerify}
-          onTogglePayDrawer={onTogglePayDrawer}
-          onRequestEmergencySettlement={onRequestEmergencySettlement}
-        />
+      breakdown={
+        bill.paid_amount > 0 ? `Paid ${formatIdr(bill.paid_amount)}` : undefined
       }
-      afterFooter={
-        isPaying ? (
-          <ApBillPayDrawer
-            bill={bill}
-            branchAccounts={branchAccounts}
-            cashBankAccountId={cashBankAccountId}
-            payAmount={payAmount}
-            transferRef={transferRef}
-            submitting={submitting}
-            onCashBankAccountChange={onCashBankAccountChange}
-            onPayAmountChange={onPayAmountChange}
-            onTransferRefChange={onTransferRefChange}
-            onConfirmPay={onConfirmPay}
-          />
-        ) : null
+      summarySlot={
+        <span className="inline-flex flex-wrap items-center gap-2">
+          <span>{formatBillSummary(bill)}</span>
+          {hasMismatch ? (
+            <span className="inline-flex items-center gap-1 font-medium text-danger-ink">
+              <AlertTriangle className="size-3.5" aria-hidden />
+              <span>Variance detected</span>
+            </span>
+          ) : null}
+        </span>
       }
-    >
-      {!bill.three_way_match.matched && bill.three_way_match.mismatch_reason ? (
-        <ErpCallout tone="danger" size="sm">
-          {bill.three_way_match.mismatch_reason}
-        </ErpCallout>
-      ) : null}
-    </ErpDocumentCard>
+      quickActions={quickActions}
+      quickActionsAriaLabel={`Quick actions for bill ${bill.bill_number}`}
+      detailHref={detailHref}
+    />
   );
 }

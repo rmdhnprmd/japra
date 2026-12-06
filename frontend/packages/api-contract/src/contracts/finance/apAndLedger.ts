@@ -1,3 +1,6 @@
+import type { ApprovalTimelineEntryDto } from "../approvals";
+import type { DocumentTraceDto } from "../common";
+
 export type CoaAccountType =
   | "ASSET"
   | "LIABILITY"
@@ -8,6 +11,8 @@ export type CoaAccountType =
 
 export interface ApBillLineDto {
   id: string;
+  purchase_order_line_id?: string | null;
+  product_id?: string | null;
   description: string;
   qty: number;
   unit_price: number;
@@ -55,6 +60,18 @@ export interface ApBillDto {
   lines: ApBillLineDto[];
 }
 
+export interface ApBillDetailDto extends ApBillDto {
+  notes: string | null;
+  attachment_key: string | null;
+  submitted_at: string | null;
+  created_at: string | null;
+  verified_at: string | null;
+  approved_at: string | null;
+  paid_at: string | null;
+  trace: DocumentTraceDto;
+  audit_timeline?: ApprovalTimelineEntryDto[];
+}
+
 export interface CoaAccountDto {
   id: string;
   branch_id: string | null;
@@ -63,6 +80,8 @@ export interface CoaAccountDto {
   account_type: CoaAccountType;
   is_interbranch_clearing: boolean;
   is_system_account: boolean;
+  is_active: boolean;
+  is_used: boolean;
 }
 
 export interface OpeningBalanceSubmissionDto {
@@ -83,9 +102,17 @@ export interface JournalEntryLineDto {
   coa_id: string;
   coa_code: string | null;
   coa_name: string | null;
+  account_type?: CoaAccountType | null;
   debit: number;
   credit: number;
   memo: string | null;
+}
+
+export interface JournalEntryRefDto {
+  id: string;
+  journal_number: string;
+  posting_date: string | null;
+  created_at: string | null;
 }
 
 export interface JournalEntryDto {
@@ -103,6 +130,17 @@ export interface JournalEntryDto {
   description: string | null;
   created_by_name: string | null;
   lines: JournalEntryLineDto[];
+}
+
+export interface JournalEntryDetailDto extends JournalEntryDto {
+  currency_code?: string | null;
+  exchange_rate?: number | null;
+  total_debit: number;
+  total_credit: number;
+  reversal_entry: JournalEntryRefDto | null;
+  parent_entry: JournalEntryRefDto | null;
+  trace: DocumentTraceDto;
+  audit_timeline?: ApprovalTimelineEntryDto[];
 }
 
 export interface PendingManualJournalApprovalDto {

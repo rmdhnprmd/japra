@@ -1,17 +1,50 @@
 import type {
   CoaAccountDto,
   CoaAccountType,
+  JournalEntryDetailDto,
   JournalEntryDto,
   OpeningBalanceSubmissionDto,
   PendingManualJournalApprovalDto,
 } from "@japra/api-contract";
 import { apiRequest, type ApiResponse } from "@/lib/apiClient";
-import { buildQueryString, postJson } from "../helpers";
+import {
+  buildQueryString,
+  createIdempotencyKey,
+  deleteJson,
+  postJson,
+} from "../helpers";
+
+export type CoaStatusFilter = "all" | "active" | "archived";
+
+export interface FetchCoaAccountsParams {
+  branch_id?: string | null;
+  active_only?: boolean;
+  status?: CoaStatusFilter;
+}
+
+export interface UpdateCoaAccountPayload {
+  branch_id?: string | null;
+  code?: string;
+  name?: string;
+  account_type?: CoaAccountType;
+  is_interbranch_clearing?: boolean;
+}
 
 export function fetchCoaAccounts(
-  branchId?: string | null,
+  params?: string | null | FetchCoaAccountsParams,
 ): Promise<ApiResponse<{ data: CoaAccountDto[] }>> {
-  const qs = buildQueryString({ branch_id: branchId });
+  const normalized: FetchCoaAccountsParams =
+    typeof params === "string" || params === null || params === undefined
+      ? { branch_id: params }
+      : params;
+  const qs = buildQueryString({
+    branch_id: normalized.branch_id,
+    active_only: normalized.active_only ? "true" : undefined,
+    status:
+      normalized.status && normalized.status !== "all"
+        ? normalized.status
+        : undefined,
+  });
   return apiRequest<{ data: CoaAccountDto[] }>(`/api/finance/coa${qs}`, {
     method: "GET",
   });
@@ -25,6 +58,39 @@ export function createCoaAccount(payload: {
   is_interbranch_clearing?: boolean;
 }): Promise<ApiResponse<{ data: CoaAccountDto }>> {
   return postJson<{ data: CoaAccountDto }>("/api/finance/coa", payload);
+}
+
+export function updateCoaAccount(
+  accountId: string,
+  payload: UpdateCoaAccountPayload,
+): Promise<ApiResponse<{ data: CoaAccountDto }>> {
+  return apiRequest<{ data: CoaAccountDto }>(`/api/finance/coa/${accountId}`, {
+    method: "PATCH",
+    headers: { "Idempotency-Key": createIdempotencyKey() },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateCoaAccountStatus(
+  accountId: string,
+  payload: { is_active: boolean },
+): Promise<ApiResponse<{ data: CoaAccountDto }>> {
+  return apiRequest<{ data: CoaAccountDto }>(
+    `/api/finance/coa/${accountId}/status`,
+    {
+      method: "PATCH",
+      headers: { "Idempotency-Key": createIdempotencyKey() },
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export function deleteCoaAccount(
+  accountId: string,
+): Promise<ApiResponse<{ message?: string; deleted_id?: string }>> {
+  return deleteJson<{ message?: string; deleted_id?: string }>(
+    `/api/finance/coa/${accountId}`,
+  );
 }
 
 export function fetchOpeningBalances(
@@ -75,6 +141,15 @@ export function fetchJournals(
 > {
   const qs = buildQueryString(params);
   return apiRequest(`/api/finance/journals${qs}`, { method: "GET" });
+}
+
+export function fetchJournalDetail(
+  journalId: string,
+): Promise<ApiResponse<{ data: JournalEntryDetailDto }>> {
+  return apiRequest<{ data: JournalEntryDetailDto }>(
+    `/api/finance/journals/${journalId}`,
+    { method: "GET" },
+  );
 }
 
 export function submitManualJournal(payload: {

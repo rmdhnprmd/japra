@@ -5,38 +5,32 @@ import type {
   ProfitAndLossReportDto,
   TrialBalanceReportDto,
 } from "@japra/api-contract";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { FinanceSubNav } from "@/components/erp/finance/FinanceSubNav";
+import { BalanceSheetReportView } from "@/components/erp/finance/reports/BalanceSheetReportView";
 import { FinancialReportDateFilterBar } from "@/components/erp/finance/reports/FinancialReportDateFilterBar";
+import { ProfitAndLossReportView } from "@/components/erp/finance/reports/ProfitAndLossReportView";
 import { TrialBalanceReportCard } from "@/components/erp/finance/reports/TrialBalanceReportCard";
 import { ErpSelect } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { ErpListWorkspaceShell } from "@/components/erp/shared/ui/ErpListWorkspaceShell";
-import { ErpStatCard } from "@/components/erp/shared/ui/ErpStatCard";
-import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
 import { useErpAsyncLoad } from "@/components/erp/shared/hooks/useErpAsyncLoad";
 import { useErpWorkspaceBootstrap } from "@/components/erp/shared/hooks/useErpWorkspaceBootstrap";
-import { formatIdr } from "@/lib/workspace/formatters";
 import {
   fetchBalanceSheet,
   fetchProfitLoss,
   fetchTrialBalance,
 } from "@/lib/workspace/workspaceClient";
 
-function ReportSummaryTile({
-  label,
-  value,
-  valueClassName = "text-ink",
-}: {
-  label: string;
-  value: string;
-  valueClassName?: string;
-}) {
-  return (
-    <ErpStatCard
-      label={label}
-      value={<p className={`font-mono text-base font-bold ${valueClassName}`}>{value}</p>}
-    />
-  );
+const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const FILTER_DEBOUNCE_MS = 350;
+
+function isValidFilterDate(value: string): boolean {
+  if (value === "") return true;
+  if (!ISO_DATE_PATTERN.test(value)) return false;
+  const year = Number(value.slice(0, 4));
+  const month = Number(value.slice(5, 7));
+  const day = Number(value.slice(8, 10));
+  return year >= 2000 && month >= 1 && month <= 12 && day >= 1 && day <= 31;
 }
 
 export function FinancialReportsWorkspace() {
@@ -49,41 +43,72 @@ export function FinancialReportsWorkspace() {
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [asOfDate, setAsOfDate] = useState("");
+  const [debouncedRange, setDebouncedRange] = useState({ dateFrom: "", dateTo: "" });
+  const [debouncedAsOfDate, setDebouncedAsOfDate] = useState("");
   const [tb, setTb] = useState<TrialBalanceReportDto | null>(null);
   const [pl, setPl] = useState<ProfitAndLossReportDto | null>(null);
   const [bs, setBs] = useState<BalanceSheetReportDto | null>(null);
 
+  useEffect(() => {
+    if (!isValidFilterDate(dateFrom) || !isValidFilterDate(dateTo)) return;
+    const timer = window.setTimeout(() => {
+      setDebouncedRange((prev) =>
+        prev.dateFrom === dateFrom && prev.dateTo === dateTo ? prev : { dateFrom, dateTo },
+      );
+    }, FILTER_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [dateFrom, dateTo]);
+
+  useEffect(() => {
+    if (!isValidFilterDate(asOfDate)) return;
+    const timer = window.setTimeout(() => {
+      setDebouncedAsOfDate((prev) => (prev === asOfDate ? prev : asOfDate));
+    }, FILTER_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [asOfDate]);
+
   const isConsolidated =
     scopeOverride === "CONSOLIDATED" || (context?.user.is_tenant_admin && selectedScope === "ALL");
   const branchParam = isConsolidated ? undefined : scopedBranchParam;
+  const activeDateFrom = reportTab === "BS" ? "" : debouncedRange.dateFrom;
+  const activeDateTo = reportTab === "BS" ? "" : debouncedRange.dateTo;
+  const activeAsOfDate = reportTab === "BS" ? debouncedAsOfDate : "";
 
   const loadData = useCallback(
     async (isCurrent: () => boolean) => {
-      const [tbRes, plRes, bsRes] = await Promise.all([
-        fetchTrialBalance({
+      if (reportTab === "TB") {
+        const res = await fetchTrialBalance({
           branch_id: branchParam,
-          date_from: dateFrom || undefined,
-          date_to: dateTo || undefined,
-        }),
-        fetchProfitLoss({
+          date_from: activeDateFrom || undefined,
+          date_to: activeDateTo || undefined,
+        });
+        if (!isCurrent()) return;
+        if (res.ok && res.data) setTb(res.data);
+        else handleApiError(res.data, "Failed to load Trial Balance.");
+        return;
+      }
+
+      if (reportTab === "PL") {
+        const res = await fetchProfitLoss({
           branch_id: branchParam,
-          date_from: dateFrom || undefined,
-          date_to: dateTo || undefined,
-        }),
-        fetchBalanceSheet({
-          branch_id: branchParam,
-          as_of_date: asOfDate || undefined,
-        }),
-      ]);
+          date_from: activeDateFrom || undefined,
+          date_to: activeDateTo || undefined,
+        });
+        if (!isCurrent()) return;
+        if (res.ok && res.data) setPl(res.data);
+        else handleApiError(res.data, "Failed to load Profit & Loss.");
+        return;
+      }
+
+      const res = await fetchBalanceSheet({
+        branch_id: branchParam,
+        as_of_date: activeAsOfDate || undefined,
+      });
       if (!isCurrent()) return;
-      if (tbRes.ok && tbRes.data) setTb(tbRes.data);
-      else handleApiError(tbRes.data, "Failed to load Trial Balance.");
-      if (plRes.ok && plRes.data) setPl(plRes.data);
-      else handleApiError(plRes.data, "Failed to load Profit & Loss.");
-      if (bsRes.ok && bsRes.data) setBs(bsRes.data);
-      else handleApiError(bsRes.data, "Failed to load Balance Sheet.");
+      if (res.ok && res.data) setBs(res.data);
+      else handleApiError(res.data, "Failed to load Balance Sheet.");
     },
-    [asOfDate, branchParam, dateFrom, dateTo, handleApiError],
+    [activeAsOfDate, activeDateFrom, activeDateTo, branchParam, handleApiError, reportTab],
   );
 
   const { loading } = useErpAsyncLoad(loadData);
@@ -95,6 +120,8 @@ export function FinancialReportsWorkspace() {
       headerActions={
         context?.user.is_tenant_admin ? (
           <ErpSelect
+            id="report-scope"
+            name="report_scope"
             aria-label="Report scope"
             noMargin
             value={scopeOverride}
@@ -128,10 +155,13 @@ export function FinancialReportsWorkspace() {
           onDateToChange={setDateTo}
           onAsOfDateChange={setAsOfDate}
           onReset={() => {
-            if (reportTab === "BS") setAsOfDate("");
-            else {
+            if (reportTab === "BS") {
+              setAsOfDate("");
+              setDebouncedAsOfDate("");
+            } else {
               setDateFrom("");
               setDateTo("");
+              setDebouncedRange({ dateFrom: "", dateTo: "" });
             }
           }}
         />
@@ -143,47 +173,9 @@ export function FinancialReportsWorkspace() {
       {reportTab === "TB" && tb ? (
         <TrialBalanceReportCard report={tb} />
       ) : reportTab === "PL" && pl ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-          <ReportSummaryTile label="Revenue" value={formatIdr(pl.summary.total_revenue)} />
-          <ReportSummaryTile label="COGS" value={formatIdr(pl.summary.total_cogs)} />
-          <ReportSummaryTile
-            label="Gross Profit"
-            value={formatIdr(pl.summary.gross_profit)}
-            valueClassName="text-accent"
-          />
-          <ReportSummaryTile
-            label="Operating Expenses"
-            value={formatIdr(pl.summary.total_expenses)}
-          />
-          <ReportSummaryTile
-            label="Net Profit"
-            value={formatIdr(pl.summary.net_profit)}
-            valueClassName="text-[var(--tint-ink-mint)]"
-          />
-        </div>
+        <ProfitAndLossReportView report={pl} />
       ) : reportTab === "BS" && bs ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <ReportSummaryTile label="Total Assets" value={formatIdr(bs.summary.total_assets)} />
-          <ReportSummaryTile
-            label="Total Liabilities"
-            value={formatIdr(bs.summary.total_liabilities)}
-          />
-          <ReportSummaryTile
-            label="Equity + Current Net Profit"
-            value={formatIdr(bs.summary.total_equity + bs.summary.current_period_net_profit)}
-          />
-          <ErpStatCard
-            label="Balance Sheet Equation"
-            value={
-              <ErpStatusBadge
-                tone={bs.summary.is_balanced ? "mint" : "danger"}
-                className="mt-1"
-              >
-                {bs.summary.is_balanced ? "BALANCED" : "UNBALANCED"}
-              </ErpStatusBadge>
-            }
-          />
-        </div>
+        <BalanceSheetReportView report={bs} />
       ) : null}
     </ErpListWorkspaceShell>
   );

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Actions\Finance;
 
 use App\Data\StructuredBlockPayload;
-use App\Enums\RuleCode;
 use App\Exceptions\DomainBlockException;
 use App\Models\ApprovalItem;
 use App\Models\Branch;
@@ -16,7 +15,6 @@ use App\Models\User;
 use App\Services\Accounting\ApSodRoutingService;
 use App\Services\Accounting\LedgerPostingService;
 use App\Services\Accounting\SystemCoaCatalog;
-use App\Services\Approvals\ApprovalWorkflowService;
 use App\Services\SecurityAuditLogger;
 use App\Services\Sod\SodRuleEngine;
 use Illuminate\Support\Carbon;
@@ -32,9 +30,10 @@ final class PayApAction
     public function __construct(
         private readonly ApSodRoutingService $apRouting,
         private readonly LedgerPostingService $ledger,
-        private readonly ApprovalWorkflowService $approvalWorkflow,
         private readonly SodRuleEngine $sodEngine,
         private readonly SecurityAuditLogger $auditLogger,
+        private readonly ApPaymentSodGuard $paymentSodGuard,
+        private readonly ApSettlementEscalationAction $settlementEscalation,
     ) {}
 
     /**
@@ -78,12 +77,12 @@ final class PayApAction
         }
 
         $path = $this->apRouting->resolvePath($tenant->id, $bill);
-        if ($sodError = $this->enforcePaySod($tenant, $actor, $bill, $path, $payAmount)) {
+        if ($sodError = $this->paymentSodGuard->enforce($tenant, $actor, $bill, $path, $payAmount)) {
             return $sodError;
         }
 
         try {
-            $result = DB::transaction(function () use ($tenant, $branch, $actor, $bill, $data, $path, $ipAddress): array {
+            return DB::transaction(function () use ($tenant, $branch, $actor, $bill, $data, $path, $ipAddress): array {
                 $lockedBill = SupplierBill::query()
                     ->where('tenant_id', $tenant->id)
                     ->lockForUpdate()
@@ -128,6 +127,10 @@ final class PayApAction
                     throw new \InvalidArgumentException('Cash/Bank account not found in this branch.');
                 }
 
+                if (! $account->is_active) {
+                    throw new \InvalidArgumentException('Cash/Bank account is inactive and cannot be used for payments.');
+                }
+
                 $updated = $this->applyPayment(
                     tenant: $tenant,
                     actor: $actor,
@@ -148,8 +151,6 @@ final class PayApAction
         } catch (\InvalidArgumentException $e) {
             return ['ok' => false, 'status' => Response::HTTP_UNPROCESSABLE_ENTITY, 'error' => 'AP_PAYMENT_BLOCKED', 'message' => $e->getMessage()];
         }
-
-        return $result;
     }
 
     /**
@@ -166,103 +167,7 @@ final class PayApAction
         array $data,
         ?string $ipAddress = null,
     ): array {
-        return DB::transaction(function () use ($tenant, $branch, $actor, $bill, $data, $ipAddress): array {
-            $lockedBill = SupplierBill::query()
-                ->where('tenant_id', $tenant->id)
-                ->lockForUpdate()
-                ->find($bill->id);
-
-            if (! $lockedBill instanceof SupplierBill) {
-                return [
-                    'ok' => false,
-                    'status' => Response::HTTP_NOT_FOUND,
-                    'error' => 'BILL_NOT_FOUND',
-                    'message' => 'Supplier Bill not found.',
-                ];
-            }
-
-            if ($lockedBill->branch_id !== $branch->id) {
-                return ['ok' => false, 'status' => Response::HTTP_FORBIDDEN, 'block' => $this->sodEngine->branchContextMismatch($branch->id, $lockedBill->branch_id)];
-            }
-
-            if (! in_array($lockedBill->status, ['APPROVED', 'PARTIALLY_PAID'], true)) {
-                return [
-                    'ok' => false,
-                    'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
-                    'error' => 'BILL_NOT_PAYABLE',
-                    'message' => 'Only APPROVED or PARTIALLY_PAID bills can request TA Executive Emergency Settlement.',
-                ];
-            }
-
-            if ($this->hasActiveSettlement($tenant->id, $lockedBill)) {
-                return [
-                    'ok' => false,
-                    'status' => Response::HTTP_CONFLICT,
-                    'error' => 'SETTLEMENT_ALREADY_PENDING',
-                    'message' => "Supplier Bill {$lockedBill->bill_number} already has an active TA Emergency Settlement request awaiting review.",
-                ];
-            }
-
-            $openAmount = max(0.0, round((float) $lockedBill->total_amount - (float) $lockedBill->paid_amount, 4));
-            $payAmount = isset($data['amount']) ? round((float) $data['amount'], 4) : $openAmount;
-            if ($payAmount <= 0.0 || $payAmount > ($openAmount + 0.0001)) {
-                return [
-                    'ok' => false,
-                    'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
-                    'error' => 'INVALID_AP_PAYMENT_AMOUNT',
-                    'message' => sprintf('Settlement amount (Rp %s) must be > 0 and <= open AP (Rp %s).', number_format($payAmount, 0, ',', '.'), number_format($openAmount, 0, ',', '.')),
-                ];
-            }
-
-            $res = $this->approvalWorkflow->submit($tenant, $actor, $branch, [
-                'subject_type' => 'AP_SETTLEMENT',
-                'subject_id' => $lockedBill->id,
-                'subject_reference' => $lockedBill->bill_number,
-                'subject_summary' => "Executive Emergency Settlement for {$lockedBill->bill_number}",
-                'amount' => $payAmount,
-            ], $ipAddress);
-
-            if (! $res['ok']) {
-                return ['ok' => false, 'status' => $res['status'], 'block' => $res['block']];
-            }
-
-            /** @var ApprovalItem $item */
-            $item = $res['item'];
-            $item->forceFill([
-                'tier_level' => 2,
-                'status' => 'ESCALATED',
-                'rule_code' => RuleCode::SOD_NO_INDEPENDENT_CHECKER->value,
-                'action_payload' => ['amount' => $payAmount],
-            ])->save();
-
-            $lockedBill->forceFill(['settlement_approval_item_id' => $item->id])->save();
-
-            return ['ok' => true, 'approval_item' => $item->fresh(['branch', 'maker', 'decider'])];
-        });
-    }
-
-    private function hasActiveSettlement(string $tenantId, SupplierBill $bill): bool
-    {
-        $hasActiveBySubject = ApprovalItem::query()
-            ->where('tenant_id', $tenantId)
-            ->where('subject_type', 'AP_SETTLEMENT')
-            ->where('subject_id', $bill->id)
-            ->whereIn('status', ['PENDING', 'ESCALATED', 'REQUEST_CHANGES'])
-            ->exists();
-
-        if ($hasActiveBySubject) {
-            return true;
-        }
-
-        if ($bill->settlement_approval_item_id === null) {
-            return false;
-        }
-
-        return ApprovalItem::query()
-            ->where('tenant_id', $tenantId)
-            ->where('id', $bill->settlement_approval_item_id)
-            ->whereIn('status', ['PENDING', 'ESCALATED', 'REQUEST_CHANGES'])
-            ->exists();
+        return $this->settlementEscalation->execute($tenant, $branch, $actor, $bill, $data, $ipAddress);
     }
 
     public function applyPayment(
@@ -277,6 +182,10 @@ final class PayApAction
         bool $isEmergencyTaSettlement = false,
         ?string $ipAddress = null,
     ): SupplierBill {
+        if (! $account->is_active) {
+            throw new \InvalidArgumentException('Cash/Bank account is inactive and cannot be used for payments.');
+        }
+
         $currentBalance = round((float) $account->balance, 4);
         if ($currentBalance + 0.0001 < $payAmount) {
             throw new \InvalidArgumentException(sprintf(
@@ -337,82 +246,4 @@ final class PayApAction
 
         return $bill->fresh(['branch', 'supplier', 'purchaseOrder', 'creator', 'verifier', 'approver', 'payer', 'lines']);
     }
-
-    /**
-     * @param  array{path_code: string, accountants_in_branch: int}  $path
-     * @return array{ok: false, status: int, block?: StructuredBlockPayload, error?: string, message?: string}|null
-     */
-    private function enforcePaySod(Tenant $tenant, User $actor, SupplierBill $bill, array $path, float $payAmount): ?array
-    {
-        if ($actor->isTenantAdmin() && ($tenant->status === 'TRIAL' || $actor->acting_as_bm_branch_id === $bill->branch_id)) {
-            return null;
-        }
-
-        $actor->loadMissing('roles');
-        $isAccountant = $actor->hasRole('ACCOUNTANT');
-        $isBm = $actor->hasRole('BRANCH_MANAGER') && ! $isAccountant;
-
-        $rule = $this->approvalWorkflow->resolveRule($tenant->id, 'SUPPLIER_BILL');
-        $managerLimit = $rule !== null ? (float) $rule->manager_limit : ApprovalWorkflowService::DEFAULT_MANAGER_LIMIT;
-
-        if ($path['path_code'] === 'PATH_1_STANDARD' && ! $isAccountant) {
-            return [
-                'ok' => false,
-                'status' => Response::HTTP_FORBIDDEN,
-                'error' => 'ACCOUNTANT_PAYER_REQUIRED',
-                'message' => 'Standard AP payments must be executed by the Branch Accountant.',
-            ];
-        }
-
-        if ($path['path_code'] === 'PATH_2_MANUAL_ACCOUNTANT') {
-            if ($isAccountant && $path['accountants_in_branch'] >= 2) {
-                return null;
-            }
-
-            if ($tenant->sod_profile === 'STRICT' || ! $isBm || $payAmount > $managerLimit) {
-                return [
-                    'ok' => false,
-                    'status' => Response::HTTP_FORBIDDEN,
-                    'block' => new StructuredBlockPayload(
-                        ruleCode: RuleCode::SOD_NO_INDEPENDENT_CHECKER,
-                        responseCategory: RuleCode::SOD_NO_INDEPENDENT_CHECKER->category(),
-                        i18nKey: 'sod.error.no_checker',
-                        userMessage: 'No second independent Accountant exists for this manual bill. Escalate payment to Tenant Admin via Approvals (Executive Emergency Settlement).',
-                        nextStepActor: 'TENANT_ADMIN',
-                    ),
-                ];
-            }
-        }
-
-        if ($path['path_code'] === 'PATH_3_NO_ACCOUNTANT' && $isBm && $payAmount > $managerLimit) {
-            return [
-                'ok' => false,
-                'status' => Response::HTTP_FORBIDDEN,
-                'block' => new StructuredBlockPayload(
-                    ruleCode: RuleCode::MANAGER_LIMIT_EXCEEDED,
-                    responseCategory: RuleCode::MANAGER_LIMIT_EXCEEDED->category(),
-                    i18nKey: 'sod.error.manager_limit',
-                    userMessage: 'AP payment exceeds Branch Manager Limit. Escalate to Tenant Admin via Approvals (Executive Emergency Settlement).',
-                    nextStepActor: 'TENANT_ADMIN',
-                ),
-            ];
-        }
-
-        if ($path['path_code'] === 'PATH_4_SOLO_BM') {
-            return [
-                'ok' => false,
-                'status' => Response::HTTP_FORBIDDEN,
-                'block' => new StructuredBlockPayload(
-                    ruleCode: RuleCode::SOD_NO_INDEPENDENT_CHECKER,
-                    responseCategory: RuleCode::SOD_NO_INDEPENDENT_CHECKER->category(),
-                    i18nKey: 'sod.error.no_checker',
-                    userMessage: 'Solo-BM bills require Tenant Admin Executive Emergency Settlement via Approvals.',
-                    nextStepActor: 'TENANT_ADMIN',
-                ),
-            ];
-        }
-
-        return null;
-    }
 }
-

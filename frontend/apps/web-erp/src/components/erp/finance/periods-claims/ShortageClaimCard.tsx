@@ -1,80 +1,40 @@
 "use client";
 
-import type { CashBankAccountDto, EmployeeShortageClaimDto } from "@japra/api-contract";
-import { useState } from "react";
-import { ShortageClaimResolutionPanel } from "@/components/erp/finance/periods-claims/ShortageClaimResolutionPanel";
+import type { EmployeeShortageClaimDto } from "@japra/api-contract";
+import Link from "next/link";
+import { CLAIM_STATUS_TONES } from "@/components/erp/finance/shared/financeStatusTones";
 import { ErpDocumentCard } from "@/components/erp/shared/documents/ErpDocumentCard";
-import { ErpButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
-import { ErpStatusBadge, type ErpStatusBadgeTone } from "@/components/erp/shared/ui/ErpStatusBadge";
+import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
 import { formatEnumLabel, formatIdr } from "@/lib/workspace/formatters";
-
-const CLAIM_STATUS_TONES: Record<string, ErpStatusBadgeTone> = {
-  OPEN: "danger",
-  PARTIALLY_SETTLED: "warning",
-  SETTLED: "mint",
-  WRITTEN_OFF: "surface",
-};
 
 interface ShortageClaimCardProps {
   claim: EmployeeShortageClaimDto;
-  branchAccounts: CashBankAccountDto[];
-  submitting: boolean;
-  onCashSettlement: (claimId: string, accountId: string, amount: number) => Promise<void>;
-  onPayrollDeduction: (claimId: string, grossSalary: number, autoCap: boolean) => Promise<void>;
-  onRequestWriteOff: (claimId: string, reason: string) => Promise<void>;
 }
 
-export function ShortageClaimCard({
-  claim,
-  branchAccounts,
-  submitting,
-  onCashSettlement,
-  onPayrollDeduction,
-  onRequestWriteOff,
-}: ShortageClaimCardProps) {
-  const [expanded, setExpanded] = useState(false);
-
-  const isOpen = ["OPEN", "PARTIALLY_SETTLED"].includes(claim.status);
+export function ShortageClaimCard({ claim }: ShortageClaimCardProps) {
+  const detailHref = `/finance/periods/shortage-claims/${claim.id}`;
+  const claimNumber = `CLM-${claim.id.slice(0, 8).toUpperCase()}`;
 
   return (
     <ErpDocumentCard
-      className="text-xs"
-      subtitle={
-        <span className="font-semibold text-ink">
-          {claim.employee_name ?? "Employee"} · {formatEnumLabel(claim.source_type)}
-        </span>
+      documentNumber={
+        <Link href={detailHref} className="hover:underline">
+          {claimNumber}
+        </Link>
       }
-      meta={
-        <span className="font-mono">
-          Total: {formatIdr(claim.total_claim_amount)} · Deducted:{" "}
-          {formatIdr(claim.deducted_amount)} · Remaining: {formatIdr(claim.remaining_balance)}
-        </span>
+      badges={
+        <ErpStatusBadge tone={CLAIM_STATUS_TONES[claim.status] ?? "surface"} mono={false}>
+          {formatEnumLabel(claim.status)}
+        </ErpStatusBadge>
       }
-      headerRight={
-        <div className="flex items-center gap-2">
-          <ErpStatusBadge tone={CLAIM_STATUS_TONES[claim.status] ?? "surface"} mono={false}>
-            {formatEnumLabel(claim.status)}
-          </ErpStatusBadge>
-          {isOpen ? (
-            <ErpButton size="sm" onClick={() => setExpanded((prev) => !prev)}>
-              Resolve Claim
-            </ErpButton>
-          ) : null}
-        </div>
+      subtitle={`${claim.employee_name ?? "Employee"} · ${formatEnumLabel(claim.source_type)}`}
+      meta={claim.branch_name ?? "Branch"}
+      totalAmount={formatIdr(claim.total_claim_amount)}
+      breakdown={
+        claim.settlement_method ? formatEnumLabel(claim.settlement_method) : undefined
       }
-      afterFooter={
-        expanded ? (
-          <ShortageClaimResolutionPanel
-            claimId={claim.id}
-            remainingBalance={claim.remaining_balance}
-            branchAccounts={branchAccounts}
-            submitting={submitting}
-            onCashSettlement={onCashSettlement}
-            onPayrollDeduction={onPayrollDeduction}
-            onRequestWriteOff={onRequestWriteOff}
-          />
-        ) : undefined
-      }
+      summarySlot={`Deducted ${formatIdr(claim.deducted_amount)} · Remaining ${formatIdr(claim.remaining_balance)}`}
+      detailHref={detailHref}
     />
   );
 }

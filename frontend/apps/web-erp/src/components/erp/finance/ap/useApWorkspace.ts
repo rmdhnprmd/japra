@@ -1,8 +1,11 @@
 "use client";
 
-import type { ApBillDto, CashBankAccountDto } from "@japra/api-contract";
+import type { ApBillDto } from "@japra/api-contract";
 import { useCallback, useState } from "react";
-import { hasWorkspacePermission } from "@/components/erp/shared/utils/erpPermissions";
+import {
+  canOperationalMutate,
+  hasWorkspacePermission,
+} from "@/components/erp/shared/utils/erpPermissions";
 import { useErpAsyncLoad } from "@/components/erp/shared/hooks/useErpAsyncLoad";
 import {
   useErpListFilter,
@@ -12,7 +15,6 @@ import { useErpWorkspaceBootstrap } from "@/components/erp/shared/hooks/useErpWo
 import {
   escalateVerifyBill,
   fetchApBills,
-  payApBill,
   requestApEmergencySettlement,
   verifyBillThreeWay,
 } from "@/lib/workspace/workspaceClient";
@@ -55,15 +57,20 @@ export function useApWorkspace() {
   const { handleApiError } = feedback;
 
   const [bills, setBills] = useState<ApBillDto[]>([]);
-  const [accounts, setAccounts] = useState<CashBankAccountDto[]>([]);
 
   const filter = useErpListFilter(bills, AP_STATUS_TABS, matchesApBillSearch);
 
   const canVerify = hasWorkspacePermission(context, "purchasing.verify_3way");
-  const canPay = hasWorkspacePermission(
+  const canEscalateVerify = canOperationalMutate(
+    context,
+    "purchasing.verify_3way",
+    "approvals.approve_level1",
+  );
+  const canRequestSettlement = canOperationalMutate(
     context,
     "purchasing.pay_bill",
     "finance.pay_disbursement",
+    "approvals.approve_level1",
   );
 
   const loadData = useCallback(
@@ -72,7 +79,6 @@ export function useApWorkspace() {
       if (!isCurrent()) return;
       if (res.ok && res.data) {
         setBills(res.data.data);
-        setAccounts(res.data.cash_bank_accounts);
       } else {
         handleApiError(res.data, "Failed to load AP bills.");
       }
@@ -102,17 +108,6 @@ export function useApWorkspace() {
     });
   }
 
-  async function handlePay(
-    billId: string,
-    payload: { amount?: number; cash_bank_account_id: string; transfer_reference: string },
-  ) {
-    return runMutation(() => payApBill(billId, payload), {
-      errorFallback: "Failed to pay AP bill.",
-      successNotice: "AP payment recorded & Cash/Bank journal posted (2101 -> Cash/Bank).",
-      onSuccess: reload,
-    });
-  }
-
   async function handleRequestEmergencySettlement(bill: ApBillDto) {
     await runMutation(
       () => requestApEmergencySettlement(bill.id, { amount: bill.remaining_balance }),
@@ -129,13 +124,12 @@ export function useApWorkspace() {
     feedback,
     loading,
     submitting,
-    accounts,
     canVerify,
-    canPay,
+    canEscalateVerify,
+    canRequestSettlement,
     filter,
     handleVerify,
     handleEscalateVerify,
-    handlePay,
     handleRequestEmergencySettlement,
   };
 }

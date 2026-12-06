@@ -17,6 +17,11 @@ class ChartOfAccount extends Model
 
     protected $table = 'chart_of_accounts';
 
+    /** @var array<string, mixed> */
+    protected $attributes = [
+        'is_active' => true,
+    ];
+
     /** @var list<string> */
     protected $fillable = [
         'id',
@@ -27,6 +32,7 @@ class ChartOfAccount extends Model
         'account_type',
         'is_interbranch_clearing',
         'is_system_account',
+        'is_active',
     ];
 
     public function newUniqueId(): string
@@ -40,6 +46,7 @@ class ChartOfAccount extends Model
         return [
             'is_interbranch_clearing' => 'boolean',
             'is_system_account' => 'boolean',
+            'is_active' => 'boolean',
         ];
     }
 }

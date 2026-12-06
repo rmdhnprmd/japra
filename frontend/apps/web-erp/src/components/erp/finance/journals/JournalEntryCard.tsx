@@ -1,95 +1,78 @@
 "use client";
 
 import type { JournalEntryDto } from "@japra/api-contract";
-import {
-  ErpDocumentCard,
-  ErpDocumentCardLineRow,
-} from "@/components/erp/shared/documents/ErpDocumentCard";
-import { ErpButton, ErpInput } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { RotateCcw } from "lucide-react";
+import Link from "next/link";
+import { ErpDocumentCard } from "@/components/erp/shared/documents/ErpDocumentCard";
 import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
-import { formatEnumLabel, formatIdr } from "@/lib/workspace/formatters";
+import type { ErpRowActionItem } from "@/components/erp/shared/ui/ErpRowActionMenu";
+import { formatDateId, formatEnumLabel, formatIdr } from "@/lib/workspace/formatters";
 
 interface JournalEntryCardProps {
   entry: JournalEntryDto;
   canCreateJournal: boolean;
   submitting: boolean;
-  isReversing: boolean;
-  reverseReason: string;
-  onToggleReverse: () => void;
-  onReverseReasonChange: (value: string) => void;
-  onConfirmReverse: (journalId: string) => Promise<void>;
+  onOpenReverseModal: (entry: JournalEntryDto) => void;
 }
 
-/**
- * Displays a single posted General Ledger journal entry with append-only reversal controls.
- */
 export function JournalEntryCard({
   entry,
   canCreateJournal,
   submitting,
-  isReversing,
-  reverseReason,
-  onToggleReverse,
-  onReverseReasonChange,
-  onConfirmReverse,
+  onOpenReverseModal,
 }: JournalEntryCardProps) {
+  const totalDebit = entry.lines.reduce((acc, l) => acc + l.debit, 0);
+  const canReverse = canCreateJournal && !entry.is_reversed && entry.source_type !== "REVERSAL";
+  const detailHref = `/finance/journals/${entry.id}`;
+
+  const quickActions: ErpRowActionItem[] = canReverse
+    ? [
+        {
+          id: "append-reversal",
+          label: "Append Reversal",
+          icon: RotateCcw,
+          tone: "danger",
+          disabled: submitting,
+          onSelect: () => onOpenReverseModal(entry),
+        },
+      ]
+    : [];
+
   return (
     <ErpDocumentCard
-      documentNumber={`${entry.journal_number} · ${formatEnumLabel(entry.source_type)}`}
-      subtitle={entry.description}
-      meta={`${entry.posting_date} · ${entry.branch_name}${entry.reversal_of_journal_id ? " · Append-Only Reversal" : ""}`}
-      headerRight={
-        <div className="flex items-center gap-2">
+      documentNumber={
+        <Link href={detailHref} className="hover:underline">
+          {entry.journal_number}
+        </Link>
+      }
+      badges={
+        <>
+          <ErpStatusBadge tone="sky" mono={false}>
+            {formatEnumLabel(entry.source_type)}
+          </ErpStatusBadge>
           {entry.is_reversed ? (
-            <ErpStatusBadge
-              tone="surface"
-              mono={false}
-              className="text-[10.5px] font-medium text-muted"
-            >
+            <ErpStatusBadge tone="surface" mono={false}>
               Reversed
             </ErpStatusBadge>
-          ) : canCreateJournal && entry.source_type !== "REVERSAL" ? (
-            <ErpButton
-              variant="secondary"
-              size="sm"
-              onClick={onToggleReverse}
-              className="bg-transparent px-2.5 py-1 text-[11px]"
-            >
-              Append Reversal
-            </ErpButton>
-          ) : null}
-        </div>
+          ) : entry.source_type === "REVERSAL" ? (
+            <ErpStatusBadge tone="warning" mono={false}>
+              Contra Reversal
+            </ErpStatusBadge>
+          ) : (
+            <ErpStatusBadge tone="mint" mono={false}>
+              {formatEnumLabel(entry.status)}
+            </ErpStatusBadge>
+          )}
+        </>
       }
-    >
-      {isReversing ? (
-        <div className="flex flex-wrap gap-2.5 rounded-xl border border-line bg-bg/60 p-3.5">
-          <ErpInput
-            noMargin
-            sizeVariant="compact"
-            aria-label="Audit reason for reversal"
-            value={reverseReason}
-            onChange={(e) => onReverseReasonChange(e.target.value)}
-            placeholder="Audit reason for reversal (min 5 chars)..."
-            className="min-w-0 flex-1 bg-surface text-xs"
-          />
-          <ErpButton
-            size="sm"
-            disabled={submitting}
-            onClick={() => void onConfirmReverse(entry.id)}
-            className="px-3 py-1.5"
-          >
-            Post Append-Only Reversal
-          </ErpButton>
-        </div>
-      ) : null}
-      {entry.lines.map((line) => (
-        <ErpDocumentCardLineRow
-          key={line.id}
-          sku={line.coa_code}
-          name={line.coa_name}
-          metrics={line.debit > 0 ? `DR ${formatIdr(line.debit)}` : `CR ${formatIdr(line.credit)}`}
-        />
-      ))}
-    </ErpDocumentCard>
+      subtitle={entry.description ?? "General Ledger Posting"}
+      meta={`${formatDateId(entry.posting_date)} · ${entry.branch_name ?? "Branch"}${entry.created_by_name ? ` · By ${entry.created_by_name}` : ""}`}
+      totalAmount={formatIdr(totalDebit)}
+      breakdown="DR = CR"
+      summarySlot={`${entry.lines.length} ${entry.lines.length === 1 ? "line" : "lines"} · Balanced ${formatIdr(totalDebit)}`}
+      quickActions={quickActions}
+      quickActionsAriaLabel={`Actions for journal ${entry.journal_number}`}
+      detailHref={detailHref}
+    />
   );
 }

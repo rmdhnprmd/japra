@@ -8,6 +8,7 @@ interface ShortageClaimResolutionPanelProps {
   claimId: string;
   remainingBalance: number;
   branchAccounts: CashBankAccountDto[];
+  isTenantAdmin?: boolean;
   submitting: boolean;
   onCashSettlement: (claimId: string, accountId: string, amount: number) => Promise<void>;
   onPayrollDeduction: (claimId: string, grossSalary: number, autoCap: boolean) => Promise<void>;
@@ -21,6 +22,7 @@ export function ShortageClaimResolutionPanel({
   claimId,
   remainingBalance,
   branchAccounts,
+  isTenantAdmin = false,
   submitting,
   onCashSettlement,
   onPayrollDeduction,
@@ -38,6 +40,8 @@ export function ShortageClaimResolutionPanel({
       <div className="space-y-2">
         <p className="font-semibold text-ink">1. Cash Settlement</p>
         <ErpSelect
+          id={`claim-${claimId}-account`}
+          name="cash_bank_account_id"
           noMargin
           sizeVariant="compact"
           aria-label="Settlement account"
@@ -52,6 +56,8 @@ export function ShortageClaimResolutionPanel({
           ))}
         </ErpSelect>
         <ErpInput
+          id={`claim-${claimId}-amount`}
+          name="amount"
           noMargin
           sizeVariant="compact"
           type="number"
@@ -74,6 +80,8 @@ export function ShortageClaimResolutionPanel({
       <div className="space-y-2">
         <p className="font-semibold text-ink">2. Payroll Deduction (PP 36/2021 50% Cap)</p>
         <ErpInput
+          id={`claim-${claimId}-salary`}
+          name="monthly_gross_salary"
           noMargin
           sizeVariant="compact"
           type="number"
@@ -98,6 +106,8 @@ export function ShortageClaimResolutionPanel({
       <div className="space-y-2">
         <p className="font-semibold text-ink">3. Write-Off (TA Approval Only)</p>
         <ErpInput
+          id={`claim-${claimId}-writeoff-reason`}
+          name="write_off_reason"
           noMargin
           sizeVariant="compact"
           aria-label="Write-off justification"
@@ -114,7 +124,7 @@ export function ShortageClaimResolutionPanel({
           onClick={() => onRequestWriteOff(claimId, writeOffReason.trim())}
           className="bg-surface font-semibold"
         >
-          Escalate Write-Off to TA
+          {isTenantAdmin ? "Record TA Write-Off" : "Escalate Write-Off to TA"}
         </ErpButton>
       </div>
     </div>

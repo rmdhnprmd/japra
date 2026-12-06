@@ -9,11 +9,16 @@ use App\Actions\Finance\VerifyThreeWayMatchAction;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Finance\PayApRequest;
 use App\Http\Requests\Finance\RequestApSettlementRequest;
+use App\Http\Resources\Finance\ApBillResource;
 use App\Models\Branch;
 use App\Models\CashBankAccount;
 use App\Models\SupplierBill;
+use App\Models\Tenant;
+use App\Models\User;
 use App\Services\Accounting\ApSodRoutingService;
+use App\Services\Purchasing\PurchasingDocumentTraceService;
 use App\Services\Rbac\OperationalAccessGuard;
+use App\Services\Shared\Documents\DocumentAuditTimelineLoader;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -25,30 +30,36 @@ final class ApController extends Controller
         private readonly ApSodRoutingService $apRouting,
         private readonly VerifyThreeWayMatchAction $verifyThreeWay,
         private readonly PayApAction $payApAction,
+        private readonly PurchasingDocumentTraceService $traceService,
+        private readonly DocumentAuditTimelineLoader $auditTimelineLoader,
     ) {}
 
     public function index(Request $request): JsonResponse
     {
         [$actor, $tenant] = $this->resolveTenant($request);
         $auth = $this->accessGuard->authorize(
-            tenant: $tenant,
-            actor: $actor,
-            requiredPermissions: ['finance.view', 'purchasing.verify_3way', 'purchasing.pay_bill', 'finance.pay_disbursement'],
-            requestedBranchId: $request->query('branch_id') ? (string) $request->query('branch_id') : null,
-            isMutation: false,
-            requireBranch: false,
+            $tenant,
+            $actor,
+            ['finance.view', 'purchasing.verify_3way', 'purchasing.pay_bill', 'finance.pay_disbursement'],
+            $request->query('branch_id') ? (string) $request->query('branch_id') : null,
+            false,
+            false,
         );
-
         if (! $auth['ok']) {
             return $this->respondFailure($auth, $request, $actor, 'supplier_bill');
         }
 
-        $branch = $auth['branch'];
-        $bills = SupplierBill::query()
+        return response()->json(ApBillResource::indexPayload($tenant->id, $auth['branch'], $this->apRouting));
+    }
+
+    public function show(Request $request, string $billId): JsonResponse
+    {
+        [$actor, $tenant] = $this->resolveTenant($request);
+        $bill = SupplierBill::query()
             ->with([
                 'branch:id,code,name',
                 'supplier:id,code,name,bank_code,bank_account_number,bank_account_holder',
-                'purchaseOrder:id,tenant_id,po_number',
+                'purchaseOrder:id,tenant_id,po_number,status,total_amount,branch_id',
                 'purchaseOrder.lines',
                 'creator:id,full_name',
                 'creator.roles:id,code',
@@ -58,188 +69,113 @@ final class ApController extends Controller
                 'lines',
             ])
             ->where('tenant_id', $tenant->id)
-            ->when($branch instanceof Branch, static fn ($q) => $q->where('branch_id', $branch->id))
-            ->orderByDesc('created_at')
-            ->limit(150)
-            ->get();
+            ->find($billId);
 
-        $batchContext = $this->apRouting->buildBatchContext($tenant->id, $bills);
+        if (! $bill instanceof SupplierBill) {
+            return response()->json(['error' => 'BILL_NOT_FOUND', 'message' => 'Supplier Bill not found.'], Response::HTTP_NOT_FOUND);
+        }
+
+        $auth = $this->accessGuard->authorize(
+            tenant: $tenant,
+            actor: $actor,
+            requiredPermissions: ['finance.view', 'finance.journal_create', 'purchasing.verify_3way', 'purchasing.pay_bill', 'finance.pay_disbursement'],
+            requestedBranchId: $bill->branch_id,
+            isMutation: false,
+            requireBranch: true,
+        );
+        if (! $auth['ok']) {
+            return $this->respondFailure($auth, $request, $actor, 'supplier_bill', $bill->id);
+        }
+
+        $batchContext = $this->apRouting->buildBatchContext($tenant->id, collect([$bill]));
+        $path = $this->apRouting->resolvePath($tenant->id, $bill, $batchContext);
+        $match = $this->apRouting->evaluateThreeWayMatch($bill, $batchContext);
+        $trace = $this->traceService->forSupplierBill($bill, $actor, forFinanceApView: true);
+        $auditTimeline = $this->auditTimelineLoader->loadForSubject($tenant->id, ['SUPPLIER_BILL', 'SUPPLIER_BILL_VERIFY', 'AP_SETTLEMENT'], $bill->id);
 
         $accounts = CashBankAccount::query()
             ->with('account:id,code,name')
             ->where('tenant_id', $tenant->id)
+            ->where('branch_id', $bill->branch_id)
             ->where('is_active', true)
-            ->when($branch instanceof Branch, static fn ($q) => $q->where('branch_id', $branch->id))
             ->orderBy('name')
             ->get();
 
         return response()->json([
-            'data' => $bills->map(function (SupplierBill $bill) use ($tenant, $batchContext): array {
-                $path = $this->apRouting->resolvePath($tenant->id, $bill, $batchContext);
-                $match = $this->apRouting->evaluateThreeWayMatch($bill, $batchContext);
-
-                return [
-                    'id' => $bill->id,
-                    'branch_id' => $bill->branch_id,
-                    'branch_name' => $bill->branch?->name,
-                    'supplier_id' => $bill->supplier_id,
-                    'supplier_name' => $bill->supplier?->name,
-                    'supplier_bank_code' => $bill->supplier?->bank_code,
-                    'supplier_bank_account_number' => $bill->supplier?->bank_account_number,
-                    'supplier_bank_account_holder' => $bill->supplier?->bank_account_holder,
-                    'purchase_order_id' => $bill->purchase_order_id,
-                    'po_number' => $bill->purchaseOrder?->po_number,
-                    'bill_number' => $bill->bill_number,
-                    'vendor_invoice_no' => $bill->vendor_invoice_no,
-                    'tax_invoice_no' => $bill->tax_invoice_no,
-                    'status' => $bill->status,
-                    'total_amount' => (float) $bill->total_amount,
-                    'paid_amount' => (float) $bill->paid_amount,
-                    'remaining_balance' => $bill->status === 'CANCELLED'
-                        ? 0.0
-                        : max(0.0, round((float) $bill->total_amount - (float) $bill->paid_amount, 4)),
-                    'due_date' => $bill->due_date?->toDateString(),
-                    'created_by' => $bill->created_by,
-                    'created_by_name' => $bill->creator?->full_name,
-                    'verified_by_name' => $bill->verifier?->full_name,
-                    'approved_by_name' => $bill->approver?->full_name,
-                    'paid_by_name' => $bill->payer?->full_name,
-                    'last_payment_reference' => $bill->last_payment_reference,
-                    'sod_path' => $path['path_code'],
-                    'three_way_match' => $match,
-                    'lines' => $bill->lines->map(static fn ($l): array => [
-                        'id' => $l->id,
-                        'description' => $l->description,
-                        'qty' => (float) $l->qty,
-                        'unit_price' => (float) $l->unit_price,
-                        'tax_rate' => (float) $l->tax_rate,
-                        'line_total' => (float) $l->line_total,
-                    ])->values()->all(),
-                ];
-            })->values()->all(),
-            'cash_bank_accounts' => $accounts->map(static fn (CashBankAccount $a): array => [
-                'id' => $a->id,
-                'branch_id' => $a->branch_id,
-                'name' => $a->name,
-                'account_type' => $a->account_type,
-                'coa_code' => $a->account?->code,
-                'balance' => (float) $a->balance,
-            ])->values()->all(),
+            'data' => ApBillResource::formatDetail($bill, $path, $match, $trace, $auditTimeline),
+            'cash_bank_accounts' => $accounts->map(static fn (CashBankAccount $a): array => ApBillResource::formatCashBankSummary($a))->values()->all(),
         ]);
     }
 
     public function verifyThreeWay(Request $request, string $billId): JsonResponse
     {
-        [$actor, $tenant] = $this->resolveTenant($request);
-        $bill = SupplierBill::query()->where('tenant_id', $tenant->id)->find($billId);
-        if (! $bill instanceof SupplierBill) {
-            return response()->json(['error' => 'BILL_NOT_FOUND', 'message' => 'Supplier Bill not found.'], Response::HTTP_NOT_FOUND);
+        $ctx = $this->resolveBillAndAuthorize($request, $billId, ['purchasing.verify_3way', 'approvals.approve_level1']);
+        if ($ctx instanceof JsonResponse) {
+            return $ctx;
         }
 
-        $auth = $this->accessGuard->authorize(
-            tenant: $tenant,
-            actor: $actor,
-            requiredPermissions: ['purchasing.verify_3way', 'approvals.approve_level1'],
-            requestedBranchId: $bill->branch_id,
-            isMutation: true,
-            requireBranch: true,
-        );
-
-        if (! $auth['ok']) {
-            return $this->respondFailure($auth, $request, $actor, 'supplier_bill', $bill->id);
-        }
-
-        /** @var Branch $branch */
-        $branch = $auth['branch'];
-        $result = $this->verifyThreeWay->execute($tenant, $branch, $actor, $bill, $request->ip());
+        $result = $this->verifyThreeWay->execute($ctx['tenant'], $ctx['branch'], $ctx['actor'], $ctx['bill'], $request->ip());
         if (! $result['ok']) {
             if (isset($result['match'])) {
-                return response()->json([
-                    'error' => $result['error'],
-                    'message' => $result['message'],
-                    'match' => $result['match'],
-                ], $result['status']);
+                return response()->json(['error' => $result['error'], 'message' => $result['message'], 'match' => $result['match']], $result['status']);
             }
 
-            return $this->respondFailure($result, $request, $actor, 'supplier_bill', $bill->id);
+            return $this->respondFailure($result, $request, $ctx['actor'], 'supplier_bill', $ctx['bill']->id);
         }
 
-        return response()->json([
-            'data' => $result['bill'],
-            'approval_item_id' => $result['approval_item_id'],
-            'sod_path' => $result['sod_path'],
-        ]);
+        return response()->json(['data' => $result['bill'], 'approval_item_id' => $result['approval_item_id'], 'sod_path' => $result['sod_path']]);
     }
 
     public function escalateVerify(Request $request, string $billId): JsonResponse
     {
-        [$actor, $tenant] = $this->resolveTenant($request);
-        $bill = SupplierBill::query()->where('tenant_id', $tenant->id)->find($billId);
-        if (! $bill instanceof SupplierBill) {
-            return response()->json(['error' => 'BILL_NOT_FOUND', 'message' => 'Supplier Bill not found.'], Response::HTTP_NOT_FOUND);
+        $ctx = $this->resolveBillAndAuthorize($request, $billId, ['purchasing.verify_3way', 'approvals.approve_level1']);
+        if ($ctx instanceof JsonResponse) {
+            return $ctx;
         }
 
-        $auth = $this->accessGuard->authorize(
-            tenant: $tenant,
-            actor: $actor,
-            requiredPermissions: ['purchasing.verify_3way', 'approvals.approve_level1'],
-            requestedBranchId: $bill->branch_id,
-            isMutation: true,
-            requireBranch: true,
-        );
-
-        if (! $auth['ok']) {
-            return $this->respondFailure($auth, $request, $actor, 'supplier_bill', $bill->id);
-        }
-
-        /** @var Branch $branch */
-        $branch = $auth['branch'];
-        $result = $this->verifyThreeWay->escalateVerifyToApproval($tenant, $branch, $actor, $bill, $request->ip());
+        $result = $this->verifyThreeWay->escalateVerifyToApproval($ctx['tenant'], $ctx['branch'], $ctx['actor'], $ctx['bill'], $request->ip());
         if (! $result['ok']) {
-            return $this->respondFailure($result, $request, $actor, 'supplier_bill', $bill->id);
+            return $this->respondFailure($result, $request, $ctx['actor'], 'supplier_bill', $ctx['bill']->id);
         }
 
-        return response()->json([
-            'approval_item_id' => $result['approval_item']->id,
-            'status' => 'ESCALATED',
-        ]);
+        return response()->json(['approval_item_id' => $result['approval_item']->id, 'status' => 'ESCALATED']);
     }
 
     public function pay(PayApRequest $request, string $billId): JsonResponse
     {
-        [$actor, $tenant] = $this->resolveTenant($request);
-        $bill = SupplierBill::query()->where('tenant_id', $tenant->id)->find($billId);
-        if (! $bill instanceof SupplierBill) {
-            return response()->json(['error' => 'BILL_NOT_FOUND', 'message' => 'Supplier Bill not found.'], Response::HTTP_NOT_FOUND);
+        $ctx = $this->resolveBillAndAuthorize($request, $billId, ['purchasing.pay_bill', 'finance.pay_disbursement', 'approvals.approve_level1']);
+        if ($ctx instanceof JsonResponse) {
+            return $ctx;
         }
 
-        $auth = $this->accessGuard->authorize(
-            tenant: $tenant,
-            actor: $actor,
-            requiredPermissions: ['purchasing.pay_bill', 'finance.pay_disbursement', 'approvals.approve_level1'],
-            requestedBranchId: $bill->branch_id,
-            isMutation: true,
-            requireBranch: true,
-        );
-
-        if (! $auth['ok']) {
-            return $this->respondFailure($auth, $request, $actor, 'supplier_bill', $bill->id);
-        }
-
-        /** @var Branch $branch */
-        $branch = $auth['branch'];
-        $result = $this->payApAction->pay($tenant, $branch, $actor, $bill, $request->validated(), $request->ip());
+        $result = $this->payApAction->pay($ctx['tenant'], $ctx['branch'], $ctx['actor'], $ctx['bill'], $request->validated(), $request->ip());
         if (! $result['ok']) {
-            return $this->respondFailure($result, $request, $actor, 'supplier_bill', $bill->id);
+            return $this->respondFailure($result, $request, $ctx['actor'], 'supplier_bill', $ctx['bill']->id);
         }
 
-        return response()->json([
-            'data' => $result['bill'],
-            'sod_path' => $result['sod_path'],
-        ]);
+        return response()->json(['data' => $result['bill'], 'sod_path' => $result['sod_path']]);
     }
 
     public function requestSettlement(RequestApSettlementRequest $request, string $billId): JsonResponse
+    {
+        $ctx = $this->resolveBillAndAuthorize($request, $billId, ['purchasing.pay_bill', 'finance.pay_disbursement', 'approvals.approve_level1']);
+        if ($ctx instanceof JsonResponse) {
+            return $ctx;
+        }
+
+        $result = $this->payApAction->requestSettlement($ctx['tenant'], $ctx['branch'], $ctx['actor'], $ctx['bill'], $request->validated(), $request->ip());
+        if (! $result['ok']) {
+            return $this->respondFailure($result, $request, $ctx['actor'], 'supplier_bill', $ctx['bill']->id);
+        }
+
+        return response()->json(['approval_item_id' => $result['approval_item']->id, 'status' => 'ESCALATED']);
+    }
+
+    /**
+     * @param  list<string>  $permissions
+     * @return JsonResponse|array{actor: User, tenant: Tenant, branch: Branch, bill: SupplierBill}
+     */
+    private function resolveBillAndAuthorize(Request $request, string $billId, array $permissions): JsonResponse|array
     {
         [$actor, $tenant] = $this->resolveTenant($request);
         $bill = SupplierBill::query()->where('tenant_id', $tenant->id)->find($billId);
@@ -247,29 +183,14 @@ final class ApController extends Controller
             return response()->json(['error' => 'BILL_NOT_FOUND', 'message' => 'Supplier Bill not found.'], Response::HTTP_NOT_FOUND);
         }
 
-        $auth = $this->accessGuard->authorize(
-            tenant: $tenant,
-            actor: $actor,
-            requiredPermissions: ['finance.view', 'purchasing.pay_bill', 'finance.pay_disbursement', 'approvals.approve_level1'],
-            requestedBranchId: $bill->branch_id,
-            isMutation: true,
-            requireBranch: true,
-        );
-
+        $auth = $this->accessGuard->authorize($tenant, $actor, $permissions, $bill->branch_id, true, true);
         if (! $auth['ok']) {
             return $this->respondFailure($auth, $request, $actor, 'supplier_bill', $bill->id);
         }
 
         /** @var Branch $branch */
         $branch = $auth['branch'];
-        $result = $this->payApAction->requestSettlement($tenant, $branch, $actor, $bill, $request->validated(), $request->ip());
-        if (! $result['ok']) {
-            return $this->respondFailure($result, $request, $actor, 'supplier_bill', $bill->id);
-        }
 
-        return response()->json([
-            'approval_item_id' => $result['approval_item']->id,
-            'status' => 'ESCALATED',
-        ]);
+        return ['actor' => $actor, 'tenant' => $tenant, 'branch' => $branch, 'bill' => $bill];
     }
 }

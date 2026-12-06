@@ -65,5 +65,14 @@ class EmployeeShortageClaim extends Model
     {
         return $this->belongsTo(User::class, 'resolved_by');
     }
-}
 
+    public function cashBankAccount(): BelongsTo
+    {
+        return $this->belongsTo(CashBankAccount::class, 'cash_bank_account_id');
+    }
+
+    public function settlementJournalEntry(): BelongsTo
+    {
+        return $this->belongsTo(JournalEntry::class, 'settlement_journal_entry_id');
+    }
+}

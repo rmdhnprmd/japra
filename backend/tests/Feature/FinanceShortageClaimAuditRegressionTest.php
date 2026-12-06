@@ -10,6 +10,7 @@ use App\Models\EmployeeShortageClaim;
 use App\Models\JournalEntry;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Auth\TotpService;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -101,6 +102,12 @@ function bootstrapShortageClaimAuditWorkspace(mixed $test, string $prefix = 'sca
             'subscription_tier' => 'BUSINESS',
         ]);
 
+    $totp = app(TotpService::class);
+    $taMfaSecret = $totp->generateSecret();
+    DB::connection('pgsql_super_admin')->table('users')
+        ->where('email', $taEmail)
+        ->update(['is_mfa_enabled' => true, 'mfa_secret' => $taMfaSecret]);
+
     $rolesRes = $test->withHeaders(['Host' => 'app.japra.com'])
         ->getJson('https://app.japra.com/api/workspace/roles')
         ->assertStatus(200);
@@ -144,6 +151,15 @@ function bootstrapShortageClaimAuditWorkspace(mixed $test, string $prefix = 'sca
             'account_type' => 'CASH',
             'opening_balance' => 5000000,
         ])->assertStatus(201);
+    $obApprovalId = (string) $bankRes->json('opening_balance_approval_item_id');
+
+    loginShortageAudit($test, $taEmail, $taMfaSecret);
+    $test->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson("https://app.japra.com/api/approvals/{$obApprovalId}/approve", [
+            'version' => 1,
+            'decision_notes' => 'Approve initial Kas opening balance',
+        ])->assertStatus(200);
+    loginShortageAudit($test, $accountantEmail);
 
     return [
         'tenant_id' => $tenantId,
@@ -156,16 +172,24 @@ function bootstrapShortageClaimAuditWorkspace(mixed $test, string $prefix = 'sca
     ];
 }
 
-function loginShortageAudit(mixed $test, string $email): void
+function loginShortageAudit(mixed $test, string $email, ?string $mfaSecret = null): void
 {
     $test->withHeaders(['Host' => 'app.japra.com'])
         ->postJson('https://app.japra.com/api/auth/logout');
 
-    $test->withHeaders(['Host' => 'app.japra.com'])
+    $res = $test->withHeaders(['Host' => 'app.japra.com'])
         ->postJson('https://app.japra.com/api/auth/login/email', [
             'email' => $email,
             'password' => 'StrongPass#2026',
         ])->assertStatus(200);
+
+    if ($res->json('status') === 'mfa_required' && $mfaSecret !== null) {
+        $totp = app(TotpService::class);
+        $test->withHeaders(['Host' => 'app.japra.com'])
+            ->postJson('https://app.japra.com/api/auth/mfa/verify', [
+                'code' => $totp->generateCode($mfaSecret),
+            ])->assertStatus(200);
+    }
 }
 
 function insertShortageClaim(array $env, string $employeeUserId, float $amount): string
@@ -369,4 +393,82 @@ it('enforces authoritative HR salary for PP No. 36/2021 50% cap and blocks clien
         ->assertStatus(200);
     expect($fallbackRes->json('deducted_this_cycle'))->toEqual(1000000)
         ->and($fallbackRes->json('carry_forward_balance'))->toEqual(500000);
+});
+
+it('enforces L-06 inactive cash account guard and L-07 duplicate write-off + monthly cumulative PP 36/2021 cap guards', function (): void {
+    $env = bootstrapShortageClaimAuditWorkspace($this, 'scl07');
+
+    // Seed HR salary = Rp 4,000,000 (monthly 50% cap = Rp 2,000,000) for Cashier One
+    DB::connection('pgsql_super_admin')->table('employees')->insert([
+        'id' => Uuid::v7()->toRfc4122(),
+        'tenant_id' => $env['tenant_id'],
+        'branch_id' => $env['branch_a_id'],
+        'user_id' => $env['cashier_one_id'],
+        'employee_code' => 'EMP-L07-01',
+        'full_name' => 'Cashier One',
+        'employment_type' => 'PERMANENT',
+        'position_title' => 'Cashier',
+        'ptkp_status' => 'TK/0',
+        'monthly_base_salary' => '4000000.0000',
+        'status' => 'ACTIVE',
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    $claimId = insertShortageClaim($env, $env['cashier_one_id'], 3500000.0);
+
+    // 1. L-07: Duplicate write-off request on same claim returns 409 WRITE_OFF_ALREADY_PENDING
+    $this->withHeaders(['Host' => 'app.japra.com', 'Idempotency-Key' => Uuid::v7()->toRfc4122()])
+        ->postJson("https://app.japra.com/api/finance/shortage-claims/{$claimId}/request-write-off", [
+            'reason' => 'First write-off escalation',
+        ])->assertStatus(200);
+
+    $this->withHeaders(['Host' => 'app.japra.com', 'Idempotency-Key' => Uuid::v7()->toRfc4122()])
+        ->postJson("https://app.japra.com/api/finance/shortage-claims/{$claimId}/request-write-off", [
+            'reason' => 'Duplicate write-off escalation',
+        ])->assertStatus(409)
+        ->assertJsonPath('error', 'WRITE_OFF_ALREADY_PENDING');
+
+    // 2. L-07: Cumulative monthly PP 36/2021 50% cap (Rp 2,000,000/month) across multiple payroll deductions
+    $firstDed = $this->withHeaders(['Host' => 'app.japra.com', 'Idempotency-Key' => Uuid::v7()->toRfc4122()])
+        ->postJson("https://app.japra.com/api/finance/shortage-claims/{$claimId}/payroll-deduction", [
+            'amount' => 1200000,
+            'auto_cap' => false,
+        ])->assertStatus(200);
+    expect($firstDed->json('deducted_this_cycle'))->toEqual(1200000);
+
+    // Second deduction in same month requesting Rp 1,000,000 (> remaining Rp 800,000 cap) -> 422
+    $this->withHeaders(['Host' => 'app.japra.com', 'Idempotency-Key' => Uuid::v7()->toRfc4122()])
+        ->postJson("https://app.japra.com/api/finance/shortage-claims/{$claimId}/payroll-deduction", [
+            'amount' => 1000000,
+            'auto_cap' => false,
+        ])->assertStatus(422)
+        ->assertJsonPath('error', 'PP36_DEDUCTION_CAP_EXCEEDED');
+
+    // With auto_cap=true, caps at exact remaining Rp 800,000
+    $secondDed = $this->withHeaders(['Host' => 'app.japra.com', 'Idempotency-Key' => Uuid::v7()->toRfc4122()])
+        ->postJson("https://app.japra.com/api/finance/shortage-claims/{$claimId}/payroll-deduction", [
+            'amount' => 1000000,
+            'auto_cap' => true,
+        ])->assertStatus(200);
+    expect($secondDed->json('deducted_this_cycle'))->toEqual(800000);
+
+    // Third deduction in same month (cap exhausted at 2,000,000) -> 422 even with auto_cap=true
+    $this->withHeaders(['Host' => 'app.japra.com', 'Idempotency-Key' => Uuid::v7()->toRfc4122()])
+        ->postJson("https://app.japra.com/api/finance/shortage-claims/{$claimId}/payroll-deduction", [
+            'auto_cap' => true,
+        ])->assertStatus(422)
+        ->assertJsonPath('error', 'PP36_DEDUCTION_CAP_EXCEEDED');
+
+    // 3. L-06: Inactive CashBankAccount blocked in cashSettlement
+    DB::connection('pgsql_super_admin')->table('cash_bank_accounts')
+        ->where('id', $env['cash_account_id'])
+        ->update(['is_active' => false]);
+
+    $this->withHeaders(['Host' => 'app.japra.com', 'Idempotency-Key' => Uuid::v7()->toRfc4122()])
+        ->postJson("https://app.japra.com/api/finance/shortage-claims/{$claimId}/cash-settlement", [
+            'amount' => 500000,
+            'cash_bank_account_id' => $env['cash_account_id'],
+        ])->assertStatus(422)
+        ->assertJsonPath('error', 'CASH_BANK_ACCOUNT_INACTIVE');
 });

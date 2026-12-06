@@ -497,7 +497,7 @@ it('manages Attendance verification, Work Shifts, and Leave Requests with quota 
 it('executes Multi-Sub-Batch Payroll Auto-Split, BM 0-HR/0-Accountant Fallback, PPh21 Net/Gross-Up, PP 36/2021 <=50% Shortage Claim, Balanced GL, and XenPayouts Partial Failure Retry', function (): void {
     $env = bootstrapSprint4Workspace($this, 's4c');
 
-    // Seed Branch A Cash/Bank account (Rp 200,000,000)
+    // Seed Branch A Cash/Bank account (Rp 200,000,000) & approve via TA Tier-2 SoD
     loginS4($this, $env['acc_email']);
     $bankRes = $this->withHeaders(['Host' => 'app.japra.com'])
         ->postJson('https://app.japra.com/api/finance/cash-bank/accounts', [
@@ -506,9 +506,15 @@ it('executes Multi-Sub-Batch Payroll Auto-Split, BM 0-HR/0-Accountant Fallback, 
             'opening_balance' => 200000000,
         ])->assertStatus(201);
     $bankAccountId = (string) $bankRes->json('data.id');
+    $bankObApprovalId = (string) $bankRes->json('opening_balance_approval_item_id');
 
-    // TA creates Regular Staff (Cashier A + Staff Reg 2), Executive Officer (BM), Owner (TA), and Branch B Regular Staff
+    // TA approves opening balance, then creates Regular Staff, Executive Officer (BM), Owner (TA), and Branch B Regular Staff
     loginS4($this, $env['ta_email'], $env['ta_mfa_secret']);
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson("https://app.japra.com/api/approvals/{$bankObApprovalId}/approve", [
+            'version' => 1,
+            'decision_notes' => 'Approve BCA Operasional opening balance',
+        ])->assertStatus(200);
 
     $cashierEmpRes = $this->withHeaders(['Host' => 'app.japra.com'])
         ->postJson('https://app.japra.com/api/hr/staff', [
@@ -754,7 +760,7 @@ it('executes Multi-Sub-Batch Payroll Auto-Split, BM 0-HR/0-Accountant Fallback, 
 it('enforces Solo-Admin Strict 256-bit Public Auditor Oversight + Turnstile + Single-Use Replay, Solo-Admin Light PIN, BM Dashboard Zero-Leak, Period Lock, and Sample Purge', function (): void {
     $env = bootstrapSprint4Workspace($this, 's4d');
 
-    // Seed HO / Branch A Cash/Bank account
+    // Seed HO / Branch A Cash/Bank account & approve via TA Tier-2 SoD
     loginS4($this, $env['acc_email']);
     $bankRes = $this->withHeaders(['Host' => 'app.japra.com'])
         ->postJson('https://app.japra.com/api/finance/cash-bank/accounts', [
@@ -763,9 +769,15 @@ it('enforces Solo-Admin Strict 256-bit Public Auditor Oversight + Turnstile + Si
             'opening_balance' => 300000000,
         ])->assertStatus(201);
     $bankAccountId = (string) $bankRes->json('data.id');
+    $bankObApprovalId = (string) $bankRes->json('opening_balance_approval_item_id');
 
-    // Create Owner Employee & submit Owner Payroll in Solo-Admin STRICT workspace
+    // Approve opening balance, then create Owner Employee & submit Owner Payroll in Solo-Admin STRICT workspace
     loginS4($this, $env['ta_email'], $env['ta_mfa_secret']);
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson("https://app.japra.com/api/approvals/{$bankObApprovalId}/approve", [
+            'version' => 1,
+            'decision_notes' => 'Approve BCA Pusat Owner opening balance',
+        ])->assertStatus(200);
     $ownerEmpRes = $this->withHeaders(['Host' => 'app.japra.com'])
         ->postJson('https://app.japra.com/api/hr/staff', [
             'branch_id' => $env['branch_a_id'],
@@ -910,7 +922,7 @@ it('enforces Solo-Admin Strict 256-bit Public Auditor Oversight + Turnstile + Si
         ])
         ->assertStatus(422);
 
-    $this->withHeaders(['Host' => 'app.japra.com'])
+    $this->withHeaders(['Host' => 'app.japra.com', 'Idempotency-Key' => Uuid::v7()->toRfc4122()])
         ->postJson("https://app.japra.com/api/approvals/{$lightApprovalId}/approve", [
             'version' => 1,
             'online_pin' => '739154',

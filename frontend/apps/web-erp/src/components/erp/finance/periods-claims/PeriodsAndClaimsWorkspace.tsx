@@ -1,5 +1,6 @@
 "use client";
 
+import { Plus } from "lucide-react";
 import { FinanceSubNav } from "@/components/erp/finance/FinanceSubNav";
 import { PeriodsPanel } from "@/components/erp/finance/periods-claims/PeriodsPanel";
 import { ShortageClaimsPanel } from "@/components/erp/finance/periods-claims/ShortageClaimsPanel";
@@ -8,36 +9,43 @@ import {
   usePeriodsAndClaimsWorkspace,
   type PeriodsAndClaimsTab,
 } from "@/components/erp/finance/periods-claims/usePeriodsAndClaimsWorkspace";
+import { ErpLinkButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { ErpListWorkspaceShell } from "@/components/erp/shared/ui/ErpListWorkspaceShell";
-import { formatIdr } from "@/lib/workspace/formatters";
+import { ErpSuspenseBoundary } from "@/components/erp/shared/ui/ErpSuspenseBoundary";
 import {
-  createTaxAmendment,
-  deductShortageClaimPayroll,
   ensureAccountingPeriod,
-  fileTaxAmendment,
   lockAccountingPeriod,
   requestAccountingPeriodLock,
-  requestAccountingPeriodReopen,
-  requestShortageClaimWriteOff,
-  settleShortageClaimCash,
 } from "@/lib/workspace/workspaceClient";
 
-export function PeriodsAndClaimsWorkspace() {
+function PeriodsAndClaimsWorkspaceContent() {
   const ws = usePeriodsAndClaimsWorkspace();
-  const { branchParam, feedback, runAction } = ws;
+  const { branchParam, feedback, redirectBanner, runAction } = ws;
 
   return (
     <ErpListWorkspaceShell<PeriodsAndClaimsTab>
       title="Accounting Periods, Tax Amendments & Shortage Claims"
-      description="Enforce 0-override 3 Pre-Lock Guards, 48h Reopen Windows, SPT Pembetulan filings, and Cashier Shortage Claim resolutions."
+      description="Enforce 0-override 3 Pre-Lock Guards, 48h Reopen Windows, Tax Amendment (SPT Pembetulan) filings, and Cashier Shortage Claim resolutions."
+      headerActions={
+        ws.canCreateTaxAmendment ? (
+          <ErpLinkButton href="/finance/periods/tax-amendments/create">
+            <Plus className="size-3.5" aria-hidden />
+            <span>New Tax Amendment</span>
+          </ErpLinkButton>
+        ) : undefined
+      }
       subNav={<FinanceSubNav />}
       tabs={{
-        ariaLabel: "Periods, SPT, and shortage claims",
+        ariaLabel: "Periods, Tax Amendments, and Shortage Claims",
         activeKey: ws.tab,
         onChange: ws.setTab,
         items: [
           { key: "PERIODS", label: "Accounting Periods" },
-          { key: "SPT", label: "SPT Pembetulan" },
+          {
+            key: "SPT",
+            label: "Tax Amendments",
+            count: ws.taxRecords.length,
+          },
           {
             key: "CLAIMS",
             label: "Shortage Claims",
@@ -46,6 +54,7 @@ export function PeriodsAndClaimsWorkspace() {
         ],
       }}
       feedback={feedback}
+      redirectBanner={redirectBanner}
       loading={ws.loading}
       loadingMessage="Loading governance data..."
       className="space-y-6"
@@ -53,7 +62,8 @@ export function PeriodsAndClaimsWorkspace() {
       {ws.tab === "PERIODS" ? (
         <PeriodsPanel
           periods={ws.periods}
-          canLock={ws.canLock}
+          canDirectLock={ws.canDirectLock}
+          canRequestLock={ws.canRequestLock}
           canEnsure={ws.canEnsurePeriod}
           submitting={ws.submitting}
           onEnsurePeriod={(ym) =>
@@ -74,63 +84,23 @@ export function PeriodsAndClaimsWorkspace() {
               "Period Lock request submitted to Tenant Admin Approval Inbox.",
             )
           }
-          onRequestReopen={(id, reason) =>
-            runAction(
-              () => requestAccountingPeriodReopen(id, { reason }),
-              (d) =>
-                d?.compliance_clearance_required
-                  ? "Reopen #3+ escalated to Platform Compliance SLA (PENDING_COMPLIANCE_CLEARANCE)."
-                  : "48h Reopen request submitted to Tenant Admin Online PIN Approval Inbox.",
-            )
-          }
         />
       ) : ws.tab === "SPT" ? (
         <TaxAmendmentsPanel
           records={ws.taxRecords}
-          submitting={ws.submitting}
-          onCreate={(payload) =>
-            runAction(
-              () => createTaxAmendment({ ...payload, branch_id: branchParam }),
-              "SPT Pembetulan draft recorded.",
-            )
-          }
-          onFile={(id, bpe) =>
-            runAction(
-              () => fileTaxAmendment(id, { bpe_number: bpe }),
-              "SPT Pembetulan marked FILED with BPE receipt.",
-            )
-          }
+          canCreate={ws.canCreateTaxAmendment}
         />
       ) : (
-        <ShortageClaimsPanel
-          claims={ws.claims}
-          accounts={ws.accounts}
-          submitting={ws.submitting}
-          onCashSettlement={(id, accountId, amount) =>
-            runAction(
-              () => settleShortageClaimCash(id, { cash_bank_account_id: accountId, amount }),
-              "Cash settlement posted (Cash/Bank vs 1145).",
-            )
-          }
-          onPayrollDeduction={(id, grossSalary, autoCap) =>
-            runAction(
-              () =>
-                deductShortageClaimPayroll(id, {
-                  monthly_gross_salary: grossSalary,
-                  auto_cap: autoCap,
-                }),
-              (d) =>
-                `Deducted ${formatIdr(d?.deducted_this_cycle ?? 0)}; carry-forward ${formatIdr(d?.carry_forward_balance ?? 0)}.`,
-            )
-          }
-          onRequestWriteOff={(id, reason) =>
-            runAction(
-              () => requestShortageClaimWriteOff(id, { reason }),
-              "Shortage claim write-off submitted to Tenant Admin Approval Inbox.",
-            )
-          }
-        />
+        <ShortageClaimsPanel claims={ws.claims} />
       )}
     </ErpListWorkspaceShell>
+  );
+}
+
+export function PeriodsAndClaimsWorkspace() {
+  return (
+    <ErpSuspenseBoundary loadingMessage="Loading governance data...">
+      <PeriodsAndClaimsWorkspaceContent />
+    </ErpSuspenseBoundary>
   );
 }

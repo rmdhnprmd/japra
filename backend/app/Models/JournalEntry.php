@@ -70,6 +70,11 @@ class JournalEntry extends Model
         return $this->hasOne(self::class, 'reversal_of_journal_id');
     }
 
+    public function parentEntry(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'reversal_of_journal_id');
+    }
+
     public function lines(): HasMany
     {
         return $this->hasMany(JournalEntryLine::class, 'journal_entry_id');

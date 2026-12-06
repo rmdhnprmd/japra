@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Actions\Finance\ManageAccountingPeriodAction;
+use App\Actions\Finance\ManageTaxAmendmentAction;
 use App\Models\AccountingPeriod;
 use App\Models\ApprovalItem;
 use App\Models\TaxAmendmentRecord;
@@ -468,4 +469,195 @@ test('S-12: accounting period and tax amendment endpoints reject out-of-range mo
         'dpp_amount' => 500000,
         'tax_amount' => 55000,
     ])->assertStatus(201);
+});
+
+it('neutralizes CSV formula injection prefixes on tax amendment CSV export (S-05)', function (): void {
+    $ctx = bootstrapPeriodTaxAuditWorkspace($this, 's05csv');
+    $host = $ctx['host'];
+
+    loginPeriodTaxUser($this, $host, $ctx['acc_email']);
+
+    $createRes = $this->withHeaders([
+        'Host' => $host,
+        'X-Branch-Id' => $ctx['branch_a_id'],
+    ])->postJson("https://{$host}/api/finance/tax-amendments", [
+        'branch_id' => $ctx['branch_a_id'],
+        'original_period_ym' => '2026-03',
+        'amended_period_ym' => '2026-04',
+        'tax_type' => 'PPN',
+        'dpp_amount' => 1000000,
+        'tax_amount' => 110000,
+    ])->assertStatus(201);
+    $recordId = (string) $createRes->json('data.id');
+
+    $this->withHeaders([
+        'Host' => $host,
+        'X-Branch-Id' => $ctx['branch_a_id'],
+    ])->postJson("https://{$host}/api/finance/tax-amendments/{$recordId}/file", [
+        'bpe_number' => '=CMD|\' /C calc\'!A0',
+    ])->assertStatus(200);
+
+    $exportRes = $this->withHeaders([
+        'Host' => $host,
+        'X-Branch-Id' => $ctx['branch_a_id'],
+    ])->get("https://{$host}/api/finance/tax-amendments/{$recordId}/export");
+
+    $exportRes->assertStatus(200);
+    $csvContent = $exportRes->streamedContent();
+    $lines = array_values(array_filter(preg_split('/\r\n|\r|\n/', trim($csvContent)) ?: []));
+    expect(count($lines))->toBe(2);
+
+    $row = str_getcsv($lines[1]);
+    $bpeCell = (string) ($row[8] ?? '');
+    expect($bpeCell)->toStartWith("'=CMD");
+});
+
+it('blocks non-Accountant Branch Manager from direct period lock when branch has an active Accountant (S-04)', function (): void {
+    $ctx = bootstrapPeriodTaxAuditWorkspace($this, 's04plk');
+    $host = $ctx['host'];
+
+    // Branch A has both active ACCOUNTANT and BRANCH_MANAGER
+    loginPeriodTaxUser($this, $host, $ctx['bm_email']);
+
+    $periodRes = $this->withHeaders(['Host' => $host, 'X-Branch-Id' => $ctx['branch_a_id']])
+        ->postJson("https://{$host}/api/finance/periods", [
+            'branch_id' => $ctx['branch_a_id'],
+            'period_year_month' => '2026-09',
+        ])->assertStatus(201);
+    $periodId = (string) $periodRes->json('data.id');
+
+    // Non-Accountant BM cannot lock directly when an active Accountant exists in the branch
+    $this->withHeaders([
+        'Host' => $host,
+        'X-Branch-Id' => $ctx['branch_a_id'],
+        'Idempotency-Key' => Uuid::v7()->toRfc4122(),
+    ])->postJson("https://{$host}/api/finance/periods/{$periodId}/lock")
+        ->assertStatus(403)
+        ->assertJsonPath('error', 'ACCOUNTANT_REQUIRED');
+
+    // Active Branch Accountant can still lock directly
+    loginPeriodTaxUser($this, $host, $ctx['acc_email']);
+    $this->withHeaders([
+        'Host' => $host,
+        'X-Branch-Id' => $ctx['branch_a_id'],
+        'Idempotency-Key' => Uuid::v7()->toRfc4122(),
+    ])->postJson("https://{$host}/api/finance/periods/{$periodId}/lock")
+        ->assertStatus(200)
+        ->assertJsonPath('data.status', 'LOCKED');
+});
+
+it('enforces whereUuid 404, tenant-scoped pos_order_id exists validation, and idempotency on period/tax routes (W2.4a)', function (): void {
+    $ctx = bootstrapPeriodTaxAuditWorkspace($this, 'w24apt');
+    $host = $ctx['host'];
+
+    loginPeriodTaxUser($this, $host, $ctx['acc_email']);
+
+    // 1. Invalid UUIDs on period & tax routes return 404 (not 500)
+    $this->withHeaders(['Host' => $host, 'X-Branch-Id' => $ctx['branch_a_id']])
+        ->postJson("https://{$host}/api/finance/periods/not-a-uuid/lock")
+        ->assertStatus(404);
+
+    $this->withHeaders(['Host' => $host, 'X-Branch-Id' => $ctx['branch_a_id']])
+        ->postJson("https://{$host}/api/finance/tax-amendments/not-a-uuid/file", [
+            'bpe_number' => 'BPE-001',
+        ])->assertStatus(404);
+
+    $this->withHeaders(['Host' => $host, 'X-Branch-Id' => $ctx['branch_a_id']])
+        ->get("https://{$host}/api/finance/tax-amendments/not-a-uuid/export")
+        ->assertStatus(404);
+
+    // 2. Non-existent pos_order_id rejected with 422
+    $this->withHeaders([
+        'Host' => $host,
+        'X-Branch-Id' => $ctx['branch_a_id'],
+        'Idempotency-Key' => Uuid::v7()->toRfc4122(),
+    ])->postJson("https://{$host}/api/finance/tax-amendments", [
+        'branch_id' => $ctx['branch_a_id'],
+        'pos_order_id' => Uuid::v7()->toRfc4122(),
+        'original_period_ym' => '2026-05',
+        'tax_type' => 'PPN',
+        'dpp_amount' => 100000,
+        'tax_amount' => 11000,
+    ])->assertStatus(422)
+        ->assertJsonValidationErrors(['pos_order_id']);
+
+    // 3. Idempotency middleware active on POST /api/finance/tax-amendments
+    $idemKey = Uuid::v7()->toRfc4122();
+    $payload = [
+        'branch_id' => $ctx['branch_a_id'],
+        'original_period_ym' => '2026-05',
+        'amended_period_ym' => '2026-06',
+        'tax_type' => 'PPN',
+        'dpp_amount' => 250000,
+        'tax_amount' => 27500,
+        'notes' => 'Idempotent tax amendment test',
+    ];
+
+    $first = $this->withHeaders([
+        'Host' => $host,
+        'X-Branch-Id' => $ctx['branch_a_id'],
+        'Idempotency-Key' => $idemKey,
+    ])->postJson("https://{$host}/api/finance/tax-amendments", $payload)
+        ->assertStatus(201);
+
+    $replay = $this->withHeaders([
+        'Host' => $host,
+        'X-Branch-Id' => $ctx['branch_a_id'],
+        'Idempotency-Key' => $idemKey,
+    ])->postJson("https://{$host}/api/finance/tax-amendments", $payload)
+        ->assertStatus(201)
+        ->assertHeader('X-Idempotency-Replay', 'true');
+
+    expect($replay->json('data.id'))->toBe($first->json('data.id'));
+
+    DB::statement("SELECT set_config('app.current_tenant_id', ?, false)", [$ctx['tenant_id']]);
+    $count = TaxAmendmentRecord::query()
+        ->where('tenant_id', $ctx['tenant_id'])
+        ->count();
+    expect($count)->toBe(1);
+});
+
+test('L-07: fileAmendment locks against stale double-filing and ensurePeriod is concurrency-safe', function (): void {
+    $ctx = bootstrapPeriodTaxAuditWorkspace($this, 'l07pt');
+    $host = $ctx['host'];
+
+    loginPeriodTaxUser($this, $host, $ctx['acc_email']);
+
+    $created = $this->withHeaders([
+        'Host' => $host,
+        'X-Branch-Id' => $ctx['branch_a_id'],
+        'Idempotency-Key' => Uuid::v7()->toRfc4122(),
+    ])->postJson("https://{$host}/api/finance/tax-amendments", [
+        'branch_id' => $ctx['branch_a_id'],
+        'original_period_ym' => '2026-05',
+        'amended_period_ym' => '2026-06',
+        'tax_type' => 'PPN',
+        'dpp_amount' => 500000,
+        'tax_amount' => 55000,
+        'notes' => 'L-07 stale lock test',
+    ])->assertStatus(201);
+    $recordId = (string) $created->json('data.id');
+
+    DB::statement("SELECT set_config('app.current_tenant_id', ?, false)", [$ctx['tenant_id']]);
+    $tenant = Tenant::query()->findOrFail($ctx['tenant_id']);
+    $actor = User::query()->findOrFail($ctx['acc_user_id']);
+    $staleSnap1 = TaxAmendmentRecord::query()->findOrFail($recordId);
+    $staleSnap2 = TaxAmendmentRecord::query()->findOrFail($recordId);
+
+    $taxAction = app(ManageTaxAmendmentAction::class);
+    $first = $taxAction->fileAmendment($tenant, $actor, $staleSnap1, ['bpe_number' => 'BPE-L07-001']);
+    expect($first['ok'])->toBeTrue();
+
+    // Stale snapshot (still showing unfiled in memory) must be blocked by lockForUpdate() re-check
+    $second = $taxAction->fileAmendment($tenant, $actor, $staleSnap2, ['bpe_number' => 'BPE-L07-002']);
+    expect($second['ok'])->toBeFalse()
+        ->and($second['status'])->toBe(422)
+        ->and($second['error'])->toBe('ALREADY_FILED');
+    expect($staleSnap1->fresh()->bpe_number)->toBe('BPE-L07-001');
+
+    // ensurePeriod must be idempotent/concurrency-safe across repeated calls
+    $periodAction = app(ManageAccountingPeriodAction::class);
+    $p1 = $periodAction->ensurePeriod($ctx['tenant_id'], $ctx['branch_a_id'], '2026-09');
+    $p2 = $periodAction->ensurePeriod($ctx['tenant_id'], $ctx['branch_a_id'], '2026-09');
+    expect($p2->id)->toBe($p1->id);
 });

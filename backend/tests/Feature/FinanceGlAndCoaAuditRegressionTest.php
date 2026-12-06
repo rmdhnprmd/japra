@@ -3,6 +3,9 @@
 declare(strict_types=1);
 
 use App\Actions\Finance\ManageJournalEntryAction;
+use App\Data\StructuredBlockPayload;
+use App\Enums\PeriodLockErrorCode;
+use App\Exceptions\DomainBlockException;
 use App\Models\AccountingPeriod;
 use App\Models\ApprovalItem;
 use App\Models\Branch;
@@ -15,6 +18,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
 use Symfony\Component\Uid\Uuid;
 use Tests\Support\RlsAndSodTestHarness;
 
@@ -384,7 +388,7 @@ it('enforces COA branch scope across manual journals, opening balances, and Ledg
             ['coa_id' => $ctx['coa_1101_id'], 'debit' => 0, 'credit' => 10000],
         ],
         postingDate: Carbon::parse('2026-11-15'),
-    )))->toThrow(\InvalidArgumentException::class);
+    )))->toThrow(InvalidArgumentException::class);
 
     expect(fn () => DB::transaction(fn () => $ledger->post(
         tenantId: $ctx['tenant_id'],
@@ -398,7 +402,7 @@ it('enforces COA branch scope across manual journals, opening balances, and Ledg
             ['coa_code' => '1101', 'debit' => 0, 'credit' => 10000],
         ],
         postingDate: Carbon::parse('2026-11-15'),
-    )))->toThrow(\InvalidArgumentException::class);
+    )))->toThrow(InvalidArgumentException::class);
 });
 
 it('blocks opening balance submission targeting a locked accounting period (S-06)', function (): void {
@@ -451,4 +455,162 @@ it('blocks opening balance submission targeting a locked accounting period (S-06
             ['coa_id' => $ctx['coa_1101_id'], 'debit' => 500000, 'credit' => 0],
         ],
     ])->assertStatus(201);
+});
+
+it('keeps GET /api/finance/coa strictly read-only on pgsql_read when a system COA is missing (L-01)', function (): void {
+    $ctx = bootstrapGlCoaAuditWorkspace($this, 'l01');
+    loginGlCoaAuditUser($this, $ctx['acc_email']);
+
+    // Delete a system COA account (e.g., 1132 WIP) and flush write-stickiness cache so GET routes to pgsql_read
+    DB::connection('pgsql_super_admin')
+        ->table('chart_of_accounts')
+        ->where('tenant_id', $ctx['tenant_id'])
+        ->where('code', '1132')
+        ->delete();
+    Cache::flush();
+
+    $res = $this->withHeaders([
+        'Host' => 'app.japra.com',
+        'X-Branch-Id' => $ctx['branch_a_id'],
+    ])->getJson("https://app.japra.com/api/finance/coa?branch_id={$ctx['branch_a_id']}");
+
+    $res->assertStatus(200)
+        ->assertHeader('X-Japra-Connection', 'pgsql_read');
+    expect($res->json('data'))->toBeArray()->not->toBeEmpty();
+});
+
+it('sanitizes duplicate COA 422 messages, QueryException/5xx leaks, and renders DomainBlockException cleanly (S-02)', function (): void {
+    $ctx = bootstrapGlCoaAuditWorkspace($this, 's02');
+    loginGlCoaAuditUser($this, $ctx['acc_email']);
+
+    // 1. Duplicate COA 422 must NOT leak internal DB index name (uq_coa_tenant_code)
+    $dupRes = $this->withHeaders([
+        'Host' => 'app.japra.com',
+        'X-Branch-Id' => $ctx['branch_a_id'],
+    ])->postJson('https://app.japra.com/api/finance/coa', [
+        'branch_id' => $ctx['branch_a_id'],
+        'code' => '1101',
+        'name' => 'Duplicate Cash',
+        'account_type' => 'ASSET',
+    ]);
+
+    $dupRes->assertStatus(422)
+        ->assertJsonPath('error', 'COA_CODE_ALREADY_EXISTS');
+    expect((string) $dupRes->json('message'))->not->toContain('uq_coa_tenant_code');
+
+    // 2. QueryException & unhandled 5xx must be sanitized even when APP_DEBUG=true
+    config(['app.debug' => true]);
+    Route::get('/api/_test/s02-query-boom', static function (): void {
+        DB::select('SELECT * FROM nonexistent_table_s02_audit_probe');
+    });
+    Route::get('/api/_test/s02-runtime-boom', static function (): void {
+        throw new RuntimeException('Sensitive internal DB host 127.0.0.1:5432 secret');
+    });
+    Route::get('/api/_test/s02-domain-block', static function (): void {
+        throw new DomainBlockException(
+            new StructuredBlockPayload(
+                ruleCode: PeriodLockErrorCode::PRE_LOCK_POS_OPEN_SHIFT,
+                responseCategory: 'PERIOD_LOCKED',
+                i18nKey: 'finance.period_locked',
+                userMessage: 'Accounting period is locked.',
+            ),
+            403,
+        );
+    });
+
+    $queryBoom = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/_test/s02-query-boom');
+    $queryBoom->assertStatus(500)
+        ->assertJsonPath('error', 'DATABASE_ERROR');
+    expect($queryBoom->getContent())
+        ->not->toContain('SQLSTATE')
+        ->not->toContain('nonexistent_table_s02_audit_probe')
+        ->not->toContain('127.0.0.1')
+        ->not->toContain('pgsql');
+
+    $runtimeBoom = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/_test/s02-runtime-boom');
+    $runtimeBoom->assertStatus(500)
+        ->assertJsonPath('error', 'INTERNAL_SERVER_ERROR');
+    expect($runtimeBoom->getContent())
+        ->not->toContain('Sensitive internal DB host')
+        ->not->toContain('127.0.0.1');
+
+    $blockRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/_test/s02-domain-block');
+    $blockRes->assertStatus(403)
+        ->assertJsonPath('rule_code', 'PRE_LOCK_POS_OPEN_SHIFT')
+        ->assertJsonPath('response_category', 'PERIOD_LOCKED');
+});
+
+it('enforces whereUuid 404, consolidation date validation 422, and idempotency middleware on Finance GL/COA/FX routes (W2.4a)', function (): void {
+    $ctx = bootstrapGlCoaAuditWorkspace($this, 'w24a');
+
+    // 1. Invalid consolidation dates return 422 (TA has BUSINESS tier entitlement)
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/finance/multi-currency/consolidation?date_from=not-a-date')
+        ->assertStatus(422)
+        ->assertJsonValidationErrors(['date_from']);
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/finance/multi-currency/consolidation?date_from=2026-12-10&date_to=2026-12-01')
+        ->assertStatus(422)
+        ->assertJsonValidationErrors(['date_to']);
+
+    // 2. Non-UUID route parameters return 404 (not 500)
+    $this->withHeaders([
+        'Host' => 'app.japra.com',
+        'X-Branch-Id' => $ctx['branch_a_id'],
+    ])->postJson('https://app.japra.com/api/finance/journals/not-a-uuid/reverse', [
+        'reason' => 'Invalid UUID probe',
+    ])->assertStatus(404);
+
+    $this->withHeaders([
+        'Host' => 'app.japra.com',
+        'X-Branch-Id' => $ctx['branch_a_id'],
+    ])->postJson('https://app.japra.com/api/finance/ap/not-a-uuid/pay', [])
+        ->assertStatus(404);
+
+    $this->withHeaders([
+        'Host' => 'app.japra.com',
+        'X-Branch-Id' => $ctx['branch_a_id'],
+    ])->postJson('https://app.japra.com/api/finance/multi-currency/fx-transactions/not-a-uuid/settle', [])
+        ->assertStatus(404);
+
+    // 3. Idempotency middleware replays identical response on POST /api/finance/journals
+    loginGlCoaAuditUser($this, $ctx['acc_email']);
+    $idemKey = Uuid::v7()->toRfc4122();
+    $payload = [
+        'branch_id' => $ctx['branch_a_id'],
+        'posting_date' => '2026-11-20',
+        'description' => 'Idempotent manual journal test',
+        'lines' => [
+            ['coa_id' => $ctx['coa_1102_id'], 'debit' => 30000, 'credit' => 0],
+            ['coa_id' => $ctx['coa_1101_id'], 'debit' => 0, 'credit' => 30000],
+        ],
+    ];
+
+    $first = $this->withHeaders([
+        'Host' => 'app.japra.com',
+        'X-Branch-Id' => $ctx['branch_a_id'],
+        'Idempotency-Key' => $idemKey,
+    ])->postJson('https://app.japra.com/api/finance/journals', $payload)
+        ->assertStatus(201);
+
+    $replay = $this->withHeaders([
+        'Host' => 'app.japra.com',
+        'X-Branch-Id' => $ctx['branch_a_id'],
+        'Idempotency-Key' => $idemKey,
+    ])->postJson('https://app.japra.com/api/finance/journals', $payload)
+        ->assertStatus(201)
+        ->assertHeader('X-Idempotency-Replay', 'true');
+
+    expect($replay->json('approval_item_id'))->toBe($first->json('approval_item_id'));
+
+    DB::statement("SELECT set_config('app.current_tenant_id', ?, false)", [$ctx['tenant_id']]);
+    $manualCount = ApprovalItem::query()
+        ->where('tenant_id', $ctx['tenant_id'])
+        ->where('subject_type', 'MANUAL_JOURNAL')
+        ->count();
+    expect($manualCount)->toBe(1);
 });

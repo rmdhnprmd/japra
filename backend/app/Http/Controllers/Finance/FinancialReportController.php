@@ -106,4 +106,3 @@ final class FinancialReportController extends Controller
         ));
     }
 }
-

@@ -1,25 +1,55 @@
 "use client";
 
 import type { BankReconciliationDto, CashBankAccountDto } from "@japra/api-contract";
+import { Plus, Scale } from "lucide-react";
 import { useCallback, useState } from "react";
-import { BankReconciliationFormCard } from "@/components/erp/finance/cash-bank/BankReconciliationFormCard";
-import { CashBankAccountFormCard } from "@/components/erp/finance/cash-bank/CashBankAccountFormCard";
 import { CashBankOverviewSection } from "@/components/erp/finance/cash-bank/CashBankOverviewSection";
 import { FinanceSubNav } from "@/components/erp/finance/FinanceSubNav";
-import { ErpListWorkspaceShell } from "@/components/erp/shared/ui/ErpListWorkspaceShell";
-import { canOperationalMutate } from "@/components/erp/shared/utils/erpPermissions";
+import { ErpLinkButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { useErpAsyncLoad } from "@/components/erp/shared/hooks/useErpAsyncLoad";
-import { useErpWorkspaceBootstrap } from "@/components/erp/shared/hooks/useErpWorkspaceBootstrap";
-import {
-  createBankReconciliation,
-  createCashBankAccount,
-  fetchCashBankOverview,
-  matchBankReconciliation,
-} from "@/lib/workspace/workspaceClient";
+import type { ErpRedirectBanner } from "@/components/erp/shared/hooks/useErpRedirectBanner";
+import { useErpWorkspaceWithRedirect } from "@/components/erp/shared/hooks/useErpWorkspaceBootstrap";
+import { ErpListWorkspaceShell } from "@/components/erp/shared/ui/ErpListWorkspaceShell";
+import { ErpSuspenseBoundary } from "@/components/erp/shared/ui/ErpSuspenseBoundary";
+import { canOperationalMutate } from "@/components/erp/shared/utils/erpPermissions";
+import { fetchCashBankOverview } from "@/lib/workspace/workspaceClient";
 
-export function CashBankWorkspace() {
-  const { context, branchParam, feedback, submitting, runMutation } =
-    useErpWorkspaceBootstrap();
+const REDIRECT_PARAM_KEYS = ["created_account", "created_reconciliation"] as const;
+const resolveCleanHref = () => "/finance/cash-bank";
+
+function buildCashBankRedirectBanner(
+  searchParams: URLSearchParams,
+): ErpRedirectBanner | null {
+  const createdAccount = searchParams.get("created_account");
+  if (createdAccount) {
+    return {
+      kind: "notice",
+      text: `Cash/Bank account ${createdAccount} created.`,
+    };
+  }
+  const createdRec = searchParams.get("created_reconciliation");
+  if (createdRec) {
+    return {
+      kind: "notice",
+      text: `Bank Reconciliation ${createdRec} statement draft created.`,
+    };
+  }
+  return null;
+}
+
+function CashBankWorkspaceContent() {
+  const {
+    context,
+    branchParam,
+    feedback,
+    redirectBanner,
+  } = useErpWorkspaceWithRedirect({
+    redirect: {
+      buildBanner: buildCashBankRedirectBanner,
+      keysToStrip: REDIRECT_PARAM_KEYS,
+      resolveCleanHref,
+    },
+  });
   const { handleApiError } = feedback;
 
   const [accounts, setAccounts] = useState<CashBankAccountDto[]>([]);
@@ -45,71 +75,32 @@ export function CashBankWorkspace() {
     [branchParam, handleApiError],
   );
 
-  const { loading, reload } = useErpAsyncLoad(loadData);
-
-  async function handleCreateAccount(
-    payload: Omit<Parameters<typeof createCashBankAccount>[0], "branch_id">,
-  ) {
-    return runMutation(() => createCashBankAccount({ branch_id: branchParam, ...payload }), {
-      errorFallback: "Failed to create Cash/Bank account.",
-      onSuccess: async (res) => {
-        feedback.setNotice(`Cash/Bank account ${res.data?.data.name ?? ""} created.`);
-        await reload();
-      },
-    });
-  }
-
-  async function handleCreateRec(
-    payload: Omit<Parameters<typeof createBankReconciliation>[0], "branch_id">,
-  ) {
-    return runMutation(() => createBankReconciliation({ branch_id: branchParam, ...payload }), {
-      errorFallback: "Failed to create bank reconciliation.",
-      successNotice: "Bank Reconciliation statement created.",
-      onSuccess: reload,
-    });
-  }
-
-  async function handleCompleteMatch(rec: BankReconciliationDto) {
-    const matches = rec.lines.map((l) => ({ statement_line_id: l.id, journal_entry_id: null }));
-    await runMutation(
-      () =>
-        matchBankReconciliation(rec.id, {
-          matches,
-          create_adjustment_for_diff: Math.abs(rec.difference_amount) >= 0.01,
-          adjustment_notes: `Bank statement adjustment ${rec.reconciliation_number}`,
-        }),
-      {
-        errorFallback: "Failed to match bank reconciliation.",
-        onSuccess: async (res) => {
-          feedback.setNotice(
-            res.data?.approval_item_id
-              ? "Reconciliation variance submitted to Approval Inbox (BANK_RECONCILIATION_ADJ)."
-              : "Bank Statement reconciled with zero variance.",
-          );
-          await reload();
-        },
-      },
-    );
-  }
+  const { loading } = useErpAsyncLoad(loadData);
 
   return (
     <ErpListWorkspaceShell
       title="Cash, Bank & Reconciliations"
       description="Manage branch Cash registers and Bank accounts, import statement lines, and reconcile variances."
+      headerActions={
+        canMutate ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <ErpLinkButton href="/finance/cash-bank/accounts/create">
+              <Plus className="size-3.5" aria-hidden />
+              <span>New Cash / Bank Account</span>
+            </ErpLinkButton>
+            <ErpLinkButton
+              href="/finance/cash-bank/reconciliations/create"
+              variant="cta"
+            >
+              <Scale className="size-3.5" aria-hidden />
+              <span>Start Bank Reconciliation</span>
+            </ErpLinkButton>
+          </div>
+        ) : undefined
+      }
       subNav={<FinanceSubNav />}
       feedback={feedback}
-      beforeContent={
-        canMutate ? (
-          <div className="grid gap-4 lg:grid-cols-2">
-            <CashBankAccountFormCard submitting={submitting} onCreate={handleCreateAccount} />
-            <BankReconciliationFormCard
-              accounts={accounts}
-              submitting={submitting}
-              onCreate={handleCreateRec}
-            />
-          </div>
-        ) : null
-      }
+      redirectBanner={redirectBanner}
       loading={loading}
       loadingMessage="Loading Cash & Bank..."
       className="space-y-6"
@@ -117,10 +108,15 @@ export function CashBankWorkspace() {
       <CashBankOverviewSection
         accounts={accounts}
         reconciliations={reconciliations}
-        canMutate={canMutate}
-        submitting={submitting}
-        onCompleteMatch={handleCompleteMatch}
       />
     </ErpListWorkspaceShell>
+  );
+}
+
+export function CashBankWorkspace() {
+  return (
+    <ErpSuspenseBoundary loadingMessage="Loading Cash & Bank...">
+      <CashBankWorkspaceContent />
+    </ErpSuspenseBoundary>
   );
 }

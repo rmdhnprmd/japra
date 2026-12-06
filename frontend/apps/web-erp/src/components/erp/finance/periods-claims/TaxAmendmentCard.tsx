@@ -1,86 +1,63 @@
 "use client";
 
 import type { TaxAmendmentRecordDto } from "@japra/api-contract";
-import { useState } from "react";
+import { Download } from "lucide-react";
+import Link from "next/link";
+import { formatYearMonth } from "@/components/erp/finance/periods-claims/formatPeriodMonth";
+import { TAX_AMENDMENT_TONES } from "@/components/erp/finance/shared/financeStatusTones";
 import { ErpDocumentCard } from "@/components/erp/shared/documents/ErpDocumentCard";
-import {
-  ErpButton,
-  ErpExternalLinkButton,
-  ErpInput,
-} from "@/components/erp/shared/forms/ErpFormPrimitives";
-import { ErpStatusBadge, type ErpStatusBadgeTone } from "@/components/erp/shared/ui/ErpStatusBadge";
-import { formatEnumLabel, formatIdr } from "@/lib/workspace/formatters";
-
-const TAX_AMENDMENT_TONES: Record<string, ErpStatusBadgeTone> = {
-  AMENDMENT_FILED: "mint",
-  DRAFT: "warning",
-};
+import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
+import type { ErpRowActionItem } from "@/components/erp/shared/ui/ErpRowActionMenu";
+import { formatDateId, formatEnumLabel, formatIdr } from "@/lib/workspace/formatters";
 
 interface TaxAmendmentCardProps {
   record: TaxAmendmentRecordDto;
-  submitting: boolean;
-  onFile: (recordId: string, bpeNumber: string) => Promise<void>;
 }
 
-export function TaxAmendmentCard({
-  record,
-  submitting,
-  onFile,
-}: TaxAmendmentCardProps) {
-  const [bpeNumber, setBpeNumber] = useState("");
+export function TaxAmendmentCard({ record }: TaxAmendmentCardProps) {
+  const detailHref = `/finance/periods/tax-amendments/${record.id}`;
+
+  const quickActions: ErpRowActionItem[] = [
+    {
+      id: "export-csv",
+      label: "Export CSV",
+      icon: Download,
+      onSelect: () => {
+        const link = document.createElement("a");
+        link.href = `/api/finance/tax-amendments/${record.id}/export`;
+        link.download = "";
+        link.rel = "noopener noreferrer";
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+      },
+    },
+  ];
 
   return (
     <ErpDocumentCard
-      className="text-xs"
-      documentNumber={`${formatEnumLabel(record.tax_type)} · Period ${record.original_period_ym}`}
-      meta={
-        <>
-          DPP {formatIdr(record.dpp_amount)} · Tax {formatIdr(record.tax_amount)}
-          {record.bpe_number ? ` · BPE: ${record.bpe_number}` : ""}
-        </>
+      documentNumber={
+        <Link href={detailHref} className="hover:underline">
+          {formatEnumLabel(record.tax_type)} · {formatYearMonth(record.original_period_ym)}
+        </Link>
       }
-      headerRight={
-        <div className="flex flex-wrap items-center gap-2">
-          <ErpStatusBadge
-            tone={TAX_AMENDMENT_TONES[record.status] ?? "surface"}
-            mono={false}
-          >
-            {formatEnumLabel(record.status)}
-          </ErpStatusBadge>
-          <ErpExternalLinkButton
-            href={`/api/finance/tax-amendments/${record.id}/export`}
-            variant="secondary"
-            size="xs"
-            rounded="xl"
-            className="py-1"
-          >
-            Export CSV
-          </ErpExternalLinkButton>
-          {record.status !== "AMENDMENT_FILED" ? (
-            <div className="flex items-center gap-1.5">
-              <ErpInput
-                noMargin
-                mono
-                sizeVariant="compact"
-                aria-label="BPE Receipt Number"
-                value={bpeNumber}
-                onChange={(e) => setBpeNumber(e.target.value)}
-                placeholder="BPE Receipt No."
-                className="w-32"
-              />
-              <ErpButton
-                variant="cta"
-                size="sm"
-                disabled={submitting || !bpeNumber.trim()}
-                onClick={() => onFile(record.id, bpeNumber.trim())}
-                className="px-2.5 py-1 text-[11px]"
-              >
-                Mark Filed
-              </ErpButton>
-            </div>
-          ) : null}
-        </div>
+      badges={
+        <ErpStatusBadge tone={TAX_AMENDMENT_TONES[record.status] ?? "surface"} mono={false}>
+          {formatEnumLabel(record.status)}
+        </ErpStatusBadge>
       }
+      subtitle={`${record.branch_name ?? "Branch"}${record.amended_period_ym ? ` · Amended in ${formatYearMonth(record.amended_period_ym)}` : ""}`}
+      meta={`Created ${formatDateId(record.created_at)}`}
+      totalAmount={formatIdr(record.tax_amount)}
+      breakdown={`DPP ${formatIdr(record.dpp_amount)}`}
+      summarySlot={
+        record.bpe_number
+          ? `BPE: ${record.bpe_number}${record.filed_by_name ? ` · By ${record.filed_by_name}` : ""}`
+          : "Awaiting BPE filing receipt"
+      }
+      quickActions={quickActions}
+      quickActionsAriaLabel={`Actions for tax amendment ${record.original_period_ym}`}
+      detailHref={detailHref}
     />
   );
 }

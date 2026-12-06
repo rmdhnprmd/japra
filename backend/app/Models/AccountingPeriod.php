@@ -59,4 +59,19 @@ class AccountingPeriod extends Model
     {
         return $this->belongsTo(Branch::class, 'branch_id');
     }
+
+    public function locker(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'locked_by');
+    }
+
+    public function reopenRequester(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'reopen_requested_by');
+    }
+
+    public function complianceDecider(): BelongsTo
+    {
+        return $this->belongsTo(PlatformUser::class, 'compliance_decided_by');
+    }
 }

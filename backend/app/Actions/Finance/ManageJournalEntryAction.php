@@ -62,6 +62,14 @@ final class ManageJournalEntryAction
             if (! $coa instanceof ChartOfAccount) {
                 return ['ok' => false, 'status' => Response::HTTP_UNPROCESSABLE_ENTITY, 'error' => 'COA_NOT_FOUND', 'message' => 'One or more COA accounts were not found in the active branch scope.'];
             }
+            if (! $coa->is_active) {
+                return [
+                    'ok' => false,
+                    'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                    'error' => 'COA_ACCOUNT_INACTIVE',
+                    'message' => sprintf('Chart of Account [%s - %s] is archived and cannot be used for new manual journals.', $coa->code, $coa->name),
+                ];
+            }
 
             $debit = round((float) ($row['debit'] ?? 0), 4);
             $credit = round((float) ($row['credit'] ?? 0), 4);
@@ -113,38 +121,46 @@ final class ManageJournalEntryAction
         $amount = round($debitSum, 4);
         $description = trim((string) $data['description']);
 
-        $res = $this->approvalWorkflow->submit($tenant, $actor, $branch, [
-            'subject_type' => 'MANUAL_JOURNAL',
-            'subject_reference' => 'MJ-'.$postingDate->format('Ymd'),
-            'subject_summary' => $description,
-            'amount' => $amount,
-        ], $ipAddress);
+        $txResult = DB::transaction(function () use ($tenant, $actor, $branch, $postingDate, $description, $amount, $normalizedLines, $ipAddress): array {
+            $res = $this->approvalWorkflow->submit($tenant, $actor, $branch, [
+                'subject_type' => 'MANUAL_JOURNAL',
+                'subject_reference' => 'MJ-'.$postingDate->format('Ymd'),
+                'subject_summary' => $description,
+                'amount' => $amount,
+            ], $ipAddress);
 
-        if (! $res['ok']) {
-            return ['ok' => false, 'status' => $res['status'], 'block' => $res['block']];
+            if (! $res['ok']) {
+                return ['ok' => false, 'status' => $res['status'], 'block' => $res['block']];
+            }
+
+            /** @var ApprovalItem $item */
+            $item = $res['item'];
+            $hasAccountant = $this->roleDirectory->hasActiveAccountant($tenant->id, $branch->id);
+
+            $updates = [
+                'action_payload' => [
+                    'posting_date' => $postingDate->toDateString(),
+                    'description' => $description,
+                    'lines' => $normalizedLines,
+                ],
+            ];
+
+            if (! $hasAccountant && $tenant->sod_profile === 'STRICT' && (int) $item->tier_level !== 2) {
+                $updates['tier_level'] = 2;
+                $updates['status'] = 'ESCALATED';
+                $updates['rule_code'] = RuleCode::SOD_NO_INDEPENDENT_CHECKER->value;
+            }
+
+            $item->forceFill($updates)->save();
+
+            return ['ok' => true, 'item' => $item];
+        });
+
+        if (! $txResult['ok']) {
+            return $txResult;
         }
 
-        /** @var ApprovalItem $item */
-        $item = $res['item'];
-        $hasAccountant = $this->roleDirectory->hasActiveAccountant($tenant->id, $branch->id);
-
-        if (! $hasAccountant && $tenant->sod_profile === 'STRICT' && (int) $item->tier_level !== 2) {
-            $item->forceFill([
-                'tier_level' => 2,
-                'status' => 'ESCALATED',
-                'rule_code' => RuleCode::SOD_NO_INDEPENDENT_CHECKER->value,
-            ])->save();
-        }
-
-        $item->forceFill([
-            'action_payload' => [
-                'posting_date' => $postingDate->toDateString(),
-                'description' => $description,
-                'lines' => $normalizedLines,
-            ],
-        ])->save();
-
-        return ['ok' => true, 'approval_item' => $item->fresh(['branch', 'maker', 'decider'])];
+        return ['ok' => true, 'approval_item' => $txResult['item']->fresh(['branch', 'maker', 'decider'])];
     }
 
     public function postApprovedManualJournal(ApprovalItem $item, User $approver): ?JournalEntry
@@ -279,4 +295,3 @@ final class ManageJournalEntryAction
         return null;
     }
 }
-

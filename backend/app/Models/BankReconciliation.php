@@ -61,9 +61,18 @@ class BankReconciliation extends Model
         return $this->belongsTo(CashBankAccount::class, 'cash_bank_account_id');
     }
 
+    public function reconciler(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'reconciled_by');
+    }
+
+    public function approver(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'approved_by');
+    }
+
     public function lines(): HasMany
     {
         return $this->hasMany(BankStatementLine::class, 'bank_reconciliation_id');
     }
 }
-

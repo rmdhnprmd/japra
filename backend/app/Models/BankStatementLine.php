@@ -7,6 +7,7 @@ namespace App\Models;
 use App\Models\Concerns\BelongsToTenant;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Symfony\Component\Uid\Uuid;
 
 class BankStatementLine extends Model
@@ -44,5 +45,9 @@ class BankStatementLine extends Model
             'is_matched' => 'boolean',
         ];
     }
-}
 
+    public function matchedJournalEntry(): BelongsTo
+    {
+        return $this->belongsTo(JournalEntry::class, 'matched_journal_entry_id');
+    }
+}

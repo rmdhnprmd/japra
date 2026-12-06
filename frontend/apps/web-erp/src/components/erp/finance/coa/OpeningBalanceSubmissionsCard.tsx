@@ -14,6 +14,7 @@ export function OpeningBalanceSubmissionsCard({
       title="Recent Opening Balance Submissions"
       rows={submissions.map((s) => ({
         id: s.id,
+        href: `/approvals/${s.id}`,
         left: `${s.subject_summary} · ${s.branch_name}`,
         right: (
           <>

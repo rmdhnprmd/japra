@@ -1,6 +1,10 @@
 import type {
+  AccountingPeriodDetailDto,
   AccountingPeriodDto,
+  CashBankAccountDto,
+  EmployeeShortageClaimDetailDto,
   EmployeeShortageClaimDto,
+  TaxAmendmentDetailDto,
   TaxAmendmentRecordDto,
 } from "@japra/api-contract";
 import { apiRequest, type ApiResponse } from "@/lib/apiClient";
@@ -12,6 +16,38 @@ export function fetchAccountingPeriods(
   const qs = buildQueryString({ branch_id: branchId });
   return apiRequest<{ data: AccountingPeriodDto[] }>(
     `/api/finance/periods${qs}`,
+    { method: "GET" },
+  );
+}
+
+export function fetchAccountingPeriodDetail(
+  periodId: string,
+): Promise<ApiResponse<{ data: AccountingPeriodDetailDto }>> {
+  return apiRequest<{ data: AccountingPeriodDetailDto }>(
+    `/api/finance/periods/${periodId}`,
+    { method: "GET" },
+  );
+}
+
+export function fetchShortageClaimDetail(
+  claimId: string,
+): Promise<
+  ApiResponse<{
+    data: EmployeeShortageClaimDetailDto;
+    cash_bank_accounts: CashBankAccountDto[];
+  }>
+> {
+  return apiRequest<{
+    data: EmployeeShortageClaimDetailDto;
+    cash_bank_accounts: CashBankAccountDto[];
+  }>(`/api/finance/shortage-claims/${claimId}`, { method: "GET" });
+}
+
+export function fetchTaxAmendmentDetail(
+  recordId: string,
+): Promise<ApiResponse<{ data: TaxAmendmentDetailDto }>> {
+  return apiRequest<{ data: TaxAmendmentDetailDto }>(
+    `/api/finance/tax-amendments/${recordId}`,
     { method: "GET" },
   );
 }
@@ -103,7 +139,6 @@ export function settleShortageClaimCash(
   payload: {
     amount: number;
     cash_bank_account_id: string;
-    payment_date?: string;
     receipt_attachment_key?: string;
     notes?: string;
   },

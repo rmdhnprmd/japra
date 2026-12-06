@@ -35,6 +35,7 @@ export function FinancialReportDateFilterBar({
         <ErpFormField htmlFor="report-as-of-date" label="As of Date">
           <ErpInput
             id="report-as-of-date"
+            name="as_of_date"
             type="date"
             sizeVariant="compact"
             value={asOfDate}
@@ -46,6 +47,7 @@ export function FinancialReportDateFilterBar({
           <ErpFormField htmlFor="report-date-from" label="Date From">
             <ErpInput
               id="report-date-from"
+              name="date_from"
               type="date"
               sizeVariant="compact"
               value={dateFrom}
@@ -55,6 +57,7 @@ export function FinancialReportDateFilterBar({
           <ErpFormField htmlFor="report-date-to" label="Date To">
             <ErpInput
               id="report-date-to"
+              name="date_to"
               type="date"
               sizeVariant="compact"
               value={dateTo}
