@@ -44,19 +44,24 @@ final class RealtimeApprovalCounterService
      */
     private function queryApprovalCountsOn(Connection $conn, string $tenantId, User $actor, bool $isTa): array
     {
-        $taEscalations = (int) $conn->table('approval_items')
-            ->where('tenant_id', $tenantId)
-            ->where('tier_level', 2)
-            ->whereIn('status', ['PENDING', 'ESCALATED'])
-            ->count();
+        $taEscalations = 0;
+        $taOverdue = 0;
 
-        $taOverdue = (int) $conn->table('approval_items')
-            ->where('tenant_id', $tenantId)
-            ->where('tier_level', 2)
-            ->whereIn('status', ['PENDING', 'ESCALATED'])
-            ->whereNull('sla_paused_at')
-            ->where('sla_due_at', '<', now())
-            ->count();
+        if ($isTa) {
+            $taEscalations = (int) $conn->table('approval_items')
+                ->where('tenant_id', $tenantId)
+                ->where('tier_level', 2)
+                ->whereIn('status', ['PENDING', 'ESCALATED'])
+                ->count();
+
+            $taOverdue = (int) $conn->table('approval_items')
+                ->where('tenant_id', $tenantId)
+                ->where('tier_level', 2)
+                ->whereIn('status', ['PENDING', 'ESCALATED'])
+                ->whereNull('sla_paused_at')
+                ->where('sla_due_at', '<', now())
+                ->count();
+        }
 
         $branchPending = 0;
         if (! $isTa && $actor->branch_id !== null) {
@@ -82,4 +87,3 @@ final class RealtimeApprovalCounterService
         ];
     }
 }
-

@@ -29,15 +29,10 @@ export function mapCriticalStockToActionRows(
       secondary: item.sku,
       value: `${item.on_hand_qty} / ${item.min_reorder_level}`,
       valueClassName: item.on_hand_qty <= 0 ? "text-danger-ink" : undefined,
-      statusLabel: isNegative ? "Minus · Reconcile" : isZero ? "Out of Stock" : undefined,
+      statusLabel: isNegative ? "Negative · Reconcile" : isZero ? "Out of Stock" : undefined,
       statusTone: isNegative ? "danger" : isZero ? "peach" : undefined,
       toneColorVar: item.on_hand_qty <= 0 ? "var(--erp-coral)" : "var(--erp-tangerine)",
       progressPct: ratio,
-      progressTrackClassName: isNegative
-        ? "bg-danger-soft"
-        : isZero
-          ? "bg-tint-peach"
-          : undefined,
       href: itemHref,
     };
   });
@@ -59,7 +54,7 @@ export function LowStockAlertsCard({
   count,
   headerHref = "/inventory/products",
   itemHref = "/inventory/products",
-  emptyCaption = "All tracked SKUs sit above reorder levels.",
+  emptyCaption = "All tracked SKUs are above reorder levels.",
 }: LowStockAlertsCardProps) {
   return (
     <ErpActionRowCard

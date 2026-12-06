@@ -21,6 +21,13 @@ final class ExecutiveDashboardBuilder
         private readonly RoleCombinationEvaluator $roleEvaluator,
         private readonly TenantContext $tenantContext,
         private readonly SalesTrendAggregator $salesTrendAggregator,
+        private readonly KpiRadarAggregator $kpiRadarAggregator,
+        private readonly PosTrafficHeatmapAggregator $posTrafficHeatmapAggregator,
+        private readonly MonthlySalesTargetAggregator $monthlySalesTargetAggregator,
+        private readonly ExecutiveFinanceInsightsAggregator $financeInsightsAggregator,
+        private readonly TopProductsAggregator $topProductsAggregator,
+        private readonly PosRiskMonitorAggregator $posRiskMonitorAggregator,
+        private readonly PaymentMethodMixAggregator $paymentMethodMixAggregator,
     ) {}
 
     /**
@@ -54,8 +61,11 @@ final class ExecutiveDashboardBuilder
         }
 
         $b2bTotal = (float) ($invQ->sum('total_amount') ?? 0);
-        $posTotal = (float) ($posQ->sum('total_amount') ?? 0);
-        $posTaxTotal = (float) ($posQ->sum('tax_amount') ?? 0);
+        $posTotals = $posQ
+            ->selectRaw('COALESCE(SUM(total_amount), 0) as pos_total, COALESCE(SUM(tax_amount), 0) as pos_tax')
+            ->first();
+        $posTotal = (float) ($posTotals?->pos_total ?? 0);
+        $posTaxTotal = (float) ($posTotals?->pos_tax ?? 0);
         $cnTotal = (float) ($cnQ->sum('total_amount') ?? 0);
 
         $grossSales30d = max(0.0, $b2bTotal + $posTotal - $cnTotal);
@@ -176,14 +186,28 @@ final class ExecutiveDashboardBuilder
         $escalationSeries = [];
         $allExceed15 = count($last3BizDates) === 3;
 
-        foreach ($last3BizDates as $dateStr) {
-            $dayStartUtc = Carbon::parse($dateStr, $tz)->startOfDay()->utc();
-            $dayEndUtc = Carbon::parse($dateStr, $tz)->endOfDay()->utc();
-            $count = (int) DB::table('approval_items')
+        $escalationCountsByDay = [];
+        if ($last3BizDates !== []) {
+            $sortedDates = $last3BizDates;
+            sort($sortedDates);
+            $rangeStartUtc = Carbon::parse($sortedDates[0], $tz)->startOfDay()->utc();
+            $rangeEndUtc = Carbon::parse($sortedDates[count($sortedDates) - 1], $tz)->endOfDay()->utc();
+
+            $rows = DB::table('approval_items')
                 ->where('tenant_id', $tenant->id)
                 ->where('tier_level', 2)
-                ->whereBetween('created_at', [$dayStartUtc, $dayEndUtc])
-                ->count();
+                ->whereBetween('created_at', [$rangeStartUtc, $rangeEndUtc])
+                ->selectRaw("TO_CHAR(created_at AT TIME ZONE ?, 'YYYY-MM-DD') as day, COUNT(*) as cnt", [$tz])
+                ->groupBy('day')
+                ->get();
+
+            foreach ($rows as $row) {
+                $escalationCountsByDay[(string) $row->day] = (int) $row->cnt;
+            }
+        }
+
+        foreach ($last3BizDates as $dateStr) {
+            $count = $escalationCountsByDay[$dateStr] ?? 0;
 
             $escalationSeries[] = [
                 'date' => $dateStr,
@@ -197,23 +221,27 @@ final class ExecutiveDashboardBuilder
 
         $openApBalance = (float) (DB::table('supplier_bills')
             ->where('tenant_id', $tenant->id)
+            ->when($branchFilter !== '', static fn ($q) => $q->where('branch_id', $branchFilter))
             ->whereIn('status', ['PENDING_VERIFICATION', 'APPROVED', 'PARTIALLY_PAID'])
             ->selectRaw('COALESCE(SUM(total_amount - paid_amount), 0) as open_ap')
             ->value('open_ap') ?? 0);
 
         $openArBalance = (float) (DB::table('sales_invoices')
             ->where('tenant_id', $tenant->id)
+            ->when($branchFilter !== '', static fn ($q) => $q->where('branch_id', $branchFilter))
             ->whereIn('status', ['ISSUED', 'PARTIALLY_PAID'])
             ->selectRaw('COALESCE(SUM(total_amount - paid_amount - credited_amount), 0) as open_ar')
             ->value('open_ar') ?? 0);
 
         $openShortageClaims = (int) DB::table('employee_shortage_claims')
             ->where('tenant_id', $tenant->id)
+            ->when($branchFilter !== '', static fn ($q) => $q->where('branch_id', $branchFilter))
             ->whereIn('status', ['OPEN', 'PARTIALLY_SETTLED'])
             ->count();
 
         $activeEmployeesCount = (int) DB::table('employees')
             ->where('tenant_id', $tenant->id)
+            ->when($branchFilter !== '', static fn ($q) => $q->where('branch_id', $branchFilter))
             ->where('status', 'ACTIVE')
             ->count();
 
@@ -235,6 +263,13 @@ final class ExecutiveDashboardBuilder
             ->where('tenant_id', $tenant->id)
             ->where('status', 'AWAITING_AUDITOR_SIGN_OFF')
             ->count();
+
+        $branchTz = $branchFilter !== ''
+            ? (string) (DB::table('branches')
+                ->where('tenant_id', $tenant->id)
+                ->where('id', $branchFilter)
+                ->value('timezone') ?: $tz)
+            : $tz;
 
         return [
             'view_mode' => 'EXECUTIVE_TA',
@@ -265,15 +300,57 @@ final class ExecutiveDashboardBuilder
                 $branchFilter !== '' ? $branchFilter : null,
                 $tz,
             ),
+            'kpi_radar' => $this->kpiRadarAggregator->buildForExecutive(
+                $tenant->id,
+                $branchFilter !== '' ? $branchFilter : null,
+                count($sodWarnings) + $overrideLogs7d,
+            ),
+            'pos_traffic_heatmap' => $branchFilter !== ''
+                ? $this->posTrafficHeatmapAggregator->build4WeekHeatmap(
+                    $tenant->id,
+                    $branchFilter,
+                    $branchTz,
+                )
+                : null,
+            'monthly_sales_target' => $this->monthlySalesTargetAggregator->build(
+                $tenant->id,
+                $branchFilter !== '' ? $branchFilter : null,
+                $branchTz,
+                true,
+            ),
+            'ar_ap_aging' => $this->financeInsightsAggregator->buildArApAging(
+                $tenant->id,
+                $branchFilter !== '' ? $branchFilter : null,
+                $tz,
+            ),
+            'top_products_30d' => $this->topProductsAggregator->buildExecutiveTopProducts(
+                $tenant->id,
+                $branchFilter !== '' ? $branchFilter : null,
+                30,
+            ),
+            'pos_risk_monitor' => $this->posRiskMonitorAggregator->build(
+                $tenant->id,
+                $branchFilter !== '' ? $branchFilter : null,
+                30,
+            ),
+            'closing_readiness' => $this->financeInsightsAggregator->buildClosingReadiness(
+                $tenant->id,
+                $branchFilter !== '' ? $branchFilter : null,
+                $tz,
+            ),
+            'payment_method_mix' => $this->paymentMethodMixAggregator->build(
+                $tenant->id,
+                $branchFilter !== '' ? $branchFilter : null,
+                30,
+            ),
             'escalation_telemetry' => [
                 'threshold_per_day' => 15,
                 'daily_counts_last_3_business_days' => $escalationSeries,
                 'show_high_escalation_banner' => $allExceed15,
                 'recommendation' => $allExceed15
-                    ? 'High escalation volume detected. Consider adjusting Manager Limit or appointing a Deputy Approver to streamline approvals.'
+                    ? 'Raise the Manager Limit or appoint a Deputy Approver to clear the backlog.'
                     : null,
             ],
         ];
     }
 }
-

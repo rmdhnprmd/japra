@@ -1,5 +1,6 @@
 import type { DashboardSummaryDto } from "@japra/api-contract";
 import { formatIdr } from "@/lib/workspace/formatters";
+import { ErpProgressBar } from "../../shared/ui/ErpProgressBar";
 import { ErpStatusBox } from "../../shared/ui/ErpStatusBox";
 import { ErpBentoCard } from "../widgets/ErpBentoCard";
 import { ErpTonePill } from "../widgets/ErpPills";
@@ -32,7 +33,7 @@ export function ExecutiveTopBranchesCard({
         {topBranches.length === 0 ? (
           <ErpStatusBox
             variant="dashed"
-            message="No active branch revenue yet."
+            message="No branch revenue yet."
             className="rounded-[14px] border-solid bg-surface-2/35 px-3.5 font-mono text-[11.5px]"
           />
         ) : (
@@ -67,12 +68,14 @@ export function ExecutiveTopBranchesCard({
                     ) : null}
                   </div>
                 </div>
-                <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-surface-3">
-                  <span
-                    className="block h-full rounded-full bg-[var(--erp-lime)]"
-                    style={{ width: `${branch.revenue_30d > 0 ? pct : 0}%` }}
-                  />
-                </div>
+                <ErpProgressBar
+                  value={branch.revenue_30d > 0 ? pct : 0}
+                  height="xs"
+                  trackTone="heatmap"
+                  tone="lime"
+                  barClassName="duration-500 ease-out"
+                  className="mt-2"
+                />
               </div>
             );
           })

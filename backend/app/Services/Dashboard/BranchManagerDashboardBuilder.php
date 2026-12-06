@@ -18,6 +18,13 @@ final class BranchManagerDashboardBuilder
     public function __construct(
         private readonly TenantContext $tenantContext,
         private readonly SalesTrendAggregator $salesTrendAggregator,
+        private readonly KpiRadarAggregator $kpiRadarAggregator,
+        private readonly PosTrafficHeatmapAggregator $posTrafficHeatmapAggregator,
+        private readonly MonthlySalesTargetAggregator $monthlySalesTargetAggregator,
+        private readonly BranchOperationsAggregator $branchOperationsAggregator,
+        private readonly TopProductsAggregator $topProductsAggregator,
+        private readonly PaymentMethodMixAggregator $paymentMethodMixAggregator,
+        private readonly ProjectDashboardAggregator $projectDashboardAggregator,
     ) {}
 
     /**
@@ -45,30 +52,11 @@ final class BranchManagerDashboardBuilder
             ->whereBetween('transaction_timestamp', [$todayStartUtc, $todayEndUtc])
             ->sum('total_amount') ?? 0);
 
-        $criticalStock = DB::table('branch_product_stocks as bps')
-            ->join('products as p', 'p.id', '=', 'bps.product_id')
-            ->where('bps.tenant_id', $tenant->id)
-            ->where('bps.branch_id', $branch->id)
-            ->whereRaw('bps.on_hand_qty <= bps.min_reorder_level')
-            ->where('bps.min_reorder_level', '>', 0)
-            ->orderByRaw('(bps.on_hand_qty - bps.min_reorder_level) ASC')
-            ->limit(10)
-            ->select([
-                'p.id as product_id',
-                'p.sku',
-                'p.name',
-                'bps.on_hand_qty',
-                'bps.min_reorder_level',
-            ])
-            ->get()
-            ->map(static fn (object $r): array => [
-                'product_id' => (string) $r->product_id,
-                'sku' => (string) $r->sku,
-                'name' => (string) $r->name,
-                'on_hand_qty' => (float) $r->on_hand_qty,
-                'min_reorder_level' => (float) $r->min_reorder_level,
-            ])
-            ->all();
+        $criticalStock = $this->branchOperationsAggregator->buildCriticalStockItems(
+            $tenant->id,
+            $branch->id,
+            10,
+        );
 
         $lastClosedShift = DB::table('pos_shifts')
             ->where('tenant_id', $tenant->id)
@@ -121,6 +109,12 @@ final class BranchManagerDashboardBuilder
             ->where('status', 'PENDING')
             ->count();
 
+        $activeModules = array_map('strtoupper', is_array($branch->active_modules) ? $branch->active_modules : []);
+        $hasProjectsModule = in_array('PROJECTS', $activeModules, true);
+        $projectsSummary = $hasProjectsModule
+            ? $this->projectDashboardAggregator->build($tenant->id, $branch->id, null, $tz)
+            : null;
+
         return [
             'view_mode' => 'BRANCH_MANAGER',
             'payroll_data_excluded' => true, // Zero payroll PII guarantee (PRD 17 §4.3)
@@ -152,7 +146,46 @@ final class BranchManagerDashboardBuilder
                 $branch->id,
                 $tz,
             ),
+            'kpi_radar' => $this->kpiRadarAggregator->buildForBranch(
+                $tenant->id,
+                $branch->id,
+            ),
+            'pos_traffic_heatmap' => $this->posTrafficHeatmapAggregator->build4WeekHeatmap(
+                $tenant->id,
+                $branch->id,
+                $tz,
+            ),
+            'monthly_sales_target' => $this->monthlySalesTargetAggregator->build(
+                $tenant->id,
+                $branch->id,
+                $tz,
+                false,
+            ),
+            'live_shifts' => $this->branchOperationsAggregator->buildLiveShifts(
+                $tenant->id,
+                $branch->id,
+                $tz,
+            ),
+            'today_attendance' => $this->branchOperationsAggregator->buildTodayAttendance(
+                $tenant->id,
+                $branch->id,
+                $tz,
+            ),
+            'inbound_queue' => $this->branchOperationsAggregator->buildInboundQueue(
+                $tenant->id,
+                $branch->id,
+            ),
+            'top_moving_skus' => $this->topProductsAggregator->buildBranchTopMovingSkus(
+                $tenant->id,
+                $branch->id,
+                7,
+            ),
+            'payment_method_mix' => $this->paymentMethodMixAggregator->build(
+                $tenant->id,
+                $branch->id,
+                7,
+            ),
+            'projects_summary' => $projectsSummary,
         ];
     }
 }
-

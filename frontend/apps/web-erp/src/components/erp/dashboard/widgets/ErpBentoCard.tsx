@@ -7,6 +7,7 @@ import { ErpSolidIcon, type ErpIconKey } from "../../shared/ui/ErpSolidIcon";
 
 interface ErpBentoIconTitleProps {
   title: string;
+  subtitle?: string;
   icon: ErpIconKey;
   iconToneClass?: string;
 }
@@ -16,6 +17,7 @@ interface ErpBentoIconTitleProps {
  */
 export function ErpBentoIconTitle({
   title,
+  subtitle,
   icon,
   iconToneClass = "bg-tint-lavender text-[var(--tint-ink-lavender)]",
 }: ErpBentoIconTitleProps) {
@@ -26,7 +28,10 @@ export function ErpBentoIconTitle({
       >
         <ErpSolidIcon name={icon} solid className="size-4" />
       </span>
-      <h2 className="text-[15px] font-medium tracking-[-0.01em] text-ink">{title}</h2>
+      <div className="min-w-0">
+        <h2 className="text-[15px] font-medium tracking-[-0.01em] text-ink">{title}</h2>
+        {subtitle ? <p className="text-[11.5px] leading-tight text-muted">{subtitle}</p> : null}
+      </div>
     </div>
   );
 }
@@ -46,11 +51,12 @@ interface ErpBentoCardProps extends ErpBentoIconTitleProps {
  */
 export function ErpBentoCard({
   title,
+  subtitle,
   icon,
   iconToneClass,
   badge,
   headerHref,
-  headerCta = "Show",
+  headerCta = "View",
   headerRight,
   justifyBetween = false,
   className,
@@ -66,7 +72,12 @@ export function ErpBentoCard({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2.5">
-          <ErpBentoIconTitle title={title} icon={icon} iconToneClass={iconToneClass} />
+          <ErpBentoIconTitle
+            title={title}
+            subtitle={subtitle}
+            icon={icon}
+            iconToneClass={iconToneClass}
+          />
           {badge}
         </div>
         {headerRight ??

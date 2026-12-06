@@ -1,6 +1,7 @@
 "use client";
 
 import { useId } from "react";
+import { describeSvgArc } from "../../shared/utils/svgGeometry";
 import { ErpBentoCard } from "./ErpBentoCard";
 import { ErpTonePill } from "./ErpPills";
 
@@ -19,18 +20,6 @@ interface ErpArcGaugeProps {
   ctaLabel?: string;
 }
 
-function polarToCartesian(cx: number, cy: number, r: number, angleDeg: number) {
-  const rad = (angleDeg * Math.PI) / 180;
-  return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
-}
-
-function describeArc(cx: number, cy: number, r: number, startAngle: number, endAngle: number) {
-  const start = polarToCartesian(cx, cy, r, startAngle);
-  const end = polarToCartesian(cx, cy, r, endAngle);
-  const largeArcFlag = endAngle - startAngle <= 180 ? "0" : "1";
-  return `M ${start.x.toFixed(2)} ${start.y.toFixed(2)} A ${r} ${r} 0 ${largeArcFlag} 1 ${end.x.toFixed(2)} ${end.y.toFixed(2)}`;
-}
-
 export function ErpArcGauge({
   title,
   percentage,
@@ -43,7 +32,7 @@ export function ErpArcGauge({
   secondaryAlert = false,
   pillText,
   href,
-  ctaLabel = "Show",
+  ctaLabel = "View",
 }: ErpArcGaugeProps) {
   const gradId = useId();
   const clamped = Math.max(0, Math.min(100, Math.round(percentage)));
@@ -52,8 +41,8 @@ export function ErpArcGauge({
   const endAngle = startAngle + sweepTotal;
   const valueEndAngle = startAngle + (sweepTotal * clamped) / 100;
 
-  const trackPath = describeArc(100, 96, 72, startAngle, endAngle);
-  const valuePath = clamped > 0 ? describeArc(100, 96, 72, startAngle, valueEndAngle) : null;
+  const trackPath = describeSvgArc(100, 96, 72, startAngle, endAngle);
+  const valuePath = clamped > 0 ? describeSvgArc(100, 96, 72, startAngle, valueEndAngle) : null;
 
   const [stopStart, stopEnd] =
     clamped >= 90
@@ -121,7 +110,6 @@ export function ErpArcGauge({
         </div>
         <div className="flex items-center justify-between gap-2 text-[11px]">
           <ErpTonePill>{pillText}</ErpTonePill>
-          <span className="font-mono text-[10.5px] text-muted">Primary DB</span>
         </div>
       </div>
     </ErpBentoCard>

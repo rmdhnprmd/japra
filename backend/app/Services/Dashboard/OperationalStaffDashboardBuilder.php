@@ -4,18 +4,23 @@ declare(strict_types=1);
 
 namespace App\Services\Dashboard;
 
+use App\Models\Branch;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\TenantContext;
-use Illuminate\Support\Facades\DB;
 
 /**
- * Builds the Operational Staff role-specific task dashboard summary.
+ * Builds the Operational Staff role-specific task & composable bento dashboard summary.
  */
 final class OperationalStaffDashboardBuilder
 {
     public function __construct(
         private readonly TenantContext $tenantContext,
+        private readonly ExecutiveFinanceInsightsAggregator $financeInsightsAggregator,
+        private readonly BranchOperationsAggregator $branchOperationsAggregator,
+        private readonly OperationalWidgetsAggregator $operationalWidgetsAggregator,
+        private readonly OperationalTaskCountersAggregator $taskCountersAggregator,
+        private readonly ProjectDashboardAggregator $projectDashboardAggregator,
     ) {}
 
     /**
@@ -26,191 +31,18 @@ final class OperationalStaffDashboardBuilder
     {
         $roles = $actor->roleCodes();
         $branchId = $actor->branch_id;
-        $tasks = [];
+        $tz = $this->resolveTimezone($tenant, $branchId);
 
-        if (in_array('PURCHASING', $roles, true)) {
-            $openPo = (int) DB::table('purchase_orders')
-                ->where('tenant_id', $tenant->id)
-                ->when($branchId !== null, static fn ($q) => $q->where('branch_id', $branchId))
-                ->whereIn('status', ['DRAFT', 'APPROVED', 'PARTIALLY_RECEIVED'])
-                ->count();
-            $tasks[] = [
-                'module' => 'PURCHASING',
-                'title' => 'Open Purchase Orders',
-                'count' => $openPo,
-                'href' => '/purchasing/orders',
-            ];
-        }
+        $tasks = $this->taskCountersAggregator->build(
+            tenantId: $tenant->id,
+            actorId: $actor->id,
+            branchId: $branchId,
+            roles: $roles,
+            timezone: $tz,
+            myActiveSubmissions: $realtimeApprovals['my_submissions'],
+        );
 
-        if (in_array('WAREHOUSE_STAFF', $roles, true)) {
-            $inTransit = (int) DB::table('branch_transfers')
-                ->where('tenant_id', $tenant->id)
-                ->when($branchId !== null, static fn ($q) => $q->where('destination_branch_id', $branchId))
-                ->where('status', 'IN_TRANSIT')
-                ->count();
-            $tasks[] = [
-                'module' => 'INVENTORY',
-                'title' => 'Inbound Branch Transfers (In-Transit)',
-                'count' => $inTransit,
-                'href' => '/inventory/transfers',
-            ];
-
-            $outboundConfirmedDo = (int) DB::table('sales_orders')
-                ->where('tenant_id', $tenant->id)
-                ->when($branchId !== null, static fn ($q) => $q->where('branch_id', $branchId))
-                ->whereIn('status', ['CONFIRMED', 'PARTIALLY_DELIVERED'])
-                ->count();
-            $tasks[] = [
-                'module' => 'INVENTORY',
-                'title' => 'Confirmed SOs Ready for Delivery Order',
-                'count' => $outboundConfirmedDo,
-                'href' => '/inventory/movements?tab=delivery-orders',
-            ];
-        }
-
-        if (in_array('SALES_STAFF', $roles, true)) {
-            $expiringQuotes = (int) DB::table('sales_quotations')
-                ->where('tenant_id', $tenant->id)
-                ->when($branchId !== null, static fn ($q) => $q->where('branch_id', $branchId))
-                ->where('status', 'SENT')
-                ->whereBetween('valid_until', [now()->toDateString(), now()->addDays(3)->toDateString()])
-                ->count();
-            $tasks[] = [
-                'module' => 'SALES',
-                'title' => 'Quotations Expiring <= 3 Days',
-                'count' => $expiringQuotes,
-                'href' => '/sales/quotations',
-            ];
-
-            $openSo = (int) DB::table('sales_orders')
-                ->where('tenant_id', $tenant->id)
-                ->when($branchId !== null, static fn ($q) => $q->where('branch_id', $branchId))
-                ->whereIn('status', ['DRAFT', 'PENDING_APPROVAL', 'CONFIRMED', 'PARTIALLY_DELIVERED'])
-                ->count();
-            $tasks[] = [
-                'module' => 'SALES',
-                'title' => 'Active B2B Sales Orders',
-                'count' => $openSo,
-                'href' => '/sales/orders',
-            ];
-        }
-
-        if (in_array('ACCOUNTANT', $roles, true)) {
-            $apDueSoon = (int) DB::table('supplier_bills')
-                ->where('tenant_id', $tenant->id)
-                ->when($branchId !== null, static fn ($q) => $q->where('branch_id', $branchId))
-                ->where(static function ($q): void {
-                    $q->where('status', 'PENDING_VERIFICATION')
-                        ->orWhere(static function ($dueQ): void {
-                            $dueQ->whereIn('status', ['APPROVED', 'PARTIALLY_PAID'])
-                                ->where('due_date', '<=', now()->addDays(7)->toDateString());
-                        });
-                })
-                ->count();
-            $tasks[] = [
-                'module' => 'FINANCE',
-                'title' => 'Supplier Bills to Verify / Due <= 7 Days',
-                'count' => $apDueSoon,
-                'href' => '/finance/ap',
-            ];
-
-            $openArInvoices = (int) DB::table('sales_invoices')
-                ->where('tenant_id', $tenant->id)
-                ->when($branchId !== null, static fn ($q) => $q->where('branch_id', $branchId))
-                ->whereIn('status', ['ISSUED', 'PARTIALLY_PAID'])
-                ->count();
-            $tasks[] = [
-                'module' => 'SALES',
-                'title' => 'Open B2B AR Invoices to Verify',
-                'count' => $openArInvoices,
-                'href' => '/sales/invoices',
-            ];
-
-            $draftRecs = (int) DB::table('bank_reconciliations')
-                ->where('tenant_id', $tenant->id)
-                ->when($branchId !== null, static fn ($q) => $q->where('branch_id', $branchId))
-                ->where('status', 'DRAFT')
-                ->count();
-            $tasks[] = [
-                'module' => 'FINANCE',
-                'title' => 'Draft Bank Reconciliations',
-                'count' => $draftRecs,
-                'href' => '/finance/cash-bank',
-            ];
-
-            $openClaims = (int) DB::table('employee_shortage_claims')
-                ->where('tenant_id', $tenant->id)
-                ->when($branchId !== null, static fn ($q) => $q->where('branch_id', $branchId))
-                ->whereIn('status', ['OPEN', 'PARTIALLY_SETTLED'])
-                ->count();
-            $tasks[] = [
-                'module' => 'FINANCE',
-                'title' => 'Open Cashier Shortage Claims',
-                'count' => $openClaims,
-                'href' => '/finance/periods',
-            ];
-
-            $payrollActionable = (int) DB::table('payroll_batches')
-                ->where('tenant_id', $tenant->id)
-                ->when($branchId !== null, static fn ($q) => $q->where('branch_id', $branchId))
-                ->where('batch_scope', 'REGULAR_STAFF')
-                ->whereIn('status', ['SUBMITTED', 'APPROVED_FOR_DISBURSEMENT', 'PARTIALLY_FAILED_DISBURSEMENT'])
-                ->count();
-            $tasks[] = [
-                'module' => 'HR_PAYROLL',
-                'title' => 'Regular Staff Payroll Verify / Disburse',
-                'count' => $payrollActionable,
-                'href' => '/hr/payroll',
-            ];
-        }
-
-        if (in_array('HR_PAYROLL', $roles, true)) {
-            $pendingLeaves = (int) DB::table('leave_requests')
-                ->where('tenant_id', $tenant->id)
-                ->when($branchId !== null, static fn ($q) => $q->where('branch_id', $branchId))
-                ->where('status', 'PENDING')
-                ->count();
-            $tasks[] = [
-                'module' => 'HR_PAYROLL',
-                'title' => 'Pending Staff Leave Requests',
-                'count' => $pendingLeaves,
-                'href' => '/hr/leave',
-            ];
-
-            $pendingAttendances = (int) DB::table('attendances')
-                ->where('tenant_id', $tenant->id)
-                ->when($branchId !== null, static fn ($q) => $q->where('branch_id', $branchId))
-                ->whereNull('verified_at')
-                ->count();
-            $tasks[] = [
-                'module' => 'HR_PAYROLL',
-                'title' => 'Unverified Attendance Logs',
-                'count' => $pendingAttendances,
-                'href' => '/hr/attendance',
-            ];
-
-            $draftPayrolls = (int) DB::table('payroll_batches')
-                ->where('tenant_id', $tenant->id)
-                ->when($branchId !== null, static fn ($q) => $q->where('branch_id', $branchId))
-                ->where('batch_scope', 'REGULAR_STAFF')
-                ->whereIn('status', ['DRAFT', 'REJECTED'])
-                ->count();
-            $tasks[] = [
-                'module' => 'HR_PAYROLL',
-                'title' => 'Draft Regular Payroll Batches',
-                'count' => $draftPayrolls,
-                'href' => '/hr/payroll',
-            ];
-        }
-
-        $tasks[] = [
-            'module' => 'APPROVALS',
-            'title' => 'My Active Submissions',
-            'count' => $realtimeApprovals['my_submissions'],
-            'href' => '/approvals',
-        ];
-
-        return [
+        $payload = [
             'view_mode' => 'OPERATIONAL_STAFF',
             'analytics_connection' => $this->tenantContext->connectionName() ?? 'pgsql_read',
             'generated_at' => now()->toIso8601String(),
@@ -219,7 +51,85 @@ final class OperationalStaffDashboardBuilder
                 'my_active_submissions' => $realtimeApprovals['my_submissions'],
             ],
             'tasks' => $tasks,
+            'my_submissions' => $this->operationalWidgetsAggregator->buildMySubmissions($tenant->id, $actor->id),
+            'my_attendance' => $this->operationalWidgetsAggregator->buildMyAttendance($tenant->id, $actor->id, $branchId, $tz),
         ];
+
+        return $this->appendRoleWidgets($payload, $tenant->id, $actor->id, $branchId, $roles, $tz);
+    }
+
+    private function resolveTimezone(Tenant $tenant, ?string $branchId): string
+    {
+        $tz = $tenant->default_timezone ?: 'Asia/Jakarta';
+        if ($branchId === null) {
+            return $tz;
+        }
+
+        $branchTz = Branch::query()
+            ->where('tenant_id', $tenant->id)
+            ->where('id', $branchId)
+            ->value('timezone');
+
+        return is_string($branchTz) && $branchTz !== '' ? $branchTz : $tz;
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @param  list<string>  $roles
+     * @return array<string, mixed>
+     */
+    private function appendRoleWidgets(
+        array $payload,
+        string $tenantId,
+        string $actorId,
+        ?string $branchId,
+        array $roles,
+        string $tz,
+    ): array {
+        $isAccountant = in_array('ACCOUNTANT', $roles, true);
+        $isPurchasing = in_array('PURCHASING', $roles, true);
+        $isWarehouse = in_array('WAREHOUSE_STAFF', $roles, true);
+        $isSales = in_array('SALES_STAFF', $roles, true);
+        $isHrPayroll = in_array('HR_PAYROLL', $roles, true);
+        $isCashier = in_array('CASHIER', $roles, true);
+        $isProjectStaff = in_array('PROJECT_STAFF', $roles, true);
+
+        if ($isAccountant) {
+            $payload['ar_ap_aging'] = $this->financeInsightsAggregator->buildArApAging($tenantId, $branchId, $tz);
+            $payload['closing_readiness'] = $this->financeInsightsAggregator->buildClosingReadiness($tenantId, $branchId, $tz);
+            $payload['accountant_queue'] = $this->operationalWidgetsAggregator->buildAccountantQueue($tenantId, $branchId);
+        }
+
+        if ($isPurchasing) {
+            $payload['purchasing_tracker'] = $this->operationalWidgetsAggregator->buildPurchasingTracker($tenantId, $branchId);
+        }
+
+        if ($isPurchasing || $isWarehouse) {
+            $payload['critical_stock_items'] = $this->branchOperationsAggregator->buildCriticalStockItems($tenantId, $branchId, 10);
+        }
+
+        if ($isWarehouse) {
+            $payload['inbound_queue'] = $this->branchOperationsAggregator->buildInboundQueue($tenantId, $branchId);
+            $payload['warehouse_outbound'] = $this->operationalWidgetsAggregator->buildWarehouseOutbound($tenantId, $branchId);
+        }
+
+        if ($isSales) {
+            $payload['sales_pipeline'] = $this->operationalWidgetsAggregator->buildSalesPipeline($tenantId, $branchId, $actorId, $tz);
+        }
+
+        if ($isHrPayroll) {
+            $payload['today_attendance'] = $this->branchOperationsAggregator->buildTodayAttendance($tenantId, $branchId, $tz);
+            $payload['hr_operations'] = $this->operationalWidgetsAggregator->buildHrOperations($tenantId, $branchId, $tz);
+        }
+
+        if ($isCashier) {
+            $payload['cashier_workspace'] = $this->operationalWidgetsAggregator->buildCashierWorkspace($tenantId, $branchId, $actorId);
+        }
+
+        if ($isProjectStaff) {
+            $payload['projects_summary'] = $this->projectDashboardAggregator->build($tenantId, $branchId, $actorId, $tz);
+        }
+
+        return $payload;
     }
 }
-

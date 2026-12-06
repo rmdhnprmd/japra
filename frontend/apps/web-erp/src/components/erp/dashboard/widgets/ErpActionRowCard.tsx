@@ -2,11 +2,13 @@
 
 import { cn } from "@/lib/utils";
 import { ErpLinkButton } from "../../shared/forms/ErpFormPrimitives";
+import { ErpLegendDot } from "../../shared/ui/ErpLegendDot";
+import { ErpProgressBar } from "../../shared/ui/ErpProgressBar";
 import type { ErpIconKey } from "../../shared/ui/ErpSolidIcon";
 import { ErpStatusBadge, type ErpStatusBadgeTone } from "../../shared/ui/ErpStatusBadge";
-import { ErpStatusBox } from "../../shared/ui/ErpStatusBox";
 import { ErpBentoCard } from "./ErpBentoCard";
 import { ErpTonePill } from "./ErpPills";
+import { ErpQueueEmpty } from "./ErpQueuePrimitives";
 
 export interface ErpActionRowItem {
   id: string;
@@ -40,7 +42,7 @@ export function ErpActionRowCard({
   iconToneClass = "bg-tint-lavender text-[var(--tint-ink-lavender)]",
   count,
   headerHref,
-  headerCta = "Show",
+  headerCta = "View",
   items,
   emptyCaption,
 }: ErpActionRowCardProps) {
@@ -55,11 +57,7 @@ export function ErpActionRowCard({
     >
       <div className="mt-4 space-y-2">
         {items.length === 0 ? (
-          <ErpStatusBox
-            variant="dashed"
-            message={emptyCaption}
-            className="rounded-[14px] border-solid bg-surface-2/35 px-3.5 font-mono text-[11.5px]"
-          />
+          <ErpQueueEmpty message={emptyCaption} />
         ) : (
           items.map((item) => (
             <div
@@ -67,11 +65,7 @@ export function ErpActionRowCard({
               className="flex items-center justify-between gap-3 rounded-[14px] border border-line bg-surface-2/40 px-3.5 py-2.5"
             >
               <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                <span
-                  className="size-2 shrink-0 rounded-full"
-                  style={{ backgroundColor: item.toneColorVar ?? "var(--accent)" }}
-                  aria-hidden
-                />
+                <ErpLegendDot color={item.toneColorVar ?? "var(--accent)"} />
                 <div className="min-w-0 flex-1">
                   <div className="flex min-w-0 items-center gap-2">
                     <p className="truncate text-[13px] font-medium text-ink">{item.primary}</p>
@@ -87,22 +81,16 @@ export function ErpActionRowCard({
                     </p>
                   ) : null}
                   {typeof item.progressPct === "number" ? (
-                    <div
-                      className={cn(
-                        "mt-1.5 h-1 w-full overflow-hidden rounded-full bg-surface-3",
-                        item.progressTrackClassName,
-                      )}
-                    >
-                      {item.progressPct > 0 ? (
-                        <span
-                          className="block h-full rounded-full"
-                          style={{
-                            width: `${Math.max(4, Math.min(100, item.progressPct))}%`,
-                            backgroundColor: item.toneColorVar ?? "var(--erp-coral)",
-                          }}
-                        />
-                      ) : null}
-                    </div>
+                    <ErpProgressBar
+                      value={item.progressPct}
+                      minVisiblePercent={4}
+                      height="xs"
+                      trackTone="heatmap"
+                      barColor={item.toneColorVar ?? "var(--erp-coral)"}
+                      hideEmptyFill
+                      barClassName="duration-500 ease-out"
+                      className={cn("mt-1.5", item.progressTrackClassName)}
+                    />
                   ) : null}
                 </div>
               </div>
@@ -124,7 +112,7 @@ export function ErpActionRowCard({
                     rounded="full"
                     className="bg-surface"
                   >
-                    {item.ctaLabel ?? "Show"}
+                    {item.ctaLabel ?? "View"}
                   </ErpLinkButton>
                 ) : null}
               </div>
