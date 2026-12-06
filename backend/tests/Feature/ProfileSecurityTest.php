@@ -226,3 +226,93 @@ it('supports self-service password update, POS PIN rotation, TA Online PIN reset
         'SIGNATURE_REMOVED',
     );
 });
+
+it('supports saving, validating, reading via /api/auth/me, and resetting custom quick navigation slots', function (): void {
+    $signup = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/auth/signup', [
+            'full_name' => 'Quick Nav Admin',
+            'email' => 'quicknav.admin@japratest.co.id',
+            'password' => 'StrongPass#2026',
+            'company_name' => 'PT QuickNav Test',
+        ]);
+    $signup->assertStatus(201);
+    $tenantId = (string) $signup->json('tenant.id');
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/auth/exchange-handoff', [
+            'handoff_code' => $signup->json('handoff_code'),
+        ])
+        ->assertStatus(200);
+
+    // Reject duplicate keys, invalid icons, and > 4 slots
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->putJson('https://app.japra.com/api/profile/security/quick-nav', [
+            'slots' => [
+                ['key' => 'sales', 'icon' => 'sales'],
+                ['key' => 'sales', 'icon' => 'trend'],
+            ],
+        ])
+        ->assertStatus(422);
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->putJson('https://app.japra.com/api/profile/security/quick-nav', [
+            'slots' => [
+                ['key' => 'sales', 'icon' => 'not-an-icon'],
+            ],
+        ])
+        ->assertStatus(422);
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->putJson('https://app.japra.com/api/profile/security/quick-nav', [
+            'slots' => [
+                ['key' => 'dashboard', 'icon' => 'dashboard'],
+                ['key' => 'sales', 'icon' => 'sales'],
+                ['key' => 'inventory', 'icon' => 'inventory'],
+                ['key' => 'finance', 'icon' => 'finance'],
+                ['key' => 'pos', 'icon' => 'pos'],
+            ],
+        ])
+        ->assertStatus(422);
+
+    $customSlots = [
+        ['key' => 'sales-invoices', 'icon' => 'trend'],
+        ['key' => 'inventory-opnames', 'icon' => 'check'],
+        ['key' => 'approvals', 'icon' => 'sparkles'],
+        ['key' => 'pos', 'icon' => 'pos'],
+    ];
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->putJson('https://app.japra.com/api/profile/security/quick-nav', [
+            'slots' => $customSlots,
+        ])
+        ->assertStatus(200)
+        ->assertJsonPath('status', 'quick_nav_updated')
+        ->assertJsonPath('quick_nav_slots', $customSlots);
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/auth/me')
+        ->assertStatus(200)
+        ->assertJsonPath('user.quick_nav_slots', $customSlots);
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->deleteJson('https://app.japra.com/api/profile/security/quick-nav')
+        ->assertStatus(200)
+        ->assertJsonPath('status', 'quick_nav_reset')
+        ->assertJsonPath('quick_nav_slots', null);
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/auth/me')
+        ->assertStatus(200)
+        ->assertJsonPath('user.quick_nav_slots', null);
+
+    $events = DB::connection('pgsql_super_admin')
+        ->table('activity_logs')
+        ->where('tenant_id', $tenantId)
+        ->pluck('event_type')
+        ->all();
+
+    expect($events)->toContain(
+        'PROFILE_QUICK_NAV_UPDATED',
+        'PROFILE_QUICK_NAV_RESET',
+    );
+});

@@ -1,3 +1,5 @@
+export type { ApprovalAccessProfile } from "./nav/approvalsAccess";
+export { resolveApprovalAccess } from "./nav/approvalsAccess";
 export type {
   DdnsNavGroup,
   DdnsNavIcon,

@@ -67,7 +67,10 @@ class PersonalAccessToken extends SanctumPersonalAccessToken
                     [$lookup->tenant_id]
                 );
 
-                return User::on('pgsql_write')->find($lookup->id);
+                $resolved = User::on('pgsql_write')->find($lookup->id);
+                $resolved?->setConnection(null);
+
+                return $resolved;
             });
 
             $this->setRelation('tokenable', $user);
@@ -78,4 +81,3 @@ class PersonalAccessToken extends SanctumPersonalAccessToken
         return $this->getRelationValue('tokenable');
     }
 }
-

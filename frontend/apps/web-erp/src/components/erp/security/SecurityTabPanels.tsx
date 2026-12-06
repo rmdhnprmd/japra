@@ -1,6 +1,7 @@
 "use client";
 
 import type { WorkspaceContextDto } from "@japra/api-contract";
+import type { SelectedScope } from "@/components/erp/WorkspaceContextProvider";
 import { AccountIdentityCard } from "@/components/erp/security/AccountIdentityCard";
 import { ChangePasswordCard } from "@/components/erp/security/ChangePasswordCard";
 import { DigitalSignatureCard } from "@/components/erp/security/signature/DigitalSignatureCard";
@@ -9,11 +10,14 @@ import { OnlinePinCard } from "@/components/erp/security/OnlinePinCard";
 import { PosPinRotationCard } from "@/components/erp/security/PosPinRotationCard";
 import { ProfileAvatarCard } from "@/components/erp/security/ProfileAvatarCard";
 import { ProfileNameCard } from "@/components/erp/security/ProfileNameCard";
+import { QuickNavSettingsCard } from "@/components/erp/security/QuickNavSettingsCard";
 
-export type SecurityTabKey = "profile" | "credentials" | "pins" | "signature";
+export type SecurityTabKey = "profile" | "navigation" | "credentials" | "pins" | "signature";
 
 interface SecurityTabPanelsProps {
   activeTab: SecurityTabKey;
+  context: WorkspaceContextDto;
+  selectedScope: SelectedScope;
   user: WorkspaceContextDto["user"];
   tenant: WorkspaceContextDto["tenant"];
   deputy: WorkspaceContextDto["deputy"];
@@ -24,6 +28,8 @@ interface SecurityTabPanelsProps {
 
 export function SecurityTabPanels({
   activeTab,
+  context,
+  selectedScope,
   user,
   tenant,
   deputy,
@@ -51,7 +57,21 @@ export function SecurityTabPanels({
           onSuccess={onSuccess}
         />
 
-        <AccountIdentityCard user={user} />
+        <AccountIdentityCard user={user} tenant={tenant} />
+      </div>
+    );
+  }
+
+  if (activeTab === "navigation") {
+    return (
+      <div role="tabpanel" aria-label="Navigation">
+        <QuickNavSettingsCard
+          context={context}
+          selectedScope={selectedScope}
+          onBeforeSubmit={onBeforeSubmit}
+          onError={onError}
+          onSuccess={onSuccess}
+        />
       </div>
     );
   }

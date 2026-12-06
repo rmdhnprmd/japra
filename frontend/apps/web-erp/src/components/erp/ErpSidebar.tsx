@@ -102,10 +102,12 @@ export function ErpSidebar({
           />
         ) : null}
 
-        {!isCollapsed ? (
+        {!isCollapsed && !mobileDrawer ? (
           <SidebarQuickTiles
             groups={groups}
             pathname={pathname}
+            currentSearch={currentSearch}
+            quickNavPreferences={context.user.quick_nav_slots}
             onCloseMobile={onCloseMobile}
           />
         ) : null}

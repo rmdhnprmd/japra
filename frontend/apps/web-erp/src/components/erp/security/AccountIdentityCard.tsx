@@ -1,45 +1,148 @@
+"use client";
+
 import type { WorkspaceContextDto } from "@japra/api-contract";
+import { IdCard } from "lucide-react";
 import { ErpFormSectionCard } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { ErpCopyButton } from "@/components/erp/shared/ui/ErpCopyButton";
+import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
+import { useClipboardCopy } from "@/components/shared/useClipboardCopy";
+import { formatEnumLabel } from "@/lib/workspace/formatters";
+import { ROLE_ACCENT_RULES } from "@/lib/workspace/nav/config";
 
 interface AccountIdentityCardProps {
   user: WorkspaceContextDto["user"];
+  tenant: WorkspaceContextDto["tenant"];
 }
 
-export function AccountIdentityCard({ user }: AccountIdentityCardProps) {
+function formatRoleLabel(roleCode: string): string {
+  const upper = roleCode.toUpperCase();
+  const matched = ROLE_ACCENT_RULES.find((rule) => rule.role === upper);
+  return matched ? matched.label : formatEnumLabel(roleCode);
+}
+
+/**
+ * Read-only summary of the signed-in account's personal credentials, tenant affiliation,
+ * workspace login slug, role ownership level, and assigned branch scope.
+ */
+export function AccountIdentityCard({ user, tenant }: AccountIdentityCardProps) {
+  const { copiedTarget, copyError, copyText } = useClipboardCopy<"slug">({
+    resetDelayMs: 1800,
+  });
+
+  const isPrimaryOwner = user.roles.some((r) => r.toUpperCase() === "TENANT_ADMIN");
+  const formattedRoles = user.roles.map(formatRoleLabel).join(", ") || "-";
+  const hasDistinctLegalName =
+    Boolean(tenant?.legal_name) && tenant?.legal_name.trim() !== tenant?.display_name.trim();
+
   return (
     <ErpFormSectionCard
+      icon={IdCard}
       title="Account Identity"
       headerBorder={false}
       className="space-y-3 lg:col-span-2"
     >
       <p className="text-xs text-muted">
-        Review your login identity, active roles, and branch assignment. To update a staff work
-        email, contact your Tenant Admin via Workspace &gt; Members.
+        Review your login identity, workspace slug for staff sign-in, active roles, and branch
+        assignment. To update a staff work email, contact your Tenant Admin via Workspace &gt;
+        Members.
       </p>
       <dl className="grid gap-2.5 text-xs md:grid-cols-2 md:gap-x-8">
         <div className="flex items-center justify-between gap-4 border-b border-line/70 pb-2">
-          <dt className="text-muted">Current Name</dt>
-          <dd className="font-semibold text-ink">{user.full_name}</dd>
+          <dt className="shrink-0 text-muted">Current Name</dt>
+          <dd className="min-w-0 truncate text-right font-semibold text-ink">{user.full_name}</dd>
         </div>
+
         <div className="flex items-center justify-between gap-4 border-b border-line/70 pb-2">
-          <dt className="text-muted">Login Credential</dt>
-          <dd className="font-mono text-ink">
+          <dt className="shrink-0 text-muted">Login Credential</dt>
+          <dd className="min-w-0 truncate text-right font-mono text-ink">
             {user.email ?? user.staff_id ?? user.username ?? "-"}
           </dd>
         </div>
-        <div className="flex items-center justify-between gap-4 border-b border-line/70 pb-2 md:border-b-0 md:pb-0">
-          <dt className="text-muted">Roles</dt>
-          <dd className="font-mono text-ink">{user.roles.join(", ") || "-"}</dd>
+
+        <div className="flex items-center justify-between gap-4 border-b border-line/70 pb-2">
+          <dt className="shrink-0 text-muted">Workspace</dt>
+          <dd className="min-w-0 text-right">
+            {tenant ? (
+              <>
+                <span className="inline-flex max-w-full items-center justify-end gap-1.5">
+                  <span className="min-w-0 truncate font-semibold text-ink">
+                    {tenant.display_name}
+                  </span>
+                  <ErpStatusBadge
+                    tone="neutral"
+                    shape="rounded"
+                    className="px-1.5 py-0 text-[10px] font-medium"
+                  >
+                    {tenant.entity_type}
+                  </ErpStatusBadge>
+                </span>
+                {hasDistinctLegalName ? (
+                  <span className="block truncate text-[11px] text-muted">
+                    {tenant.legal_name}
+                  </span>
+                ) : null}
+              </>
+            ) : (
+              <span className="text-ink">-</span>
+            )}
+          </dd>
         </div>
+
+        <div className="flex items-center justify-between gap-4 border-b border-line/70 pb-2">
+          <dt className="shrink-0 text-muted">Workspace Slug</dt>
+          {tenant?.slug ? (
+            <dd className="flex min-w-0 items-center justify-end gap-1.5 font-mono text-ink">
+              <span className="truncate" title={tenant.slug}>
+                {tenant.slug}
+              </span>
+              <ErpCopyButton
+                copied={copiedTarget === "slug"}
+                onCopy={() => void copyText(tenant.slug, "slug")}
+                ariaLabel="Copy workspace slug"
+                title="Copy workspace slug (used for Staff ID sign-in)"
+                className="focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+              />
+            </dd>
+          ) : (
+            <dd className="font-mono text-ink">-</dd>
+          )}
+        </div>
+
+        <div className="flex items-center justify-between gap-4 border-b border-line/70 pb-2 md:border-b-0 md:pb-0">
+          <dt className="shrink-0 text-muted">Roles</dt>
+          <dd
+            className="flex min-w-0 items-center justify-end gap-1.5"
+            title={user.roles.join(", ") || undefined}
+          >
+            <span className="truncate font-medium text-ink">{formattedRoles}</span>
+            {isPrimaryOwner ? (
+              <ErpStatusBadge
+                tone="mint"
+                shape="rounded"
+                mono={false}
+                className="px-1.5 py-0 text-[10px] font-medium"
+              >
+                Primary Owner
+              </ErpStatusBadge>
+            ) : null}
+          </dd>
+        </div>
+
         <div className="flex items-center justify-between gap-4">
-          <dt className="text-muted">Branch</dt>
-          <dd className="text-ink">
+          <dt className="shrink-0 text-muted">Branch</dt>
+          <dd className="min-w-0 truncate text-right text-ink">
             {user.branch
               ? `${user.branch.name} (${user.branch.code})`
               : "All Branches (Tenant-Wide)"}
           </dd>
         </div>
       </dl>
+
+      {copyError ? (
+        <p role="status" className="text-[11px] text-warning">
+          {copyError}
+        </p>
+      ) : null}
     </ErpFormSectionCard>
   );
 }

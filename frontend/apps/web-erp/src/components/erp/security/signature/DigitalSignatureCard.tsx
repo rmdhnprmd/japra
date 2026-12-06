@@ -51,7 +51,7 @@ export function DigitalSignatureCard({
       onSuccess: async () => {
         pad.clearDraft();
         await onSuccess(
-          "Saved digital signature. It attaches automatically to POs and approvals.",
+          "Saved digital signature. It attaches automatically to your documents and approvals.",
         );
       },
     });
@@ -74,8 +74,8 @@ export function DigitalSignatureCard({
     <div id="signature" className="lg:col-span-2">
       <ErpFormSectionCard
         icon={PenLine}
-        title="Digital Signature (PO & Approval Authorization)"
-        description="For document creators and approvers. Your saved signature attaches automatically when you save a PO draft, submit a PO, or approve a PO."
+        title="Digital Signature (Document & Approval Authorization)"
+        description="For document creators and approvers. Your saved signature attaches automatically to Purchase Orders, Sales Quotations, Sales Orders, and Approvals."
         className="space-y-4"
         actions={
           <div className="flex flex-wrap items-center gap-1.5">

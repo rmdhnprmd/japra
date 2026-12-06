@@ -33,6 +33,8 @@ export const DEFAULT_MFA_SETUP_NUDGE: TwoFactorSetupContext = {
   tenantSlug: "kopi-nusantara",
   mode: "trial_soft_nudge",
   totpSecret: DEMO_TOTP_SECRET,
+  otpAuthUri:
+    "otpauth://totp/JapraERP%3Abudi%40kopinusantara.co.id?secret=JPRX7K2M9Q4LV8TA&issuer=JapraERP&algorithm=SHA1&digits=6&period=30",
   issuerAccount: "JapraERP (kopi-nusantara)",
   recoveryCodes: DEMO_RECOVERY_CODES,
 };

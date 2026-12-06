@@ -1,11 +1,16 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { useCallback, useState, useTransition } from "react";
+import { defaultRouteForPlatformRole } from "@/components/platform/platformNavConfig";
+import { useGuestSessionRedirect } from "../hooks/useGuestSessionRedirect";
 import {
   type PlatformLoginChallenge,
   signInPlatformAdmin,
   verifyPlatformMfa,
 } from "@/lib/auth/apiAuthClient";
+import { isPreviewQueryActive } from "@/lib/auth/postLoginRouting";
+import { fetchPlatformMe } from "@/lib/platform/platformApiClient";
 
 export interface PlatformAdminSessionInfo {
   email: string;
@@ -15,6 +20,7 @@ export interface PlatformAdminSessionInfo {
 
 /** Manages state and transitions for the isolated platform admin sign-in flow. */
 export function usePlatformAdminLogin() {
+  const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [mfaCode, setMfaCode] = useState("");
@@ -23,6 +29,22 @@ export function usePlatformAdminLogin() {
   const [authenticatedInfo, setAuthenticatedInfo] = useState<PlatformAdminSessionInfo | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+
+  const resolvePlatformDestination = useCallback(async () => {
+    const res = await fetchPlatformMe();
+    if (!res.ok || !res.data?.platform_user) return null;
+    return defaultRouteForPlatformRole(res.data.platform_user.platform_role);
+  }, []);
+
+  const handlePlatformRedirect = useCallback(
+    (destination: string) => router.replace(destination),
+    [router],
+  );
+
+  const { isCheckingSession, isRedirecting, redirectTo } = useGuestSessionRedirect({
+    resolveDestination: resolvePlatformDestination,
+    onRedirect: handlePlatformRedirect,
+  });
 
   function handleToggleBackupCode(next: boolean) {
     setIsBackupCode(next);
@@ -50,11 +72,15 @@ export function usePlatformAdminLogin() {
         setErrorMessage(`[${result.code}] ${result.message}`);
         return;
       }
+      const destination = defaultRouteForPlatformRole(result.platformRole);
       setAuthenticatedInfo({
         email: result.email,
         platformRole: result.platformRole,
-        destinationPath: result.destinationPath,
+        destinationPath: destination,
       });
+      if (!isPreviewQueryActive()) {
+        redirectTo(destination);
+      }
     });
   }
 
@@ -70,6 +96,8 @@ export function usePlatformAdminLogin() {
     challenge,
     authenticatedInfo,
     errorMessage,
+    isCheckingSession,
+    isRedirecting,
     isPending,
     handleCredentialSubmit,
     handleMfaSubmit,

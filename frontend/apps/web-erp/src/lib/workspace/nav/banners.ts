@@ -94,7 +94,7 @@ export function resolveTopSystemBanners(ctx: WorkspaceContextDto): TopSystemBann
   if (ctx.user.is_tenant_admin && !ctx.user.is_mfa_enabled && ctx.tenant?.status === "TRIAL") {
     banners.push({
       priority: 4,
-      tone: "neutral",
+      tone: "warning",
       message: "Enable 2FA/MFA before activating a paid plan or executing high-risk workspace controls.",
       ctaLabel: "Enable 2FA",
       ctaHref: "/profile/security",

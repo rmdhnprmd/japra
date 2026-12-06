@@ -40,7 +40,11 @@ export function LoginStepContent({ flow }: { flow: LoginFlow }) {
     return null;
   }
 
-  if (flow.showSkeleton) {
+  if (
+    flow.isCheckingSession ||
+    flow.showSkeleton ||
+    (flow.isRedirecting && flow.step === "authenticated")
+  ) {
     return renderStepSkeleton(flow.step, flow.tab);
   }
 

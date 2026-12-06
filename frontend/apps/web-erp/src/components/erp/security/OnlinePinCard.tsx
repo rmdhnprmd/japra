@@ -10,7 +10,7 @@ import {
   ErpInput,
   ErpPinInput,
 } from "@/components/erp/shared/forms/ErpFormPrimitives";
-import { InlineButtonTabBar } from "@/components/erp/shared/navigation/ErpInlineTabBar";
+import { ErpTabBar } from "@/components/erp/shared/navigation/ErpTabBar";
 import { useErpMutation } from "@/components/erp/shared/hooks/useErpMutation";
 import { formatDateTimeId } from "@/lib/workspace/formatters";
 import { updateProfileOnlinePin } from "@/lib/workspace/workspaceClient";
@@ -87,7 +87,7 @@ export function OnlinePinCard({
         </ErpCallout>
       ) : null}
 
-      <InlineButtonTabBar<"change" | "reset">
+      <ErpTabBar<"change" | "reset">
         ariaLabel="Online PIN update mode"
         activeKey={pinMode}
         onChange={setPinMode}

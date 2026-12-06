@@ -25,15 +25,15 @@ export function Step5LimitsSla({
   onSubmit,
 }: Step5LimitsSlaProps) {
   return (
-    <form onSubmit={onSubmit} className="space-y-4">
+    <form onSubmit={onSubmit} className="space-y-3.5">
       {/* Formula Banner */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-bg/60 px-3.5 py-2.5 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-bg/60 px-3.5 py-2 text-xs">
         <span className="inline-flex items-center gap-1.5 text-muted">
           <Lock className="size-3.5 text-accent" aria-hidden />
           <span>Rule:</span>
           <strong className="font-mono text-ink">Hard Cap = 5 × Manager Limit</strong>
         </span>
-        <span className="font-mono text-[10.5px] text-accent">
+        <span className="font-mono text-[10px] text-accent">
           Above Hard Cap requires 2FA + PIN
         </span>
       </div>
@@ -49,25 +49,25 @@ export function Step5LimitsSla({
                 type="button"
                 aria-pressed={selected}
                 onClick={() => onChange({ limitPreset: code })}
-                className={`flex flex-col justify-between rounded-xl border p-3.5 text-left transition-colors ${
+                className={`flex flex-col justify-between rounded-xl border p-3 text-left transition-colors ${
                   selected
-                    ? "border-accent bg-accent-soft/35"
+                    ? "border-accent bg-accent-soft/35 ring-1 ring-accent/25"
                     : "border-line bg-bg/60 hover:border-line-strong"
                 }`}
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-display text-sm font-semibold text-ink">{title}</span>
+                    <span className="font-display text-[13.5px] font-semibold text-ink">{title}</span>
                     {badge ? (
                       <span className="rounded bg-tint-mint px-1.5 py-0.5 font-mono text-[9.5px] font-semibold text-[var(--tint-ink-mint)]">
                         {badge}
                       </span>
                     ) : null}
                   </div>
-                  <p className="mt-1 text-[11.5px] leading-snug text-muted">{description}</p>
+                  <p className="mt-0.5 text-[11px] leading-snug text-muted">{description}</p>
                 </div>
 
-                <div className="mt-3 grid grid-cols-2 gap-2 border-t border-line/70 pt-2.5 font-mono text-[10.5px]">
+                <div className="mt-2.5 grid grid-cols-2 gap-2 border-t border-line/70 pt-2 font-mono text-[10.5px]">
                   <div>
                     <span className="block text-[9.5px] text-muted">MANAGER LIMIT</span>
                     <span className="font-semibold text-ink">{managerLimitLabel}</span>
@@ -84,16 +84,16 @@ export function Step5LimitsSla({
       </div>
 
       {/* Governed transaction types */}
-      <div className="rounded-xl border border-line bg-bg/60 p-3.5 text-xs">
-        <div className="flex items-center gap-1.5 font-medium text-ink">
+      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-bg/60 px-3.5 py-2.5 text-xs">
+        <span className="inline-flex items-center gap-1.5 font-medium text-ink">
           <ShieldAlert className="size-3.5 text-accent" aria-hidden />
-          <span>Governs five transaction types:</span>
-        </div>
-        <div className="mt-2 flex flex-wrap gap-1.5">
+          <span>Governs:</span>
+        </span>
+        <div className="flex flex-wrap gap-1.5">
           {APPROVAL_GOVERNED_TRANSACTIONS.map((tx) => (
             <span
               key={tx}
-              className="rounded-md border border-line bg-surface px-2 py-1 font-mono text-[10.5px] text-muted"
+              className="rounded-md border border-line bg-surface px-2 py-0.5 font-mono text-[10px] text-muted"
             >
               {tx}
             </span>
@@ -102,7 +102,7 @@ export function Step5LimitsSla({
       </div>
 
       {/* SLA Inputs */}
-      <div className="grid gap-3.5 sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-2">
         <OnboardingField label="Branch Manager SLA" hint="Business days (1–5)">
           {(id) => (
             <input

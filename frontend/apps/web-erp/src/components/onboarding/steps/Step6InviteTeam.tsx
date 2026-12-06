@@ -36,9 +36,9 @@ export function Step6InviteTeam({
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3.5">
       {/* Role & Name */}
-      <div className="grid gap-3.5 sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-2">
         <OnboardingField label="Full name" hint="Optional if skipping">
           {(id) => (
             <input
@@ -72,8 +72,8 @@ export function Step6InviteTeam({
       {/* Segmented Login Method Cards */}
       <div className="space-y-1.5">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[12.5px] font-medium text-ink">Sign-in method</span>
-          <span className="font-mono text-[10.5px] text-muted">{activeRoleMeta.authHint}</span>
+          <span className="text-[12px] font-medium text-ink">Sign-in method</span>
+          <span className="font-mono text-[10px] text-muted">{activeRoleMeta.authHint}</span>
         </div>
 
         <div className="grid gap-2.5 sm:grid-cols-2">
@@ -83,14 +83,14 @@ export function Step6InviteTeam({
             onClick={() => onChange({ inviteAuthMode: "staff_id" })}
             className={`flex items-start gap-2.5 rounded-xl border p-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
               values.inviteAuthMode === "staff_id"
-                ? "border-accent bg-accent-soft/35"
+                ? "border-accent bg-accent-soft/35 ring-1 ring-accent/25"
                 : "border-line bg-bg/60 hover:border-line-strong"
             }`}
           >
             <KeyRound className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden />
             <div>
               <p className="text-xs font-semibold text-ink">Staff ID + 6-Digit PIN</p>
-              <p className="mt-0.5 text-[11px] text-muted">
+              <p className="mt-0.5 text-[11px] leading-snug text-muted">
                 Quick shift sign-in for Cashiers and Warehouse Staff. No email required.
               </p>
             </div>
@@ -101,14 +101,14 @@ export function Step6InviteTeam({
             onClick={() => onChange({ inviteAuthMode: "email" })}
             className={`flex items-start gap-2.5 rounded-xl border p-3 text-left transition-colors ${
               values.inviteAuthMode === "email"
-                ? "border-accent bg-accent-soft/35"
+                ? "border-accent bg-accent-soft/35 ring-1 ring-accent/25"
                 : "border-line bg-bg/60 hover:border-line-strong"
             }`}
           >
             <Mail className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden />
             <div>
               <p className="text-xs font-semibold text-ink">Work Email</p>
-              <p className="mt-0.5 text-[11px] text-muted">
+              <p className="mt-0.5 text-[11px] leading-snug text-muted">
                 Required for Branch Managers and Accountants receiving approval alerts.
               </p>
             </div>
@@ -130,7 +130,7 @@ export function Step6InviteTeam({
           )}
         </OnboardingField>
       ) : (
-        <div className="grid gap-3.5 sm:grid-cols-2">
+        <div className="grid gap-3 sm:grid-cols-2">
           <OnboardingField label="Staff ID" hint="Paired with workspace slug">
             {(id) => (
               <input
@@ -160,13 +160,13 @@ export function Step6InviteTeam({
       )}
 
       {/* Sandbox Role Preview Callout */}
-      <div className="flex items-start gap-2.5 rounded-xl border border-line bg-bg/60 p-3.5 text-xs">
+      <div className="flex items-start gap-2.5 rounded-xl border border-line bg-bg/60 px-3.5 py-2.5 text-xs">
         <Eye className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden />
         <div className="space-y-0.5">
           <p className="font-semibold text-ink">
             Testing solo? Use Sandbox Role Preview
           </p>
-          <p className="text-[11.5px] leading-relaxed text-muted">
+          <p className="text-[11px] leading-snug text-muted">
             Click <strong>Skip &amp; Invite Later</strong> to test every branch role—including
             virtual register <code className="font-mono text-ink">SANDBOX-POS-01</code>—from your
             top bar.

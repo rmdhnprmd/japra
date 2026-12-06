@@ -20,7 +20,7 @@ interface ReviewCardProps {
 
 function ReviewCard({ icon, title, badge, badgeClassName, children }: ReviewCardProps) {
   return (
-    <div className="rounded-xl border border-line bg-bg/60 p-4 text-xs">
+    <div className="rounded-xl border border-line bg-bg/60 p-3.5 text-xs">
       <div className="flex items-center justify-between gap-2">
         <p className="flex items-center gap-1.5 font-semibold text-ink">
           {icon}

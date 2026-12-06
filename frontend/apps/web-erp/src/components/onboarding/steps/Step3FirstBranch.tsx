@@ -26,9 +26,9 @@ export function Step3FirstBranch({
   onSubmit,
 }: Step3FirstBranchProps) {
   return (
-    <form onSubmit={onSubmit} className="space-y-4">
-      <div className="grid gap-3.5 sm:grid-cols-2">
-        <OnboardingField label="Branch name" hint="HQ or main outlet">
+    <form onSubmit={onSubmit} className="space-y-3.5">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <OnboardingField label="Branch name" hint="HQ or outlet">
           {(id) => (
             <input
               id={id}
@@ -54,7 +54,7 @@ export function Step3FirstBranch({
           )}
         </OnboardingField>
 
-        <OnboardingField label="Branch timezone" hint="POS shifts & SLAs">
+        <OnboardingField label="Branch timezone" hint="POS & SLAs">
           {(id) => (
             <select
               id={id}
@@ -71,6 +71,20 @@ export function Step3FirstBranch({
           )}
         </OnboardingField>
 
+        <div className="sm:col-span-2">
+          <OnboardingField label="Street address" hint="Optional · On invoices & receipts">
+            {(id) => (
+              <input
+                id={id}
+                value={values.branchAddress}
+                onChange={(e) => onChange({ branchAddress: e.target.value })}
+                placeholder="Jl. Jend. Sudirman No. 1, Jakarta Selatan"
+                className={ONBOARDING_INPUT_CLASS}
+              />
+            )}
+          </OnboardingField>
+        </div>
+
         <OnboardingField label="Phone number" hint="Optional">
           {(id) => (
             <input
@@ -84,27 +98,15 @@ export function Step3FirstBranch({
         </OnboardingField>
       </div>
 
-      <OnboardingField label="Street address" hint="Optional · Printed on invoices & receipts">
-        {(id) => (
-          <input
-            id={id}
-            value={values.branchAddress}
-            onChange={(e) => onChange({ branchAddress: e.target.value })}
-            placeholder="Jl. Jend. Sudirman No. 1, Jakarta Selatan"
-            className={ONBOARDING_INPUT_CLASS}
-          />
-        )}
-      </OnboardingField>
-
       {/* Sample Data Toggle */}
-      <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line bg-bg/60 p-4 text-xs transition-colors hover:border-line-strong">
+      <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-line bg-bg/60 px-3.5 py-3 text-xs transition-colors hover:border-line-strong">
         <input
           type="checkbox"
           checked={values.loadSampleData}
           onChange={(e) => onChange({ loadSampleData: e.target.checked })}
           className="mt-0.5 size-4 shrink-0 rounded border-line-strong accent-[var(--accent)]"
         />
-        <span className="space-y-1">
+        <span className="space-y-0.5">
           <span className="flex flex-wrap items-center gap-2 font-semibold text-ink">
             <Database className="size-3.5 text-accent" aria-hidden />
             <span>Load trial sample data</span>
@@ -113,7 +115,7 @@ export function Step3FirstBranch({
               1-Click Purge
             </span>
           </span>
-          <span className="block text-[11.5px] leading-relaxed text-muted">
+          <span className="block text-[11px] leading-snug text-muted">
             Seeds demo products, customers, POS sales, and ledger entries (<code className="font-mono text-ink">is_sample_data = true</code>) so your dashboard shows live charts right away. Clear all sample rows in one click anytime during your Trial.
           </span>
         </span>

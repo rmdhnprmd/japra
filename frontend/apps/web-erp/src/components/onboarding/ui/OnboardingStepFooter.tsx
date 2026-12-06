@@ -28,7 +28,7 @@ export function OnboardingStepFooter({
 }: OnboardingStepFooterProps) {
   return (
     <div
-      className={`flex flex-wrap items-center gap-3 border-t border-line pt-4 ${
+      className={`flex flex-wrap items-center gap-3 border-t border-line pt-3.5 ${
         onBack ? "justify-between" : "justify-end"
       }`}
     >

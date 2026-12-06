@@ -1,4 +1,4 @@
-import type { MfaSetupPayloadDto } from "@japra/api-contract";
+import type { MfaSetupPayloadDto, QuickNavSlotPreferenceDto } from "@japra/api-contract";
 import { apiRequest, type ApiResponse } from "@/lib/apiClient";
 import { patchJson, postJson } from "./helpers";
 
@@ -89,4 +89,24 @@ export async function updateProfileSignature(
 
 export async function deleteProfileSignature(): Promise<ApiResponse<Record<string, unknown>>> {
   return apiRequest("/api/profile/security/signature", { method: "DELETE" });
+}
+
+export interface ProfileQuickNavResponse {
+  status: string;
+  quick_nav_slots: QuickNavSlotPreferenceDto[] | null;
+}
+
+export async function updateQuickNavPreferences(
+  slots: QuickNavSlotPreferenceDto[],
+): Promise<ApiResponse<ProfileQuickNavResponse>> {
+  return apiRequest<ProfileQuickNavResponse>("/api/profile/security/quick-nav", {
+    method: "PUT",
+    body: JSON.stringify({ slots }),
+  });
+}
+
+export async function resetQuickNavPreferences(): Promise<ApiResponse<ProfileQuickNavResponse>> {
+  return apiRequest<ProfileQuickNavResponse>("/api/profile/security/quick-nav", {
+    method: "DELETE",
+  });
 }

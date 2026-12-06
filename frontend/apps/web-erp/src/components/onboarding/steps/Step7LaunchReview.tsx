@@ -57,7 +57,7 @@ export function Step7LaunchReview({
   const activeRoleCount = step4?.activeRoles.length ?? catalog.defaultRoles.length;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3.5">
       <Step7SummaryGrid
         step1={step1}
         step2={step2}
@@ -76,11 +76,11 @@ export function Step7LaunchReview({
         hardCapLabel={limitMeta.hardCapLabel}
       />
 
-      <div className="flex items-start gap-2.5 rounded-xl border border-positive/35 bg-tint-mint/55 p-3.5 text-xs text-[var(--tint-ink-mint)]">
+      <div className="flex items-start gap-2.5 rounded-xl border border-positive/35 bg-tint-mint/55 px-3.5 py-2.5 text-xs text-[var(--tint-ink-mint)]">
         <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-positive" aria-hidden />
         <div className="space-y-0.5">
           <p className="font-semibold">Ready to launch</p>
-          <p className="text-[11.5px] opacity-90">
+          <p className="text-[11px] opacity-90">
             Activates your workspace, sends pending team invites, and opens your Executive
             Dashboard.
           </p>
@@ -95,7 +95,7 @@ export function Step7LaunchReview({
         submitLabel="Launch Workspace"
         pendingLabel="Launching..."
         submitIcon={<Rocket className="size-4" aria-hidden />}
-        submitClassName="inline-flex h-11 items-center gap-2 rounded-lg bg-[var(--cta-bg)] px-6 text-[13.5px] font-semibold text-[var(--cta-ink)] shadow-[var(--shadow-cta)] transition-colors hover:bg-[var(--cta-hover)] disabled:opacity-60"
+        submitClassName="inline-flex h-10 items-center gap-2 rounded-lg bg-[var(--cta-bg)] px-5 text-[13.5px] font-semibold text-[var(--cta-ink)] shadow-[var(--shadow-cta)] transition-colors hover:bg-[var(--cta-hover)] disabled:opacity-60"
       />
     </div>
   );

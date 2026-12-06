@@ -4,6 +4,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { SecurityTabPanels, type SecurityTabKey } from "@/components/erp/security/SecurityTabPanels";
 import { ErpFeedbackAlerts } from "@/components/erp/shared/ui/ErpFeedbackAlerts";
+import { ErpPageSheet } from "@/components/erp/shared/ui/ErpPageSheet";
 import { ErpPageHeader } from "@/components/erp/shared/navigation/ErpPageHeader";
 import { ErpStatusBox } from "@/components/erp/shared/ui/ErpStatusBox";
 import { ErpTabBar } from "@/components/erp/shared/navigation/ErpTabBar";
@@ -15,6 +16,9 @@ function parseSecurityTabParam(raw: string | null | undefined): SecurityTabKey |
   if (!normalized) return null;
   if (normalized === "profile" || normalized === "profil" || normalized === "name" || normalized === "nama" || normalized === "account") {
     return "profile";
+  }
+  if (normalized === "navigation" || normalized === "nav" || normalized === "quick-nav" || normalized === "navigasi" || normalized === "menu") {
+    return "navigation";
   }
   if (normalized === "signature" || normalized === "ttd") {
     return "signature";
@@ -32,7 +36,7 @@ function ProfileSecurityContent() {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const { context, refreshContext } = useWorkspaceContext();
+  const { context, selectedScope, refreshContext } = useWorkspaceContext();
   const feedback = useErpFeedback();
 
   const queryTab = parseSecurityTabParam(searchParams.get("tab"));
@@ -88,13 +92,14 @@ function ProfileSecurityContent() {
         onChange={handleTabChange}
         items={[
           { key: "profile", label: "Account Profile" },
+          { key: "navigation", label: "Navigation" },
           { key: "credentials", label: "Password & 2FA" },
           { key: "pins", label: "POS & Online PINs" },
           { key: "signature", label: "Digital Signature", visible: user.requires_signature },
         ]}
       />
 
-      <div className="space-y-5 pt-5 lg:pt-6">
+      <ErpPageSheet sheetClassName="space-y-5">
         <ErpFeedbackAlerts
           blockPayload={feedback.blockPayload}
           onDismissBlock={() => feedback.setBlockPayload(null)}
@@ -104,6 +109,8 @@ function ProfileSecurityContent() {
 
         <SecurityTabPanels
           activeTab={activeTab}
+          context={context}
+          selectedScope={selectedScope}
           user={user}
           tenant={tenant}
           deputy={deputy}
@@ -111,7 +118,7 @@ function ProfileSecurityContent() {
           onError={feedback.handleApiError}
           onSuccess={handleSuccess}
         />
-      </div>
+      </ErpPageSheet>
     </div>
   );
 }

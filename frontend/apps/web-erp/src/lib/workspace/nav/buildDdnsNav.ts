@@ -1,4 +1,5 @@
 import type { WorkspaceContextDto } from "@japra/api-contract";
+import { resolveApprovalAccess } from "./approvalsAccess";
 import {
   ADDON_NAV_DEFS,
   DEFAULT_ROLE_ACCENT,
@@ -87,21 +88,35 @@ function resolveHasInventoryModule(
 
 function buildApprovalsNavItem(
   ctx: WorkspaceContextDto,
-  isTa: boolean,
   isActingAsBm: boolean,
-  isBranchManager: boolean,
   hasAnyPerm: PermissionChecker,
-): DdnsNavItem | null {
+): DdnsNavItem {
+  const access = resolveApprovalAccess(ctx);
   const { deputy } = ctx;
-  const isDeputy = deputy !== null;
-  if (
-    !isTa &&
-    !isDeputy &&
-    !hasAnyPerm("approvals.view", "approvals.approve_level1")
-  ) {
-    return null;
+
+  if (!access.isApprover) {
+    return {
+      key: "approvals",
+      label: access.navLabel,
+      href: access.defaultHref,
+      icon: "approvals",
+      implemented: true,
+      children: [
+        {
+          key: "approvals-my-submissions",
+          label: "Active",
+          href: "/approvals?tab=my_submissions",
+        },
+        {
+          key: "approvals-history",
+          label: "History",
+          href: "/approvals?tab=history",
+        },
+      ],
+    };
   }
 
+  const { isTa, isDeputy, isBm: isBranchManager } = access;
   const children: DdnsNavSubItem[] = [];
 
   if (isTa || isDeputy) {
@@ -152,7 +167,7 @@ function buildApprovalsNavItem(
 
   return {
     key: "approvals",
-    label: "Approvals",
+    label: access.navLabel,
     href: children[0]?.href ?? "/approvals",
     icon: "approvals",
     implemented: true,
@@ -294,14 +309,10 @@ function buildOperationsItems(
 
   const approvalsItem = buildApprovalsNavItem(
     ctx,
-    flags.isTa,
     flags.isActingAsBm,
-    flags.isBranchManager,
     flags.hasAnyPerm,
   );
-  if (approvalsItem) {
-    items.push(approvalsItem);
-  }
+  items.push(approvalsItem);
 
   for (const def of OPERATION_NAV_DEFS) {
     if (def.requiresInventoryModule && !flags.hasInventoryModule) continue;
@@ -365,11 +376,35 @@ function toActiveAddonItem(
     };
   }
 
+  if (addon.navKey === "projects") {
+    return {
+      key: addon.navKey,
+      label: addon.label,
+      href: "/projects",
+      icon: addon.icon,
+      implemented: true,
+      children: [
+        { key: "projects-list", label: "Projects", href: "/projects" },
+        { key: "projects-timesheets", label: "Timesheets", href: "/projects/timesheets" },
+      ],
+    };
+  }
+
   if (addon.navKey === "crm") {
     return {
       key: addon.navKey,
       label: addon.label,
       href: "/crm",
+      icon: addon.icon,
+      implemented: true,
+    };
+  }
+
+  if (addon.navKey === "assets") {
+    return {
+      key: addon.navKey,
+      label: addon.label,
+      href: "/assets",
       icon: addon.icon,
       implemented: true,
     };

@@ -69,7 +69,11 @@ export function TwoFactorSetupCard({
       />
 
       {method === "totp" ? (
-        <TotpEnrollmentBox totpSecret={setup.totpSecret} issuerAccount={setup.issuerAccount} />
+        <TotpEnrollmentBox
+          totpSecret={setup.totpSecret}
+          otpAuthUri={setup.otpAuthUri}
+          issuerAccount={setup.issuerAccount}
+        />
       ) : (
         <PasskeyEnrollmentBox />
       )}

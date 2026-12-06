@@ -112,6 +112,7 @@ final class BuildAuthMePayloadAction
                 'has_signature' => ! empty($user->signature_data_url),
                 'signature_data_url' => $user->signature_data_url,
                 'signature_updated_at' => $user->signature_updated_at?->toIso8601String(),
+                'quick_nav_slots' => is_array($user->quick_nav_slots) ? array_values($user->quick_nav_slots) : null,
                 'force_change_credentials' => $user->force_change_credentials,
                 'acting_as_bm_branch_id' => $user->acting_as_bm_branch_id,
                 'context_version' => $user->context_version,

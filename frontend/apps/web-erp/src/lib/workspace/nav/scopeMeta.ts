@@ -21,7 +21,9 @@ export interface ErpScopeMeta {
 
 export interface ErpBreadcrumb {
   parentLabel: string;
+  parentHref?: string;
   currentLabel: string;
+  leafLabel?: string;
 }
 
 function formatTimezoneAbbr(tz: string): string {
@@ -139,12 +141,57 @@ const APPROVALS_TAB_BREADCRUMBS: Record<string, string> = {
   history: "History",
 };
 
+const FINANCE_LEAF_BREADCRUMBS: Record<
+  string,
+  { parentLabel: string; parentHref: string; leafLabel: string }
+> = {
+  "/finance/coa/accounts/create": {
+    parentLabel: "COA & Opening Balance",
+    parentHref: "/finance/coa",
+    leafLabel: "Create COA Account",
+  },
+  "/finance/coa/opening-balances/create": {
+    parentLabel: "COA & Opening Balance",
+    parentHref: "/finance/coa",
+    leafLabel: "Submit Opening Balance",
+  },
+  "/finance/journals/create": {
+    parentLabel: "Journals & GL",
+    parentHref: "/finance/journals",
+    leafLabel: "Submit Manual Journal",
+  },
+  "/finance/cash-bank/accounts/create": {
+    parentLabel: "Cash, Bank & Recs",
+    parentHref: "/finance/cash-bank",
+    leafLabel: "Create Cash / Bank Account",
+  },
+  "/finance/cash-bank/reconciliations/create": {
+    parentLabel: "Cash, Bank & Recs",
+    parentHref: "/finance/cash-bank",
+    leafLabel: "Start Bank Reconciliation",
+  },
+  "/finance/periods/tax-amendments/create": {
+    parentLabel: "Periods & Tax Amendments",
+    parentHref: "/finance/periods?tab=SPT",
+    leafLabel: "Create Tax Amendment",
+  },
+};
+
 /** Derives the topbar breadcrumb trail from DDNS groups, pathname, and query string. */
 export function resolveErpBreadcrumb(
   groups: DdnsNavGroup[],
   pathname: string,
   search = "",
 ): ErpBreadcrumb {
+  const financeLeaf = FINANCE_LEAF_BREADCRUMBS[pathname];
+  if (financeLeaf) {
+    return {
+      parentLabel: "Finance",
+      parentHref: financeLeaf.parentHref,
+      currentLabel: financeLeaf.parentLabel,
+      leafLabel: financeLeaf.leafLabel,
+    };
+  }
   if (pathname === "/profile/security" || pathname.startsWith("/profile/")) {
     return { parentLabel: "Account", currentLabel: "Settings & Security" };
   }
@@ -154,10 +201,23 @@ export function resolveErpBreadcrumb(
   if (pathname === "/approvals" || pathname.startsWith("/approvals/")) {
     const query = search.startsWith("?") ? search.slice(1) : search;
     const tab = new URLSearchParams(query).get("tab");
-    const tabLabel = tab ? APPROVALS_TAB_BREADCRUMBS[tab] : undefined;
+    const approvalsNav = groups
+      .flatMap((g) => g.items)
+      .find((item) => item.key === "approvals");
+    const rootLabel = approvalsNav?.label ?? "Approvals";
+    const isNonApprover = rootLabel === "My Submissions";
+    const tabLabel = isNonApprover
+      ? tab === "history"
+        ? APPROVALS_TAB_BREADCRUMBS.history
+        : tab
+          ? "Active"
+          : undefined
+      : tab
+        ? APPROVALS_TAB_BREADCRUMBS[tab]
+        : undefined;
     return tabLabel
-      ? { parentLabel: "Approvals", currentLabel: tabLabel }
-      : { parentLabel: "Operations", currentLabel: "Approvals" };
+      ? { parentLabel: rootLabel, currentLabel: tabLabel }
+      : { parentLabel: "Operations", currentLabel: rootLabel };
   }
 
   for (const group of groups) {

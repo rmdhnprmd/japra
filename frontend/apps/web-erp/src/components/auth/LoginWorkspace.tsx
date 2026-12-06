@@ -12,10 +12,12 @@ import { AuthShowcasePanel } from "./showcase/AuthShowcasePanel";
 import { getShowcaseConfig } from "./showcase/showcaseConfig";
 import { AuthErrorBannerSkeleton } from "./skeletons/FeedbackSkeletons";
 import { AuthShowcasePanelSkeleton } from "./skeletons/ShowcaseSkeleton";
+import { AuthMethodTabsSkeleton } from "./skeletons/SignInSkeletons";
 
 export function LoginWorkspace({ initialTab = "email" }: { initialTab?: AuthTab }) {
   const flow = useLoginFlow(initialTab);
   const showcase = getShowcaseConfig(flow.step, flow.tab, flow.error);
+  const showSessionProbeSkeleton = flow.isCheckingSession;
 
   return (
     <>
@@ -29,10 +31,10 @@ export function LoginWorkspace({ initialTab = "email" }: { initialTab?: AuthTab 
       />
 
       <AuthShell
-        showBackToSignIn={flow.step !== "sign-in"}
+        showBackToSignIn={!showSessionProbeSkeleton && !flow.isRedirecting && flow.step !== "sign-in"}
         onBackToSignIn={flow.handleBackToSignIn}
         showcase={
-          flow.showSkeleton ? (
+          showSessionProbeSkeleton || flow.showSkeleton ? (
             <AuthShowcasePanelSkeleton variant={showcase.variant} />
           ) : (
             <AuthShowcasePanel variant={showcase.variant} motionKey={showcase.motionKey} />
@@ -41,15 +43,19 @@ export function LoginWorkspace({ initialTab = "email" }: { initialTab?: AuthTab 
       >
         {flow.step === "sign-in" ? (
           <div className="mb-6">
-            <AuthMethodTabs
-              activeTab={flow.tab}
-              onChangeTab={flow.handleTabChange}
-              onPreloadStaff={preloadStaffIdForm}
-            />
+            {showSessionProbeSkeleton ? (
+              <AuthMethodTabsSkeleton />
+            ) : (
+              <AuthMethodTabs
+                activeTab={flow.tab}
+                onChangeTab={flow.handleTabChange}
+                onPreloadStaff={preloadStaffIdForm}
+              />
+            )}
           </div>
         ) : null}
 
-        {flow.error ? (
+        {!showSessionProbeSkeleton && flow.error ? (
           flow.showSkeleton ? (
             <AuthErrorBannerSkeleton
               variant={flow.error.code === "MFA_SETUP_REQUIRED" ? "mfa-gate" : "standard"}

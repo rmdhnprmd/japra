@@ -1,31 +1,49 @@
 "use client";
 
 import type { OnboardingStateDto } from "@japra/api-contract";
-import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { fetchOnboardingState } from "@/lib/onboarding/onboardingClient";
 import { clampInitialStep } from "../onboardingMappers";
 import { useOnboardingActions } from "./useOnboardingActions";
 import { useOnboardingForm } from "./useOnboardingForm";
 
 export function useOnboardingWizard(initialStep?: number) {
+  const router = useRouter();
   const [step, setStep] = useState<number>(() => clampInitialStep(initialStep));
   const [serverState, setServerState] = useState<OnboardingStateDto | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [launched, setLaunched] = useState(false);
+  const [isRedirecting, setIsRedirecting] = useState(false);
+  const launchedRef = useRef(false);
+
+  const handleSetLaunched = useCallback((next: boolean) => {
+    launchedRef.current = next;
+    setLaunched(next);
+  }, []);
 
   const formState = useOnboardingForm(step);
   const { hydrateForm } = formState;
 
   const applyServerDto = useCallback(
     (dto: OnboardingStateDto) => {
+      const isCompleted = Boolean(dto.completed || dto.onboarding_completed_at);
+      if (isCompleted && !launchedRef.current) {
+        setIsRedirecting(true);
+        router.replace(
+          dto.tenant.status === "HARD_SUSPENDED" ? "/workspace/billing" : "/dashboard",
+        );
+        return;
+      }
+
       setServerState(dto);
       if (!initialStep && dto.onboarding_step) {
         setStep(dto.onboarding_step);
       }
       hydrateForm(dto);
     },
-    [hydrateForm, initialStep],
+    [hydrateForm, initialStep, router],
   );
 
   const hydrateFromServer = useCallback(async () => {
@@ -69,7 +87,7 @@ export function useOnboardingWizard(initialStep?: number) {
     totalSteps: formState.totalSteps,
     hydrateFromServer,
     setStep,
-    setLaunched,
+    setLaunched: handleSetLaunched,
     setStatusMessage,
     setErrorMessage,
   });
@@ -82,6 +100,7 @@ export function useOnboardingWizard(initialStep?: number) {
     statusMessage,
     errorMessage,
     launched,
+    isRedirecting,
     isPending: actions.isPending,
     totalSteps: formState.totalSteps,
     displayStepNumber: formState.displayStepNumber,

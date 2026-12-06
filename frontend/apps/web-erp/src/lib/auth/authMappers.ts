@@ -27,6 +27,13 @@ export interface NetworkAuthErrorOptions {
   message: string;
 }
 
+function buildFallbackOtpAuthUri(secret: string, issuerAccount: string): string {
+  const cleanSecret = secret.replace(/[^A-Z2-7]/gi, "").toUpperCase();
+  const label = encodeURIComponent(issuerAccount || "JapraERP");
+  const issuer = encodeURIComponent("JapraERP");
+  return `otpauth://totp/${label}?secret=${cleanSecret}&issuer=${issuer}&algorithm=SHA1&digits=6&period=30`;
+}
+
 export function buildNetworkAuthError(options: NetworkAuthErrorOptions): AuthOutcome {
   return {
     status: "error",
@@ -101,14 +108,20 @@ export function mapOutcome(status: number, raw: Record<string, unknown>): AuthOu
 
   if (raw.status === "mfa_setup_required" && raw.setup && typeof raw.setup === "object") {
     const s = raw.setup as Record<string, unknown>;
+    const totpSecret = String(s.totp_secret ?? "");
+    const issuerAccount = String(s.issuer_account ?? "");
     return {
       status: "mfa_setup_required",
       setup: {
         identifier: String(s.identifier ?? ""),
         tenantSlug: String(s.tenant_slug ?? ""),
         mode: s.mode === "mandatory" ? "mandatory" : "trial_soft_nudge",
-        totpSecret: String(s.totp_secret ?? ""),
-        issuerAccount: String(s.issuer_account ?? ""),
+        totpSecret,
+        otpAuthUri:
+          typeof s.otpauth_uri === "string" && s.otpauth_uri.length > 0
+            ? s.otpauth_uri
+            : buildFallbackOtpAuthUri(totpSecret, issuerAccount),
+        issuerAccount,
         recoveryCodes: Array.isArray(s.recovery_codes) ? s.recovery_codes.map(String) : [],
       },
     };

@@ -5,6 +5,7 @@ import { StatusBadge } from "@/components/shared/StatusBadge";
 import { AuthHeroBackdrop } from "../layout/AuthHeroBackdrop";
 import { AuthCard } from "../primitives/AuthCard";
 import { InlineErrorAlert } from "../primitives/DismissibleErrorAlert";
+import { PlatformAdminSignInSkeleton } from "../skeletons/SignInSkeletons";
 import { PlatformAdminAuthenticatedView } from "./PlatformAdminAuthenticatedView";
 import { PlatformAdminCredentialForm } from "./PlatformAdminCredentialForm";
 import { PlatformAdminMfaForm } from "./PlatformAdminMfaForm";
@@ -50,7 +51,15 @@ export function PlatformAdminLoginWorkspace() {
 
         {flow.errorMessage ? <InlineErrorAlert message={flow.errorMessage} /> : null}
 
-        {flow.authenticatedInfo ? (
+        {flow.isCheckingSession || flow.isRedirecting ? (
+          <PlatformAdminSignInSkeleton
+            ariaLabel={
+              flow.isRedirecting
+                ? "Redirecting to platform console..."
+                : "Verifying isolated platform session..."
+            }
+          />
+        ) : flow.authenticatedInfo ? (
           <PlatformAdminAuthenticatedView info={flow.authenticatedInfo} />
         ) : flow.challenge ? (
           <PlatformAdminMfaForm

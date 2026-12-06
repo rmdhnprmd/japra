@@ -157,6 +157,7 @@ final class AuthenticateWorkEmailAction
         if ($user->isTenantAdmin() && ! $user->is_mfa_enabled) {
             $secret = $this->totp->generateSecret();
             $recoveryCodes = $this->totp->generateRecoveryCodes();
+            $otpAuthUri = $this->totp->buildOtpAuthUri($secret, (string) $user->email);
 
             $request->session()->put('mfa_setup_pending', [
                 'user_id' => $user->id,
@@ -177,6 +178,7 @@ final class AuthenticateWorkEmailAction
                             'tenant_slug' => $tenant->slug,
                             'mode' => 'trial_soft_nudge',
                             'totp_secret' => $secret,
+                            'otpauth_uri' => $otpAuthUri,
                             'issuer_account' => "JapraERP:{$user->email}",
                             'recovery_codes' => $recoveryCodes,
                         ],
@@ -213,6 +215,7 @@ final class AuthenticateWorkEmailAction
                         'tenant_slug' => $tenant->slug,
                         'mode' => 'mandatory',
                         'totp_secret' => $secret,
+                        'otpauth_uri' => $otpAuthUri,
                         'issuer_account' => "JapraERP:{$user->email}",
                         'recovery_codes' => $recoveryCodes,
                     ],

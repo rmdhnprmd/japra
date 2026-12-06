@@ -4,7 +4,7 @@ import type { WorkspaceContextDto } from "@japra/api-contract";
 import { usePathname } from "next/navigation";
 import { useMemo } from "react";
 import { buildDdnsNavigation } from "@/lib/workspace/ddnsNav";
-import { isQuickSlotActive, resolveQuickSlotRoutes } from "@/lib/workspace/nav/quickSlots";
+import { findActiveQuickSlotKey, resolveQuickSlotRoutes } from "@/lib/workspace/nav/quickSlots";
 import type { SelectedScope } from "../WorkspaceContextProvider";
 import { LiquidGlassTabBar, type LiquidTabItem } from "../shared/navigation/LiquidGlassTabBar";
 import { ErpSolidIcon, type ErpIconKey } from "../shared/ui/ErpSolidIcon";
@@ -34,7 +34,12 @@ export function ErpMobileBottomNav({
   const pathname = usePathname();
 
   const slots = useMemo(
-    () => resolveQuickSlotRoutes(buildDdnsNavigation(context, selectedScope), QUICK_SLOT_LIMIT),
+    () =>
+      resolveQuickSlotRoutes(
+        buildDdnsNavigation(context, selectedScope),
+        QUICK_SLOT_LIMIT,
+        context.user.quick_nav_slots,
+      ),
     [context, selectedScope],
   );
 
@@ -59,7 +64,7 @@ export function ErpMobileBottomNav({
 
   const activeKey = mobileMenuOpen
     ? MENU_KEY
-    : (slots.find((slot) => isQuickSlotActive(slot.href, pathname))?.key ?? null);
+    : findActiveQuickSlotKey(slots, pathname);
 
   return (
     <LiquidGlassTabBar

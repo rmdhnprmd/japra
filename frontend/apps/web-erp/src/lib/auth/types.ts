@@ -60,6 +60,7 @@ export interface TwoFactorSetupContext {
   tenantSlug: string;
   mode: "trial_soft_nudge" | "mandatory";
   totpSecret: string;
+  otpAuthUri: string;
   issuerAccount: string;
   recoveryCodes: readonly string[];
 }

@@ -143,6 +143,27 @@ export async function exchangeHandoffTicket(
   );
 }
 
+/** Requests a 60s single-use POS handoff ticket for the active tenant session. */
+export async function issuePosHandoff(): Promise<{
+  handoffCode: string | null;
+  redirectUrl: string | null;
+}> {
+  try {
+    const res = await apiRequest<Record<string, unknown>>("/api/auth/pos-handoff", {
+      method: "POST",
+    });
+    if (!res.ok) {
+      return { handoffCode: null, redirectUrl: null };
+    }
+    return {
+      handoffCode: typeof res.data.handoff_code === "string" ? res.data.handoff_code : null,
+      redirectUrl: typeof res.data.redirect_url === "string" ? res.data.redirect_url : null,
+    };
+  } catch {
+    return { handoffCode: null, redirectUrl: null };
+  }
+}
+
 export { signUpTrialTenant } from "./signupClient";
 export {
   type PlatformLoginChallenge,

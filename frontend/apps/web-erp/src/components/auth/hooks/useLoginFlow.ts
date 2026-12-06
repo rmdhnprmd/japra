@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useReducer, useRef, useTransition } from "react";
 import { IS_MOCK_AUTH } from "@/lib/auth/authMode";
 import {
@@ -11,6 +12,11 @@ import {
   skipTrialTwoFactorSetup,
   verifyTwoFactorChallenge,
 } from "@/lib/auth/apiAuthClient";
+import {
+  isPreviewQueryActive,
+  navigateToPostLoginDestination,
+  resolveAuthenticatedWorkspaceDestination,
+} from "@/lib/auth/postLoginRouting";
 import type {
   AuthOutcome,
   AuthPreviewPresetId,
@@ -20,22 +26,48 @@ import type {
   SsoProvider,
   StaffSignInInput,
 } from "@/lib/auth/types";
+import { fetchWorkspaceContext } from "@/lib/workspace/workspaceClient";
 import { createInitialState, type LoginFlowAction, loginFlowReducer } from "./loginFlowReducer";
+import { useGuestSessionRedirect } from "./useGuestSessionRedirect";
 import { useSkeletonTransition } from "./useSkeletonTransition";
 
 export function useLoginFlow(initialTab: AuthTab) {
+  const router = useRouter();
   const [state, dispatch] = useReducer(loginFlowReducer, initialTab, createInitialState);
   const [isPending, startTransition] = useTransition();
   const { skeletonPinned, showSkeleton, handleToggleSkeletonPin, handleReplaySkeleton } =
     useSkeletonTransition();
 
+  const resolveGuestDestination = useCallback(async () => {
+    const res = await fetchWorkspaceContext();
+    if (!res.ok || !res.data?.user) return null;
+    const target = await resolveAuthenticatedWorkspaceDestination(res.data);
+    return target?.href ?? null;
+  }, []);
+
+  const handleSessionRedirect = useCallback(
+    (destination: string) => navigateToPostLoginDestination(destination, router),
+    [router],
+  );
+
+  const { isCheckingSession, isRedirecting, cancelSessionCheck, redirectTo } =
+    useGuestSessionRedirect({
+      disabled: IS_MOCK_AUTH,
+      resolveDestination: resolveGuestDestination,
+      onRedirect: handleSessionRedirect,
+    });
+
   /** Guards against stale async outcomes if the user switches tabs, resets, or picks a preset. */
   const requestEpochRef = useRef(0);
 
-  const dispatchAndInvalidate = useCallback((action: LoginFlowAction) => {
-    requestEpochRef.current += 1;
-    dispatch(action);
-  }, []);
+  const dispatchAndInvalidate = useCallback(
+    (action: LoginFlowAction) => {
+      requestEpochRef.current += 1;
+      cancelSessionCheck();
+      dispatch(action);
+    },
+    [cancelSessionCheck],
+  );
 
   const runTransitionTask = useCallback(
     <T>(task: () => Promise<T>, onResolved: (result: T) => void) => {
@@ -51,9 +83,18 @@ export function useLoginFlow(initialTab: AuthTab) {
 
   const runAuthAction = useCallback(
     (task: () => Promise<AuthOutcome>) => {
-      runTransitionTask(task, (outcome) => dispatch({ type: "APPLY_OUTCOME", outcome }));
+      runTransitionTask(task, (outcome) => {
+        if (
+          outcome.status === "authenticated" &&
+          !IS_MOCK_AUTH &&
+          !isPreviewQueryActive()
+        ) {
+          redirectTo(outcome.routing.destinationPath);
+        }
+        dispatch({ type: "APPLY_OUTCOME", outcome });
+      });
     },
-    [runTransitionTask],
+    [redirectTo, runTransitionTask],
   );
 
   const handleTabChange = useCallback(
@@ -126,6 +167,8 @@ export function useLoginFlow(initialTab: AuthTab) {
   return {
     ...state,
     isPending,
+    isCheckingSession,
+    isRedirecting,
     skeletonPinned,
     showSkeleton,
     handleTabChange,

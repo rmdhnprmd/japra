@@ -8,6 +8,7 @@ use App\Models\Concerns\BelongsToTenant;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -50,6 +51,7 @@ use Symfony\Component\Uid\Uuid;
     'avatar_updated_at',
     'signature_data_url',
     'signature_updated_at',
+    'quick_nav_slots',
     'status',
 ])]
 #[Hidden(['password_hash', 'online_pin_hash', 'pos_pin_hash', 'pos_pin_pbkdf2_hash', 'pos_pin_pbkdf2_salt', 'mfa_secret', 'mfa_recovery_codes', 'remember_token'])]
@@ -95,6 +97,7 @@ class User extends Authenticatable
             'context_version' => 'integer',
             'online_pin_failed_attempts' => 'integer',
             'mfa_recovery_codes' => 'array',
+            'quick_nav_slots' => 'array',
             'online_pin_locked_until' => 'datetime',
             'pos_pin_rotated_at' => 'datetime',
             'email_verified_at' => 'datetime',
@@ -143,5 +146,21 @@ class User extends Authenticatable
         $codes = $this->roleCodes();
 
         return $codes === ['CASHIER'];
+    }
+
+    /**
+     * Filters users matching a free-text query against their full name.
+     *
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeMatchingName(Builder $query, string $keyword): Builder
+    {
+        $trimmed = trim($keyword);
+        if ($trimmed === '') {
+            return $query;
+        }
+
+        return $query->where('full_name', 'ilike', '%'.$trimmed.'%');
     }
 }

@@ -45,39 +45,67 @@ export function Step4ModulesRoles({
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4">
-      {/* Core ERP Modules */}
-      <div className="rounded-xl border border-line bg-bg/60 p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-[12.5px] font-semibold text-ink">
-            Core modules · {unitMeta.title}
-          </span>
-          <span className="inline-flex items-center gap-1 rounded bg-surface-2 px-2 py-0.5 font-mono text-[10px] text-positive">
-            <Lock className="size-2.5" aria-hidden />
-            Always On ({catalog.coreModules.length})
-          </span>
+    <form onSubmit={onSubmit} className="space-y-3.5">
+      {/* Core ERP Modules & Active Branch Roles side-by-side */}
+      <div className="grid gap-3 md:grid-cols-2">
+        <div className="rounded-xl border border-line bg-bg/60 p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[12px] font-semibold text-ink">
+              Core modules · {unitMeta.title}
+            </span>
+            <span className="inline-flex items-center gap-1 rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] text-positive">
+              <Lock className="size-2.5" aria-hidden />
+              Always On ({catalog.coreModules.length})
+            </span>
+          </div>
+
+          <div className="mt-2.5 flex flex-wrap gap-1.5">
+            {catalog.coreModules.map((mod) => (
+              <span
+                key={mod.code}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-2 py-1 text-[11.5px] font-medium text-ink"
+              >
+                <Check className="size-3 text-positive" aria-hidden />
+                <span>{mod.label}</span>
+              </span>
+            ))}
+          </div>
         </div>
 
-        <div className="mt-3 flex flex-wrap gap-1.5">
-          {catalog.coreModules.map((mod) => (
-            <span
-              key={mod.code}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs font-medium text-ink"
-            >
-              <Check className="size-3 text-positive" aria-hidden />
-              <span>{mod.label}</span>
+        <div className="rounded-xl border border-line bg-bg/60 p-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-ink">
+              <Users className="size-3.5 text-accent" aria-hidden />
+              <span>Active branch roles ({values.activeRoles.length})</span>
             </span>
-          ))}
+            <span className="font-mono text-[10px] text-muted">RBAC &amp; SoD ready</span>
+          </div>
+
+          <div className="mt-2.5 flex flex-wrap gap-1.5">
+            {catalog.defaultRoles.map((role) => (
+              <span
+                key={role.code}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-2 py-1 text-[11.5px] font-medium text-ink"
+              >
+                <span
+                  className="size-2 rounded-full"
+                  style={{ backgroundColor: role.colorVar }}
+                  aria-hidden
+                />
+                <span>{role.label}</span>
+              </span>
+            ))}
+          </div>
         </div>
       </div>
 
       {/* Interactive Add-on Modules */}
-      <div className="space-y-2">
+      <div className="space-y-1.5">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[12.5px] font-semibold text-ink">
+          <span className="text-[12px] font-semibold text-ink">
             Add-on modules
           </span>
-          <span className="font-mono text-[10.5px] text-muted">
+          <span className="font-mono text-[10px] text-muted">
             Click to toggle
           </span>
         </div>
@@ -92,9 +120,9 @@ export function Step4ModulesRoles({
                 type="button"
                 aria-pressed={enabled}
                 onClick={() => toggleAddon(addon.code)}
-                className={`flex flex-col justify-between rounded-xl border p-3.5 text-left transition-colors ${
+                className={`flex flex-col justify-between rounded-xl border p-3 text-left transition-colors ${
                   enabled
-                    ? "border-accent bg-accent-soft/35"
+                    ? "border-accent bg-accent-soft/35 ring-1 ring-accent/25"
                     : "border-line bg-bg/60 hover:border-line-strong"
                 }`}
               >
@@ -112,43 +140,16 @@ export function Step4ModulesRoles({
                     {enabled ? "ACTIVE" : isDefault ? "DEFAULT" : "OPTIONAL"}
                   </span>
                 </div>
-                <p className="mt-1 text-[11.5px] leading-snug text-muted">{addon.description}</p>
+                <p className="mt-1 text-[11px] leading-snug text-muted">{addon.description}</p>
               </button>
             );
           })}
         </div>
       </div>
 
-      {/* Active Branch Operational Roles */}
-      <div className="rounded-xl border border-line bg-bg/60 p-4">
-        <div className="flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-ink">
-            <Users className="size-3.5 text-accent" aria-hidden />
-            <span>Active branch roles ({values.activeRoles.length})</span>
-          </span>
-          <span className="font-mono text-[10.5px] text-muted">RBAC &amp; SoD ready</span>
-        </div>
-
-        <div className="mt-2.5 flex flex-wrap gap-1.5">
-          {catalog.defaultRoles.map((role) => (
-            <span
-              key={role.code}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-1 text-[11.5px] font-medium text-ink"
-            >
-              <span
-                className="size-2 rounded-full"
-                style={{ backgroundColor: role.colorVar }}
-                aria-hidden
-              />
-              <span>{role.label}</span>
-            </span>
-          ))}
-        </div>
-      </div>
-
       {totalSteps === 6 ? (
-        <div className="flex items-center gap-2 rounded-xl border border-accent/35 bg-tint-lavender/45 px-3.5 py-2.5 text-xs text-[var(--tint-ink-lavender)]">
-          <Sparkles className="size-4 shrink-0 text-accent" aria-hidden />
+        <div className="flex items-center gap-2 rounded-xl border border-accent/35 bg-tint-lavender/45 px-3 py-2 text-[11.5px] text-[var(--tint-ink-lavender)]">
+          <Sparkles className="size-3.5 shrink-0 text-accent" aria-hidden />
           <span>
             <strong>1-Approver Fast Setup:</strong> Skips Step 5 and sets default IDR 10M / IDR 50M
             approval limits automatically.

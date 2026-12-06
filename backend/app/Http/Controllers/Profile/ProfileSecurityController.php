@@ -11,6 +11,7 @@ use App\Http\Requests\Profile\UpdateNameRequest;
 use App\Http\Requests\Profile\UpdateOnlinePinRequest;
 use App\Http\Requests\Profile\UpdatePasswordRequest;
 use App\Http\Requests\Profile\UpdatePosPinRequest;
+use App\Http\Requests\Profile\UpdateQuickNavRequest;
 use App\Http\Requests\Profile\UpdateSignatureRequest;
 use App\Models\DeputyAssignment;
 use App\Services\Auth\TotpService;
@@ -448,6 +449,61 @@ class ProfileSecurityController extends Controller
             'has_signature' => false,
             'signature_data_url' => null,
             'signature_updated_at' => null,
+        ]);
+    }
+
+    public function updateQuickNav(UpdateQuickNavRequest $request): JsonResponse
+    {
+        $user = $this->actor($request);
+
+        /** @var list<array{key: string, icon: string}> $slots */
+        $slots = array_values(array_map(
+            static fn (array $slot): array => [
+                'key' => (string) $slot['key'],
+                'icon' => (string) $slot['icon'],
+            ],
+            $request->validated('slots'),
+        ));
+
+        $user->quick_nav_slots = $slots;
+        $user->save();
+
+        $this->auditLogger->logTenantEvent(
+            tenantId: $user->tenant_id,
+            branchId: $user->branch_id,
+            actorId: $user->id,
+            eventType: 'PROFILE_QUICK_NAV_UPDATED',
+            targetType: 'user',
+            targetId: $user->id,
+            auditMetadata: ['slots' => $slots],
+            ipAddress: $request->ip(),
+        );
+
+        return response()->json([
+            'status' => 'quick_nav_updated',
+            'quick_nav_slots' => $slots,
+        ]);
+    }
+
+    public function resetQuickNav(Request $request): JsonResponse
+    {
+        $user = $this->actor($request);
+        $user->quick_nav_slots = null;
+        $user->save();
+
+        $this->auditLogger->logTenantEvent(
+            tenantId: $user->tenant_id,
+            branchId: $user->branch_id,
+            actorId: $user->id,
+            eventType: 'PROFILE_QUICK_NAV_RESET',
+            targetType: 'user',
+            targetId: $user->id,
+            ipAddress: $request->ip(),
+        );
+
+        return response()->json([
+            'status' => 'quick_nav_reset',
+            'quick_nav_slots' => null,
         ]);
     }
 }

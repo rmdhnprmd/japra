@@ -134,7 +134,7 @@ export function ErpAppShell({ children }: { children: React.ReactNode }) {
         />
         <div
           ref={scrollContainerRef}
-          className="relative flex min-w-0 flex-1 flex-col bg-surface [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:my-2.5 lg:mr-2.5 lg:h-[calc(100svh-1.25rem)] lg:overflow-y-auto lg:overflow-x-clip lg:rounded-[20px] lg:border lg:border-line lg:shadow-[var(--shadow-frame)]"
+          className="erp-hero-surface relative flex min-w-0 flex-1 flex-col [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:my-2.5 lg:mr-2.5 lg:h-[calc(100svh-1.25rem)] lg:overflow-y-auto lg:overflow-x-clip lg:rounded-[20px] lg:border lg:border-line lg:shadow-[var(--shadow-frame)]"
         >
           <div ref={mobileTopBarRef} className="sticky top-0 z-30 shrink-0 lg:contents">
             <div ref={bannerRef} className="lg:sticky lg:top-0 lg:z-30 lg:shrink-0">

@@ -8,8 +8,10 @@ import {
   ErpFormSectionCard,
   ErpPinInput,
 } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { ErpCopyButton } from "@/components/erp/shared/ui/ErpCopyButton";
 import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
 import { useErpMutation } from "@/components/erp/shared/hooks/useErpMutation";
+import { TotpQrCode } from "@/components/shared/TotpQrCode";
 import { enableProfileMfa, setupProfileMfa } from "@/lib/workspace/workspaceClient";
 
 interface MfaTotpCardProps {
@@ -86,11 +88,27 @@ export function MfaTotpCard({
           onSubmit={handleEnableMfa}
           className="space-y-3 rounded-xl border border-line bg-bg/70 p-3.5 text-xs"
         >
-          <div>
-            <p className="text-[11px] text-muted">Secret Key (Authenticator App):</p>
-            <p className="mt-0.5 break-all font-mono text-xs font-semibold text-accent">
-              {mfaSetup.secret}
-            </p>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <TotpQrCode otpAuthUri={mfaSetup.otpauth_uri} size={144} />
+            <div className="min-w-0 flex-1 space-y-2">
+              <p className="text-[11.5px] leading-relaxed text-muted">
+                Scan this QR code with Google Authenticator, Authy, or 1Password. If you cannot
+                scan, enter the manual secret key below.
+              </p>
+              <div>
+                <p className="text-[11px] text-muted">Manual Secret Key:</p>
+                <div className="mt-1 flex items-center justify-between gap-2 rounded-lg border border-line bg-surface px-2.5 py-1.5">
+                  <span className="truncate font-mono text-xs font-semibold text-accent">
+                    {mfaSetup.secret}
+                  </span>
+                  <ErpCopyButton
+                    value={mfaSetup.secret}
+                    ariaLabel="Copy TOTP secret key"
+                    className="hover:bg-bg"
+                  />
+                </div>
+              </div>
+            </div>
           </div>
           <div>
             <p className="text-[11px] text-muted">10 Recovery Codes (store in a safe place):</p>

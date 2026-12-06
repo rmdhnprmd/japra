@@ -122,3 +122,18 @@ export function ForgotPasswordSkeleton() {
     </div>
   );
 }
+
+export function PlatformAdminSignInSkeleton({
+  ariaLabel = "Verifying isolated platform session...",
+}: {
+  ariaLabel?: string;
+}) {
+  return (
+    <div role="status" aria-label={ariaLabel} className="animate-pulse space-y-4 pt-1">
+      <SkeletonInputField labelWidth="w-40" placeholderWidth="w-40" />
+      <SkeletonInputField labelWidth="w-28" placeholderWidth="w-36" hasRightIcon />
+      <SkeletonSubmitButton labelWidth="w-44" />
+      <SkeletonFooterNote widthClass="w-64" />
+    </div>
+  );
+}

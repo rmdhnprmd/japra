@@ -13,6 +13,7 @@ import { useErpShellActions } from "./ErpShellActionsContext";
 import type { SelectedScope } from "./WorkspaceContextProvider";
 import { ErpNotificationsMenu } from "./header/notifications/ErpNotificationsMenu";
 import { ErpThemeToggle } from "./header/ErpThemeToggle";
+import { TimezoneClockBadge } from "./shared/navigation/TimezoneClockBadge";
 import { ErpSolidIcon } from "./shared/ui/ErpSolidIcon";
 import { ErpStatusBadge } from "./shared/ui/ErpStatusBadge";
 
@@ -32,6 +33,8 @@ export function ErpHeader({
   const groups = buildDdnsNavigation(context, selectedScope);
   const breadcrumb = resolveErpBreadcrumb(groups, pathname, currentSearch);
   const scopeMeta = resolveScopeMeta(context, selectedScope);
+  const showHeaderClock = pathname === "/dashboard" || pathname === "/approvals";
+  const sodProfile = context.tenant?.sod_profile ?? "STRICT";
 
   return (
     <header
@@ -54,7 +57,26 @@ export function ErpHeader({
           <span className="text-muted/60" aria-hidden>
             /
           </span>
-          <span className="truncate font-medium text-ink">{breadcrumb.currentLabel}</span>
+          {breadcrumb.leafLabel && breadcrumb.parentHref ? (
+            <>
+              <Link
+                href={breadcrumb.parentHref}
+                className="truncate text-muted transition hover:text-ink hover:underline"
+              >
+                {breadcrumb.currentLabel}
+              </Link>
+              <span className="text-muted/60" aria-hidden>
+                /
+              </span>
+              <span className="truncate font-medium text-ink">
+                {breadcrumb.leafLabel}
+              </span>
+            </>
+          ) : (
+            <span className="truncate font-medium text-ink">
+              {breadcrumb.currentLabel}
+            </span>
+          )}
         </nav>
 
         <ErpStatusBadge
@@ -66,6 +88,16 @@ export function ErpHeader({
           <span className="truncate">{scopeMeta.scopeShortLabel}</span>
         </ErpStatusBadge>
       </div>
+
+      {showHeaderClock ? (
+        <TimezoneClockBadge
+          timezone={scopeMeta.timezone}
+          timezoneAbbr={scopeMeta.timezoneAbbr}
+          compact
+          title={`${scopeMeta.scopeLabel} · ${scopeMeta.timezone} · SoD: ${sodProfile}`}
+          className="hidden lg:inline-flex"
+        />
+      ) : null}
 
       <div className="flex shrink-0 items-center gap-2 lg:hidden">
         <ErpNotificationsMenu placement="header" />

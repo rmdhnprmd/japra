@@ -27,7 +27,7 @@ export function OnboardingHeader({
   const visibleSteps = [1, 2, 3, 4, ...(totalSteps === 7 ? [5] : []), 6, 7];
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       {/* Interactive step pills */}
       <div className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -40,21 +40,26 @@ export function OnboardingHeader({
             </span>
           </div>
 
-          {hasSampleData ? (
-            <button
-              type="button"
-              disabled={isPending}
-              onClick={onPurgeSampleData}
-              className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-warning/40 bg-tint-peach px-2.5 text-[11.5px] font-semibold text-[var(--tint-ink-peach)] transition-opacity hover:opacity-90 disabled:opacity-50"
-            >
-              <Trash2 className="size-3.5" aria-hidden />
-              <span>Clear Sample Data</span>
-            </button>
-          ) : null}
+          <div className="flex items-center gap-2.5">
+            {hasSampleData ? (
+              <button
+                type="button"
+                disabled={isPending}
+                onClick={onPurgeSampleData}
+                className="inline-flex min-h-7 items-center gap-1.5 rounded-lg border border-warning/40 bg-tint-peach px-2.5 text-[11px] font-semibold text-[var(--tint-ink-peach)] transition-opacity hover:opacity-90 disabled:opacity-50"
+              >
+                <Trash2 className="size-3" aria-hidden />
+                <span>Clear Sample Data</span>
+              </button>
+            ) : null}
+            <span className="shrink-0 font-mono text-[11px] font-medium text-muted">
+              {progressPercent}%
+            </span>
+          </div>
         </div>
 
         {/* Segmented step bar */}
-        <nav aria-label="Onboarding steps" className="grid grid-cols-7 gap-1.5">
+        <nav aria-label="Onboarding steps" className="flex gap-1.5">
           {visibleSteps.map((sNum, idx) => {
             const isCompleted = sNum < step;
             const isCurrent = sNum === step;
@@ -67,7 +72,7 @@ export function OnboardingHeader({
                 onClick={() => onSelectStep?.(sNum)}
                 title={`Step ${idx + 1}: ${meta.shortLabel}`}
                 aria-current={isCurrent ? "step" : undefined}
-                className={`group flex flex-col gap-1 text-left transition-opacity ${
+                className={`group flex min-w-0 flex-1 flex-col gap-1 text-left transition-opacity ${
                   onSelectStep ? "cursor-pointer" : "cursor-default"
                 }`}
               >
@@ -103,16 +108,11 @@ export function OnboardingHeader({
       </div>
 
       {/* Step heading & subtitle */}
-      <div className="pt-1">
-        <div className="flex items-baseline justify-between gap-3">
-          <h1 className="font-display text-[24px] leading-[1.18] font-semibold tracking-[-0.025em] text-ink sm:text-[26px]">
-            {currentMeta.title}
-          </h1>
-          <span className="shrink-0 font-mono text-[11px] font-medium text-muted">
-            {progressPercent}%
-          </span>
-        </div>
-        <p className="mt-1.5 text-[13.5px] leading-relaxed text-muted">
+      <div>
+        <h1 className="font-display text-[20px] leading-[1.2] font-semibold tracking-[-0.025em] text-ink sm:text-[22px]">
+          {currentMeta.title}
+        </h1>
+        <p className="mt-0.5 text-[13px] leading-snug text-muted">
           {currentMeta.description}
         </p>
       </div>
