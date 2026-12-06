@@ -3,16 +3,23 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\Approvals\ApprovalController;
+use App\Http\Controllers\Assets\AssetDepreciationController;
+use App\Http\Controllers\Assets\AssetDisposalController;
+use App\Http\Controllers\Assets\AssetMaintenanceController;
+use App\Http\Controllers\Assets\FixedAssetController;
 use App\Http\Controllers\Auth\PlatformAuthController;
 use App\Http\Controllers\Auth\TenantAuthController;
 use App\Http\Controllers\Crm\CrmActivityController;
 use App\Http\Controllers\Crm\CrmLoyaltyController;
 use App\Http\Controllers\Crm\CrmVoucherController;
 use App\Http\Controllers\Dashboard\DashboardController;
+use App\Http\Controllers\Dashboard\DashboardPreferenceController;
+use App\Http\Controllers\Dashboard\SalesTargetController;
 use App\Http\Controllers\Finance\AccountingPeriodController;
 use App\Http\Controllers\Finance\ApController;
 use App\Http\Controllers\Finance\CashBankController;
 use App\Http\Controllers\Finance\CoaController;
+use App\Http\Controllers\Finance\CoaLifecycleController;
 use App\Http\Controllers\Finance\FinancialReportController;
 use App\Http\Controllers\Finance\FxRevaluationController;
 use App\Http\Controllers\Finance\JournalController;
@@ -49,21 +56,26 @@ use App\Http\Controllers\Pos\PosShiftController;
 use App\Http\Controllers\Pos\PosSyncController;
 use App\Http\Controllers\Pos\PosTerminalController;
 use App\Http\Controllers\Profile\ProfileSecurityController;
+use App\Http\Controllers\Projects\ProjectController;
+use App\Http\Controllers\Projects\ProjectMilestoneController;
+use App\Http\Controllers\Projects\ProjectTimesheetController;
 use App\Http\Controllers\Public\AuditorOversightController;
 use App\Http\Controllers\Public\PublicPurchaseOrderPdfController;
 use App\Http\Controllers\Public\PublicSalesQuotationPdfController;
-use App\Http\Controllers\Webhooks\XenditWebhookController;
 use App\Http\Controllers\Purchasing\GrnController;
 use App\Http\Controllers\Purchasing\PurchaseOrderController;
 use App\Http\Controllers\Purchasing\SupplierBillController;
 use App\Http\Controllers\Purchasing\SupplierController;
 use App\Http\Controllers\Sales\CreditNoteController;
 use App\Http\Controllers\Sales\CustomerController;
+use App\Http\Controllers\Sales\SalesChannelController;
 use App\Http\Controllers\Sales\SalesInvoiceController;
 use App\Http\Controllers\Sales\SalesOrderController;
 use App\Http\Controllers\Sales\SalesQuotationController;
 use App\Http\Controllers\Warehouse\InventoryBatchController;
 use App\Http\Controllers\Warehouse\WarehouseBinController;
+use App\Http\Controllers\Webhooks\ChannelWebhookController;
+use App\Http\Controllers\Webhooks\XenditWebhookController;
 use App\Http\Controllers\Workspace\ActivityLogController;
 use App\Http\Controllers\Workspace\BranchController;
 use App\Http\Controllers\Workspace\BusinessUnitController;
@@ -71,6 +83,7 @@ use App\Http\Controllers\Workspace\ControlsController;
 use App\Http\Controllers\Workspace\DeputyController;
 use App\Http\Controllers\Workspace\DocumentReminderController;
 use App\Http\Controllers\Workspace\MemberController;
+use App\Http\Controllers\Workspace\PdpComplianceController;
 use App\Http\Controllers\Workspace\RoleController;
 use App\Http\Controllers\Workspace\WorkspaceProfileController;
 use Illuminate\Support\Facades\Route;
@@ -104,7 +117,7 @@ Route::get('/public/sales/quotations/{quotationId}/pdf', [PublicSalesQuotationPd
 Route::post('/webhooks/xendit', [XenditWebhookController::class, 'receive']);
 
 // Global Non-RLS Marketplace Sales Channels Webhook (Shopee / Tokopedia / TikTok Shop HMAC verified)
-Route::post('/webhooks/channels/{provider}', [\App\Http\Controllers\Webhooks\ChannelWebhookController::class, 'receive']);
+Route::post('/webhooks/channels/{provider}', [ChannelWebhookController::class, 'receive']);
 
 // Path 1 & Path 2: Tenant Portal Authentication (app.japra.com)
 Route::prefix('auth')->group(function (): void {
@@ -151,6 +164,10 @@ Route::prefix('workspace')
         Route::post('/branches', [BranchController::class, 'store']);
         Route::patch('/branches/{branchId}', [BranchController::class, 'update']);
 
+        // Monthly Sales Targets per Branch (Tenant Admin only)
+        Route::get('/sales-targets', [SalesTargetController::class, 'index']);
+        Route::put('/sales-targets', [SalesTargetController::class, 'upsert']);
+
         Route::get('/roles', [RoleController::class, 'index']);
         Route::post('/roles/duplicate', [RoleController::class, 'duplicate']);
         Route::patch('/roles/{roleId}', [RoleController::class, 'update']);
@@ -182,11 +199,11 @@ Route::prefix('workspace')
         Route::get('/activity-logs/export', [ActivityLogController::class, 'export']);
 
         // Sprint 6 Track C: UU PDP Compliance, Tax Vault Metadata, RoPA & Gate 2 Escalation Guard
-        Route::get('/compliance/pdp/overview', [\App\Http\Controllers\Workspace\PdpComplianceController::class, 'overview']);
-        Route::get('/compliance/pdp/escalation-guard', [\App\Http\Controllers\Workspace\PdpComplianceController::class, 'escalationGuard']);
-        Route::post('/compliance/pdp/export', [\App\Http\Controllers\Workspace\PdpComplianceController::class, 'exportSubject']);
-        Route::post('/compliance/pdp/erasure', [\App\Http\Controllers\Workspace\PdpComplianceController::class, 'eraseSubject']);
-        Route::post('/compliance/pdp/ropa', [\App\Http\Controllers\Workspace\PdpComplianceController::class, 'upsertRopa']);
+        Route::get('/compliance/pdp/overview', [PdpComplianceController::class, 'overview']);
+        Route::get('/compliance/pdp/escalation-guard', [PdpComplianceController::class, 'escalationGuard']);
+        Route::post('/compliance/pdp/export', [PdpComplianceController::class, 'exportSubject']);
+        Route::post('/compliance/pdp/erasure', [PdpComplianceController::class, 'eraseSubject']);
+        Route::post('/compliance/pdp/ropa', [PdpComplianceController::class, 'upsertRopa']);
     });
 
 // Sprint 2B: Role-Aware Dashboard Summary (Replica analytics + Primary realtime approval badges)
@@ -194,6 +211,9 @@ Route::prefix('dashboard')
     ->middleware(['auth:sanctum,web', 'tenant.scope', 'workspace.status'])
     ->group(function (): void {
         Route::get('/summary', [DashboardController::class, 'summary']);
+        Route::get('/preferences', [DashboardPreferenceController::class, 'show']);
+        Route::put('/preferences', [DashboardPreferenceController::class, 'update']);
+        Route::delete('/preferences', [DashboardPreferenceController::class, 'reset']);
     });
 
 // In-App Notification Center (User-scoped, Primary Read #[RequiresPrimaryRead])
@@ -217,13 +237,13 @@ Route::prefix('approvals')
     ->middleware(['auth:sanctum,web', 'tenant.scope', 'workspace.status'])
     ->group(function (): void {
         Route::get('/', [ApprovalController::class, 'index']);
-        Route::get('/{approvalId}', [ApprovalController::class, 'show']);
-        Route::post('/submit', [ApprovalController::class, 'submit']);
-        Route::post('/bulk-approve', [ApprovalController::class, 'bulkApprove']);
-        Route::post('/{approvalId}/approve', [ApprovalController::class, 'approve']);
-        Route::post('/{approvalId}/reject', [ApprovalController::class, 'reject']);
-        Route::post('/{approvalId}/request-changes', [ApprovalController::class, 'requestChanges']);
-        Route::post('/{approvalId}/resubmit', [ApprovalController::class, 'resubmit']);
+        Route::get('/{approvalId}', [ApprovalController::class, 'show'])->whereUuid('approvalId');
+        Route::post('/submit', [ApprovalController::class, 'submit'])->middleware('idempotent');
+        Route::post('/bulk-approve', [ApprovalController::class, 'bulkApprove'])->middleware('idempotent');
+        Route::post('/{approvalId}/approve', [ApprovalController::class, 'approve'])->whereUuid('approvalId')->middleware('idempotent');
+        Route::post('/{approvalId}/reject', [ApprovalController::class, 'reject'])->whereUuid('approvalId')->middleware('idempotent');
+        Route::post('/{approvalId}/request-changes', [ApprovalController::class, 'requestChanges'])->whereUuid('approvalId')->middleware('idempotent');
+        Route::post('/{approvalId}/resubmit', [ApprovalController::class, 'resubmit'])->whereUuid('approvalId')->middleware('idempotent');
     });
 
 // Sprint 3A: Inventory Core (Products, Stock Movements, Stock Opname, Branch Transfers)
@@ -294,8 +314,11 @@ Route::prefix('sales')
     ->middleware(['auth:sanctum,web', 'tenant.scope', 'workspace.status'])
     ->group(function (): void {
         Route::get('/customers', [CustomerController::class, 'index']);
+        Route::get('/customers/location-names', [CustomerController::class, 'locationNames']);
+        Route::get('/customers/{customerId}', [CustomerController::class, 'show'])->whereUuid('customerId');
         Route::post('/customers', [CustomerController::class, 'store'])->middleware('idempotent');
         Route::patch('/customers/{customerId}', [CustomerController::class, 'update']);
+        Route::delete('/customers/{customerId}', [CustomerController::class, 'destroy'])->whereUuid('customerId');
 
         Route::get('/quotations', [SalesQuotationController::class, 'index']);
         Route::get('/quotations/{quotationId}', [SalesQuotationController::class, 'show'])->whereUuid('quotationId');
@@ -305,17 +328,22 @@ Route::prefix('sales')
         Route::post('/quotations/{quotationId}/send-email', [SalesQuotationController::class, 'sendEmail']);
         Route::post('/quotations/{quotationId}/whatsapp-link', [SalesQuotationController::class, 'createWhatsappLink']);
         Route::post('/quotations/{quotationId}/convert', [SalesQuotationController::class, 'convert']);
+        Route::post('/quotations/{quotationId}/cancel', [SalesQuotationController::class, 'cancel'])->whereUuid('quotationId');
 
         Route::get('/orders', [SalesOrderController::class, 'index']);
         Route::get('/orders/{soId}', [SalesOrderController::class, 'show'])->whereUuid('soId');
+        Route::get('/orders/{soId}/pdf', [SalesOrderController::class, 'downloadPdf'])->whereUuid('soId');
         Route::post('/orders', [SalesOrderController::class, 'store'])->middleware('idempotent');
         Route::patch('/orders/{soId}', [SalesOrderController::class, 'update']);
         Route::post('/orders/{soId}/submit', [SalesOrderController::class, 'submit']);
+        Route::post('/orders/{soId}/cancel', [SalesOrderController::class, 'cancel'])->whereUuid('soId');
 
         Route::get('/invoices', [SalesInvoiceController::class, 'index']);
         Route::get('/invoices/{invoiceId}', [SalesInvoiceController::class, 'show'])->whereUuid('invoiceId');
         Route::get('/invoices/{invoiceId}/pdf', [SalesInvoiceController::class, 'downloadPdf']);
         Route::post('/invoices', [SalesInvoiceController::class, 'store'])->middleware('idempotent');
+        Route::post('/invoices/{invoiceId}/issue', [SalesInvoiceController::class, 'issue'])->whereUuid('invoiceId')->middleware('idempotent');
+        Route::post('/invoices/{invoiceId}/cancel', [SalesInvoiceController::class, 'cancel'])->whereUuid('invoiceId');
         Route::post('/invoices/{invoiceId}/verify-ar', [SalesInvoiceController::class, 'verifyAr'])->middleware('idempotent');
         Route::post('/invoices/{invoiceId}/request-ar-verification', [SalesInvoiceController::class, 'requestArVerification']);
 
@@ -323,7 +351,9 @@ Route::prefix('sales')
         Route::get('/credit-notes/{cnId}', [CreditNoteController::class, 'show'])->whereUuid('cnId');
         Route::get('/credit-notes/{cnId}/pdf', [CreditNoteController::class, 'downloadPdf']);
         Route::post('/credit-notes', [CreditNoteController::class, 'store'])->middleware('idempotent');
+        Route::patch('/credit-notes/{cnId}', [CreditNoteController::class, 'update'])->whereUuid('cnId');
         Route::post('/credit-notes/{cnId}/submit', [CreditNoteController::class, 'submit']);
+        Route::post('/credit-notes/{cnId}/cancel', [CreditNoteController::class, 'cancel'])->whereUuid('cnId');
         Route::post('/credit-notes/{cnId}/post', [CreditNoteController::class, 'postReversal'])->middleware('idempotent');
     });
 
@@ -332,56 +362,65 @@ Route::prefix('finance')
     ->middleware(['auth:sanctum,web', 'tenant.scope', 'workspace.status'])
     ->group(function (): void {
         Route::get('/ap', [ApController::class, 'index']);
-        Route::post('/ap/{billId}/verify-3way', [ApController::class, 'verifyThreeWay'])->middleware('idempotent');
-        Route::post('/ap/{billId}/escalate-verify', [ApController::class, 'escalateVerify']);
-        Route::post('/ap/{billId}/pay', [ApController::class, 'pay'])->middleware('idempotent');
-        Route::post('/ap/{billId}/request-settlement', [ApController::class, 'requestSettlement']);
+        Route::get('/ap/{billId}', [ApController::class, 'show'])->whereUuid('billId');
+        Route::post('/ap/{billId}/verify-3way', [ApController::class, 'verifyThreeWay'])->whereUuid('billId')->middleware('idempotent');
+        Route::post('/ap/{billId}/escalate-verify', [ApController::class, 'escalateVerify'])->whereUuid('billId')->middleware('idempotent');
+        Route::post('/ap/{billId}/pay', [ApController::class, 'pay'])->whereUuid('billId')->middleware('idempotent');
+        Route::post('/ap/{billId}/request-settlement', [ApController::class, 'requestSettlement'])->whereUuid('billId')->middleware('idempotent');
 
         Route::get('/coa', [CoaController::class, 'index']);
-        Route::post('/coa', [CoaController::class, 'store']);
+        Route::post('/coa', [CoaController::class, 'store'])->middleware('idempotent');
+        Route::patch('/coa/{accountId}', [CoaLifecycleController::class, 'update'])->whereUuid('accountId')->middleware('idempotent');
+        Route::patch('/coa/{accountId}/status', [CoaLifecycleController::class, 'updateStatus'])->whereUuid('accountId')->middleware('idempotent');
+        Route::delete('/coa/{accountId}', [CoaLifecycleController::class, 'destroy'])->whereUuid('accountId');
         Route::get('/opening-balances', [CoaController::class, 'openingBalancesIndex']);
-        Route::post('/opening-balances', [CoaController::class, 'submitOpeningBalance']);
+        Route::post('/opening-balances', [CoaController::class, 'submitOpeningBalance'])->middleware('idempotent');
 
         Route::get('/journals', [JournalController::class, 'index']);
-        Route::post('/journals', [JournalController::class, 'store']);
-        Route::post('/journals/{journalId}/reverse', [JournalController::class, 'reverse'])->middleware('idempotent');
+        Route::get('/journals/{journalId}', [JournalController::class, 'show'])->whereUuid('journalId');
+        Route::post('/journals', [JournalController::class, 'store'])->middleware('idempotent');
+        Route::post('/journals/{journalId}/reverse', [JournalController::class, 'reverse'])->whereUuid('journalId')->middleware('idempotent');
 
         Route::get('/cash-bank', [CashBankController::class, 'index']);
-        Route::post('/cash-bank/accounts', [CashBankController::class, 'storeAccount']);
-        Route::post('/cash-bank/reconciliations', [CashBankController::class, 'storeReconciliation']);
-        Route::post('/cash-bank/reconciliations/{recId}/match', [CashBankController::class, 'matchReconciliation']);
+        Route::get('/cash-bank/reconciliations/{recId}', [CashBankController::class, 'showReconciliation'])->whereUuid('recId');
+        Route::post('/cash-bank/accounts', [CashBankController::class, 'storeAccount'])->middleware('idempotent');
+        Route::post('/cash-bank/reconciliations', [CashBankController::class, 'storeReconciliation'])->middleware('idempotent');
+        Route::post('/cash-bank/reconciliations/{recId}/match', [CashBankController::class, 'matchReconciliation'])->whereUuid('recId')->middleware('idempotent');
 
         Route::get('/reports/trial-balance', [FinancialReportController::class, 'trialBalance']);
         Route::get('/reports/profit-loss', [FinancialReportController::class, 'profitLoss']);
         Route::get('/reports/balance-sheet', [FinancialReportController::class, 'balanceSheet']);
 
         Route::get('/periods', [AccountingPeriodController::class, 'index']);
+        Route::get('/periods/{periodId}', [AccountingPeriodController::class, 'show'])->whereUuid('periodId');
         Route::post('/periods', [AccountingPeriodController::class, 'ensure']);
-        Route::post('/periods/{periodId}/lock', [AccountingPeriodController::class, 'lock']);
-        Route::post('/periods/{periodId}/request-lock', [AccountingPeriodController::class, 'requestLock']);
-        Route::post('/periods/{periodId}/request-reopen', [AccountingPeriodController::class, 'requestReopen']);
+        Route::post('/periods/{periodId}/lock', [AccountingPeriodController::class, 'lock'])->whereUuid('periodId')->middleware('idempotent');
+        Route::post('/periods/{periodId}/request-lock', [AccountingPeriodController::class, 'requestLock'])->whereUuid('periodId')->middleware('idempotent');
+        Route::post('/periods/{periodId}/request-reopen', [AccountingPeriodController::class, 'requestReopen'])->whereUuid('periodId')->middleware('idempotent');
 
         Route::get('/tax-amendments', [TaxAmendmentController::class, 'index']);
-        Route::post('/tax-amendments', [TaxAmendmentController::class, 'store']);
-        Route::post('/tax-amendments/{recordId}/file', [TaxAmendmentController::class, 'file']);
-        Route::get('/tax-amendments/{recordId}/export', [TaxAmendmentController::class, 'exportCsv']);
+        Route::get('/tax-amendments/{recordId}', [TaxAmendmentController::class, 'show'])->whereUuid('recordId');
+        Route::post('/tax-amendments', [TaxAmendmentController::class, 'store'])->middleware('idempotent');
+        Route::post('/tax-amendments/{recordId}/file', [TaxAmendmentController::class, 'file'])->whereUuid('recordId')->middleware('idempotent');
+        Route::get('/tax-amendments/{recordId}/export', [TaxAmendmentController::class, 'exportCsv'])->whereUuid('recordId');
 
         Route::get('/shortage-claims', [ShortageClaimController::class, 'index']);
-        Route::post('/shortage-claims/{claimId}/cash-settlement', [ShortageClaimController::class, 'cashSettlement'])->middleware('idempotent');
-        Route::post('/shortage-claims/{claimId}/payroll-deduction', [ShortageClaimController::class, 'payrollDeduction']);
-        Route::post('/shortage-claims/{claimId}/request-write-off', [ShortageClaimController::class, 'requestWriteOff']);
+        Route::get('/shortage-claims/{claimId}', [ShortageClaimController::class, 'show'])->whereUuid('claimId');
+        Route::post('/shortage-claims/{claimId}/cash-settlement', [ShortageClaimController::class, 'cashSettlement'])->whereUuid('claimId')->middleware('idempotent');
+        Route::post('/shortage-claims/{claimId}/payroll-deduction', [ShortageClaimController::class, 'payrollDeduction'])->whereUuid('claimId')->middleware('idempotent');
+        Route::post('/shortage-claims/{claimId}/request-write-off', [ShortageClaimController::class, 'requestWriteOff'])->whereUuid('claimId')->middleware('idempotent');
     });
 
 // Sprint 6 Track A: Sales Channels / Omnichannel Sync Add-on (Tech 11)
 Route::prefix('channels')
     ->middleware(['auth:sanctum,web', 'tenant.scope', 'workspace.status'])
     ->group(function (): void {
-        Route::get('/overview', [\App\Http\Controllers\Sales\SalesChannelController::class, 'overview']);
-        Route::post('/connections', [\App\Http\Controllers\Sales\SalesChannelController::class, 'storeConnection'])->middleware('idempotent');
-        Route::patch('/connections/{connectionId}', [\App\Http\Controllers\Sales\SalesChannelController::class, 'updateConnection']);
-        Route::post('/sku-mappings', [\App\Http\Controllers\Sales\SalesChannelController::class, 'upsertSkuMapping']);
-        Route::get('/orders', [\App\Http\Controllers\Sales\SalesChannelController::class, 'orders']);
-        Route::post('/orders/{orderId}/resolve-mapping', [\App\Http\Controllers\Sales\SalesChannelController::class, 'resolveMapping']);
+        Route::get('/overview', [SalesChannelController::class, 'overview']);
+        Route::post('/connections', [SalesChannelController::class, 'storeConnection'])->middleware('idempotent');
+        Route::patch('/connections/{connectionId}', [SalesChannelController::class, 'updateConnection']);
+        Route::post('/sku-mappings', [SalesChannelController::class, 'upsertSkuMapping']);
+        Route::get('/orders', [SalesChannelController::class, 'orders']);
+        Route::post('/orders/{orderId}/resolve-mapping', [SalesChannelController::class, 'resolveMapping']);
     });
 
 // Sprint 7 Track A: BOM & Manufacturing Light Add-on
@@ -455,12 +494,79 @@ Route::prefix('finance/multi-currency')
 
         Route::get('/fx-transactions', [FxRevaluationController::class, 'listTransactions']);
         Route::post('/fx-transactions', [FxRevaluationController::class, 'storeTransaction'])->middleware('idempotent');
-        Route::post('/fx-transactions/{transactionId}/settle', [FxRevaluationController::class, 'settleTransaction'])->middleware('idempotent');
+        Route::post('/fx-transactions/{transactionId}/settle', [FxRevaluationController::class, 'settleTransaction'])->whereUuid('transactionId')->middleware('idempotent');
 
         Route::get('/revaluations', [FxRevaluationController::class, 'listRevaluations']);
         Route::post('/revaluations/run', [FxRevaluationController::class, 'runRevaluation'])->middleware('idempotent');
 
         Route::get('/consolidation', [MultiCurrencyController::class, 'consolidation']);
+    });
+
+// Sprint 8: Projects & Timesheets Add-on (Entitlement + Branch Scope + Period Lock + SoD)
+Route::prefix('projects')
+    ->middleware(['auth:sanctum,web', 'tenant.scope', 'workspace.status'])
+    ->group(function (): void {
+        Route::get('/billing-queue', [ProjectMilestoneController::class, 'billingQueue']);
+
+        Route::get('/timesheets', [ProjectTimesheetController::class, 'index']);
+        Route::get('/timesheets/summary', [ProjectTimesheetController::class, 'summary']);
+        Route::post('/timesheets', [ProjectTimesheetController::class, 'store'])->middleware('idempotent');
+        Route::patch('/timesheets/{timesheetId}', [ProjectTimesheetController::class, 'update'])->whereUuid('timesheetId');
+        Route::post('/timesheets/{timesheetId}/submit', [ProjectTimesheetController::class, 'submit'])->whereUuid('timesheetId')->middleware('idempotent');
+        Route::post('/timesheets/{timesheetId}/decide', [ProjectTimesheetController::class, 'decide'])->whereUuid('timesheetId')->middleware('idempotent');
+
+        Route::get('/', [ProjectController::class, 'index']);
+        Route::post('/', [ProjectController::class, 'store'])->middleware('idempotent');
+        Route::get('/{projectId}', [ProjectController::class, 'show'])->whereUuid('projectId');
+        Route::patch('/{projectId}', [ProjectController::class, 'update'])->whereUuid('projectId');
+        Route::post('/{projectId}/members', [ProjectController::class, 'upsertMember'])->whereUuid('projectId')->middleware('idempotent');
+        Route::delete('/{projectId}/members/{memberId}', [ProjectController::class, 'removeMember'])->whereUuid(['projectId', 'memberId']);
+        Route::post('/{projectId}/close', [ProjectController::class, 'close'])->whereUuid('projectId')->middleware('idempotent');
+
+        Route::post('/{projectId}/milestones', [ProjectMilestoneController::class, 'store'])->whereUuid('projectId')->middleware('idempotent');
+        Route::patch('/{projectId}/milestones/{milestoneId}', [ProjectMilestoneController::class, 'update'])->whereUuid(['projectId', 'milestoneId']);
+        Route::post('/{projectId}/milestones/{milestoneId}/deliverables', [ProjectMilestoneController::class, 'uploadDeliverable'])->whereUuid(['projectId', 'milestoneId'])->middleware('idempotent');
+        Route::post('/{projectId}/milestones/{milestoneId}/request-billing', [ProjectMilestoneController::class, 'requestBilling'])->whereUuid(['projectId', 'milestoneId'])->middleware('idempotent');
+        Route::post('/{projectId}/milestones/{milestoneId}/decide-billing', [ProjectMilestoneController::class, 'decideBilling'])->whereUuid(['projectId', 'milestoneId'])->middleware('idempotent');
+        Route::post('/{projectId}/milestones/{milestoneId}/issue-invoice', [ProjectMilestoneController::class, 'issueInvoice'])->whereUuid(['projectId', 'milestoneId'])->middleware('idempotent');
+    });
+
+// Sprint 8B: Asset & Maintenance Add-on (ASSET_MAINTENANCE: Register, Barcode Tag, Maintenance Approval, Straight-Line Depreciation, Multi-Stage Disposal)
+Route::prefix('assets')
+    ->middleware(['auth:sanctum,web', 'tenant.scope', 'workspace.status'])
+    ->group(function (): void {
+        Route::get('/maintenance/schedules', [AssetMaintenanceController::class, 'listSchedules']);
+        Route::post('/maintenance/schedules', [AssetMaintenanceController::class, 'storeSchedule'])->middleware('idempotent');
+        Route::patch('/maintenance/schedules/{scheduleId}', [AssetMaintenanceController::class, 'updateSchedule'])->whereUuid('scheduleId');
+
+        Route::get('/maintenance/tickets', [AssetMaintenanceController::class, 'listTickets']);
+        Route::post('/maintenance/tickets', [AssetMaintenanceController::class, 'storeTicket'])->middleware('idempotent');
+        Route::post('/maintenance/tickets/{ticketId}/submit', [AssetMaintenanceController::class, 'submitTicket'])->whereUuid('ticketId')->middleware('idempotent');
+        Route::post('/maintenance/tickets/{ticketId}/decide', [AssetMaintenanceController::class, 'decideTicket'])->whereUuid('ticketId')->middleware('idempotent');
+        Route::post('/maintenance/tickets/{ticketId}/complete', [AssetMaintenanceController::class, 'completeTicket'])->whereUuid('ticketId')->middleware('idempotent');
+        Route::post('/maintenance/tickets/{ticketId}/cancel', [AssetMaintenanceController::class, 'cancelTicket'])->whereUuid('ticketId')->middleware('idempotent');
+
+        Route::get('/depreciation/preview', [AssetDepreciationController::class, 'preview']);
+        Route::get('/depreciation/runs', [AssetDepreciationController::class, 'index']);
+        Route::post('/depreciation/runs', [AssetDepreciationController::class, 'store'])->middleware('idempotent');
+        Route::post('/depreciation/runs/{runId}/verify', [AssetDepreciationController::class, 'verify'])->whereUuid('runId')->middleware('idempotent');
+        Route::post('/depreciation/runs/{runId}/escalate', [AssetDepreciationController::class, 'escalate'])->whereUuid('runId')->middleware('idempotent');
+        Route::post('/depreciation/runs/{runId}/decide', [AssetDepreciationController::class, 'decide'])->whereUuid('runId')->middleware('idempotent');
+
+        Route::get('/disposals', [AssetDisposalController::class, 'index']);
+        Route::post('/disposals/{disposalId}/verify-book-value', [AssetDisposalController::class, 'verifyBookValue'])->whereUuid('disposalId')->middleware('idempotent');
+        Route::post('/disposals/{disposalId}/submit', [AssetDisposalController::class, 'submit'])->whereUuid('disposalId')->middleware('idempotent');
+        Route::post('/disposals/{disposalId}/decide', [AssetDisposalController::class, 'decide'])->whereUuid('disposalId')->middleware('idempotent');
+
+        Route::get('/scan/{tagCode}', [FixedAssetController::class, 'scanByTag']);
+
+        Route::get('/', [FixedAssetController::class, 'index']);
+        Route::post('/', [FixedAssetController::class, 'store'])->middleware('idempotent');
+        Route::get('/{assetId}', [FixedAssetController::class, 'show'])->whereUuid('assetId');
+        Route::patch('/{assetId}', [FixedAssetController::class, 'update'])->whereUuid('assetId');
+        Route::get('/{assetId}/tag', [FixedAssetController::class, 'tag'])->whereUuid('assetId');
+        Route::post('/{assetId}/activate', [FixedAssetController::class, 'activate'])->whereUuid('assetId')->middleware('idempotent');
+        Route::post('/{assetId}/dispose', [AssetDisposalController::class, 'dispose'])->whereUuid('assetId')->middleware('idempotent');
     });
 
 // Sprint 4: HR & Multi-Sub-Batch Payroll (RLS + Anti-Self-Action + PPh21/BPJS + PP36/2021 + Auditor Oversight)
@@ -505,6 +611,8 @@ Route::prefix('profile/security')
         Route::post('/online-pin', [ProfileSecurityController::class, 'updateOnlinePin']);
         Route::post('/signature', [ProfileSecurityController::class, 'updateSignature']);
         Route::delete('/signature', [ProfileSecurityController::class, 'deleteSignature']);
+        Route::put('/quick-nav', [ProfileSecurityController::class, 'updateQuickNav']);
+        Route::delete('/quick-nav', [ProfileSecurityController::class, 'resetQuickNav']);
         Route::post('/mfa/setup', [ProfileSecurityController::class, 'setupMfa']);
         Route::post('/mfa/enable', [ProfileSecurityController::class, 'enableMfa']);
     });
@@ -658,4 +766,3 @@ Route::prefix('platform')
             });
         });
     });
-

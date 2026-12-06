@@ -139,3 +139,6 @@ export * from "./contracts/manufacturing";
 export * from "./contracts/crm";
 export * from "./contracts/warehouseAdvanced";
 export * from "./contracts/multiCurrency";
+export * from "./contracts/projects";
+export * from "./contracts/assets";
+export * from "./contracts/assetLifecycle";
