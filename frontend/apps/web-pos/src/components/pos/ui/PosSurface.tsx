@@ -1,4 +1,5 @@
 import { cn } from "@japra/ui";
+import { Loader2 } from "lucide-react";
 import type { HTMLAttributes, ReactNode } from "react";
 
 export type PosBadgeTone = "neutral" | "positive" | "warning" | "danger" | "info";
@@ -166,5 +167,27 @@ export function PosEmptyState({
       ) : null}
       {action ? <div className="mt-4">{action}</div> : null}
     </div>
+  );
+}
+
+interface PosLoadingCardProps {
+  title: string;
+  subtitle?: string;
+  className?: string;
+}
+
+/** Shared centered loading status card used during POS session bootstrap and login probing. */
+export function PosLoadingCard({ title, subtitle, className }: PosLoadingCardProps) {
+  return (
+    <PosCard
+      role="status"
+      aria-live="polite"
+      padding="lg"
+      className={cn("flex flex-col items-center gap-3 text-center", className)}
+    >
+      <Loader2 className="size-6 animate-spin text-accent" aria-hidden />
+      <p className="text-sm font-medium text-ink">{title}</p>
+      {subtitle ? <p className="font-mono text-xs text-muted">{subtitle}</p> : null}
+    </PosCard>
   );
 }

@@ -10,6 +10,7 @@ import { usePosSession } from "@/lib/pos/PosSessionContext";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { PosLoginMode } from "./PosLoginModeTabs";
+import { usePosLoginSessionGuard } from "./usePosLoginSessionGuard";
 import {
   resolveStaffLoginOutcome,
   type PosPairingInfo,
@@ -29,6 +30,10 @@ export function usePosLoginFlow() {
   const [unpairedCashierNotice, setUnpairedCashierNotice] = useState(false);
   const [mfaRequired, setMfaRequired] = useState(false);
   const [authInfo, setAuthInfo] = useState<PosPairingInfo | null>(null);
+
+  const { showLoginForm } = usePosLoginSessionGuard({
+    hasActiveLoginTransition: authInfo !== null || busy || mfaRequired,
+  });
 
   function switchMode(nextMode: PosLoginMode) {
     setMode(nextMode);
@@ -152,6 +157,7 @@ export function usePosLoginFlow() {
   }
 
   return {
+    showLoginForm,
     mode,
     busy,
     error,

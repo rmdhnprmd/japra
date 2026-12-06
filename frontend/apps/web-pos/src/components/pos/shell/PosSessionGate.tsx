@@ -1,9 +1,9 @@
 "use client";
 
-import { PosEmptyState } from "@/components/pos/ui";
+import { PosEmptyState, PosLoadingCard } from "@/components/pos/ui";
 import { usePosMessages } from "@/components/pos/usePosLocale";
 import { usePosSession } from "@/lib/pos/PosSessionContext";
-import { KeyRound, Loader2 } from "lucide-react";
+import { KeyRound } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -14,11 +14,11 @@ export function PosSessionGate({ children }: { children: ReactNode }) {
   if (!pos.ready) {
     return (
       <div className="flex min-h-[52vh] items-center justify-center">
-        <div className="flex flex-col items-center gap-3 rounded-2xl border border-line bg-surface px-8 py-7 text-center shadow-[var(--shadow-card)]">
-          <Loader2 className="size-6 animate-spin text-accent" aria-hidden />
-          <p className="text-sm font-medium text-ink">{m.pos.common.loading}</p>
-          <p className="font-mono text-xs text-muted">Memuat katalog lokal &amp; sesi IndexedDB</p>
-        </div>
+        <PosLoadingCard
+          title={m.pos.common.loading}
+          subtitle="Memuat katalog lokal & sesi IndexedDB"
+          className="rounded-2xl px-8 py-7"
+        />
       </div>
     );
   }

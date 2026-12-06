@@ -11,13 +11,14 @@ import { PosUnpairedCashierAlert } from "@/components/pos/auth/PosUnpairedCashie
 import { useOfflineCashierSwitch } from "@/components/pos/auth/useOfflineCashierSwitch";
 import { usePosLoginFlow } from "@/components/pos/auth/usePosLoginFlow";
 import { DevicePairingCard } from "@/components/pos/DevicePairingCard";
-import { PosAlert, PosCard } from "@/components/pos/ui";
+import { PosAlert, PosCard, PosLoadingCard } from "@/components/pos/ui";
 import { usePosSession } from "@/lib/pos/PosSessionContext";
 
 export default function PosLoginPage() {
   const pos = usePosSession();
   const offlineSwitch = useOfflineCashierSwitch();
   const {
+    showLoginForm,
     mode,
     busy,
     error,
@@ -32,6 +33,18 @@ export default function PosLoginPage() {
     cancelPairing,
     completePairing,
   } = usePosLoginFlow();
+
+  if (!showLoginForm) {
+    return (
+      <PosAuthShell>
+        <PosLoadingCard
+          title="Memeriksa sesi terminal..."
+          subtitle="Menyelaraskan status kasir & perangkat"
+          className="w-full max-w-md py-10 shadow-[var(--shadow-elevated)]"
+        />
+      </PosAuthShell>
+    );
+  }
 
   if (authInfo) {
     return (

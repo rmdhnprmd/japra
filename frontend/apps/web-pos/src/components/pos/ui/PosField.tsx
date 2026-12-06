@@ -1,9 +1,11 @@
 "use client";
 
 import { cn } from "@japra/ui";
+import { Eye, EyeOff } from "lucide-react";
 import {
   forwardRef,
   useId,
+  useState,
   type ChangeEvent,
   type InputHTMLAttributes,
   type ReactNode,
@@ -48,6 +50,7 @@ export interface PosInputProps
     BaseFieldWrapperProps {
   mono?: boolean;
   numericOnly?: boolean;
+  showPasswordToggle?: boolean;
   leftAddon?: ReactNode;
   rightAddon?: ReactNode;
 }
@@ -62,9 +65,11 @@ export const PosInput = forwardRef<HTMLInputElement, PosInputProps>(function Pos
     wrapperClassName,
     mono = false,
     numericOnly = false,
+    showPasswordToggle = true,
     leftAddon,
     rightAddon,
     className,
+    type,
     onChange,
     ...rest
   },
@@ -72,6 +77,8 @@ export const PosInput = forwardRef<HTMLInputElement, PosInputProps>(function Pos
 ) {
   const autoId = useId();
   const inputId = id ?? autoId;
+  const [passwordVisible, setPasswordVisible] = useState(false);
+  const isPasswordWithToggle = type === "password" && showPasswordToggle;
 
   function handleChange(e: ChangeEvent<HTMLInputElement>) {
     if (numericOnly) {
@@ -94,6 +101,7 @@ export const PosInput = forwardRef<HTMLInputElement, PosInputProps>(function Pos
         <input
           ref={ref}
           id={inputId}
+          type={isPasswordWithToggle ? (passwordVisible ? "text" : "password") : type}
           inputMode={numericOnly ? "numeric" : rest.inputMode}
           onChange={handleChange}
           className={cn(
@@ -103,6 +111,22 @@ export const PosInput = forwardRef<HTMLInputElement, PosInputProps>(function Pos
           )}
           {...rest}
         />
+        {isPasswordWithToggle ? (
+          <button
+            type="button"
+            disabled={rest.disabled}
+            onClick={() => setPasswordVisible((prev) => !prev)}
+            aria-label={passwordVisible ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"}
+            aria-pressed={passwordVisible}
+            className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-muted transition hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:pointer-events-none disabled:opacity-50"
+          >
+            {passwordVisible ? (
+              <EyeOff className="size-4" aria-hidden />
+            ) : (
+              <Eye className="size-4" aria-hidden />
+            )}
+          </button>
+        ) : null}
         {rightAddon ? <span className="shrink-0 text-muted">{rightAddon}</span> : null}
       </div>
       <FieldMessage hint={hint} error={error} />
