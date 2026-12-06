@@ -9,6 +9,7 @@ import { ControlsSummaryStrip } from "@/components/erp/controls/ControlsSummaryS
 import { RoleConflictsSection } from "@/components/erp/controls/sod/RoleConflictsSection";
 import { SodProfileCard } from "@/components/erp/controls/sod/SodProfileCard";
 import { ErpFeedbackAlerts } from "@/components/erp/shared/ui/ErpFeedbackAlerts";
+import { ErpPageSheet } from "@/components/erp/shared/ui/ErpPageSheet";
 import { ErpPageHeader } from "@/components/erp/shared/navigation/ErpPageHeader";
 import { ErpRouteGuard } from "@/components/erp/shared/navigation/ErpRouteGuard";
 import { useErpAsyncLoad } from "@/components/erp/shared/hooks/useErpAsyncLoad";
@@ -58,60 +59,62 @@ function ControlsAndSodContent() {
         }
       />
 
-      <ErpFeedbackAlerts
-        blockPayload={feedback.blockPayload}
-        onDismissBlock={() => feedback.setBlockPayload(null)}
-        errorMessage={feedback.errorMessage}
-        notice={feedback.notice}
-      />
+      <ErpPageSheet sheetClassName="space-y-6">
+        <ErpFeedbackAlerts
+          blockPayload={feedback.blockPayload}
+          onDismissBlock={() => feedback.setBlockPayload(null)}
+          errorMessage={feedback.errorMessage}
+          notice={feedback.notice}
+        />
 
-      {loading || !data ? (
-        <div className="rounded-2xl border border-line bg-surface p-6 text-xs text-muted">
-          Loading internal controls...
-        </div>
-      ) : (
-        <>
-          <ControlsSummaryStrip data={data} />
-
-          <div className="grid gap-5 lg:grid-cols-2">
-            <AuditorEmailCard
-              tenant={data.tenant}
-              onBeforeAction={feedback.clearFeedback}
-              onError={feedback.handleApiError}
-              onSuccess={async (msg) => {
-                feedback.setNotice(msg);
-                await Promise.all([reload(), refreshContext()]);
-              }}
-            />
-            <SodProfileCard
-              tenant={data.tenant}
-              capabilities={data.capabilities}
-              onBeforeAction={feedback.clearFeedback}
-              onError={feedback.handleApiError}
-              onSuccess={async (msg, refreshWorkspace) => {
-                feedback.setNotice(msg);
-                if (refreshWorkspace) {
-                  await Promise.all([reload(), refreshContext()]);
-                } else {
-                  await reload();
-                }
-              }}
-            />
+        {loading || !data ? (
+          <div className="rounded-2xl border border-line bg-surface-2/60 p-6 text-xs text-muted">
+            Loading internal controls...
           </div>
+        ) : (
+          <>
+            <ControlsSummaryStrip data={data} />
 
-          <ApprovalRulesTable
-            rules={data.approval_rules}
-            onBeforeAction={feedback.clearFeedback}
-            onError={feedback.handleApiError}
-            onSaved={async (msg) => {
-              feedback.setNotice(msg);
-              await reload();
-            }}
-          />
+            <div className="grid gap-5 lg:grid-cols-2">
+              <AuditorEmailCard
+                tenant={data.tenant}
+                onBeforeAction={feedback.clearFeedback}
+                onError={feedback.handleApiError}
+                onSuccess={async (msg) => {
+                  feedback.setNotice(msg);
+                  await Promise.all([reload(), refreshContext()]);
+                }}
+              />
+              <SodProfileCard
+                tenant={data.tenant}
+                capabilities={data.capabilities}
+                onBeforeAction={feedback.clearFeedback}
+                onError={feedback.handleApiError}
+                onSuccess={async (msg, refreshWorkspace) => {
+                  feedback.setNotice(msg);
+                  if (refreshWorkspace) {
+                    await Promise.all([reload(), refreshContext()]);
+                  } else {
+                    await reload();
+                  }
+                }}
+              />
+            </div>
 
-          <RoleConflictsSection conflicts={data.role_conflicts} />
-        </>
-      )}
+            <ApprovalRulesTable
+              rules={data.approval_rules}
+              onBeforeAction={feedback.clearFeedback}
+              onError={feedback.handleApiError}
+              onSaved={async (msg) => {
+                feedback.setNotice(msg);
+                await reload();
+              }}
+            />
+
+            <RoleConflictsSection conflicts={data.role_conflicts} />
+          </>
+        )}
+      </ErpPageSheet>
     </div>
   );
 }

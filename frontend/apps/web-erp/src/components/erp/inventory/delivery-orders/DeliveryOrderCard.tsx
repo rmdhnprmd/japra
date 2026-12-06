@@ -5,23 +5,15 @@ import {
   ErpDocumentCard,
   ErpDocumentCardLineRow,
 } from "@/components/erp/shared/documents/ErpDocumentCard";
-import { ErpStatusBadge, type ErpStatusBadgeTone } from "@/components/erp/shared/ui/ErpStatusBadge";
+import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
+import { resolveErpStatusTone } from "@/components/erp/shared/utils/erpStatusTone";
 import { formatDateTimeId, formatEnumLabel } from "@/lib/workspace/formatters";
 
-function resolveDeliveryOrderTone(status: string): ErpStatusBadgeTone {
-  switch (status) {
-    case "DISPATCHED":
-      return "mint";
-    case "PARTIAL":
-    case "PARTIAL_ON_HOLD":
-      return "sky";
-    case "HOLD_OOS_CONFLICT":
-    case "CANCELLED":
-      return "danger";
-    default:
-      return "neutral";
-  }
-}
+const DELIVERY_ORDER_TONE_OVERRIDES = {
+  DISPATCHED: "mint",
+  PARTIAL_ON_HOLD: "sky",
+  HOLD_OOS_CONFLICT: "danger",
+} as const;
 
 export function DeliveryOrderCard({ order }: { order: DeliveryOrderDto }) {
   return (
@@ -43,7 +35,7 @@ export function DeliveryOrderCard({ order }: { order: DeliveryOrderDto }) {
       }
       headerRight={
         <ErpStatusBadge
-          tone={resolveDeliveryOrderTone(order.status)}
+          tone={resolveErpStatusTone(order.status, DELIVERY_ORDER_TONE_OVERRIDES)}
           mono={false}
           className="text-[10.5px]"
         >

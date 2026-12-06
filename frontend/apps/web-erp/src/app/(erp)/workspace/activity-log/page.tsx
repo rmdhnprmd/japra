@@ -6,6 +6,7 @@ import { useEffect, useState, useTransition } from "react";
 import { ActivityLogEntryRow } from "@/components/erp/activity-log/ActivityLogEntryRow";
 import { ActivityLogFilters } from "@/components/erp/activity-log/ActivityLogFilters";
 import { ErpFeedbackAlerts } from "@/components/erp/shared/ui/ErpFeedbackAlerts";
+import { ErpPageSheet } from "@/components/erp/shared/ui/ErpPageSheet";
 import { ErpPageHeader } from "@/components/erp/shared/navigation/ErpPageHeader";
 import { ErpRouteGuard } from "@/components/erp/shared/navigation/ErpRouteGuard";
 import { useErpFeedback } from "@/components/erp/shared/hooks/useErpFeedback";
@@ -141,57 +142,59 @@ function ActivityLogContent() {
         }
       />
 
-      <ErpFeedbackAlerts
-        blockPayload={feedback.blockPayload}
-        onDismissBlock={() => feedback.setBlockPayload(null)}
-        errorMessage={feedback.errorMessage}
-      />
+      <ErpPageSheet sheetClassName="space-y-6">
+        <ErpFeedbackAlerts
+          blockPayload={feedback.blockPayload}
+          onDismissBlock={() => feedback.setBlockPayload(null)}
+          errorMessage={feedback.errorMessage}
+        />
 
-      <ActivityLogFilters
-        search={search}
-        eventType={eventType}
-        ruleCode={ruleCode}
-        facets={facets}
-        onSearchChange={setSearch}
-        onEventTypeChange={setEventType}
-        onRuleCodeChange={setRuleCode}
-      />
+        <ActivityLogFilters
+          search={search}
+          eventType={eventType}
+          ruleCode={ruleCode}
+          facets={facets}
+          onSearchChange={setSearch}
+          onEventTypeChange={setEventType}
+          onRuleCodeChange={setRuleCode}
+        />
 
-      <div className="overflow-hidden rounded-2xl border border-line bg-surface">
-        {loading ? (
-          <div className="p-6 text-xs text-muted">Loading activity log entries...</div>
-        ) : items.length === 0 ? (
-          <div className="p-6 text-xs text-muted">
-            No activity entries match these filters.
-          </div>
-        ) : (
-          <div className="divide-y divide-line">
-            {items.map((entry) => (
-              <ActivityLogEntryRow
-                key={entry.id}
-                entry={entry}
-                isExpanded={Boolean(expandedIds[entry.id])}
-                onToggle={() =>
-                  setExpandedIds((prev) => ({ ...prev, [entry.id]: !prev[entry.id] }))
-                }
-              />
-            ))}
-          </div>
-        )}
-      </div>
-
-      {hasMore ? (
-        <div className="flex justify-center">
-          <button
-            type="button"
-            disabled={isPending}
-            onClick={handleLoadMore}
-            className="inline-flex min-h-9 items-center rounded-lg border border-line bg-surface px-4 text-xs font-semibold text-ink hover:bg-surface-2 disabled:opacity-50"
-          >
-            {isPending ? "Loading..." : "Load Next 25 Entries"}
-          </button>
+        <div className="overflow-hidden rounded-2xl border border-line bg-surface">
+          {loading ? (
+            <div className="p-6 text-xs text-muted">Loading activity log entries...</div>
+          ) : items.length === 0 ? (
+            <div className="p-6 text-xs text-muted">
+              No activity entries match these filters.
+            </div>
+          ) : (
+            <div className="divide-y divide-line">
+              {items.map((entry) => (
+                <ActivityLogEntryRow
+                  key={entry.id}
+                  entry={entry}
+                  isExpanded={Boolean(expandedIds[entry.id])}
+                  onToggle={() =>
+                    setExpandedIds((prev) => ({ ...prev, [entry.id]: !prev[entry.id] }))
+                  }
+                />
+              ))}
+            </div>
+          )}
         </div>
-      ) : null}
+
+        {hasMore ? (
+          <div className="flex justify-center">
+            <button
+              type="button"
+              disabled={isPending}
+              onClick={handleLoadMore}
+              className="inline-flex min-h-9 items-center rounded-lg border border-line bg-surface px-4 text-xs font-semibold text-ink hover:bg-surface-2 disabled:opacity-50"
+            >
+              {isPending ? "Loading..." : "Load Next 25 Entries"}
+            </button>
+          </div>
+        ) : null}
+      </ErpPageSheet>
     </div>
   );
 }

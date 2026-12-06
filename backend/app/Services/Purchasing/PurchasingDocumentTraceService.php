@@ -72,6 +72,7 @@ final class PurchasingDocumentTraceService extends AbstractDocumentTraceService
                     'status_label' => $this->humanizeStatus($grn->status),
                     'timestamp' => $grn->received_at?->toIso8601String(),
                     'actor_name' => $grn->receiver?->full_name,
+                    'actor_avatar_data_url' => $grn->receiver?->avatar_data_url,
                     'metric_text' => sprintf('%d items', $grn->lines->count()),
                     'explainer_text' => $grn->status === 'POSTED'
                         ? sprintf('%s has been posted to warehouse inventory.', $grn->grn_number)
@@ -94,9 +95,12 @@ final class PurchasingDocumentTraceService extends AbstractDocumentTraceService
     }
 
     /** @return array<string, mixed> */
-    public function forSupplierBill(SupplierBill $bill, ?User $actor = null): array
+    public function forSupplierBill(SupplierBill $bill, ?User $actor = null, bool $forFinanceApView = false): array
     {
         $resolvedActor = $this->resolveActor($actor);
+        $currentStageKey = ($forFinanceApView && in_array($bill->status, self::PAYABLE_BILL_STATUSES, true))
+            ? 'payment'
+            : 'bill';
 
         if ($bill->purchase_order_id !== null) {
             $po = $this->resolveFullPurchaseOrder($bill->purchaseOrder, (string) $bill->tenant_id, $bill->purchase_order_id);
@@ -104,11 +108,11 @@ final class PurchasingDocumentTraceService extends AbstractDocumentTraceService
             if ($po instanceof PurchaseOrder) {
                 $po = $this->loadOrderGraph($po);
 
-                return $this->buildStandardTrace($po, 'bill', $bill->id, $bill, $resolvedActor);
+                return $this->buildStandardTrace($po, $currentStageKey, $bill->id, $bill, $resolvedActor, $forFinanceApView);
             }
         }
 
-        return $this->buildStandaloneBillTrace($bill, $resolvedActor);
+        return $this->buildStandaloneBillTrace($bill, $resolvedActor, $forFinanceApView);
     }
 
     private function resolveFullPurchaseOrder(?PurchaseOrder $po, string $tenantId, ?string $poId): ?PurchaseOrder
@@ -133,15 +137,15 @@ final class PurchasingDocumentTraceService extends AbstractDocumentTraceService
     private function loadOrderGraph(PurchaseOrder $po): PurchaseOrder
     {
         $po->loadMissing([
-            'creator:id,full_name',
-            'approver:id,full_name',
+            'creator:id,full_name,avatar_data_url',
+            'approver:id,full_name,avatar_data_url',
             'lines:id,purchase_order_id,ordered_qty,received_qty',
             'grns' => static function ($query): void {
-                $query->with(['receiver:id,full_name', 'reverser:id,full_name', 'lines:id,goods_received_note_id,received_qty,damaged_qty'])
+                $query->with(['receiver:id,full_name,avatar_data_url', 'reverser:id,full_name,avatar_data_url', 'lines:id,goods_received_note_id,received_qty,damaged_qty'])
                     ->orderBy('received_at');
             },
             'supplierBills' => static function ($query): void {
-                $query->with(['creator:id,full_name', 'verifier:id,full_name', 'approver:id,full_name', 'payer:id,full_name'])
+                $query->with(['creator:id,full_name,avatar_data_url', 'verifier:id,full_name,avatar_data_url', 'approver:id,full_name,avatar_data_url', 'payer:id,full_name,avatar_data_url'])
                     ->orderBy('created_at');
             },
         ]);
@@ -156,6 +160,7 @@ final class PurchasingDocumentTraceService extends AbstractDocumentTraceService
         string $currentDocumentId,
         ?SupplierBill $focusedBill = null,
         ?User $actor = null,
+        bool $forFinanceApView = false,
     ): array {
         $tenant = $po->exists ? $this->resolveTenantModel($po->tenant_id) : null;
         $activeApprovals = ($tenant instanceof Tenant && $this->stageResponsibilityResolver !== null)
@@ -167,8 +172,8 @@ final class PurchasingDocumentTraceService extends AbstractDocumentTraceService
 
         $poStep = $this->buildPoStep($po, $currentStageKey === 'po', $currentDocumentId, $tenant, $actor, $activeApprovals);
         $grnStep = $this->buildGrnStep($po, $currentStageKey === 'grn', $currentDocumentId, $actor, $tenant);
-        [$billStep, $billStageStatus, $payableBills] = $this->buildBillStep($po, $currentStageKey === 'bill', $currentDocumentId, $focusedBill, $actor, $tenant, $activeApprovals);
-        $paymentStep = $this->buildPaymentStep($po, $billStageStatus, $payableBills, $currentDocumentId, $actor, $focusedBill, $tenant, $activeApprovals);
+        [$billStep, $billStageStatus, $payableBills] = $this->buildBillStep($po, $currentStageKey === 'bill', $currentDocumentId, $focusedBill, $actor, $tenant, $activeApprovals, $forFinanceApView);
+        $paymentStep = $this->buildPaymentStep($po, $billStageStatus, $payableBills, $currentDocumentId, $actor, $focusedBill, $tenant, $activeApprovals, $forFinanceApView, $currentStageKey === 'payment');
 
         $steps = [$poStep, $grnStep, $billStep, $paymentStep];
         $progressPercent = $this->computeProgressPercent($steps);
@@ -187,6 +192,24 @@ final class PurchasingDocumentTraceService extends AbstractDocumentTraceService
             $summaryParts[] = 'Partially Paid';
         }
 
+        $sla = match ($currentStageKey) {
+            'po' => $this->resolveDocumentSla(
+                $po->tenant_id,
+                ['PO', 'PURCHASE_ORDER'],
+                $po->id,
+                $tenant?->default_timezone,
+            ),
+            'bill', 'payment' => $focusedBill instanceof SupplierBill
+                ? $this->resolveDocumentSla(
+                    $focusedBill->tenant_id,
+                    ['SUPPLIER_BILL', 'SUPPLIER_BILL_VERIFY', 'AP_SETTLEMENT'],
+                    $focusedBill->id,
+                    $tenant?->default_timezone,
+                )
+                : null,
+            default => null,
+        };
+
         return [
             'flow_key' => 'purchasing_p2p',
             'flow_variant' => 'standard',
@@ -194,6 +217,7 @@ final class PurchasingDocumentTraceService extends AbstractDocumentTraceService
             'current_document_id' => $currentDocumentId,
             'progress_percent' => $progressPercent,
             'summary_text' => implode(' · ', $summaryParts),
+            'sla' => $sla,
             'steps' => $steps,
         ];
     }
@@ -235,6 +259,7 @@ final class PurchasingDocumentTraceService extends AbstractDocumentTraceService
             'status_label' => $this->humanizeStatus($po->status),
             'timestamp' => ($po->approved_at ?? $po->submitted_at ?? $po->created_at)?->toIso8601String(),
             'actor_name' => $po->approver?->full_name ?? $po->creator?->full_name,
+            'actor_avatar_data_url' => ($po->approver ?? $po->creator)?->avatar_data_url,
             'metric_text' => sprintf('%d %s · %s', $lineCount, $lineCount === 1 ? 'item' : 'items', $totalFormatted),
             'explainer_text' => $explainer,
             'is_current_stage' => $isCurrentStage,
@@ -326,6 +351,7 @@ final class PurchasingDocumentTraceService extends AbstractDocumentTraceService
             'status_label' => $statusLabel,
             'timestamp' => $latestGrn?->received_at?->toIso8601String(),
             'actor_name' => $latestGrn?->receiver?->full_name,
+            'actor_avatar_data_url' => $latestGrn?->receiver?->avatar_data_url,
             'metric_text' => $metricText,
             'explainer_text' => $explainer,
             'is_current_stage' => $isCurrentStage,
@@ -361,6 +387,7 @@ final class PurchasingDocumentTraceService extends AbstractDocumentTraceService
         ?User $actor = null,
         ?Tenant $tenant = null,
         array $activeApprovals = [],
+        bool $forFinanceApView = false,
     ): array {
         /** @var Collection<int, SupplierBill> $allBills */
         $allBills = $po->supplierBills;
@@ -441,6 +468,7 @@ final class PurchasingDocumentTraceService extends AbstractDocumentTraceService
             'status_label' => $statusLabel,
             'timestamp' => ($latestBill?->approved_at ?? $latestBill?->verified_at ?? $latestBill?->submitted_at ?? $latestBill?->created_at)?->toIso8601String(),
             'actor_name' => $latestBill?->approver?->full_name ?? $latestBill?->verifier?->full_name ?? $latestBill?->creator?->full_name,
+            'actor_avatar_data_url' => ($latestBill?->approver ?? $latestBill?->verifier ?? $latestBill?->creator)?->avatar_data_url,
             'metric_text' => $metricText,
             'explainer_text' => $explainer,
             'is_current_stage' => $isCurrentStage,
@@ -448,7 +476,7 @@ final class PurchasingDocumentTraceService extends AbstractDocumentTraceService
                 'id' => $b->id,
                 'number' => $b->bill_number,
                 'status' => $b->status,
-                'href' => '/purchasing/bills/'.$b->id,
+                'href' => ($forFinanceApView ? '/finance/ap/' : '/purchasing/bills/').$b->id,
                 'is_current' => $currentDocumentId === $b->id,
                 'meta' => $this->humanizeStatus($b->status),
             ])->values()->all(),
@@ -493,6 +521,8 @@ final class PurchasingDocumentTraceService extends AbstractDocumentTraceService
         ?SupplierBill $focusedBill = null,
         ?Tenant $tenant = null,
         array $activeApprovals = [],
+        bool $forFinanceApView = false,
+        bool $isCurrentStage = false,
     ): array {
         $payableTotal = (float) $payableBills->sum('total_amount');
         $paidTotal = (float) $payableBills->sum('paid_amount');
@@ -533,7 +563,7 @@ final class PurchasingDocumentTraceService extends AbstractDocumentTraceService
         };
 
         $canOpenAp = $this->canOfferAction($actor, ['purchasing.verify_3way', 'purchasing.pay_bill', 'finance.view', 'finance.pay_disbursement']);
-        $nextAction = ($payableBills->isNotEmpty() && $remainingBalance > 0.01 && $canOpenAp)
+        $nextAction = (! $forFinanceApView && $payableBills->isNotEmpty() && $remainingBalance > 0.01 && $canOpenAp)
             ? [
                 'label' => 'Open AP Settlement',
                 'href' => '/finance/ap',
@@ -548,9 +578,10 @@ final class PurchasingDocumentTraceService extends AbstractDocumentTraceService
             'status_label' => $statusLabel,
             'timestamp' => $latestPaidBill?->paid_at?->toIso8601String(),
             'actor_name' => $latestPaidBill?->payer?->full_name,
+            'actor_avatar_data_url' => $latestPaidBill?->payer?->avatar_data_url,
             'metric_text' => $metricText,
             'explainer_text' => $explainer,
-            'is_current_stage' => false,
+            'is_current_stage' => $isCurrentStage,
             'documents' => [],
             'next_action' => $nextAction,
         ];
@@ -581,15 +612,16 @@ final class PurchasingDocumentTraceService extends AbstractDocumentTraceService
     }
 
     /** @return array<string, mixed> */
-    private function buildStandaloneBillTrace(SupplierBill $bill, ?User $actor = null): array
+    private function buildStandaloneBillTrace(SupplierBill $bill, ?User $actor = null, bool $forFinanceApView = false): array
     {
-        $bill->loadMissing(['creator:id,full_name', 'verifier:id,full_name', 'approver:id,full_name', 'payer:id,full_name']);
+        $bill->loadMissing(['creator:id,full_name,avatar_data_url', 'verifier:id,full_name,avatar_data_url', 'approver:id,full_name,avatar_data_url', 'payer:id,full_name,avatar_data_url']);
 
         $billStatus = match (true) {
             in_array($bill->status, self::PAYABLE_BILL_STATUSES, true) => 'completed',
             in_array($bill->status, self::CANCELLED_BILL_STATUSES, true) => 'cancelled',
             default => 'active',
         };
+        $isPaymentCurrent = $forFinanceApView && in_array($bill->status, self::PAYABLE_BILL_STATUSES, true);
 
         $totalAmount = (float) $bill->total_amount;
         $paidAmount = (float) $bill->paid_amount;
@@ -603,19 +635,20 @@ final class PurchasingDocumentTraceService extends AbstractDocumentTraceService
             'status_label' => $this->humanizeStatus($bill->status),
             'timestamp' => ($bill->approved_at ?? $bill->verified_at ?? $bill->submitted_at ?? $bill->created_at)?->toIso8601String(),
             'actor_name' => $bill->approver?->full_name ?? $bill->verifier?->full_name ?? $bill->creator?->full_name,
+            'actor_avatar_data_url' => ($bill->approver ?? $bill->verifier ?? $bill->creator)?->avatar_data_url,
             'metric_text' => $this->formatIdr($totalAmount),
             'explainer_text' => match ($billStatus) {
                 'completed' => sprintf('%s is approved and ready for payment settlement.', $bill->bill_number),
                 'cancelled' => sprintf('%s was %s.', $bill->bill_number, strtolower($this->humanizeStatus($bill->status))),
                 default => sprintf('%s is currently %s.', $bill->bill_number, strtolower($this->humanizeStatus($bill->status))),
             },
-            'is_current_stage' => true,
+            'is_current_stage' => ! $isPaymentCurrent,
             'documents' => [
                 [
                     'id' => $bill->id,
                     'number' => $bill->bill_number,
                     'status' => $bill->status,
-                    'href' => '/purchasing/bills/'.$bill->id,
+                    'href' => ($forFinanceApView ? '/finance/ap/' : '/purchasing/bills/').$bill->id,
                     'is_current' => true,
                     'meta' => $this->formatShortDate($bill->created_at),
                 ],
@@ -643,6 +676,7 @@ final class PurchasingDocumentTraceService extends AbstractDocumentTraceService
             'status_label' => $paymentStatusLabel,
             'timestamp' => $bill->paid_at?->toIso8601String(),
             'actor_name' => $bill->payer?->full_name,
+            'actor_avatar_data_url' => $bill->payer?->avatar_data_url,
             'metric_text' => match ($paymentStatus) {
                 'completed' => sprintf('%s settled', $this->formatIdr($paidAmount)),
                 'partial' => sprintf('%s / %s paid', $this->formatIdr($paidAmount), $this->formatIdr($totalAmount)),
@@ -655,9 +689,9 @@ final class PurchasingDocumentTraceService extends AbstractDocumentTraceService
                     ? 'Bill is approved for Accounts Payable settlement.'
                     : 'Payment unlocks once the Supplier Bill is approved.',
             },
-            'is_current_stage' => false,
+            'is_current_stage' => $isPaymentCurrent,
             'documents' => [],
-            'next_action' => ($isPayable && $remaining > 0.01 && $this->canOfferAction($actor, ['purchasing.verify_3way', 'purchasing.pay_bill', 'finance.view', 'finance.pay_disbursement']))
+            'next_action' => (! $forFinanceApView && $isPayable && $remaining > 0.01 && $this->canOfferAction($actor, ['purchasing.verify_3way', 'purchasing.pay_bill', 'finance.view', 'finance.pay_disbursement']))
                 ? [
                     'label' => 'Open AP Settlement',
                     'href' => '/finance/ap',
@@ -713,10 +747,16 @@ final class PurchasingDocumentTraceService extends AbstractDocumentTraceService
         return [
             'flow_key' => 'purchasing_p2p',
             'flow_variant' => 'standalone',
-            'current_stage_key' => 'bill',
+            'current_stage_key' => $isPaymentCurrent ? 'payment' : 'bill',
             'current_document_id' => $bill->id,
             'progress_percent' => $this->computeProgressPercent($steps),
             'summary_text' => 'Direct supplier bill without a linked Purchase Order.',
+            'sla' => $this->resolveDocumentSla(
+                $bill->tenant_id,
+                ['SUPPLIER_BILL', 'SUPPLIER_BILL_VERIFY', 'AP_SETTLEMENT'],
+                $bill->id,
+                $tenant?->default_timezone,
+            ),
             'steps' => $steps,
         ];
     }

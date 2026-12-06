@@ -246,7 +246,7 @@ final class PurchasingStageResponsibilityResolver
             'document_type' => 'SUPPLIER_BILL',
             'document_id' => $payableBill->id,
             'document_number' => $payableBill->bill_number,
-            'action_url' => '/finance/ap',
+            'action_url' => '/finance/ap/'.$payableBill->id,
         ];
     }
 

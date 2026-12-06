@@ -1,5 +1,5 @@
-import type { ErpStatusBadgeTone } from "@/components/erp/shared/ui/ErpStatusBadge";
-import { cn } from "@/lib/utils";
+import { ErpStatusBadgeTone } from "@/components/erp/shared/ui/ErpStatusBadge";
+import { ErpProgressBar } from "@/components/erp/shared/ui/ErpProgressBar";
 import { formatEnumLabel } from "@/lib/workspace/formatters";
 
 export interface TenantStatusMeta {
@@ -50,21 +50,23 @@ export function getTenantStatusMeta(status: string): TenantStatusMeta {
 export function QuotaProgressBar({ used, max }: { used: number; max: number | null }) {
   if (max === null) {
     return (
-      <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-surface-2">
-        <div className="h-full w-1/3 rounded-full bg-accent/55" />
-      </div>
+      <ErpProgressBar
+        value={100 / 3}
+        height="sm"
+        trackTone="surface"
+        barClassName="bg-accent/55"
+        className="mt-2.5"
+      />
     );
   }
   const percent = max > 0 ? Math.min(100, Math.round((used / max) * 100)) : 0;
   return (
-    <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-surface-2">
-      <div
-        className={cn(
-          "h-full rounded-full transition-all",
-          percent >= 95 ? "bg-warning" : "bg-accent",
-        )}
-        style={{ width: `${percent}%` }}
-      />
-    </div>
+    <ErpProgressBar
+      value={percent}
+      height="sm"
+      trackTone="surface"
+      tone={percent >= 95 ? "warning" : "accent"}
+      className="mt-2.5"
+    />
   );
 }

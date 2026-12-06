@@ -1,11 +1,22 @@
 "use client";
 
-import { useState } from "react";
 import type { ManufacturingWorkOrderDetailRecord } from "@japra/api-contract";
+import { useState } from "react";
+import {
+  ErpButton,
+  ErpCheckboxField,
+  ErpFormField,
+  ErpFormSectionCard,
+  ErpInput,
+} from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { useErpAsyncAction } from "@/components/erp/shared/hooks/useErpMutation";
+import { ErpStatCard } from "@/components/erp/shared/ui/ErpStatCard";
+import { ErpTableEmptyRow, ErpTableShell } from "@/components/erp/shared/ui/ErpTableShell";
 import {
   consumeWorkOrderMaterials,
   receiveWorkOrderOutput,
 } from "@/lib/workspace/client/manufacturingClient";
+import { formatGroupedNumber, formatIdr } from "@/lib/workspace/formatters";
 
 interface Props {
   workOrder: ManufacturingWorkOrderDetailRecord;
@@ -14,14 +25,13 @@ interface Props {
   onClose: () => void;
 }
 
-const fmtIdr = (v: number) =>
-  new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(v);
-
 export function WorkOrderExecutionPanel({ workOrder, onUpdated, onError, onClose }: Props) {
-  const [goodQty, setGoodQty] = useState(String(Math.max(0, workOrder.planned_qty - workOrder.completed_qty)));
+  const [goodQty, setGoodQty] = useState(
+    String(Math.max(0, workOrder.planned_qty - workOrder.completed_qty)),
+  );
   const [scrapQty, setScrapQty] = useState("0");
   const [completeNow, setCompleteNow] = useState(true);
-  const [busy, setBusy] = useState(false);
+  const { submitting: busy, runAction } = useErpAsyncAction(onError);
 
   const canOperate = workOrder.status === "RELEASED" || workOrder.status === "IN_PROGRESS";
 
@@ -35,163 +45,167 @@ export function WorkOrderExecutionPanel({ workOrder, onUpdated, onError, onClose
       return;
     }
 
-    setBusy(true);
-    try {
-      const res = await consumeWorkOrderMaterials(workOrder.id, lines);
-      onUpdated(res.work_order, `Raw materials consumed & WIP journal posted (${res.journal_entry_id ?? "OK"}).`);
-    } catch (err) {
-      onError(err instanceof Error ? err.message : "Failed to consume raw materials.");
-    } finally {
-      setBusy(false);
-    }
+    await runAction(() => consumeWorkOrderMaterials(workOrder.id, lines), {
+      errorFallback: "Failed to consume raw materials.",
+      onSuccess: (res) => {
+        onUpdated(
+          res.work_order,
+          `Raw materials consumed & WIP journal posted (${res.journal_entry_id ?? "OK"}).`,
+        );
+      },
+    });
   };
 
   const handleReceiveOutput = async (e: React.FormEvent) => {
     e.preventDefault();
-    setBusy(true);
-    try {
-      const res = await receiveWorkOrderOutput(workOrder.id, {
-        good_qty: Number(goodQty) || 0,
-        scrap_qty: Number(scrapQty) || 0,
-        complete_work_order: completeNow,
-      });
-      onUpdated(
-        res.work_order,
-        `Finished goods received at ${fmtIdr(res.unit_cost)}/unit & costing journal posted.`,
-      );
-    } catch (err) {
-      onError(err instanceof Error ? err.message : "Failed to receive finished goods.");
-    } finally {
-      setBusy(false);
-    }
+    await runAction(
+      () =>
+        receiveWorkOrderOutput(workOrder.id, {
+          good_qty: Number(goodQty) || 0,
+          scrap_qty: Number(scrapQty) || 0,
+          complete_work_order: completeNow,
+        }),
+      {
+        errorFallback: "Failed to receive finished goods.",
+        onSuccess: (res) => {
+          onUpdated(
+            res.work_order,
+            `Finished goods received at ${formatIdr(res.unit_cost)}/unit & costing journal posted.`,
+          );
+        },
+      },
+    );
   };
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-        <div>
-          <h3 className="text-base font-semibold text-slate-900">
-            {workOrder.wo_number} — {workOrder.finished_product_name}
-          </h3>
-          <p className="text-xs text-slate-500">
-            BOM {workOrder.bom_code} · Planned {workOrder.planned_qty} · Completed {workOrder.completed_qty} · Scrap {workOrder.scrap_qty}
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className="rounded-lg border border-slate-200 px-3 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50"
-        >
+    <ErpFormSectionCard
+      title={`${workOrder.wo_number} — ${workOrder.finished_product_name}`}
+      titleAs="h3"
+      titleClassName="text-base"
+      description={`BOM ${workOrder.bom_code} · Planned ${formatGroupedNumber(workOrder.planned_qty)} · Completed ${formatGroupedNumber(workOrder.completed_qty)} · Scrap ${formatGroupedNumber(workOrder.scrap_qty)}`}
+      actions={
+        <ErpButton variant="secondary" size="xs" onClick={onClose}>
           Close
-        </button>
-      </div>
-
+        </ErpButton>
+      }
+      className="space-y-5"
+    >
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="rounded-lg bg-slate-50 p-3">
-          <p className="text-[11px] uppercase text-slate-500">Material WIP</p>
-          <p className="text-sm font-semibold text-slate-900">{fmtIdr(workOrder.total_material_cost)}</p>
-        </div>
-        <div className="rounded-lg bg-slate-50 p-3">
-          <p className="text-[11px] uppercase text-slate-500">Overhead + Labor</p>
-          <p className="text-sm font-semibold text-slate-900">
-            {fmtIdr(workOrder.total_overhead_cost + workOrder.total_labor_cost)}
-          </p>
-        </div>
-        <div className="rounded-lg bg-emerald-50 p-3">
-          <p className="text-[11px] uppercase text-emerald-700">FG Cost Capitalized</p>
-          <p className="text-sm font-semibold text-emerald-900">{fmtIdr(workOrder.total_fg_cost)}</p>
-        </div>
-        <div className="rounded-lg bg-rose-50 p-3">
-          <p className="text-[11px] uppercase text-rose-700">Scrap Expense</p>
-          <p className="text-sm font-semibold text-rose-900">{fmtIdr(workOrder.total_scrap_cost)}</p>
-        </div>
+        <ErpStatCard
+          label="Material WIP"
+          value={formatIdr(workOrder.total_material_cost)}
+          valueClassName="text-sm"
+        />
+        <ErpStatCard
+          label="Overhead + Labor"
+          value={formatIdr(workOrder.total_overhead_cost + workOrder.total_labor_cost)}
+          valueClassName="text-sm"
+        />
+        <ErpStatCard
+          label="FG Cost Capitalized"
+          value={formatIdr(workOrder.total_fg_cost)}
+          valueClassName="text-sm text-positive"
+        />
+        <ErpStatCard
+          label="Scrap Expense"
+          value={formatIdr(workOrder.total_scrap_cost)}
+          valueClassName={
+            workOrder.total_scrap_cost > 0 ? "text-sm text-danger-ink" : "text-sm"
+          }
+        />
       </div>
 
       <div className="space-y-2">
-        <div className="flex items-center justify-between">
-          <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-600">Required Raw Materials</h4>
-          {canOperate && (
-            <button
-              type="button"
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h4 className="text-xs font-semibold uppercase tracking-wide text-muted">
+            Required Raw Materials
+          </h4>
+          {canOperate ? (
+            <ErpButton
+              variant="primary"
+              size="sm"
               disabled={busy}
-              onClick={handleConsumeRemaining}
-              className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+              onClick={() => void handleConsumeRemaining()}
             >
               Issue Remaining Materials to WIP
-            </button>
-          )}
+            </ErpButton>
+          ) : null}
         </div>
-        <div className="overflow-x-auto rounded-lg border border-slate-200">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50 text-slate-500">
-              <tr>
-                <th className="px-3 py-2">Component</th>
-                <th className="px-3 py-2 text-right">Expected</th>
-                <th className="px-3 py-2 text-right">Consumed</th>
-                <th className="px-3 py-2 text-right">Remaining</th>
+        <ErpTableShell
+          head={
+            <tr>
+              <th className="px-3 py-2 text-left">Component</th>
+              <th className="px-3 py-2 text-right">Expected</th>
+              <th className="px-3 py-2 text-right">Consumed</th>
+              <th className="px-3 py-2 text-right">Remaining</th>
+            </tr>
+          }
+        >
+          {workOrder.required_materials.length === 0 ? (
+            <ErpTableEmptyRow colSpan={4} message="No required raw materials listed." />
+          ) : (
+            workOrder.required_materials.map((m) => (
+              <tr key={m.component_product_id} className="hover:bg-surface-2/60">
+                <td className="px-3 py-2 font-medium text-ink">
+                  <span className="font-mono text-muted">{m.component_sku}</span> —{" "}
+                  {m.component_name}
+                </td>
+                <td className="px-3 py-2 text-right font-mono tabular-nums text-ink">
+                  {formatGroupedNumber(m.expected_qty)}
+                </td>
+                <td className="px-3 py-2 text-right font-mono tabular-nums text-ink">
+                  {formatGroupedNumber(m.consumed_qty)}
+                </td>
+                <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums text-ink">
+                  {formatGroupedNumber(m.remaining_qty)}
+                </td>
               </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {workOrder.required_materials.map((m) => (
-                <tr key={m.component_product_id}>
-                  <td className="px-3 py-2 font-medium text-slate-800">
-                    {m.component_sku} — {m.component_name}
-                  </td>
-                  <td className="px-3 py-2 text-right">{m.expected_qty}</td>
-                  <td className="px-3 py-2 text-right">{m.consumed_qty}</td>
-                  <td className="px-3 py-2 text-right font-semibold">{m.remaining_qty}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+            ))
+          )}
+        </ErpTableShell>
       </div>
 
-      {canOperate && (
-        <form onSubmit={handleReceiveOutput} className="rounded-lg border border-slate-200 bg-slate-50 p-4 space-y-3">
-          <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-700">Receive Finished Goods & Costing</h4>
+      {canOperate ? (
+        <form
+          onSubmit={handleReceiveOutput}
+          className="space-y-3 rounded-xl border border-line bg-surface-2/50 p-4"
+        >
+          <h4 className="text-xs font-semibold uppercase tracking-wide text-ink">
+            Receive Finished Goods &amp; Costing
+          </h4>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <label className="text-xs text-slate-600">
-              Good Qty
-              <input
+            <ErpFormField label="Good Qty" required>
+              <ErpInput
                 type="number"
                 step="0.01"
                 min="0"
                 value={goodQty}
                 onChange={(e) => setGoodQty(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
                 required
               />
-            </label>
-            <label className="text-xs text-slate-600">
-              Scrap Qty
-              <input
+            </ErpFormField>
+            <ErpFormField label="Scrap Qty">
+              <ErpInput
                 type="number"
                 step="0.01"
                 min="0"
                 value={scrapQty}
                 onChange={(e) => setScrapQty(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
               />
-            </label>
-            <label className="flex items-center gap-2 pt-5 text-xs text-slate-700">
-              <input
-                type="checkbox"
+            </ErpFormField>
+            <div className="flex items-end pb-1">
+              <ErpCheckboxField
+                label="Mark Work Order Completed"
                 checked={completeNow}
                 onChange={(e) => setCompleteNow(e.target.checked)}
               />
-              Mark Work Order Completed
-            </label>
+            </div>
           </div>
-          <button
-            type="submit"
-            disabled={busy}
-            className="rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
-          >
-            Post FG Receipt & Costing Journal
-          </button>
+          <ErpButton type="submit" variant="positive" size="sm" disabled={busy}>
+            Post FG Receipt &amp; Costing Journal
+          </ErpButton>
         </form>
-      )}
-    </section>
+      ) : null}
+    </ErpFormSectionCard>
   );
 }

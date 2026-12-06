@@ -1,15 +1,16 @@
 "use client";
 
 import type { PurchaseOrderDetailDto } from "@japra/api-contract";
-import { FileText, Package, PenLine } from "lucide-react";
+import { Package } from "lucide-react";
 import {
   ErpDocumentAuditCard,
   type ErpDocumentAuditEntry,
 } from "@/components/erp/shared/documents/ErpDocumentAuditCard";
 import type { ErpDocumentMetaItem } from "@/components/erp/shared/documents/ErpDocumentDetailShell";
-import { ErpDocumentTotalsBreakdown } from "@/components/erp/shared/documents/ErpDocumentSummary";
+import { ErpDocumentFinancialSummaryCard } from "@/components/erp/shared/documents/ErpDocumentFinancialSummaryCard";
+import { ErpDocumentSignaturesCard } from "@/components/erp/shared/documents/ErpDocumentSignaturesCard";
+import { ErpDocumentNotesCallout } from "@/components/erp/shared/documents/ErpDocumentSummary";
 import { ErpFormSectionCard } from "@/components/erp/shared/forms/ErpFormPrimitives";
-import { ErpCallout } from "@/components/erp/shared/ui/ErpCallout";
 import { ErpTableShell } from "@/components/erp/shared/ui/ErpTableShell";
 import { formatDateTimeId, formatIdr } from "@/lib/workspace/formatters";
 
@@ -83,55 +84,27 @@ export function PurchaseOrderDetailSidebar({
 }) {
   return (
     <>
-      <ErpFormSectionCard icon={FileText} title="Financial Summary">
-        <div className="mt-4 font-mono text-xs">
-          <ErpDocumentTotalsBreakdown
-            subtotal={subtotal}
-            tax={taxAmount}
-            total={order.total_amount}
-          />
-        </div>
-      </ErpFormSectionCard>
+      <ErpDocumentFinancialSummaryCard
+        subtotal={subtotal}
+        tax={taxAmount}
+        total={order.total_amount}
+      />
 
       <ErpDocumentAuditCard
         entries={buildPurchaseOrderAuditEntries(order)}
         timeline={order.audit_timeline}
       />
 
-      {order.creator_signature || order.approver_signature ? (
-        <ErpFormSectionCard icon={PenLine} title="Signatures & Dispatch">
-          <dl className="mt-3 space-y-2.5 text-xs">
-            <div className="flex items-center justify-between gap-2">
-              <dt className="text-muted">Creator Signature</dt>
-              <dd className="font-medium text-ink">
-                {order.creator_signature ? "Signed" : "Not signed"}
-              </dd>
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              <dt className="text-muted">Approver Signature</dt>
-              <dd className="font-medium text-ink">
-                {order.approver_signature ? "Signed" : "Pending"}
-              </dd>
-            </div>
-            {order.last_emailed_at ? (
-              <div className="flex items-center justify-between gap-2">
-                <dt className="text-muted">Last Emailed</dt>
-                <dd className="font-mono text-[11px] text-ink">
-                  {formatDateTimeId(order.last_emailed_at)}
-                </dd>
-              </div>
-            ) : null}
-            {order.last_whatsapp_sent_at ? (
-              <div className="flex items-center justify-between gap-2">
-                <dt className="text-muted">Last WhatsApp</dt>
-                <dd className="font-mono text-[11px] text-ink">
-                  {formatDateTimeId(order.last_whatsapp_sent_at)}
-                </dd>
-              </div>
-            ) : null}
-          </dl>
-        </ErpFormSectionCard>
-      ) : null}
+      <ErpDocumentSignaturesCard
+        title="Signatures & Dispatch"
+        creatorSignature={order.creator_signature}
+        creatorSignedAt={order.creator_signed_at}
+        showApprover
+        approverSignature={order.approver_signature}
+        approvedAt={order.approved_at}
+        lastEmailedAt={order.last_emailed_at}
+        lastWhatsappSentAt={order.last_whatsapp_sent_at}
+      />
     </>
   );
 }
@@ -192,14 +165,7 @@ export function PurchaseOrderDetailLinesCard({ order }: { order: PurchaseOrderDe
         </div>
       </ErpFormSectionCard>
 
-      {order.notes ? (
-        <ErpCallout tone="neutral" size="sm">
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Notes</p>
-            <p className="mt-1 whitespace-pre-wrap text-xs text-ink">{order.notes}</p>
-          </div>
-        </ErpCallout>
-      ) : null}
+      <ErpDocumentNotesCallout notes={order.notes} />
     </>
   );
 }

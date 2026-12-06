@@ -1,6 +1,5 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
 import type {
   ExpiryAlertRecord,
   InventoryBatchRecord,
@@ -8,7 +7,13 @@ import type {
   WarehouseBinRecord,
   WarehouseOverviewDto,
 } from "@japra/api-contract";
-import { useWorkspaceContext } from "@/components/erp/WorkspaceContextProvider";
+import { useCallback, useMemo, useState } from "react";
+import { useErpAsyncLoad } from "@/components/erp/shared/hooks/useErpAsyncLoad";
+import { useErpWorkspaceBootstrap } from "@/components/erp/shared/hooks/useErpWorkspaceBootstrap";
+import { useErpWorkspaceRefresh } from "@/components/erp/shared/hooks/useErpWorkspaceRefresh";
+import { ErpListWorkspaceShell } from "@/components/erp/shared/ui/ErpListWorkspaceShell";
+import { ErpRefreshButton } from "@/components/erp/shared/ui/ErpRefreshButton";
+import { ErpStatCard } from "@/components/erp/shared/ui/ErpStatCard";
 import { fetchInventoryProducts } from "@/lib/workspace/client/inventoryCatalogClient";
 import {
   fetchExpiryAlerts,
@@ -16,6 +21,7 @@ import {
   fetchWarehouseBins,
   fetchWarehouseOverview,
 } from "@/lib/workspace/client/warehouseAdvancedClient";
+import { formatGroupedNumber } from "@/lib/workspace/formatters";
 import { BatchesTab } from "./BatchesTab";
 import { BinsTab } from "./BinsTab";
 import { ExpiryAlertsTab } from "./ExpiryAlertsTab";
@@ -23,16 +29,15 @@ import { ExpiryAlertsTab } from "./ExpiryAlertsTab";
 type WarehouseTab = "batches" | "bins" | "expiry";
 
 export function WarehouseAdvancedWorkspace() {
-  const { context, selectedScope } = useWorkspaceContext();
+  const { context, branchParam, feedback } = useErpWorkspaceBootstrap();
+  const { setErrorMessage } = feedback;
+
   const [tab, setTab] = useState<WarehouseTab>("batches");
   const [overview, setOverview] = useState<WarehouseOverviewDto | null>(null);
   const [bins, setBins] = useState<WarehouseBinRecord[]>([]);
   const [batches, setBatches] = useState<InventoryBatchRecord[]>([]);
   const [alerts, setAlerts] = useState<ExpiryAlertRecord[]>([]);
   const [products, setProducts] = useState<ProductDto[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
 
   const branches = useMemo(
     () =>
@@ -41,133 +46,126 @@ export function WarehouseAdvancedWorkspace() {
       ) ?? [],
     [context],
   );
-  const activeBranchId = selectedScope && selectedScope !== "ALL" ? selectedScope : undefined;
-  const defaultBranchId = activeBranchId ?? branches[0]?.id ?? "";
+  const defaultBranchId = branchParam ?? branches[0]?.id ?? "";
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const [ovRes, binRes, batchRes, alertRes, prodRes] = await Promise.all([
-        fetchWarehouseOverview(activeBranchId),
-        fetchWarehouseBins(activeBranchId),
-        fetchInventoryBatches({ branch_id: activeBranchId }),
-        fetchExpiryAlerts(activeBranchId, 90),
-        fetchInventoryProducts({ branch_id: activeBranchId }),
-      ]);
-      setOverview(ovRes.overview);
-      setBins(binRes.bins);
-      setBatches(batchRes.batches);
-      setAlerts(alertRes.alerts);
-      setProducts(prodRes.ok ? prodRes.data.data : []);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load Warehouse Advanced workspace.");
-    } finally {
-      setLoading(false);
-    }
-  }, [activeBranchId]);
+  const loadAll = useCallback(
+    async (isCurrent: () => boolean) => {
+      setErrorMessage(null);
+      try {
+        const [ovRes, binRes, batchRes, alertRes, prodRes] = await Promise.all([
+          fetchWarehouseOverview(branchParam),
+          fetchWarehouseBins(branchParam),
+          fetchInventoryBatches({ branch_id: branchParam }),
+          fetchExpiryAlerts(branchParam, 90),
+          fetchInventoryProducts({ branch_id: branchParam }),
+        ]);
+        if (!isCurrent()) return;
+        setOverview(ovRes.overview);
+        setBins(binRes.bins);
+        setBatches(batchRes.batches);
+        setAlerts(alertRes.alerts);
+        setProducts(prodRes.ok ? prodRes.data.data : []);
+      } catch (err) {
+        if (!isCurrent()) return;
+        setErrorMessage(
+          err instanceof Error ? err.message : "Failed to load Warehouse Advanced workspace.",
+        );
+      }
+    },
+    [branchParam, setErrorMessage],
+  );
 
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      void load();
-    }, 0);
-    return () => clearTimeout(timer);
-  }, [load]);
+  const { loading, reload } = useErpAsyncLoad(loadAll);
+  const { handleRefresh, handleError, handleManualRefresh } = useErpWorkspaceRefresh(
+    feedback,
+    reload,
+  );
 
-  const handleRefresh = async (msg: string) => {
-    setNotice(msg);
-    setError(null);
-    await load();
-  };
+  const tabItems = [
+    { key: "batches" as const, label: "Batches & Lots", count: batches.length || undefined },
+    { key: "bins" as const, label: "Bins & Racks", count: bins.length || undefined },
+    { key: "expiry" as const, label: "Expiry & FEFO/FIFO", count: alerts.length || undefined },
+  ];
 
   return (
-    <div className="space-y-6 p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold text-slate-900">Warehouse Advanced</h1>
-          <p className="text-sm text-slate-500">
-            Lot &amp; batch tracking, bin/rack location control, expiry alerts, and FEFO/FIFO stock allocation.
-          </p>
-        </div>
-        <div className="inline-flex rounded-lg border border-slate-200 bg-white p-1">
-          {(
-            [
-              ["batches", "Batches & Lots"],
-              ["bins", "Bins & Racks"],
-              ["expiry", "Expiry & FEFO/FIFO"],
-            ] as const
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => setTab(key)}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold ${tab === key ? "bg-slate-900 text-white" : "text-slate-600"}`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {overview && (
-        <div className="grid grid-cols-2 gap-4 md:grid-cols-6">
-          {[
-            ["Active Bins", overview.active_bins.toLocaleString("id-ID")],
-            ["Active Batches", overview.active_batches.toLocaleString("id-ID")],
-            ["Units Tracked", Number(overview.total_units_tracked).toLocaleString("id-ID")],
-            ["Expiring ≤ 30d", overview.expiring_soon_30d.toLocaleString("id-ID")],
-            ["Expired", overview.expired_batches.toLocaleString("id-ID")],
-            ["Quarantined", overview.quarantined_batches.toLocaleString("id-ID")],
-          ].map(([label, value]) => (
-            <div key={label} className="rounded-xl border border-slate-200 bg-white p-4">
-              <div className="text-xs font-medium text-slate-500">{label}</div>
-              <div className="mt-1 text-xl font-semibold text-slate-900 tabular-nums">{value}</div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {error && <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
-      {notice && <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{notice}</div>}
-
-      {loading ? (
-        <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-          Loading Warehouse Advanced workspace...
-        </div>
+    <ErpListWorkspaceShell<WarehouseTab>
+      title="Warehouse Advanced"
+      description="Lot & batch tracking, bin/rack location control, expiry alerts, and FEFO/FIFO stock allocation."
+      headerActions={
+        <ErpRefreshButton refreshing={loading} onClick={() => void handleManualRefresh()} />
+      }
+      tabs={{
+        ariaLabel: "Warehouse advanced sections",
+        activeKey: tab,
+        onChange: setTab,
+        items: tabItems,
+      }}
+      feedback={feedback}
+      beforeContent={
+        overview ? (
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-6">
+            <ErpStatCard
+              label="Active Bins"
+              value={formatGroupedNumber(overview.active_bins)}
+            />
+            <ErpStatCard
+              label="Active Batches"
+              value={formatGroupedNumber(overview.active_batches)}
+            />
+            <ErpStatCard
+              label="Units Tracked"
+              value={formatGroupedNumber(Number(overview.total_units_tracked))}
+            />
+            <ErpStatCard
+              label="Expiring ≤ 30d"
+              value={formatGroupedNumber(overview.expiring_soon_30d)}
+              valueClassName={overview.expiring_soon_30d > 0 ? "text-warning-ink" : undefined}
+            />
+            <ErpStatCard
+              label="Expired"
+              value={formatGroupedNumber(overview.expired_batches)}
+              valueClassName={overview.expired_batches > 0 ? "text-danger-ink" : undefined}
+            />
+            <ErpStatCard
+              label="Quarantined"
+              value={formatGroupedNumber(overview.quarantined_batches)}
+              valueClassName={overview.quarantined_batches > 0 ? "text-warning-ink" : undefined}
+            />
+          </div>
+        ) : null
+      }
+      loading={loading}
+      loadingMessage="Loading Warehouse Advanced workspace..."
+      className="space-y-6"
+    >
+      {tab === "batches" ? (
+        <BatchesTab
+          batches={batches}
+          bins={bins}
+          products={products}
+          branches={branches}
+          defaultBranchId={defaultBranchId}
+          onRefresh={handleRefresh}
+          onError={handleError}
+        />
+      ) : tab === "bins" ? (
+        <BinsTab
+          bins={bins}
+          branches={branches}
+          defaultBranchId={defaultBranchId}
+          onRefresh={handleRefresh}
+          onError={handleError}
+        />
       ) : (
-        <>
-          {tab === "batches" && (
-            <BatchesTab
-              batches={batches}
-              bins={bins}
-              products={products}
-              branches={branches}
-              defaultBranchId={defaultBranchId}
-              onRefresh={handleRefresh}
-              onError={setError}
-            />
-          )}
-          {tab === "bins" && (
-            <BinsTab
-              bins={bins}
-              branches={branches}
-              defaultBranchId={defaultBranchId}
-              onRefresh={handleRefresh}
-              onError={setError}
-            />
-          )}
-          {tab === "expiry" && (
-            <ExpiryAlertsTab
-              alerts={alerts}
-              products={products}
-              branches={branches}
-              defaultBranchId={defaultBranchId}
-              onRefresh={handleRefresh}
-              onError={setError}
-            />
-          )}
-        </>
+        <ExpiryAlertsTab
+          alerts={alerts}
+          products={products}
+          branches={branches}
+          defaultBranchId={defaultBranchId}
+          onRefresh={handleRefresh}
+          onError={handleError}
+        />
       )}
-    </div>
+    </ErpListWorkspaceShell>
   );
 }

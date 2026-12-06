@@ -10,6 +10,7 @@ import { MembersTable } from "@/components/erp/members/directory/MembersTable";
 import { MoveMemberPanel } from "@/components/erp/members/directory/MoveMemberPanel";
 import { useMembersWorkspace } from "@/components/erp/members/useMembersWorkspace";
 import { ErpFeedbackAlerts } from "@/components/erp/shared/ui/ErpFeedbackAlerts";
+import { ErpPageSheet } from "@/components/erp/shared/ui/ErpPageSheet";
 import { ErpButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { ErpPageHeader } from "@/components/erp/shared/navigation/ErpPageHeader";
 import { ErpRouteGuard } from "@/components/erp/shared/navigation/ErpRouteGuard";
@@ -53,7 +54,7 @@ function MembersAndDeputiesContent() {
         ]}
       />
 
-      <div className="space-y-5 pt-5 lg:pt-6">
+      <ErpPageSheet sheetClassName="space-y-5">
         <ErpFeedbackAlerts
           blockPayload={feedback.blockPayload}
           onDismissBlock={() => feedback.setBlockPayload(null)}
@@ -126,7 +127,7 @@ function MembersAndDeputiesContent() {
             }}
           />
         )}
-      </div>
+      </ErpPageSheet>
 
       {ws.rolesModal.target ? (
         <EditMemberRolesModal

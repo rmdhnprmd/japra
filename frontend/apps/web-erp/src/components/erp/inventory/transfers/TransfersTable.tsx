@@ -8,11 +8,9 @@ import {
   ErpDocumentCardLineRow,
 } from "@/components/erp/shared/documents/ErpDocumentCard";
 import { ErpButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
-import {
-  ErpStatusBadge,
-  type ErpStatusBadgeTone,
-} from "@/components/erp/shared/ui/ErpStatusBadge";
+import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
 import { ErpStatusBox } from "@/components/erp/shared/ui/ErpStatusBox";
+import { resolveErpStatusTone } from "@/components/erp/shared/utils/erpStatusTone";
 import { formatDateTimeId, formatEnumLabel, formatIdr } from "@/lib/workspace/formatters";
 
 interface TransfersTableProps {
@@ -34,20 +32,11 @@ interface TransfersTableProps {
   ) => Promise<boolean>;
 }
 
-function transferStatusTone(status: string): ErpStatusBadgeTone {
-  switch (status) {
-    case "IN_TRANSIT":
-      return "sky";
-    case "RECEIVED":
-    case "RESOLVED":
-      return "mint";
-    case "SHORTAGE_ESCALATED":
-    case "OVER_RECEIVED":
-      return "danger";
-    default:
-      return "neutral";
-  }
-}
+const TRANSFER_TONE_OVERRIDES = {
+  DRAFT: "neutral",
+  SHORTAGE_ESCALATED: "danger",
+  OVER_RECEIVED: "danger",
+} as const;
 
 export function TransfersTable({
   transfers,
@@ -91,7 +80,11 @@ export function TransfersTable({
             meta={`Created ${formatDateTimeId(t.created_at)}`}
             headerRight={
               <div className="flex items-center gap-2">
-                <ErpStatusBadge tone={transferStatusTone(t.status)} mono={false} className="text-[10.5px]">
+                <ErpStatusBadge
+                  tone={resolveErpStatusTone(t.status, TRANSFER_TONE_OVERRIDES)}
+                  mono={false}
+                  className="text-[10.5px]"
+                >
                   {formatEnumLabel(t.status)}
                 </ErpStatusBadge>
                 {canDispatchRow ? (

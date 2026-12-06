@@ -1,7 +1,7 @@
 "use client";
 
 import type { PurchaseOrderDto } from "@japra/api-contract";
-import { ErpPrintPreviewModal } from "@/components/erp/shared/print/ErpPrintPreviewModal";
+import { ErpDocumentPrintModal } from "@/components/erp/shared/print/ErpDocumentPrintModal";
 import { formatEnumLabel } from "@/lib/workspace/formatters";
 import {
   downloadPurchaseOrderPdf,
@@ -23,22 +23,24 @@ export function PurchaseOrderPrintModal({
   onClose,
   onExited,
 }: PurchaseOrderPrintModalProps) {
-  const filename = order ? `${order.po_number}.pdf` : "purchase-order.pdf";
-  const documentKey = order
-    ? `po:${order.id}:${order.status}:${order.total_amount}:${order.notes ?? ""}:${order.approved_at ?? ""}`
-    : "";
-
   return (
-    <ErpPrintPreviewModal
+    <ErpDocumentPrintModal
       open={open}
-      hasDocument={Boolean(order)}
-      documentKey={documentKey}
-      filename={filename}
-      ariaLabel={order ? `Print Preview · ${order.po_number}` : "Print Preview Purchase Order"}
-      documentNumber={order?.po_number ?? ""}
-      title="Print Preview Purchase Order"
-      subtitle="Exact A4 PDF preview — print directly or download the identical file."
-      printButtonLabel="Print / Save as PDF"
+      document={order}
+      documentLabel="Purchase Order"
+      defaultFilename="purchase-order.pdf"
+      getDocumentNumber={(doc) => doc.po_number}
+      getDocumentKey={(doc) =>
+        [
+          "po",
+          doc.id,
+          doc.status,
+          doc.total_amount,
+          doc.notes ?? "",
+          doc.approved_at ?? "",
+          doc.creator_signed_at ?? "",
+        ].join(":")
+      }
       warningBanner={
         order && !isPurchaseOrderApproved(order.status) ? (
           <p>
@@ -48,17 +50,8 @@ export function PurchaseOrderPrintModal({
           </p>
         ) : undefined
       }
-      fetchPdfBlob={(signal) =>
-        order
-          ? fetchPurchaseOrderPdfBlob(order.id, signal)
-          : Promise.resolve({ ok: false, error: "Purchase Order is unavailable." })
-      }
-      onDownloadPdf={() =>
-        order
-          ? downloadPurchaseOrderPdf(order.id, filename)
-          : Promise.resolve({ ok: false })
-      }
-      downloadFallbackError="Failed to download the Purchase Order PDF."
+      fetchPdfBlobById={fetchPurchaseOrderPdfBlob}
+      downloadPdfById={downloadPurchaseOrderPdf}
       onClose={onClose}
       onExited={onExited}
     />

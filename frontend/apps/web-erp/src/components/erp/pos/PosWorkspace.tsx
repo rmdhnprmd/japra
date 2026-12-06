@@ -1,6 +1,7 @@
 "use client";
 
 import { ErpFeedbackAlerts } from "@/components/erp/shared/ui/ErpFeedbackAlerts";
+import { ErpPageSheet } from "@/components/erp/shared/ui/ErpPageSheet";
 import { ErpPageHeader } from "@/components/erp/shared/navigation/ErpPageHeader";
 import { ErpStatusBox } from "@/components/erp/shared/ui/ErpStatusBox";
 import { ErpTabBar } from "@/components/erp/shared/navigation/ErpTabBar";
@@ -56,7 +57,7 @@ export function PosWorkspace() {
         ]}
       />
 
-      <div className="space-y-5 pt-5 lg:pt-6">
+      <ErpPageSheet sheetClassName="space-y-5">
         <ErpFeedbackAlerts
           blockPayload={ws.feedback.blockPayload}
           onDismissBlock={() => ws.feedback.setBlockPayload(null)}
@@ -69,7 +70,7 @@ export function PosWorkspace() {
         ) : (
           <PosWorkspacePanels ws={ws} />
         )}
-      </div>
+      </ErpPageSheet>
     </div>
   );
 }

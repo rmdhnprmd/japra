@@ -1,18 +1,12 @@
 "use client";
 
 import type { SupplierBillDetailDto } from "@japra/api-contract";
-import { Receipt } from "lucide-react";
 import Link from "next/link";
-import {
-  ErpDocumentAuditCard,
-  type ErpDocumentAuditEntry,
-} from "@/components/erp/shared/documents/ErpDocumentAuditCard";
+import { buildSupplierBillAuditEntries } from "@/components/erp/shared/documents/billAuditHelpers";
+import { ErpBillLineItemsCard } from "@/components/erp/shared/documents/ErpBillLineItemsCard";
+import { ErpDocumentAuditCard } from "@/components/erp/shared/documents/ErpDocumentAuditCard";
 import type { ErpDocumentMetaItem } from "@/components/erp/shared/documents/ErpDocumentDetailShell";
 import { ErpDocumentFinancialSummaryCard } from "@/components/erp/shared/documents/ErpDocumentFinancialSummaryCard";
-import { ErpFormSectionCard } from "@/components/erp/shared/forms/ErpFormPrimitives";
-import { ErpCallout } from "@/components/erp/shared/ui/ErpCallout";
-import { ErpTableShell } from "@/components/erp/shared/ui/ErpTableShell";
-import { formatIdr } from "@/lib/workspace/formatters";
 
 export function buildSupplierBillMetaItems(bill: SupplierBillDetailDto): ErpDocumentMetaItem[] {
   return [
@@ -61,40 +55,7 @@ export function SupplierBillDetailSidebar({
   taxAmount: number;
   outstanding: number;
 }) {
-  const auditEntries: ErpDocumentAuditEntry[] = [
-    {
-      label: "Created",
-      actor: bill.created_by_name ?? "Staff",
-      timestamp: bill.created_at,
-    },
-    ...(bill.verified_by_name || bill.verified_at
-      ? [
-          {
-            label: "Verified (3-Way)",
-            actor: bill.verified_by_name ?? "Verified",
-            timestamp: bill.verified_at,
-          },
-        ]
-      : []),
-    ...(bill.approved_by_name || bill.approved_at
-      ? [
-          {
-            label: "Approved",
-            actor: bill.approved_by_name ?? "Approved",
-            timestamp: bill.approved_at,
-          },
-        ]
-      : []),
-    ...(bill.paid_at || bill.last_payment_reference
-      ? [
-          {
-            label: "Last Payment",
-            actor: bill.last_payment_reference ?? bill.paid_by_name ?? "Settled",
-            timestamp: bill.paid_at,
-          },
-        ]
-      : []),
-  ];
+  const auditEntries = buildSupplierBillAuditEntries(bill);
 
   return (
     <>
@@ -114,55 +75,5 @@ export function SupplierBillDetailSidebar({
 }
 
 export function SupplierBillDetailLinesCard({ bill }: { bill: SupplierBillDetailDto }) {
-  return (
-    <>
-      <ErpFormSectionCard
-        icon={Receipt}
-        title={`Bill Line Items (${bill.lines.length})`}
-        description="Billed items, unit prices, tax rates, and line totals."
-        headerBorder={false}
-      >
-        <div className="mt-3">
-          <ErpTableShell
-            head={
-              <tr>
-                <th className="px-4 py-2.5">Description</th>
-                <th className="px-4 py-2.5 text-right">Qty</th>
-                <th className="px-4 py-2.5 text-right">Unit Price</th>
-                <th className="px-4 py-2.5 text-right">Tax Rate</th>
-                <th className="px-4 py-2.5 text-right">Line Total</th>
-              </tr>
-            }
-          >
-            {bill.lines.map((line) => (
-              <tr key={line.id} className="hover:bg-surface-2/30">
-                <td className="px-4 py-3 font-medium text-ink">{line.description}</td>
-                <td className="whitespace-nowrap px-4 py-3 text-right font-mono text-ink">
-                  {line.qty}
-                </td>
-                <td className="whitespace-nowrap px-4 py-3 text-right font-mono text-muted">
-                  {formatIdr(line.unit_price)}
-                </td>
-                <td className="whitespace-nowrap px-4 py-3 text-right font-mono text-muted">
-                  {Math.round(line.tax_rate * 100)}%
-                </td>
-                <td className="whitespace-nowrap px-4 py-3 text-right font-mono font-semibold text-ink">
-                  {formatIdr(line.line_total)}
-                </td>
-              </tr>
-            ))}
-          </ErpTableShell>
-        </div>
-      </ErpFormSectionCard>
-
-      {bill.notes ? (
-        <ErpCallout tone="neutral" size="sm">
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Notes</p>
-            <p className="mt-1 whitespace-pre-wrap text-xs text-ink">{bill.notes}</p>
-          </div>
-        </ErpCallout>
-      ) : null}
-    </>
-  );
+  return <ErpBillLineItemsCard lines={bill.lines} notes={bill.notes} />;
 }

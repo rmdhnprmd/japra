@@ -15,6 +15,7 @@ use App\Models\GoodsReceivedNoteLine;
 use App\Models\PurchaseOrder;
 use App\Models\Tenant;
 use App\Services\Purchasing\PurchasingDocumentTraceService;
+use App\Services\Rbac\DigitalSignaturePolicy;
 use App\Services\Rbac\OperationalAccessGuard;
 use App\Services\Rbac\PermissionCatalog;
 use App\Services\Shared\Documents\DocumentAuditTimelineLoader;
@@ -160,19 +161,12 @@ final class PurchaseOrderController extends Controller
      */
     private function formatOrder(PurchaseOrder $po, Tenant $tenant, array $damagedByLine): array
     {
-        $brand = $this->brandResolver->resolve($tenant, $po->branch?->businessUnit, $po->branch);
+        $brandPayload = $this->brandResolver->resolveApiPayload($tenant, $po->branch);
 
         return [
             'id' => $po->id,
             'branch_id' => $po->branch_id,
-            'branch_code' => $po->branch?->code,
-            'branch_name' => $po->branch?->name,
-            'branch_address' => $po->branch?->address,
-            'branch_phone' => $po->branch?->phone_number,
-            'brand_name' => $brand['brand_name'],
-            'legal_name' => $brand['legal_name'],
-            'show_legal_subtitle' => $brand['show_legal_subtitle'],
-            'logo_data_url' => $brand['logo_data_url'],
+            ...$brandPayload,
             'supplier_id' => $po->supplier_id,
             'supplier_code' => $po->supplier?->code,
             'supplier_name' => $po->supplier?->name,
@@ -188,11 +182,11 @@ final class PurchaseOrderController extends Controller
             'created_by' => $po->created_by,
             'created_by_name' => $po->creator?->full_name,
             'created_by_role_label' => PermissionCatalog::primaryShortRoleLabelForUser($po->creator),
-            'creator_signature' => $po->creator_signature ?: ($po->status === 'DRAFT' ? $po->creator?->signature_data_url : null),
+            'creator_signature' => DigitalSignaturePolicy::resolveCreatorSignature($po->creator_signature, $po->status, $po->creator),
             'creator_signed_at' => $po->creator_signed_at?->toIso8601String(),
             'approved_by_name' => $po->approver?->full_name,
             'approved_by_role_label' => PermissionCatalog::primaryShortRoleLabelForUser($po->approver),
-            'approver_signature' => $po->approver_signature ?: (! in_array($po->status, ['DRAFT', 'PENDING_APPROVAL', 'CANCELLED'], true) ? $po->approver?->signature_data_url : null),
+            'approver_signature' => DigitalSignaturePolicy::resolveApproverSignature($po->approver_signature, $po->status, $po->approver),
             'approved_at' => $po->approved_at?->toIso8601String(),
             'submitted_at' => $po->submitted_at?->toIso8601String(),
             'last_emailed_at' => $po->last_emailed_at?->toIso8601String(),

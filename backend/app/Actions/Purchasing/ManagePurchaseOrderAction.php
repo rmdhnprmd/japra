@@ -16,6 +16,7 @@ use App\Models\User;
 use App\Services\Approvals\ApprovalWorkflowService;
 use App\Services\Purchasing\PurchaseOrderPdfGenerator;
 use App\Services\Purchasing\WhatsappPhoneNormalizer;
+use App\Services\Rbac\DigitalSignaturePolicy;
 use App\Services\SecurityAuditLogger;
 use App\Services\Shared\DocumentNumberGenerator;
 use Illuminate\Support\Carbon;
@@ -165,10 +166,11 @@ final class ManagePurchaseOrderAction
                 $totalAmount = $this->replaceLines($tenant->id, $lockedPo->id, $data['lines']);
                 $updates['total_amount'] = number_format($totalAmount, 4, '.', '');
             }
-            if ($actor->signature_data_url && ($actor->id === $lockedPo->created_by || $lockedPo->creator_signature === null)) {
-                $updates['creator_signature'] = $actor->signature_data_url;
-                $updates['creator_signed_at'] = now();
-            }
+            $updates += DigitalSignaturePolicy::creatorSignatureStampUpdates(
+                actor: $actor,
+                createdBy: $lockedPo->created_by,
+                existingSignature: $lockedPo->creator_signature,
+            );
 
             if ($updates !== []) {
                 $lockedPo->forceFill($updates)->save();
@@ -294,11 +296,12 @@ final class ManagePurchaseOrderAction
             $submitUpdates = [
                 'status' => 'PENDING_APPROVAL',
                 'submitted_at' => now(),
+                ...DigitalSignaturePolicy::creatorSignatureStampUpdates(
+                    actor: $actor,
+                    createdBy: $lockedPo->created_by,
+                    existingSignature: $lockedPo->creator_signature,
+                ),
             ];
-            if ($actor->signature_data_url && ($actor->id === $lockedPo->created_by || $lockedPo->creator_signature === null)) {
-                $submitUpdates['creator_signature'] = $actor->signature_data_url;
-                $submitUpdates['creator_signed_at'] = now();
-            }
             $lockedPo->forceFill($submitUpdates)->save();
 
             return [

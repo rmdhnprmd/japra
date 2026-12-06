@@ -4,6 +4,7 @@ import { Building2, ShieldAlert } from "lucide-react";
 import Link from "next/link";
 import { BillingOverview } from "@/components/erp/billing/BillingOverview";
 import { ErpPageHeader } from "@/components/erp/shared/navigation/ErpPageHeader";
+import { ErpPageSheet } from "@/components/erp/shared/ui/ErpPageSheet";
 import { ErpRouteGuard } from "@/components/erp/shared/navigation/ErpRouteGuard";
 import { useWorkspaceContext } from "@/components/erp/WorkspaceContextProvider";
 
@@ -31,25 +32,27 @@ function WorkspaceBillingContent() {
         }
       />
 
-      {tenant.status === "HARD_SUSPENDED" ? (
-        <div className="flex items-start gap-3 rounded-2xl border border-danger-border bg-danger-soft p-5 text-xs text-danger-ink">
-          <ShieldAlert className="mt-0.5 size-5 shrink-0" aria-hidden />
-          <div>
-            <p className="font-semibold">Account Hard Suspended</p>
-            <p className="mt-1">
-              Branch operations are paused. Complete your subscription payment to restore all branches automatically
-              with zero data loss.
-            </p>
+      <ErpPageSheet sheetClassName="space-y-6">
+        {tenant.status === "HARD_SUSPENDED" ? (
+          <div className="flex items-start gap-3 rounded-2xl border border-danger-border bg-danger-soft p-5 text-xs text-danger-ink">
+            <ShieldAlert className="mt-0.5 size-5 shrink-0" aria-hidden />
+            <div>
+              <p className="font-semibold">Account Hard Suspended</p>
+              <p className="mt-1">
+                Branch operations are paused. Complete your subscription payment to restore all branches automatically
+                with zero data loss.
+              </p>
+            </div>
           </div>
-        </div>
-      ) : null}
+        ) : null}
 
-      <BillingOverview
-        tenant={tenant}
-        quotas={tenant.quotas}
-        configuredUnitCount={organization.business_units.length}
-        connection={context.connection}
-      />
+        <BillingOverview
+          tenant={tenant}
+          quotas={tenant.quotas}
+          configuredUnitCount={organization.business_units.length}
+          connection={context.connection}
+        />
+      </ErpPageSheet>
     </div>
   );
 }

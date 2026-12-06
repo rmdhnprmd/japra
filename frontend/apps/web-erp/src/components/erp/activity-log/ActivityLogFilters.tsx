@@ -2,7 +2,11 @@
 
 import type { ActivityLogPageDto } from "@japra/api-contract";
 import { FileSearch, Filter } from "lucide-react";
-import { ErpFormField, ErpSelect } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import {
+  ErpFormField,
+  ErpFormSectionCard,
+  ErpSelect,
+} from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { ErpSearchInput } from "@/components/erp/shared/forms/ErpSearchInput";
 import { formatEnumLabel } from "@/lib/workspace/formatters";
 
@@ -26,7 +30,10 @@ export function ActivityLogFilters({
   onRuleCodeChange,
 }: ActivityLogFiltersProps) {
   return (
-    <div className="grid gap-3 rounded-2xl border border-line bg-surface p-4 md:grid-cols-4 md:items-end">
+    <ErpFormSectionCard
+      headerBorder={false}
+      className="grid gap-3 p-4 md:grid-cols-4 md:items-end"
+    >
       <ErpFormField
         htmlFor="activity-log-search"
         label={
@@ -93,6 +100,6 @@ export function ActivityLogFilters({
           ))}
         </ErpSelect>
       </ErpFormField>
-    </div>
+    </ErpFormSectionCard>
   );
 }

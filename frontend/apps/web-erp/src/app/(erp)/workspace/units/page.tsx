@@ -7,6 +7,7 @@ import type {
 } from "@japra/api-contract";
 import { useCallback, useState, useTransition } from "react";
 import { ErpFeedbackAlerts } from "@/components/erp/shared/ui/ErpFeedbackAlerts";
+import { ErpPageSheet } from "@/components/erp/shared/ui/ErpPageSheet";
 import { useOverlayTarget } from "@/components/erp/shared/overlays/ErpOverlay";
 import { ErpPageHeader } from "@/components/erp/shared/navigation/ErpPageHeader";
 import { ErpRouteGuard } from "@/components/erp/shared/navigation/ErpRouteGuard";
@@ -95,47 +96,49 @@ function UnitsAndBranchesContent() {
         description="Manage company branding, business units, branch addresses, operational timezones, and quotas."
       />
 
-      <ErpFeedbackAlerts
-        blockPayload={feedback.blockPayload}
-        onDismissBlock={() => feedback.setBlockPayload(null)}
-        errorMessage={feedback.errorMessage}
-        notice={feedback.notice}
-      />
+      <ErpPageSheet sheetClassName="space-y-6">
+        <ErpFeedbackAlerts
+          blockPayload={feedback.blockPayload}
+          onDismissBlock={() => feedback.setBlockPayload(null)}
+          errorMessage={feedback.errorMessage}
+          notice={feedback.notice}
+        />
 
-      <CompanyBrandingCard
-        key={brandingKey}
-        tenant={tenant}
-        onBeforeSubmit={feedback.clearFeedback}
-        onError={feedback.handleApiError}
-        onSaved={handleSavedFeedback}
-      />
-
-      {data?.quotas ? <QuotaSummaryStrip quotas={data.quotas} /> : null}
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        <CreateUnitForm
-          quotas={data?.quotas}
+        <CompanyBrandingCard
+          key={brandingKey}
+          tenant={tenant}
           onBeforeSubmit={feedback.clearFeedback}
           onError={feedback.handleApiError}
-          onCreated={() => handleSavedFeedback("Created business unit.")}
+          onSaved={handleSavedFeedback}
         />
-        <CreateBranchForm
-          activeUnits={activeUnits}
-          onBeforeSubmit={feedback.clearFeedback}
-          onError={feedback.handleApiError}
-          onCreated={() => handleSavedFeedback("Added branch.")}
-        />
-      </div>
 
-      <UnitsTreeList
-        units={data?.business_units ?? []}
-        loading={loading}
-        isPending={isPending}
-        onEditUnit={unitModal.openWith}
-        onEditBranch={branchModal.openWith}
-        onToggleUnitStatus={handleToggleUnitStatus}
-        onToggleBranchStatus={handleToggleBranchStatus}
-      />
+        {data?.quotas ? <QuotaSummaryStrip quotas={data.quotas} /> : null}
+
+        <div className="grid gap-4 lg:grid-cols-2">
+          <CreateUnitForm
+            quotas={data?.quotas}
+            onBeforeSubmit={feedback.clearFeedback}
+            onError={feedback.handleApiError}
+            onCreated={() => handleSavedFeedback("Created business unit.")}
+          />
+          <CreateBranchForm
+            activeUnits={activeUnits}
+            onBeforeSubmit={feedback.clearFeedback}
+            onError={feedback.handleApiError}
+            onCreated={() => handleSavedFeedback("Added branch.")}
+          />
+        </div>
+
+        <UnitsTreeList
+          units={data?.business_units ?? []}
+          loading={loading}
+          isPending={isPending}
+          onEditUnit={unitModal.openWith}
+          onEditBranch={branchModal.openWith}
+          onToggleUnitStatus={handleToggleUnitStatus}
+          onToggleBranchStatus={handleToggleBranchStatus}
+        />
+      </ErpPageSheet>
 
       {unitModal.target ? (
         <EditBusinessUnitModal

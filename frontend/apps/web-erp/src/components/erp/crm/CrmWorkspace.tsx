@@ -1,6 +1,5 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
 import type {
   CrmCustomerActivityRecord,
   CrmLoyaltyAccountRecord,
@@ -10,7 +9,13 @@ import type {
   CrmVoucherRecord,
   CustomerDto,
 } from "@japra/api-contract";
-import { useWorkspaceContext } from "@/components/erp/WorkspaceContextProvider";
+import { useCallback, useState } from "react";
+import { useErpAsyncLoad } from "@/components/erp/shared/hooks/useErpAsyncLoad";
+import { useErpWorkspaceBootstrap } from "@/components/erp/shared/hooks/useErpWorkspaceBootstrap";
+import { useErpWorkspaceRefresh } from "@/components/erp/shared/hooks/useErpWorkspaceRefresh";
+import { ErpListWorkspaceShell } from "@/components/erp/shared/ui/ErpListWorkspaceShell";
+import { ErpRefreshButton } from "@/components/erp/shared/ui/ErpRefreshButton";
+import { ErpStatCard } from "@/components/erp/shared/ui/ErpStatCard";
 import {
   fetchCrmOverview,
   fetchCustomerActivities,
@@ -20,6 +25,7 @@ import {
   fetchVouchers,
 } from "@/lib/workspace/client/crmClient";
 import { fetchCustomers } from "@/lib/workspace/client/salesClient";
+import { formatGroupedNumber } from "@/lib/workspace/formatters";
 import { CustomerActivitiesTab } from "./CustomerActivitiesTab";
 import { LoyaltyAccountsTab } from "./LoyaltyAccountsTab";
 import { LoyaltyTiersTab } from "./LoyaltyTiersTab";
@@ -28,7 +34,9 @@ import { VouchersTab } from "./VouchersTab";
 type CrmTab = "accounts" | "tiers" | "vouchers" | "activities";
 
 export function CrmWorkspace() {
-  const { selectedScope } = useWorkspaceContext();
+  const { branchParam, feedback } = useErpWorkspaceBootstrap();
+  const { setErrorMessage } = feedback;
+
   const [tab, setTab] = useState<CrmTab>("accounts");
   const [overview, setOverview] = useState<CrmOverviewDto | null>(null);
   const [tiers, setTiers] = useState<CrmLoyaltyTierRecord[]>([]);
@@ -37,131 +45,122 @@ export function CrmWorkspace() {
   const [vouchers, setVouchers] = useState<CrmVoucherRecord[]>([]);
   const [activities, setActivities] = useState<CrmCustomerActivityRecord[]>([]);
   const [customers, setCustomers] = useState<CustomerDto[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
 
-  const activeBranchId = selectedScope && selectedScope !== "ALL" ? selectedScope : undefined;
+  const loadAll = useCallback(
+    async (isCurrent: () => boolean) => {
+      setErrorMessage(null);
+      try {
+        const [ovRes, tierRes, accRes, ledRes, vouRes, actRes, custRes] = await Promise.all([
+          fetchCrmOverview(),
+          fetchLoyaltyTiers(),
+          fetchLoyaltyAccounts(),
+          fetchLoyaltyLedger(),
+          fetchVouchers(),
+          fetchCustomerActivities(),
+          fetchCustomers(),
+        ]);
+        if (!isCurrent()) return;
+        setOverview(ovRes.overview);
+        setTiers(tierRes.tiers);
+        setAccounts(accRes.accounts);
+        setLedger(ledRes.ledger);
+        setVouchers(vouRes.vouchers);
+        setActivities(actRes.activities);
+        setCustomers(custRes.ok ? custRes.data.data : []);
+      } catch (err) {
+        if (!isCurrent()) return;
+        setErrorMessage(
+          err instanceof Error ? err.message : "Failed to load CRM & Loyalty workspace.",
+        );
+      }
+    },
+    [setErrorMessage],
+  );
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const [ovRes, tierRes, accRes, ledRes, vouRes, actRes, custRes] = await Promise.all([
-        fetchCrmOverview(),
-        fetchLoyaltyTiers(),
-        fetchLoyaltyAccounts(),
-        fetchLoyaltyLedger(),
-        fetchVouchers(),
-        fetchCustomerActivities(),
-        fetchCustomers(),
-      ]);
-      setOverview(ovRes.overview);
-      setTiers(tierRes.tiers);
-      setAccounts(accRes.accounts);
-      setLedger(ledRes.ledger);
-      setVouchers(vouRes.vouchers);
-      setActivities(actRes.activities);
-      setCustomers(custRes.ok ? custRes.data.data : []);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load CRM & Loyalty workspace.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const { loading, reload } = useErpAsyncLoad(loadAll);
+  const { handleRefresh, handleError, handleManualRefresh } = useErpWorkspaceRefresh(
+    feedback,
+    reload,
+  );
 
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      void load();
-    }, 0);
-    return () => clearTimeout(timer);
-  }, [load]);
-
-  const handleRefresh = async (msg: string) => {
-    setNotice(msg);
-    setError(null);
-    await load();
-  };
+  const tabItems = [
+    { key: "accounts" as const, label: "Loyalty Accounts", count: accounts.length || undefined },
+    { key: "tiers" as const, label: "Tiers", count: tiers.length || undefined },
+    { key: "vouchers" as const, label: "Vouchers", count: vouchers.length || undefined },
+    { key: "activities" as const, label: "Activities", count: activities.length || undefined },
+  ];
 
   return (
-    <div className="space-y-6 p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold text-slate-900">CRM &amp; Loyalty</h1>
-          <p className="text-sm text-slate-500">
-            Manage customer loyalty tiers, PSAK 72 points earn/redeem, promo vouchers, and retention follow-ups.
-          </p>
-        </div>
-        <div className="inline-flex rounded-lg border border-slate-200 bg-white p-1">
-          {(
-            [
-              ["accounts", "Loyalty Accounts"],
-              ["tiers", "Tiers"],
-              ["vouchers", "Vouchers"],
-              ["activities", "Activities"],
-            ] as const
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => setTab(key)}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold ${tab === key ? "bg-slate-900 text-white" : "text-slate-600"}`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {overview && (
-        <div className="grid grid-cols-2 gap-4 md:grid-cols-5">
-          {[
-            ["Enrolled Members", overview.enrolled_members.toLocaleString("id-ID")],
-            ["Points Outstanding", overview.total_points_outstanding.toLocaleString("id-ID")],
-            ["Active Vouchers", overview.active_vouchers.toLocaleString("id-ID")],
-            ["Voucher Redemptions", overview.total_voucher_redemptions.toLocaleString("id-ID")],
-            ["Upcoming Follow-ups", overview.upcoming_follow_ups.toLocaleString("id-ID")],
-          ].map(([label, value]) => (
-            <div key={label} className="rounded-xl border border-slate-200 bg-white p-4">
-              <div className="text-xs font-medium text-slate-500">{label}</div>
-              <div className="mt-1 text-xl font-semibold text-slate-900 tabular-nums">{value}</div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {error && <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
-      {notice && <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{notice}</div>}
-
-      {loading ? (
-        <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-          Loading CRM &amp; Loyalty workspace...
-        </div>
+    <ErpListWorkspaceShell<CrmTab>
+      title="CRM & Loyalty"
+      description="Manage customer loyalty tiers, PSAK 72 points earn/redeem, promo vouchers, and retention follow-ups."
+      headerActions={
+        <ErpRefreshButton refreshing={loading} onClick={() => void handleManualRefresh()} />
+      }
+      tabs={{
+        ariaLabel: "CRM and loyalty sections",
+        activeKey: tab,
+        onChange: setTab,
+        items: tabItems,
+      }}
+      feedback={feedback}
+      beforeContent={
+        overview ? (
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+            <ErpStatCard
+              label="Enrolled Members"
+              value={formatGroupedNumber(overview.enrolled_members)}
+            />
+            <ErpStatCard
+              label="Points Outstanding"
+              value={formatGroupedNumber(overview.total_points_outstanding)}
+            />
+            <ErpStatCard
+              label="Active Vouchers"
+              value={formatGroupedNumber(overview.active_vouchers)}
+            />
+            <ErpStatCard
+              label="Voucher Redemptions"
+              value={formatGroupedNumber(overview.total_voucher_redemptions)}
+            />
+            <ErpStatCard
+              label="Upcoming Follow-ups"
+              value={formatGroupedNumber(overview.upcoming_follow_ups)}
+            />
+          </div>
+        ) : null
+      }
+      loading={loading}
+      loadingMessage="Loading CRM & Loyalty workspace..."
+      className="space-y-6"
+    >
+      {tab === "accounts" ? (
+        <LoyaltyAccountsTab
+          accounts={accounts}
+          ledger={ledger}
+          customers={customers}
+          activeBranchId={branchParam}
+          onRefresh={handleRefresh}
+          onError={handleError}
+        />
+      ) : tab === "tiers" ? (
+        <LoyaltyTiersTab tiers={tiers} onRefresh={handleRefresh} onError={handleError} />
+      ) : tab === "vouchers" ? (
+        <VouchersTab
+          vouchers={vouchers}
+          tiers={tiers}
+          onRefresh={handleRefresh}
+          onError={handleError}
+        />
       ) : (
-        <>
-          {tab === "accounts" && (
-            <LoyaltyAccountsTab
-              accounts={accounts}
-              ledger={ledger}
-              customers={customers}
-              activeBranchId={activeBranchId}
-              onRefresh={handleRefresh}
-              onError={setError}
-            />
-          )}
-          {tab === "tiers" && <LoyaltyTiersTab tiers={tiers} onRefresh={handleRefresh} onError={setError} />}
-          {tab === "vouchers" && <VouchersTab vouchers={vouchers} tiers={tiers} onRefresh={handleRefresh} onError={setError} />}
-          {tab === "activities" && (
-            <CustomerActivitiesTab
-              activities={activities}
-              customers={customers}
-              activeBranchId={activeBranchId}
-              onRefresh={handleRefresh}
-              onError={setError}
-            />
-          )}
-        </>
+        <CustomerActivitiesTab
+          activities={activities}
+          customers={customers}
+          activeBranchId={branchParam}
+          onRefresh={handleRefresh}
+          onError={handleError}
+        />
       )}
-    </div>
+    </ErpListWorkspaceShell>
   );
 }

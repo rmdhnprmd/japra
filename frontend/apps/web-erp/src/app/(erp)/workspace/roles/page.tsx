@@ -8,6 +8,7 @@ import { BRANCH_BUILT_IN_OPTIONS, markerBadgeTone } from "@/components/erp/roles
 import { RoleListSidebar } from "@/components/erp/roles/RoleListSidebar";
 import { RolePermissionInspector } from "@/components/erp/roles/RolePermissionInspector";
 import { ErpFeedbackAlerts } from "@/components/erp/shared/ui/ErpFeedbackAlerts";
+import { ErpPageSheet } from "@/components/erp/shared/ui/ErpPageSheet";
 import { ErpPageHeader } from "@/components/erp/shared/navigation/ErpPageHeader";
 import { ErpRouteGuard } from "@/components/erp/shared/navigation/ErpRouteGuard";
 import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
@@ -108,59 +109,61 @@ function RolesAndPermissionsContent() {
         }
       />
 
-      <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-line bg-surface px-4 py-3 text-[11px]">
-        <span className="mr-1 font-mono text-[10.5px] uppercase text-muted">9 Task Markers:</span>
-        {(data?.task_markers ?? []).map((marker) => (
-          <ErpStatusBadge
-            key={marker}
-            tone={markerBadgeTone(marker)}
-            className="px-2.5 py-0.5 text-[10.5px] font-medium"
-          >
-            {marker}
-          </ErpStatusBadge>
-        ))}
-      </div>
+      <ErpPageSheet sheetClassName="space-y-6">
+        <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-line bg-surface-2/60 px-4 py-3 text-[11px]">
+          <span className="mr-1 font-mono text-[10.5px] uppercase text-muted">9 Task Markers:</span>
+          {(data?.task_markers ?? []).map((marker) => (
+            <ErpStatusBadge
+              key={marker}
+              tone={markerBadgeTone(marker)}
+              className="px-2.5 py-0.5 text-[10.5px] font-medium"
+            >
+              {marker}
+            </ErpStatusBadge>
+          ))}
+        </div>
 
-      <ErpFeedbackAlerts
-        blockPayload={feedback.blockPayload}
-        onDismissBlock={() => feedback.setBlockPayload(null)}
-        errorMessage={feedback.errorMessage}
-        notice={feedback.notice}
-      />
+        <ErpFeedbackAlerts
+          blockPayload={feedback.blockPayload}
+          onDismissBlock={() => feedback.setBlockPayload(null)}
+          errorMessage={feedback.errorMessage}
+          notice={feedback.notice}
+        />
 
-      {duplicateBaseCode ? (
-        <DuplicateRoleForm
-          key={duplicateBaseCode}
-          initialBaseCode={duplicateBaseCode}
-          roles={data?.roles ?? []}
-          branchAssignablePermissions={branchAssignablePermissions}
-          onClose={() => setDuplicateBaseCode(null)}
-          onBeforeSubmit={feedback.clearFeedback}
-          onError={feedback.handleApiError}
-          onCreated={async (createdRoleId) => {
-            setDuplicateBaseCode(null);
-            feedback.setNotice("Custom role created with inherited SoD task markers.");
-            await loadData();
-            if (createdRoleId) setSelectedRoleId(createdRoleId);
-          }}
-        />
-      ) : null}
+        {duplicateBaseCode ? (
+          <DuplicateRoleForm
+            key={duplicateBaseCode}
+            initialBaseCode={duplicateBaseCode}
+            roles={data?.roles ?? []}
+            branchAssignablePermissions={branchAssignablePermissions}
+            onClose={() => setDuplicateBaseCode(null)}
+            onBeforeSubmit={feedback.clearFeedback}
+            onError={feedback.handleApiError}
+            onCreated={async (createdRoleId) => {
+              setDuplicateBaseCode(null);
+              feedback.setNotice("Custom role created with inherited SoD task markers.");
+              await loadData();
+              if (createdRoleId) setSelectedRoleId(createdRoleId);
+            }}
+          />
+        ) : null}
 
-      <div className="grid gap-5 lg:grid-cols-[300px_1fr]">
-        <RoleListSidebar
-          roles={data?.roles ?? []}
-          selectedRoleId={selectedRoleId}
-          loading={loading}
-          onSelect={setSelectedRoleId}
-        />
-        <RolePermissionInspector
-          role={selectedRole}
-          branchAssignablePermissions={branchAssignablePermissions}
-          isPending={isPending}
-          onSavePermissions={handleSaveCustomRolePermissions}
-          onDeleteRole={handleDeleteCustomRole}
-        />
-      </div>
+        <div className="grid gap-5 lg:grid-cols-[300px_1fr]">
+          <RoleListSidebar
+            roles={data?.roles ?? []}
+            selectedRoleId={selectedRoleId}
+            loading={loading}
+            onSelect={setSelectedRoleId}
+          />
+          <RolePermissionInspector
+            role={selectedRole}
+            branchAssignablePermissions={branchAssignablePermissions}
+            isPending={isPending}
+            onSavePermissions={handleSaveCustomRolePermissions}
+            onDeleteRole={handleDeleteCustomRole}
+          />
+        </div>
+      </ErpPageSheet>
     </div>
   );
 }

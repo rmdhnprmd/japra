@@ -15,12 +15,12 @@ use Symfony\Component\Uid\Uuid;
 
 function makeTraceUser(string $name, ?string $roleCode = null): User
 {
-    $user = new User();
+    $user = new User;
     $user->id = Uuid::v7()->toRfc4122();
     $user->full_name = $name;
 
     if ($roleCode !== null) {
-        $role = new Role();
+        $role = new Role;
         $role->id = Uuid::v7()->toRfc4122();
         $role->code = $roleCode;
         $role->base_built_in_code = $roleCode;
@@ -38,7 +38,7 @@ function makeTracePo(
     array $grns = [],
     array $bills = [],
 ): PurchaseOrder {
-    $po = new PurchaseOrder();
+    $po = new PurchaseOrder;
     $po->id = Uuid::v7()->toRfc4122();
     $po->tenant_id = Uuid::v7()->toRfc4122();
     $po->po_number = 'PO-2026-001';
@@ -49,7 +49,7 @@ function makeTracePo(
         ? Carbon::parse('2026-12-01T09:00:00Z')
         : null;
 
-    $line = new PurchaseOrderLine();
+    $line = new PurchaseOrderLine;
     $line->id = Uuid::v7()->toRfc4122();
     $line->purchase_order_id = $po->id;
     $line->ordered_qty = $orderedQty;
@@ -66,7 +66,7 @@ function makeTracePo(
 
 function makeTraceGrn(string $poId, string $number, string $status = 'POSTED'): GoodsReceivedNote
 {
-    $grn = new GoodsReceivedNote();
+    $grn = new GoodsReceivedNote;
     $grn->id = Uuid::v7()->toRfc4122();
     $grn->purchase_order_id = $poId;
     $grn->grn_number = $number;
@@ -74,7 +74,7 @@ function makeTraceGrn(string $poId, string $number, string $status = 'POSTED'): 
     $grn->received_at = Carbon::parse('2026-12-01T10:00:00Z');
     $grn->setRelation('receiver', makeTraceUser('Andi Warehouse'));
     $grn->setRelation('reverser', $status === 'REVERSED' ? makeTraceUser('Andi Warehouse') : null);
-    $grn->setRelation('lines', new Collection());
+    $grn->setRelation('lines', new Collection);
 
     return $grn;
 }
@@ -86,7 +86,7 @@ function makeTraceBill(
     float $totalAmount,
     float $paidAmount = 0.0,
 ): SupplierBill {
-    $bill = new SupplierBill();
+    $bill = new SupplierBill;
     $bill->id = Uuid::v7()->toRfc4122();
     $bill->purchase_order_id = $poId;
     $bill->bill_number = $number;
@@ -107,7 +107,7 @@ function makeTraceBill(
 }
 
 it('builds draft and approved PO traces with contextual next actions', function (): void {
-    $service = new PurchasingDocumentTraceService();
+    $service = new PurchasingDocumentTraceService;
 
     $draftPo = makeTracePo('DRAFT');
     $draftTrace = $service->forPurchaseOrder($draftPo);
@@ -125,7 +125,7 @@ it('builds draft and approved PO traces with contextual next actions', function 
 });
 
 it('handles reversed GRNs and partial receiving accurately', function (): void {
-    $service = new PurchasingDocumentTraceService();
+    $service = new PurchasingDocumentTraceService;
 
     $poWithReversed = makeTracePo('APPROVED', 1000000.0, 10.0, 0.0);
     $reversedGrn = makeTraceGrn($poWithReversed->id, 'GRN-001', 'REVERSED');
@@ -149,7 +149,7 @@ it('handles reversed GRNs and partial receiving accurately', function (): void {
 });
 
 it('separates payable bills from in-progress bills and handles partial PO billing/payment', function (): void {
-    $service = new PurchasingDocumentTraceService();
+    $service = new PurchasingDocumentTraceService;
 
     // Partial PO (1,000,000) with one PAID partial bill (400,000) -> Bill is partial, Payment is partial (not completed!)
     $partialPo = makeTracePo('PARTIALLY_RECEIVED', 1000000.0, 10.0, 4.0);
@@ -171,7 +171,7 @@ it('separates payable bills from in-progress bills and handles partial PO billin
 });
 
 it('marks all 4 stages completed when PO is received, fully billed, and fully paid', function (): void {
-    $service = new PurchasingDocumentTraceService();
+    $service = new PurchasingDocumentTraceService;
 
     $po = makeTracePo('RECEIVED', 1000000.0, 10.0, 10.0);
     $grn = makeTraceGrn($po->id, 'GRN-020', 'POSTED');
@@ -189,7 +189,7 @@ it('marks all 4 stages completed when PO is received, fully billed, and fully pa
 });
 
 it('builds a 2-stage standalone trace for supplier bills without a PO', function (): void {
-    $service = new PurchasingDocumentTraceService();
+    $service = new PurchasingDocumentTraceService;
 
     $standalone = makeTraceBill(null, 'BILL-DIRECT-1', 'PARTIALLY_PAID', 500000.0, 200000.0);
     $trace = $service->forSupplierBill($standalone);
@@ -204,7 +204,7 @@ it('builds a 2-stage standalone trace for supplier bills without a PO', function
 });
 
 it('recognizes FULLY_RECEIVED PO status across all stages and preserves Create Bill CTA', function (): void {
-    $service = new PurchasingDocumentTraceService();
+    $service = new PurchasingDocumentTraceService;
 
     // FULLY_RECEIVED PO with no bills yet -> PO & GRN completed (50%), Create Bill CTA offered
     $poAwaitingBill = makeTracePo('FULLY_RECEIVED', 1000000.0, 10.0, 10.0);
@@ -235,7 +235,7 @@ it('recognizes FULLY_RECEIVED PO status across all stages and preserves Create B
 });
 
 it('gates Document Trace next_action CTAs by actor RBAC permissions', function (): void {
-    $service = new PurchasingDocumentTraceService();
+    $service = new PurchasingDocumentTraceService;
 
     $po = makeTracePo('PARTIALLY_RECEIVED', 1000000.0, 10.0, 4.0);
     $grn = makeTraceGrn($po->id, 'GRN-040', 'POSTED');
@@ -261,4 +261,33 @@ it('gates Document Trace next_action CTAs by actor RBAC permissions', function (
     expect($accountantTrace['steps'][1]['next_action'])->toBeNull();
     expect($accountantTrace['steps'][2]['next_action'])->toBeNull();
     expect($accountantTrace['steps'][3]['next_action']['label'])->toBe('Open AP Settlement');
+});
+
+it('switches supplier bill pills and payment focus when forFinanceApView is enabled without breaking defaults', function (): void {
+    $service = new PurchasingDocumentTraceService;
+
+    $po = makeTracePo('FULLY_RECEIVED', 1000000.0, 10.0, 10.0);
+    $grn = makeTraceGrn($po->id, 'GRN-050', 'POSTED');
+    $bill = makeTraceBill($po->id, 'BILL-050', 'APPROVED', 1000000.0, 0.0);
+    $po->setRelation('grns', new Collection([$grn]));
+    $po->setRelation('supplierBills', new Collection([$bill]));
+    $bill->setRelation('purchaseOrder', $po);
+
+    $accountant = makeTraceUser('Rudi Accountant', 'ACCOUNTANT');
+
+    // Default Purchasing view unchanged
+    $purchasingView = $service->forSupplierBill($bill, $accountant);
+    expect($purchasingView['current_stage_key'])->toBe('bill');
+    expect($purchasingView['steps'][2]['is_current_stage'])->toBeTrue();
+    expect($purchasingView['steps'][2]['documents'][0]['href'])->toBe('/purchasing/bills/'.$bill->id);
+    expect($purchasingView['steps'][3]['is_current_stage'])->toBeFalse();
+    expect($purchasingView['steps'][3]['next_action']['href'])->toBe('/finance/ap');
+
+    // Finance AP detail view highlights payment stage and points bill pill to /finance/ap/{id}
+    $apView = $service->forSupplierBill($bill, $accountant, forFinanceApView: true);
+    expect($apView['current_stage_key'])->toBe('payment');
+    expect($apView['steps'][2]['is_current_stage'])->toBeFalse();
+    expect($apView['steps'][2]['documents'][0]['href'])->toBe('/finance/ap/'.$bill->id);
+    expect($apView['steps'][3]['is_current_stage'])->toBeTrue();
+    expect($apView['steps'][3]['next_action'])->toBeNull();
 });

@@ -5,7 +5,7 @@ import { ArrowRightLeft, Mail, ShieldCheck, UserMinus } from "lucide-react";
 import type { ErpRowActionItem } from "@/components/erp/shared/ui/ErpRowActionMenu";
 import { ErpRowActionMenu } from "@/components/erp/shared/ui/ErpRowActionMenu";
 import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
-import { ErpUserAvatar } from "@/components/erp/shared/ui/ErpUserAvatar";
+import { ErpUserCell } from "@/components/erp/shared/ui/ErpUserAvatar";
 import { formatEnumLabel, formatIdr } from "@/lib/workspace/formatters";
 
 interface MemberTableRowProps {
@@ -75,20 +75,13 @@ export function MemberTableRow({
   return (
     <tr className="hover:bg-surface-2/40">
       <td className="px-4 py-3">
-        <div className="flex items-center gap-2.5">
-          <ErpUserAvatar
-            src={member.avatar_data_url}
-            name={member.full_name}
-            size="sm"
-            showFallback={false}
-          />
-          <div>
-            <p className="font-semibold text-ink">{member.full_name}</p>
-            <p className="font-mono text-[10.5px] text-muted">
-              {member.email ?? `Staff ID: ${member.staff_id ?? member.username}`}
-            </p>
-          </div>
-        </div>
+        <ErpUserCell
+          src={member.avatar_data_url}
+          name={member.full_name}
+          showFallback={false}
+          nameClassName="font-semibold"
+          subtitle={member.email ?? `Staff ID: ${member.staff_id ?? member.username}`}
+        />
       </td>
       <td className="px-4 py-3">
         {member.branch ? (

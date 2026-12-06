@@ -1,6 +1,7 @@
 "use client";
 
 import { FileCheck2, Save, Send, Truck } from "lucide-react";
+import { ErpCreatorSignatureNoticeBox } from "@/components/erp/shared/documents/ErpCreatorSignatureNoticeBox";
 import {
   ErpDocumentSummarySidebar,
   ErpDocumentTotalsBreakdown,
@@ -9,7 +10,6 @@ import {
 import { ErpButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { ErpEmptyProductCatalogCallout } from "@/components/erp/shared/line-items/ErpLineItemPrimitives";
 import { PurchasingDocumentCreateShell } from "@/components/erp/purchasing/shared/PurchasingDocumentCreateShell";
-import { CreatorSignatureNoticeBox } from "./CreatorSignatureNoticeBox";
 import { PurchaseOrderDetailsSection } from "./PurchaseOrderDetailsSection";
 import { PurchaseOrderLineItemsEditor } from "./PurchaseOrderLineItemsEditor";
 import { useCreatePurchaseOrderForm } from "./useCreatePurchaseOrderForm";
@@ -141,7 +141,11 @@ export function CreatePurchaseOrderWorkspace() {
             </ErpFormAsideNotice>
           }
         >
-          <CreatorSignatureNoticeBox user={user} />
+          <ErpCreatorSignatureNoticeBox
+            user={user}
+            title="PO Creator Signature"
+            missingDescription="Set up your signature in Settings to attach it automatically to draft and submitted POs."
+          />
         </ErpDocumentSummarySidebar>
       }
     />
