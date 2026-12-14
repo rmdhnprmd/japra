@@ -34,6 +34,7 @@ class SupplierBill extends Model
         'status',
         'total_amount',
         'paid_amount',
+        'debited_amount',
         'due_date',
         'idempotency_key',
         'created_by',
@@ -106,5 +107,20 @@ class SupplierBill extends Model
     public function lines(): HasMany
     {
         return $this->hasMany(SupplierBillLine::class, 'supplier_bill_id');
+    }
+
+    public function debitNotes(): HasMany
+    {
+        return $this->hasMany(DebitNote::class, 'supplier_bill_id');
+    }
+
+    public function apPaymentAllocations(): HasMany
+    {
+        return $this->hasMany(ApPaymentAllocation::class, 'supplier_bill_id');
+    }
+
+    public function apCreditApplications(): HasMany
+    {
+        return $this->hasMany(ApCreditApplication::class, 'supplier_bill_id');
     }
 }

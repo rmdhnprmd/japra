@@ -86,6 +86,18 @@ export function useCreateGrnForm() {
     setDamagedQtyMap({ ...zeroMap });
   }
 
+  const setGoodQty = useCallback((lineId: string, value: string) => {
+    setGoodQtyMap((prev) => ({ ...prev, [lineId]: value }));
+  }, []);
+
+  const setDamagedQty = useCallback((lineId: string, value: string) => {
+    setDamagedQtyMap((prev) => ({ ...prev, [lineId]: value }));
+  }, []);
+
+  const setLineNote = useCallback((lineId: string, value: string) => {
+    setLineNotesMap((prev) => ({ ...prev, [lineId]: value }));
+  }, []);
+
   const summary = useMemo(
     () => computeGrnSummary(selectedPo, goodQtyMap, damagedQtyMap),
     [selectedPo, goodQtyMap, damagedQtyMap],
@@ -132,11 +144,11 @@ export function useCreateGrnForm() {
     notes,
     setNotes,
     goodQtyMap,
-    setGoodQtyMap,
+    setGoodQty,
     damagedQtyMap,
-    setDamagedQtyMap,
+    setDamagedQty,
     lineNotesMap,
-    setLineNotesMap,
+    setLineNote,
     summary,
     handleSelectPo,
     handleFillRemaining,

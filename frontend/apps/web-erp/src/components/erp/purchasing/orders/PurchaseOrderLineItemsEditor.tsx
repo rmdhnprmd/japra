@@ -21,6 +21,9 @@ interface PurchaseOrderLineItemsEditorProps {
   branchId?: string | null;
   submitting?: boolean;
   idPrefix: string;
+  title?: string;
+  description?: string;
+  variant?: "card" | "sheet";
   showLineNotes?: boolean;
   onAddLine: () => void;
   onUpdateLine: (key: string, patch: Partial<DraftPoLineState>) => void;
@@ -33,6 +36,9 @@ export function PurchaseOrderLineItemsEditor({
   branchId,
   submitting = false,
   idPrefix,
+  title = "Order Items",
+  description = "Add 1–100 SKUs to this purchase order with UoM, unit price, and PPN rate.",
+  variant = "card",
   showLineNotes = true,
   onAddLine,
   onUpdateLine,
@@ -58,8 +64,9 @@ export function PurchaseOrderLineItemsEditor({
 
   return (
     <ErpLineItemsEditorShell
-      title={`Order Items (${lines.length})`}
-      description="Add 1–100 SKUs to this purchase order with UoM, unit price, and PPN rate."
+      variant={variant}
+      title={`${title} (${lines.length})`}
+      description={description}
       addLabel="Add Item"
       addDisabled={products.length === 0 || submitting || lines.length >= 100}
       onAdd={onAddLine}
@@ -67,6 +74,7 @@ export function PurchaseOrderLineItemsEditor({
       {lines.map((line, index) => (
         <PurchaseOrderLineItemRow
           key={line.key}
+          variant={variant}
           line={line}
           index={index}
           products={products}

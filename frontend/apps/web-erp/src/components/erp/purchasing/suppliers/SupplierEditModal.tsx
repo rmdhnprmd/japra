@@ -1,17 +1,24 @@
 "use client";
 
 import type { SupplierDto } from "@japra/api-contract";
+import { Check } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { ErpCallout } from "@/components/erp/shared/ui/ErpCallout";
 import {
-  ErpModalError,
-  ErpModalFooter,
-  ErpModalFrame,
-} from "@/components/erp/shared/overlays/ErpModalFrame";
-import { ErpModal } from "@/components/erp/shared/overlays/ErpOverlay";
+  buildUpdateSupplierPayload,
+  hasRequiredSupplierProfileFields,
+  hasSupplierBankChanges,
+  hasSupplierProfileChanges,
+  INITIAL_SUPPLIER_FORM_VALUES,
+  supplierToFormValues,
+  type SupplierFormValues,
+} from "@/components/erp/purchasing/suppliers/supplierFormUtils";
+import { SupplierSheetFields } from "@/components/erp/purchasing/suppliers/SupplierSheetFields";
+import {
+  ErpLockedCodeBadge,
+  ErpModalDirtyStatus,
+  ErpSheetModal,
+} from "@/components/erp/shared/overlays/ErpSheetModal";
 import type { UpdateSupplierPayload } from "@/lib/workspace/workspaceClient";
-import { SupplierBankFields } from "./SupplierBankFields";
-import { SupplierProfileFields, type SupplierFormValues } from "./SupplierProfileFields";
 
 interface SupplierEditModalProps {
   open: boolean;
@@ -20,7 +27,10 @@ interface SupplierEditModalProps {
   errorMessage?: string | null;
   onClose: () => void;
   onExited?: () => void;
-  onSubmit: (supplierId: string, payload: UpdateSupplierPayload) => Promise<boolean>;
+  onSubmit: (
+    supplierId: string,
+    payload: UpdateSupplierPayload,
+  ) => Promise<boolean>;
 }
 
 export function SupplierEditModal({
@@ -32,135 +42,89 @@ export function SupplierEditModal({
   onExited,
   onSubmit,
 }: SupplierEditModalProps) {
-  return (
-    <ErpModal
-      open={open}
-      onClose={onClose}
-      onExited={onExited}
-      panelClassName="w-full max-w-2xl"
-      ariaLabel={supplier ? `Edit Supplier · ${supplier.code}` : "Edit Supplier"}
-    >
-      {supplier ? (
-        <SupplierEditModalContent
-          key={supplier.id}
-          supplier={supplier}
-          submitting={submitting}
-          errorMessage={errorMessage}
-          onClose={onClose}
-          onSubmit={onSubmit}
-        />
-      ) : null}
-    </ErpModal>
+  const isOpen = open && Boolean(supplier);
+  const [values, setValues] = useState<SupplierFormValues>(
+    INITIAL_SUPPLIER_FORM_VALUES,
   );
-}
+  const [prevSupplier, setPrevSupplier] = useState<SupplierDto | null>(null);
+  const [prevOpen, setPrevOpen] = useState(false);
 
-function SupplierEditModalContent({
-  supplier,
-  submitting,
-  errorMessage,
-  onClose,
-  onSubmit,
-}: {
-  supplier: SupplierDto;
-  submitting: boolean;
-  errorMessage?: string | null;
-  onClose: () => void;
-  onSubmit: (supplierId: string, payload: UpdateSupplierPayload) => Promise<boolean>;
-}) {
-  const [values, setValues] = useState<SupplierFormValues>({
-    code: supplier.code,
-    name: supplier.name,
-    email: supplier.contact_email ?? "",
-    phone: supplier.phone_number ?? "",
-    npwp: supplier.tax_id_npwp ?? "",
-    terms: String(supplier.payment_terms_days),
-    bankCode: supplier.bank_code ?? "",
-    bankAccount: supplier.bank_account_number ?? "",
-    bankHolder: supplier.bank_account_holder ?? "",
-  });
+  if (supplier !== prevSupplier || isOpen !== prevOpen) {
+    setPrevSupplier(supplier);
+    setPrevOpen(isOpen);
+    if (isOpen && supplier) {
+      setValues(supplierToFormValues(supplier));
+    }
+  }
 
-  function updateValues(patch: Partial<SupplierFormValues>) {
+  function handlePatch(patch: Partial<SupplierFormValues>) {
     setValues((prev) => ({ ...prev, ...patch }));
   }
 
-  const existingHasBank = Boolean(supplier.bank_account_number);
-  const pendingBank = supplier.pending_bank_payload;
+  const initialValues = supplier
+    ? supplierToFormValues(supplier)
+    : INITIAL_SUPPLIER_FORM_VALUES;
+  const canSubmit = hasRequiredSupplierProfileFields(values);
+  const isDirty = supplier
+    ? hasSupplierProfileChanges(values, initialValues)
+    : false;
+  const existingHasBank = Boolean(supplier?.bank_account_number);
+  const bankModified = supplier
+    ? hasSupplierBankChanges(values, supplier)
+    : false;
+  const willRouteBankApproval = Boolean(existingHasBank && bankModified);
 
-  async function handleSubmit(e: FormEvent) {
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-
-    const nextBankCode = values.bankCode.trim().toUpperCase() || null;
-    const nextBankAccount = values.bankAccount.trim() || null;
-    const nextBankHolder = values.bankHolder.trim() || null;
-
-    const bankModified =
-      (nextBankCode ?? "") !== (supplier.bank_code ?? "").toUpperCase() ||
-      (nextBankAccount ?? "") !== (supplier.bank_account_number ?? "") ||
-      (nextBankHolder ?? "") !== (supplier.bank_account_holder ?? "");
-
-    const payload: UpdateSupplierPayload = {
-      name: values.name.trim(),
-      contact_email: values.email.trim() || null,
-      phone_number: values.phone.trim() || null,
-      tax_id_npwp: values.npwp.trim() || null,
-      payment_terms_days: Number(values.terms) || 0,
-      ...(bankModified
-        ? {
-            bank_code: nextBankCode,
-            bank_account_number: nextBankAccount,
-            bank_account_holder: nextBankHolder,
-          }
-        : {}),
-    };
-
-    await onSubmit(supplier.id, payload);
+    if (!supplier || !canSubmit || !isDirty) return;
+    await onSubmit(supplier.id, buildUpdateSupplierPayload(values, supplier));
   }
 
   return (
-    <ErpModalFrame
-      eyebrow={supplier.code}
-      title={`Edit Supplier · ${supplier.name}`}
-      align="center"
+    <ErpSheetModal
+      open={isOpen}
       onClose={onClose}
+      onExited={onExited}
+      title="Edit Supplier Profile"
+      titleId="edit-supplier-modal-title"
+      titleBadge={
+        <ErpLockedCodeBadge
+          code={values.code || supplier?.code}
+          title="Supplier code is permanent once registered"
+        />
+      }
+      subtitle="Update vendor identity, PIC, contact channels, address, NPWP tax ID, payment terms, and disbursement bank."
+      errorMessage={errorMessage}
+      onSubmit={handleSubmit}
+      submitting={submitting}
+      submitDisabled={!canSubmit || !isDirty}
+      submitLabel={submitting ? "Saving Changes..." : "Save Changes"}
+      submitIcon={<Check className="size-3.5" aria-hidden />}
+      footerLeading={
+        <ErpModalDirtyStatus
+          canSubmit={canSubmit}
+          isDirty={isDirty}
+          dirtyLabel={
+            willRouteBankApproval
+              ? "Unsaved changes · bank update routes to Approval Inbox"
+              : "Unsaved changes"
+          }
+        />
+      }
     >
-      <form onSubmit={handleSubmit} className="mt-4 space-y-4 text-xs">
-        <ErpModalError message={errorMessage} />
-
-        <SupplierProfileFields
-          mode="edit"
-          idPrefix="edit-supplier"
-          values={values}
-          onChange={updateValues}
-        />
-
-        <div className="rounded-xl border border-line bg-bg/50 p-3.5">
-          <p className="text-xs font-semibold text-ink">Disbursement Bank Account</p>
-          <p className="mt-0.5 text-[11px] text-muted">
-            {existingHasBank
-              ? "Modifying an existing bank account automatically routes a request to Approval Inbox (SoD anti-fraud)."
-              : "Initial bank account setup saves directly. Future changes will require Approval Inbox sign-off."}
-          </p>
-          {supplier.bank_change_status === "PENDING_APPROVAL" && pendingBank ? (
-            <ErpCallout tone="warning" size="sm" className="mt-2 font-mono text-[11px]">
-              Pending Approval: {pendingBank.bank_code ?? "BANK"} ·{" "}
-              {pendingBank.bank_account_number ?? "—"} ({pendingBank.bank_account_holder ?? "—"})
-            </ErpCallout>
-          ) : null}
-
-          <SupplierBankFields
-            mode="edit"
-            idPrefix="edit-supplier"
-            values={values}
-            onChange={updateValues}
-          />
-        </div>
-
-        <ErpModalFooter
-          onCancel={onClose}
-          submitting={submitting}
-          submitLabel={submitting ? "Saving..." : "Save Changes"}
-        />
-      </form>
-    </ErpModalFrame>
+      <SupplierSheetFields
+        mode="edit"
+        values={values}
+        disabled={submitting}
+        onChange={handlePatch}
+        avatarFallbackName={supplier?.name}
+        existingHasBank={existingHasBank}
+        pendingBankStatus={supplier?.bank_change_status}
+        pendingBankPayload={supplier?.pending_bank_payload}
+        bankModified={bankModified}
+        canvasClassName="px-5 py-6 sm:px-7 sm:py-6 lg:px-7 lg:py-6"
+        sectionClassName="py-6"
+      />
+    </ErpSheetModal>
   );
 }

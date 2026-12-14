@@ -19,6 +19,9 @@ interface SupplierBillLineItemsEditorProps {
   lines: DraftBillLineState[];
   submitting: boolean;
   idPrefix: string;
+  title?: string;
+  description?: string;
+  variant?: "card" | "sheet";
   onAddLine: () => void;
   onUpdateLine: (key: string, patch: Partial<DraftBillLineState>) => void;
   onRemoveLine: (key: string) => void;
@@ -28,22 +31,30 @@ export function SupplierBillLineItemsEditor({
   lines,
   submitting,
   idPrefix,
+  title = "Bill Line Items",
+  description = "Add 1–100 bill lines with quantity, unit price, and PPN rate.",
+  variant = "card",
   onAddLine,
   onUpdateLine,
   onRemoveLine,
 }: SupplierBillLineItemsEditorProps) {
+  const isSheet = variant === "sheet";
+
   return (
     <ErpLineItemsEditorShell
-      icon={Receipt}
-      headerBorder
-      title={`Bill Line Items (${lines.length})`}
-      description="Add 1–100 bill lines with quantity, unit price, and PPN rate."
+      variant={variant}
+      icon={isSheet ? undefined : Receipt}
+      headerBorder={!isSheet}
+      title={`${title} (${lines.length})`}
+      description={description}
+      addLabel="Add Line"
       addDisabled={submitting || lines.length >= 100}
       onAdd={onAddLine}
     >
       {lines.map((line, index) => (
         <SupplierBillLineItemRow
           key={line.key}
+          variant={variant}
           line={line}
           index={index}
           idPrefix={idPrefix}

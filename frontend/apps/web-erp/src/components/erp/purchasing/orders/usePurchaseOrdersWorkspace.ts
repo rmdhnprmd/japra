@@ -5,32 +5,30 @@ import { useCallback, useState } from "react";
 import { useOverlayTarget } from "@/components/erp/shared/overlays/ErpOverlay";
 import { canOperationalMutate } from "@/components/erp/shared/utils/erpPermissions";
 import { useErpAsyncLoad } from "@/components/erp/shared/hooks/useErpAsyncLoad";
-import { useErpListFilter } from "@/components/erp/shared/hooks/useErpListFilter";
+import { useErpCsvExport } from "@/components/erp/shared/hooks/useErpCsvExport";
+import { useErpServerListFilter } from "@/components/erp/shared/hooks/useErpServerListFilter";
 import { useErpWorkspaceWithRedirect } from "@/components/erp/shared/hooks/useErpWorkspaceBootstrap";
 import {
-  cancelPurchaseOrder,
-  createPurchaseOrderWhatsappLink,
+  downloadPurchaseOrderPdf,
+  downloadPurchaseOrdersCsv,
   fetchInventoryProducts,
   fetchPurchaseOrders,
   fetchSuppliers,
-  sendPurchaseOrderEmail,
-  submitPurchaseOrder,
-  updatePurchaseOrder,
-  type CreatePurchaseOrderWhatsappLinkPayload,
-  type PurchaseOrderWhatsappLinkResult,
-  type SendPurchaseOrderEmailPayload,
-  type UpdatePurchaseOrderPayload,
+  type PurchaseOrdersSummaryDto,
 } from "@/lib/workspace/workspaceClient";
+import { usePurchasingPdfDownload } from "../shared/usePurchasingPdfDownload";
+import { createPurchaseOrderWorkspaceMutations } from "./purchaseOrdersMutationHandlers";
 import {
   buildPoRedirectBanner,
-  matchesPoSearch,
   PO_REDIRECT_KEYS,
+  PO_SORT_DEFAULT_DIRS,
   PO_STATUS_LABELS,
   resolvePoCleanHref,
   type PoStatusFilter,
+  type PurchaseOrderSortKey,
 } from "./purchaseOrdersWorkspaceUtils";
 
-export { PO_STATUS_LABELS, type PoStatusFilter };
+export { PO_STATUS_LABELS, type PoStatusFilter, type PurchaseOrderSortKey };
 
 export function usePurchaseOrdersWorkspace() {
   const {
@@ -54,101 +52,110 @@ export function usePurchaseOrdersWorkspace() {
 
   const editTarget = useOverlayTarget<PurchaseOrderDto>();
   const cancelTarget = useOverlayTarget<PurchaseOrderDto>();
+  const closeTarget = useOverlayTarget<PurchaseOrderDto>();
   const printTarget = useOverlayTarget<PurchaseOrderDto>();
   const emailTarget = useOverlayTarget<PurchaseOrderDto>();
   const whatsappTarget = useOverlayTarget<PurchaseOrderDto>();
 
   const [orders, setOrders] = useState<PurchaseOrderDto[]>([]);
+  const [summary, setSummary] = useState<PurchaseOrdersSummaryDto | null>(null);
   const [suppliers, setSuppliers] = useState<SupplierDto[]>([]);
   const [products, setProducts] = useState<ProductDto[]>([]);
 
-  const filter = useErpListFilter(orders, PO_STATUS_LABELS, matchesPoSearch);
+  const filter = useErpServerListFilter(PO_STATUS_LABELS, {
+    branchKey: branchParam,
+    defaultSortDirs: PO_SORT_DEFAULT_DIRS,
+  });
+  const { setPaginationMeta, setStatusCounts } = filter;
 
   const canMutate = canOperationalMutate(context, "purchasing.create_po");
 
   const loadData = useCallback(
     async (isCurrent: () => boolean) => {
-      const [poRes, supRes, prodRes] = await Promise.all([
-        fetchPurchaseOrders({ branch_id: branchParam }),
+      const poRes = await fetchPurchaseOrders({
+        branch_id: branchParam,
+        status: filter.statusFilter,
+        q: filter.debouncedSearch,
+        page: filter.page,
+        per_page: filter.perPage,
+        sort: filter.sortKey,
+        dir: filter.sortDir,
+      });
+      if (!isCurrent()) return;
+      if (poRes.ok && poRes.data) {
+        setOrders(poRes.data.data);
+        setSummary(poRes.data.summary ?? null);
+        setPaginationMeta(poRes.data.pagination ?? null);
+        setStatusCounts(poRes.data.status_counts ?? null);
+      } else {
+        handleApiError(poRes.data, "Failed to load Purchase Orders.");
+      }
+    },
+    [
+      branchParam,
+      filter.statusFilter,
+      filter.debouncedSearch,
+      filter.page,
+      filter.perPage,
+      filter.sortKey,
+      filter.sortDir,
+      setPaginationMeta,
+      setStatusCounts,
+      handleApiError,
+    ],
+  );
+
+  const loadMasterData = useCallback(
+    async (isCurrent: () => boolean) => {
+      const [supRes, prodRes] = await Promise.all([
         fetchSuppliers(),
         fetchInventoryProducts({ branch_id: branchParam }),
       ]);
       if (!isCurrent()) return;
-      if (poRes.ok && poRes.data) setOrders(poRes.data.data);
-      else handleApiError(poRes.data, "Failed to load Purchase Orders.");
       if (supRes.ok && supRes.data) setSuppliers(supRes.data.data);
       if (prodRes.ok && prodRes.data) setProducts(prodRes.data.data);
     },
-    [branchParam, handleApiError],
+    [branchParam],
   );
 
   const { loading, reload } = useErpAsyncLoad(loadData);
+  useErpAsyncLoad(loadMasterData);
 
-  async function handleUpdate(poId: string, payload: UpdatePurchaseOrderPayload): Promise<boolean> {
-    return runMutation(() => updatePurchaseOrder(poId, payload), {
-      errorFallback: "Failed to update draft Purchase Order.",
-      successNotice: "Draft Purchase Order updated.",
-      onSuccess: async () => {
-        editTarget.close();
-        await reload();
-      },
-    });
-  }
+  const exportCsv = useCallback(
+    () =>
+      downloadPurchaseOrdersCsv({
+        branch_id: branchParam,
+        status: filter.statusFilter,
+        q: filter.debouncedSearch,
+        sort: filter.sortKey,
+        dir: filter.sortDir,
+      }),
+    [branchParam, filter.statusFilter, filter.debouncedSearch, filter.sortKey, filter.sortDir],
+  );
 
-  async function handleCancel(poId: string): Promise<boolean> {
-    return runMutation(() => cancelPurchaseOrder(poId), {
-      errorFallback: "Failed to cancel draft Purchase Order.",
-      successNotice: "Draft Purchase Order cancelled.",
-      onSuccess: async () => {
-        cancelTarget.close();
-        await reload();
-      },
-    });
-  }
+  const { exportingCsv, handleExportCsv } = useErpCsvExport({
+    exporter: exportCsv,
+    onError: (msg) => feedback.setErrorMessage(msg),
+    fallbackError: "Failed to export Purchase Orders CSV.",
+  });
 
-  async function handleSendEmail(
-    poId: string,
-    payload: SendPurchaseOrderEmailPayload,
-  ): Promise<boolean> {
-    return runMutation(() => sendPurchaseOrderEmail(poId, payload), {
-      errorFallback: "Failed to send Purchase Order email.",
-      onSuccess: async (res) => {
-        const recipient = res.data?.recipient_email ?? payload.recipient_email ?? "supplier";
-        emailTarget.close();
-        feedback.setNotice(`Purchase Order PDF sent to ${recipient}.`);
-        await reload();
-      },
-    });
-  }
+  const { downloadingPdf, handleDownloadPdf } = usePurchasingPdfDownload<PurchaseOrderDto>({
+    downloader: (po, filename) => downloadPurchaseOrderPdf(po.id, filename),
+    getFilename: (po) => `${po.po_number}.pdf`,
+    onError: (msg) => feedback.setErrorMessage(msg),
+    fallbackError: "Failed to download Purchase Order PDF.",
+  });
 
-  async function handleSubmit(poId: string) {
-    await runMutation(() => submitPurchaseOrder(poId), {
-      errorFallback: "Failed to submit PO for approval.",
-      errorTarget: "feedback",
-      successNotice: "Purchase Order submitted to Approval Inbox.",
-      onSuccess: async () => {
-        await reload();
-      },
-    });
-  }
-
-  async function handleCreateWhatsappLink(
-    poId: string,
-    payload: CreatePurchaseOrderWhatsappLinkPayload,
-  ): Promise<PurchaseOrderWhatsappLinkResult | null> {
-    const res = await executeMutation(() => createPurchaseOrderWhatsappLink(poId, payload), {
-      errorFallback: "Failed to generate the WhatsApp PDF link.",
-      onSuccess: async (okRes) => {
-        feedback.setNotice(
-          okRes.data?.recipient_phone
-            ? `Signed PDF link ready to share on WhatsApp (${okRes.data.recipient_phone}).`
-            : "Signed PO PDF link created and ready to share.",
-        );
-        await reload();
-      },
-    });
-    return res?.data ?? null;
-  }
+  const mutations = createPurchaseOrderWorkspaceMutations({
+    runMutation,
+    executeMutation,
+    setNotice: feedback.setNotice,
+    reload,
+    closeEdit: editTarget.close,
+    closeCancel: cancelTarget.close,
+    closeClose: closeTarget.close,
+    closeEmail: emailTarget.close,
+  });
 
   const tenantName =
     context?.tenant?.legal_name || context?.tenant?.display_name || "JapraERP";
@@ -156,10 +163,17 @@ export function usePurchaseOrdersWorkspace() {
   return {
     feedback,
     redirectBanner,
+    orders,
+    summary,
     filter,
     suppliers,
     products,
     loading,
+    reload,
+    exportingCsv,
+    handleExportCsv,
+    downloadingPdf,
+    handleDownloadPdf,
     submitting,
     canMutate,
     tenantName,
@@ -167,13 +181,10 @@ export function usePurchaseOrdersWorkspace() {
     setModalError,
     editTarget,
     cancelTarget,
+    closeTarget,
     printTarget,
     emailTarget,
     whatsappTarget,
-    handleUpdate,
-    handleCancel,
-    handleSendEmail,
-    handleSubmit,
-    handleCreateWhatsappLink,
+    ...mutations,
   };
 }

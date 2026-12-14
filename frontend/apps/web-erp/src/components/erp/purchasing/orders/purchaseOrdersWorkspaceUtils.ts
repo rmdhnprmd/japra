@@ -1,6 +1,31 @@
 import type { PurchaseOrderDto } from "@japra/api-contract";
 import type { StatusLabelOption } from "@/components/erp/shared/hooks/useErpListFilter";
 import { createModeRedirectBannerBuilder } from "@/components/erp/shared/hooks/useErpRedirectBanner";
+import type { ErpSortDir } from "@/components/erp/shared/hooks/useErpSort";
+import type { ErpStatusBadgeTone } from "@/components/erp/shared/ui/ErpStatusBadge";
+import { resolveErpStatusTone } from "@/components/erp/shared/utils/erpStatusTone";
+
+export type PurchaseOrderSortKey = "number" | "supplier" | "creator" | "total" | "status";
+
+export const PO_SORT_DEFAULT_DIRS: Partial<Record<PurchaseOrderSortKey, ErpSortDir>> = {
+  number: "desc",
+  supplier: "asc",
+  creator: "asc",
+  total: "desc",
+  status: "asc",
+};
+
+const PURCHASE_ORDER_TONE_OVERRIDES = {
+  DRAFT: "neutral",
+  FULLY_RECEIVED: "mint",
+} as const;
+
+/**
+ * Semantic status pill tone used across Purchase Orders list and detail workspaces.
+ */
+export function resolvePurchaseOrderBadgeTone(status: string): ErpStatusBadgeTone {
+  return resolveErpStatusTone(status, PURCHASE_ORDER_TONE_OVERRIDES);
+}
 
 export type PoStatusFilter =
   | "ALL"

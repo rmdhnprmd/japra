@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Actions\Purchasing;
 
+use App\Data\StructuredBlockPayload;
 use App\Exceptions\DomainBlockException;
 use App\Models\Branch;
 use App\Models\GoodsReceivedNote;
@@ -12,8 +13,6 @@ use App\Models\PurchaseOrder;
 use App\Models\PurchaseOrderLine;
 use App\Models\Tenant;
 use App\Models\User;
-use App\Services\Accounting\LedgerPostingService;
-use App\Services\Accounting\SystemCoaCatalog;
 use App\Services\Inventory\MovingAverageValuationService;
 use App\Services\SecurityAuditLogger;
 use App\Services\Shared\DocumentNumberGenerator;
@@ -34,14 +33,14 @@ final class RecordGrnAction
     public function __construct(
         private readonly DocumentNumberGenerator $numberGenerator,
         private readonly MovingAverageValuationService $valuation,
-        private readonly LedgerPostingService $ledger,
+        private readonly GrnLedgerAndPoStatusSynchronizer $grnLedgerAndStatus,
         private readonly SodRuleEngine $sodEngine,
         private readonly SecurityAuditLogger $auditLogger,
     ) {}
 
     /**
      * @param  array<string, mixed>  $data
-     * @return array{ok: true, grn: GoodsReceivedNote, cogs_variance_total: float}|array{ok: false, status: int, block?: \App\Data\StructuredBlockPayload, error?: string, message?: string}
+     * @return array{ok: true, grn: GoodsReceivedNote, cogs_variance_total: float}|array{ok: false, status: int, block?: StructuredBlockPayload, error?: string, message?: string}
      */
     public function execute(Tenant $tenant, Branch $branch, User $actor, array $data, ?string $ipAddress = null): array
     {
@@ -210,20 +209,9 @@ final class RecordGrnAction
                     }
                 }
 
-                // Refresh PO lines to compute APPROVED vs PARTIALLY_RECEIVED vs FULLY_RECEIVED
-                $po->load('lines');
-                $allReceived = $po->lines->every(
-                    static fn (PurchaseOrderLine $l): bool => ((float) $l->received_qty + 0.0001) >= (float) $l->ordered_qty,
-                );
-                $anyReceived = $po->lines->some(
-                    static fn (PurchaseOrderLine $l): bool => (float) $l->received_qty > 0.0001,
-                );
-                $nextPoStatus = $allReceived
-                    ? 'FULLY_RECEIVED'
-                    : ($anyReceived ? 'PARTIALLY_RECEIVED' : 'APPROVED');
-                $po->forceFill(['status' => $nextPoStatus])->save();
+                $this->grnLedgerAndStatus->syncPurchaseOrderStatus($po);
 
-                $this->postGrnJournal(
+                $this->grnLedgerAndStatus->postReceiptJournal(
                     tenantId: $tenant->id,
                     branchId: $branch->id,
                     actorId: $actor->id,
@@ -257,45 +245,6 @@ final class RecordGrnAction
             });
         } catch (DomainBlockException $e) {
             return ['ok' => false, 'status' => $e->httpStatus, 'block' => $e->payload];
-        }
-    }
-
-    private function postGrnJournal(
-        string $tenantId,
-        string $branchId,
-        string $actorId,
-        GoodsReceivedNote $grn,
-        float $inventoryValue,
-        float $cogsVariance,
-        float $clearingCredit,
-    ): void {
-        if ($clearingCredit < 0.0001 && abs($inventoryValue) < 0.0001) {
-            return;
-        }
-
-        $lines = [];
-        if ($inventoryValue >= 0.0001) {
-            $lines[] = ['coa_code' => SystemCoaCatalog::INVENTORY, 'debit' => $inventoryValue, 'memo' => "Inventory receipt {$grn->grn_number}"];
-        }
-        if ($cogsVariance > 0.0001) {
-            $lines[] = ['coa_code' => SystemCoaCatalog::COGS_VARIANCE, 'debit' => $cogsVariance, 'memo' => "Negative-stock COGS variance {$grn->grn_number}"];
-        } elseif ($cogsVariance < -0.0001) {
-            $lines[] = ['coa_code' => SystemCoaCatalog::COGS_VARIANCE, 'credit' => abs($cogsVariance), 'memo' => "Negative-stock COGS variance {$grn->grn_number}"];
-        }
-        if ($clearingCredit >= 0.0001) {
-            $lines[] = ['coa_code' => SystemCoaCatalog::GRN_CLEARING, 'credit' => $clearingCredit, 'memo' => "Unbilled AP clearing {$grn->grn_number}"];
-        }
-
-        if (count($lines) >= 2) {
-            $this->ledger->post(
-                tenantId: $tenantId,
-                branchId: $branchId,
-                actorId: $actorId,
-                sourceType: 'GRN',
-                sourceId: $grn->id,
-                description: "Goods Received Note {$grn->grn_number}",
-                lines: $lines,
-            );
         }
     }
 }

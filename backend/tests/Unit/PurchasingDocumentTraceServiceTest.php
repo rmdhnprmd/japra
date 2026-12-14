@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Models\Branch;
 use App\Models\GoodsReceivedNote;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseOrderLine;
@@ -290,4 +291,97 @@ it('switches supplier bill pills and payment focus when forFinanceApView is enab
     expect($apView['steps'][2]['documents'][0]['href'])->toBe('/finance/ap/'.$bill->id);
     expect($apView['steps'][3]['is_current_stage'])->toBeTrue();
     expect($apView['steps'][3]['next_action'])->toBeNull();
+});
+
+it('formats document trace pill dates in workspace branch timezone across midnight boundaries without mutating timestamps (B-15)', function (): void {
+    $service = new PurchasingDocumentTraceService;
+
+    // 18:30 UTC == 01:30 WIB next day (would show Dec 6 in UTC, must show Dec 7 in Asia/Jakarta)
+    $poWib = makeTracePo('APPROVED');
+    $poWib->approved_at = Carbon::parse('2026-12-06T18:30:00Z');
+    $grnWib = makeTraceGrn($poWib->id, 'GRN-TZ-WIB', 'POSTED');
+    $grnWib->received_at = Carbon::parse('2026-12-06T18:30:00Z');
+    $poWib->setRelation('grns', new Collection([$grnWib]));
+
+    $traceWib = $service->forPurchaseOrder($poWib);
+    expect($traceWib['steps'][0]['documents'][0]['meta'])->toBe('Dec 7, 2026');
+    expect($traceWib['steps'][1]['documents'][0]['meta'])->toBe('Dec 7, 2026');
+    expect($poWib->approved_at->timezoneName)->toBe('UTC');
+    expect($grnWib->received_at->timezoneName)->toBe('UTC');
+
+    // Standalone bill at 18:30 UTC also defaults to Asia/Jakarta (Dec 7)
+    $billWib = makeTraceBill(null, 'BILL-TZ-WIB', 'APPROVED', 500000.0);
+    $billWib->created_at = Carbon::parse('2026-12-06T18:30:00Z');
+    $standaloneTraceWib = $service->forSupplierBill($billWib);
+    expect($standaloneTraceWib['steps'][0]['documents'][0]['meta'])->toBe('Dec 7, 2026');
+    expect($billWib->created_at->timezoneName)->toBe('UTC');
+
+    // 16:30 UTC == 23:30 WIB (Dec 6) vs 00:30 WITA in Asia/Makassar (Dec 7)
+    $poJkt = makeTracePo('APPROVED');
+    $poJkt->approved_at = Carbon::parse('2026-12-06T16:30:00Z');
+    $poJkt->setRelation('branch', new Branch(['timezone' => 'Asia/Jakarta']));
+    $jktTrace = $service->forPurchaseOrder($poJkt);
+    expect($jktTrace['steps'][0]['documents'][0]['meta'])->toBe('Dec 6, 2026');
+
+    $poMks = makeTracePo('APPROVED');
+    $poMks->approved_at = Carbon::parse('2026-12-06T16:30:00Z');
+    $poMks->setRelation('branch', new Branch(['timezone' => 'Asia/Makassar']));
+    $mksGrn = makeTraceGrn($poMks->id, 'GRN-TZ-MKS', 'POSTED');
+    $mksGrn->received_at = Carbon::parse('2026-12-06T16:30:00Z');
+    $poMks->setRelation('grns', new Collection([$mksGrn]));
+    $mksTrace = $service->forPurchaseOrder($poMks);
+    expect($mksTrace['steps'][0]['documents'][0]['meta'])->toBe('Dec 7, 2026');
+    expect($mksTrace['steps'][1]['documents'][0]['meta'])->toBe('Dec 7, 2026');
+});
+
+it('emits Finance AP 3-way match handoff CTA for verification and approval stages gated by viewer permissions (B-06)', function (): void {
+    $service = new PurchasingDocumentTraceService;
+
+    $accountant = makeTraceUser('Rudi Accountant', 'ACCOUNTANT');
+    $purchasing = makeTraceUser('Sari Purchasing', 'PURCHASING');
+    $branchManager = makeTraceUser('Budi Manager', 'BRANCH_MANAGER');
+
+    // 1. PO-linked PENDING_VERIFICATION bill
+    $po = makeTracePo('FULLY_RECEIVED', 1000000.0, 10.0, 10.0);
+    $grn = makeTraceGrn($po->id, 'GRN-B06', 'POSTED');
+    $pendingBill = makeTraceBill($po->id, 'BILL-B06-1', 'PENDING_VERIFICATION', 1000000.0, 0.0);
+    $po->setRelation('grns', new Collection([$grn]));
+    $po->setRelation('supplierBills', new Collection([$pendingBill]));
+    $pendingBill->setRelation('purchaseOrder', $po);
+
+    $accPoBillTrace = $service->forSupplierBill($pendingBill, $accountant);
+    expect($accPoBillTrace['steps'][2]['next_action'])->toBe([
+        'label' => 'Verify 3-Way Match',
+        'href' => '/finance/ap/'.$pendingBill->id,
+    ]);
+
+    $purchPoBillTrace = $service->forSupplierBill($pendingBill, $purchasing);
+    expect($purchPoBillTrace['steps'][2]['next_action'])->toBeNull();
+
+    $apViewPoBillTrace = $service->forSupplierBill($pendingBill, $accountant, forFinanceApView: true);
+    expect($apViewPoBillTrace['steps'][2]['next_action'])->toBeNull();
+
+    // 2. Standalone PENDING_VERIFICATION bill
+    $standaloneBill = makeTraceBill(null, 'BILL-B06-2', 'PENDING_VERIFICATION', 500000.0, 0.0);
+    expect($service->forSupplierBill($standaloneBill, $accountant)['steps'][0]['next_action'])->toBe([
+        'label' => 'Verify 3-Way Match',
+        'href' => '/finance/ap/'.$standaloneBill->id,
+    ]);
+    expect($service->forSupplierBill($standaloneBill, $purchasing)['steps'][0]['next_action'])->toBeNull();
+    expect($service->forSupplierBill($standaloneBill, $accountant, forFinanceApView: true)['steps'][0]['next_action'])->toBeNull();
+
+    // 3. PENDING_APPROVAL bill -> Branch Manager sees Review in Finance AP CTA
+    $approvalBill = makeTraceBill($po->id, 'BILL-B06-3', 'PENDING_APPROVAL', 1000000.0, 0.0);
+    $po->setRelation('supplierBills', new Collection([$approvalBill]));
+    $approvalBill->setRelation('purchaseOrder', $po);
+    expect($service->forSupplierBill($approvalBill, $branchManager)['steps'][2]['next_action'])->toBe([
+        'label' => 'Review in Finance AP',
+        'href' => '/finance/ap/'.$approvalBill->id,
+    ]);
+
+    // 4. DRAFT bill -> no AP handoff CTA even for Accountant
+    $draftBill = makeTraceBill($po->id, 'BILL-B06-4', 'DRAFT', 1000000.0, 0.0);
+    $po->setRelation('supplierBills', new Collection([$draftBill]));
+    $draftBill->setRelation('purchaseOrder', $po);
+    expect($service->forSupplierBill($draftBill, $accountant)['steps'][2]['next_action'])->toBeNull();
 });

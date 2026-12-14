@@ -1,15 +1,20 @@
 "use client";
 
+import { SupplierApplyCreditModal } from "@/components/erp/purchasing/suppliers/SupplierApplyCreditModal";
 import { ErpConfirmModal } from "@/components/erp/shared/overlays/ErpConfirmModal";
 import { formatIdr } from "@/lib/workspace/formatters";
 import { SupplierBillCancelModal } from "./SupplierBillCancelModal";
 import { SupplierBillEditModal } from "./SupplierBillEditModal";
+import { SupplierBillPrintModal } from "./SupplierBillPrintModal";
 import type { useSupplierBillDetail } from "./useSupplierBillDetail";
 
 type BillDetailState = ReturnType<typeof useSupplierBillDetail>;
 
 export function SupplierBillDetailModals({ state }: { state: BillDetailState }) {
   const {
+    bill,
+    outstanding,
+    credit,
     submitting,
     modalError,
     setModalError,
@@ -18,6 +23,7 @@ export function SupplierBillDetailModals({ state }: { state: BillDetailState }) 
     editTarget,
     cancelTarget,
     submitTarget,
+    printTarget,
     handleUpdate,
     handleCancel,
     handleConfirmSubmit,
@@ -83,6 +89,41 @@ export function SupplierBillDetailModals({ state }: { state: BillDetailState }) 
           </p>
         ) : null}
       </ErpConfirmModal>
+
+      <SupplierBillPrintModal
+        open={printTarget.open}
+        bill={printTarget.target}
+        onClose={printTarget.close}
+        onExited={printTarget.clear}
+      />
+
+      {bill ? (
+        <SupplierApplyCreditModal
+          open={credit.applyCreditOpen}
+          supplierName={bill.supplier_name ?? "Supplier"}
+          availableCredit={credit.availableCredit}
+          sources={credit.creditSources}
+          openBills={[]}
+          fixedBill={{
+            id: bill.id,
+            bill_number: bill.bill_number,
+            po_number: bill.po_number,
+            status: bill.status,
+            branch_id: bill.branch_id,
+            branch_name: bill.branch_name,
+            total_amount: bill.total_amount,
+            remaining_balance: outstanding,
+            due_date: bill.due_date,
+          }}
+          submitting={submitting}
+          errorMessage={modalError}
+          onClose={() => {
+            setModalError(null);
+            credit.setApplyCreditOpen(false);
+          }}
+          onApply={credit.handleApplyCredit}
+        />
+      ) : null}
     </>
   );
 }

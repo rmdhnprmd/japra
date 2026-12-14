@@ -3,6 +3,7 @@
 import { ErpConfirmModal } from "@/components/erp/shared/overlays/ErpConfirmModal";
 import { formatIdr } from "@/lib/workspace/formatters";
 import { PurchaseOrderCancelModal } from "./PurchaseOrderCancelModal";
+import { PurchaseOrderCloseConfirmModal } from "./PurchaseOrderCloseConfirmModal";
 import { PurchaseOrderEditModal } from "./PurchaseOrderEditModal";
 import { PurchaseOrderEmailModal } from "./PurchaseOrderEmailModal";
 import { PurchaseOrderPrintModal } from "./PurchaseOrderPrintModal";
@@ -21,12 +22,14 @@ export function PurchaseOrderDetailModals({ state }: { state: PoDetailState }) {
     tenantName,
     editTarget,
     cancelTarget,
+    closeTarget,
     submitTarget,
     printTarget,
     emailTarget,
     whatsappTarget,
     handleUpdate,
     handleCancel,
+    handleClose,
     handleConfirmSubmit,
     handleSendEmail,
     handleCreateWhatsappLink,
@@ -62,6 +65,19 @@ export function PurchaseOrderDetailModals({ state }: { state: PoDetailState }) {
         }}
         onExited={cancelTarget.clear}
         onConfirm={handleCancel}
+      />
+
+      <PurchaseOrderCloseConfirmModal
+        open={closeTarget.open}
+        order={closeTarget.target}
+        submitting={submitting}
+        errorMessage={modalError}
+        onClose={() => {
+          setModalError(null);
+          closeTarget.close();
+        }}
+        onExited={closeTarget.clear}
+        onConfirm={handleClose}
       />
 
       <ErpConfirmModal

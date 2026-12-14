@@ -1,4 +1,4 @@
-import type { ProductDto, PurchaseOrderDto } from "@japra/api-contract";
+import type { ProductDto, PurchaseOrderDto, PurchaseOrderLineDto } from "@japra/api-contract";
 import {
   clampNonNegative,
   clampTaxRate,
@@ -95,4 +95,36 @@ export function serializeDraftPoLines(lines: DraftPoLineState[]) {
     tax_rate: clampTaxRate(line.tax_rate),
     notes: line.notes.trim() || undefined,
   }));
+}
+
+/**
+ * Compares edited draft line items against the original hydrated PO lines
+ * using normalized values so the edit modal can accurately track dirty state.
+ */
+export function areDraftPoLinesEqual(
+  currentLines: DraftPoLineState[],
+  originalLines: PurchaseOrderLineDto[],
+): boolean {
+  if (currentLines.length !== originalLines.length) return false;
+
+  return currentLines.every((line, index) => {
+    const orig = originalLines[index];
+    if (!orig) return false;
+
+    return (
+      line.product_id === orig.product_id &&
+      line.uom_name.trim() === (orig.uom_name ?? "").trim() &&
+      clampNonNegative(line.ordered_qty) === orig.ordered_qty &&
+      clampNonNegative(line.unit_price) === orig.unit_price &&
+      Math.abs(clampTaxRate(line.tax_rate) - orig.tax_rate) < 1e-6
+    );
+  });
+}
+
+export function formatPoDraftItemsSummary(
+  lines: ReadonlyArray<DraftPoLineState>,
+  totalQty: number,
+): string {
+  const selectedItemCount = lines.filter((l) => Boolean(l.product_id)).length;
+  return `${selectedItemCount} SKU${selectedItemCount === 1 ? "" : "s"} · ${totalQty} unit${totalQty === 1 ? "" : "s"}`;
 }

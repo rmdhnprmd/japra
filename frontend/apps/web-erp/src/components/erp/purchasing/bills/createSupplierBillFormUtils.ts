@@ -1,10 +1,20 @@
+import type { PurchaseOrderDto, SupplierDto } from "@japra/api-contract";
+import { formatIsoDateInTimezone } from "@/lib/workspace/formatters";
 import {
+  buildDraftBillLinesFromPo,
   serializeDraftBillLines,
   type DraftBillLineState,
 } from "./supplierBillLineUtils";
 
-export function defaultSupplierBillDueDate(days = 30): string {
-  return new Date(Date.now() + Math.max(0, days) * 86400000).toISOString().slice(0, 10);
+export function defaultSupplierBillDueDate(
+  days = 30,
+  timezone?: string | null,
+): string {
+  const safeDays = Number.isFinite(days) && days >= 0 ? days : 30;
+  return formatIsoDateInTimezone(
+    new Date(Date.now() + safeDays * 86_400_000),
+    timezone,
+  );
 }
 
 export function isUntouchedSingleBillLine(lines: readonly DraftBillLineState[]): boolean {
@@ -13,6 +23,55 @@ export function isUntouchedSingleBillLine(lines: readonly DraftBillLineState[]):
     !lines[0].description.trim() &&
     Number(lines[0].unit_price) === 0
   );
+}
+
+export function countValidBillLines(lines: DraftBillLineState[]): number {
+  return lines.filter(
+    (l) =>
+      l.description.trim().length > 0 &&
+      (Number(l.qty) || 0) > 0 &&
+      (Number(l.unit_price) || 0) > 0,
+  ).length;
+}
+
+export function resolveSupplierBillPrefill(input: {
+  prefillPoId: string;
+  prefillSupplierId: string;
+  suppliers: SupplierDto[];
+  linkableOrders: PurchaseOrderDto[];
+  timezone: string;
+  allocateKey: () => string;
+}): {
+  poId?: string;
+  supplierId?: string;
+  dueDate?: string;
+  lines?: DraftBillLineState[];
+} | null {
+  const matchedPo = input.prefillPoId
+    ? input.linkableOrders.find((po) => po.id === input.prefillPoId)
+    : undefined;
+  if (matchedPo) {
+    const sup = matchedPo.supplier_id
+      ? input.suppliers.find((s) => s.id === matchedPo.supplier_id)
+      : undefined;
+    return {
+      poId: matchedPo.id,
+      supplierId: matchedPo.supplier_id || undefined,
+      dueDate: sup ? defaultSupplierBillDueDate(sup.payment_terms_days, input.timezone) : undefined,
+      lines:
+        matchedPo.lines.length > 0
+          ? buildDraftBillLinesFromPo(matchedPo, input.allocateKey)
+          : undefined,
+    };
+  }
+  const matchedSupplier = input.prefillSupplierId
+    ? input.suppliers.find((s) => s.id === input.prefillSupplierId)
+    : undefined;
+  if (!matchedSupplier) return null;
+  return {
+    supplierId: matchedSupplier.id,
+    dueDate: defaultSupplierBillDueDate(matchedSupplier.payment_terms_days, input.timezone),
+  };
 }
 
 export function validateAndBuildSupplierBillPayload(input: {
@@ -53,11 +112,17 @@ export function validateAndBuildSupplierBillPayload(input: {
   }
   if (
     input.lines.length === 0 ||
-    input.lines.some((l) => !l.description.trim() || (Number(l.qty) || 0) <= 0)
+    input.lines.some(
+      (l) =>
+        !l.description.trim() ||
+        (Number(l.qty) || 0) <= 0 ||
+        (Number(l.unit_price) || 0) <= 0,
+    )
   ) {
     return {
       ok: false,
-      error: "Enter a description and quantity greater than 0 on every bill line.",
+      error:
+        "Enter a description, quantity greater than 0, and unit price greater than 0 on every bill line.",
     };
   }
 

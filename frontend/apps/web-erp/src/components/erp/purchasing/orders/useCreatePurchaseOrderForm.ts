@@ -1,17 +1,20 @@
 "use client";
 
 import type { ProductDto, SupplierDto } from "@japra/api-contract";
-import { useCallback, useMemo, useState, type FormEvent } from "react";
+import { useSearchParams } from "next/navigation";
+import { useCallback, useMemo, useRef, useState, type FormEvent } from "react";
 import { useModuleBranchScope } from "@/components/erp/shared/utils/moduleBranchScope";
 import { useErpAsyncLoad } from "@/components/erp/shared/hooks/useErpAsyncLoad";
 import { useErpFeedback } from "@/components/erp/shared/hooks/useErpFeedback";
 import {
   createPurchaseOrder,
   fetchInventoryProducts,
+  fetchPurchaseOrderDetail,
   fetchSuppliers,
   submitPurchaseOrder,
 } from "@/lib/workspace/workspaceClient";
 import {
+  buildDraftPoLinesFromOrder,
   calculateDraftPoTotals,
   createEmptyDraftPoLine,
   serializeDraftPoLines,
@@ -21,6 +24,11 @@ import { useErpDraftLines } from "@/components/erp/shared/hooks/useErpDraftLines
 import { useErpDraftSubmit } from "@/components/erp/shared/hooks/useErpDraftSubmit";
 
 export function useCreatePurchaseOrderForm() {
+  const searchParams = useSearchParams();
+  const prefillSupplierId = searchParams.get("supplier_id")?.trim() || "";
+  const duplicateFromPoId = searchParams.get("duplicate_from")?.trim() || "";
+  const prefillAppliedRef = useRef(false);
+
   const feedback = useErpFeedback();
   const { handleApiError } = feedback;
   const branchScope = useModuleBranchScope("purchasing");
@@ -38,7 +46,7 @@ export function useCreatePurchaseOrderForm() {
     (key: string) => createEmptyDraftPoLine(key, products, false, effectiveBranchId),
     [effectiveBranchId, products],
   );
-  const { lines, addLine, updateLine, removeLine } =
+  const { lines, addLine, updateLine, removeLine, replaceLines } =
     useErpDraftLines<DraftPoLineState>({
       createInitialLines: () => [createEmptyDraftPoLine("line-1")],
       createLine,
@@ -46,17 +54,41 @@ export function useCreatePurchaseOrderForm() {
 
   const loadMasterData = useCallback(
     async (isCurrent: () => boolean) => {
-      const [supRes, prodRes] = await Promise.all([
+      const [supRes, prodRes, dupRes] = await Promise.all([
         fetchSuppliers(),
         fetchInventoryProducts({ branch_id: effectiveBranchId || undefined }),
+        duplicateFromPoId && !prefillAppliedRef.current
+          ? fetchPurchaseOrderDetail(duplicateFromPoId)
+          : Promise.resolve(null),
       ]);
       if (!isCurrent()) return;
-      if (supRes.ok && supRes.data) setSuppliers(supRes.data.data);
+
+      const loadedSuppliers = supRes.ok && supRes.data ? supRes.data.data : [];
+      const loadedProducts = prodRes.ok && prodRes.data ? prodRes.data.data : [];
+      if (supRes.ok && supRes.data) setSuppliers(loadedSuppliers);
       else handleApiError(supRes.data, "Failed to load suppliers.");
-      if (prodRes.ok && prodRes.data) setProducts(prodRes.data.data);
+      if (prodRes.ok && prodRes.data) setProducts(loadedProducts);
       else handleApiError(prodRes.data, "Failed to load product catalog.");
+
+      if (!prefillAppliedRef.current) {
+        prefillAppliedRef.current = true;
+        if (dupRes?.ok && dupRes.data?.data) {
+          const sourcePo = dupRes.data.data;
+          if (sourcePo.supplier_id && loadedSuppliers.some((s) => s.id === sourcePo.supplier_id)) {
+            setSupplierId(sourcePo.supplier_id);
+          }
+          if (sourcePo.notes) {
+            setNotes(sourcePo.notes);
+          }
+          if (sourcePo.lines.length > 0) {
+            replaceLines(buildDraftPoLinesFromOrder(sourcePo, loadedProducts));
+          }
+        } else if (prefillSupplierId && loadedSuppliers.some((s) => s.id === prefillSupplierId)) {
+          setSupplierId(prefillSupplierId);
+        }
+      }
     },
-    [effectiveBranchId, handleApiError],
+    [effectiveBranchId, handleApiError, duplicateFromPoId, prefillSupplierId, replaceLines],
   );
 
   const { loading: loadingMaster } = useErpAsyncLoad(loadMasterData);

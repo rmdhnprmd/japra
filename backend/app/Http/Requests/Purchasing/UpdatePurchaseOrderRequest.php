@@ -25,7 +25,7 @@ final class UpdatePurchaseOrderRequest extends FormRequest
             'lines.*.uom_name' => ['nullable', 'string', 'max:30'],
             'lines.*.conversion_to_base' => ['nullable', 'numeric', 'gt:0'],
             'lines.*.ordered_qty' => ['required_with:lines', 'numeric', 'gt:0'],
-            'lines.*.unit_price' => ['required_with:lines', 'numeric', 'min:0'],
+            'lines.*.unit_price' => ['required_with:lines', 'numeric', 'gt:0'],
             'lines.*.tax_rate' => ['nullable', 'numeric', 'min:0', 'max:1'],
             'lines.*.notes' => ['nullable', 'string', 'max:300'],
         ];

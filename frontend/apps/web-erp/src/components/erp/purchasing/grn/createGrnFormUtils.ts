@@ -11,6 +11,7 @@ export interface GrnSummary {
   totalGood: number;
   totalDamaged: number;
   estimatedValue: number;
+  inspectedLines: number;
   hasOverReceive: boolean;
 }
 
@@ -52,7 +53,13 @@ export function computeGrnSummary(
   damagedQtyMap: Readonly<Record<string, string>>,
 ): GrnSummary {
   if (!selectedPo) {
-    return { totalGood: 0, totalDamaged: 0, estimatedValue: 0, hasOverReceive: false };
+    return {
+      totalGood: 0,
+      totalDamaged: 0,
+      estimatedValue: 0,
+      inspectedLines: 0,
+      hasOverReceive: false,
+    };
   }
 
   return selectedPo.lines.reduce<GrnSummary>(
@@ -64,10 +71,17 @@ export function computeGrnSummary(
         totalGood: acc.totalGood + good,
         totalDamaged: acc.totalDamaged + damaged,
         estimatedValue: acc.estimatedValue + good * line.unit_price,
+        inspectedLines: acc.inspectedLines + (good + damaged > 0 ? 1 : 0),
         hasOverReceive: acc.hasOverReceive || over,
       };
     },
-    { totalGood: 0, totalDamaged: 0, estimatedValue: 0, hasOverReceive: false },
+    {
+      totalGood: 0,
+      totalDamaged: 0,
+      estimatedValue: 0,
+      inspectedLines: 0,
+      hasOverReceive: false,
+    },
   );
 }
 

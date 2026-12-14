@@ -1,171 +1,167 @@
 "use client";
 
 import type { ProductDto, PurchaseOrderDto, SupplierDto } from "@japra/api-contract";
-import { useCallback, useState, type FormEvent } from "react";
-import { ErpModalTotalsBar } from "@/components/erp/shared/documents/ErpDocumentSummary";
-import { ErpFormField, ErpInput, ErpSelect } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { PurchasingSupplierField } from "@/components/erp/purchasing/shared/PurchasingSupplierField";
 import {
-  ErpModalError,
-  ErpModalFooter,
-  ErpModalFrame,
-} from "@/components/erp/shared/overlays/ErpModalFrame";
-import { useErpDraftLines } from "@/components/erp/shared/hooks/useErpDraftLines";
-import type { UpdatePurchaseOrderPayload } from "@/lib/workspace/workspaceClient";
-import { PurchaseOrderLineItemsEditor } from "./PurchaseOrderLineItemsEditor";
+  ERP_SPLIT_INPUT_CLASS,
+  ErpSplitFormCanvas,
+  ErpSplitFormSection,
+} from "@/components/erp/shared/documents/ErpSplitCreateShell";
+import { ErpSplitNotesSection } from "@/components/erp/shared/documents/ErpSplitNotesSection";
+import { ErpFormField, ErpInput } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import {
-  buildDraftPoLinesFromOrder,
-  calculateDraftPoTotals,
-  createEmptyDraftPoLine,
-  serializeDraftPoLines,
-  type DraftPoLineState,
-} from "./purchaseOrderLineUtils";
+  ErpSheetSummaryStrip,
+  ErpSheetTotalsSummary,
+} from "@/components/erp/shared/overlays/ErpSheetModal";
+import { ErpUserAvatar } from "@/components/erp/shared/ui/ErpUserAvatar";
+import { PurchaseOrderLineItemsSheetSection } from "./PurchaseOrderLineItemsSheetSection";
+import type { DraftPoLineState, DraftPoTotals } from "./purchaseOrderLineUtils";
 
 interface PurchaseOrderEditContentProps {
   order: PurchaseOrderDto;
   suppliers: SupplierDto[];
   products: ProductDto[];
+  supplierId: string;
+  selectedSupplier: SupplierDto | null;
+  deliveryDate: string;
+  notes: string;
+  lines: DraftPoLineState[];
+  totals: DraftPoTotals;
+  itemsSummary: string;
   submitting: boolean;
-  errorMessage?: string | null;
-  onClose: () => void;
-  onSubmit: (poId: string, payload: UpdatePurchaseOrderPayload) => Promise<boolean>;
+  onSupplierChange: (supplierId: string) => void;
+  onDeliveryDateChange: (value: string) => void;
+  onNotesChange: (value: string) => void;
+  onAddLine: () => void;
+  onUpdateLine: (key: string, patch: Partial<DraftPoLineState>) => void;
+  onRemoveLine: (key: string) => void;
 }
 
 export function PurchaseOrderEditContent({
   order,
   suppliers,
   products,
+  supplierId,
+  selectedSupplier,
+  deliveryDate,
+  notes,
+  lines,
+  totals,
+  itemsSummary,
   submitting,
-  errorMessage,
-  onClose,
-  onSubmit,
+  onSupplierChange,
+  onDeliveryDateChange,
+  onNotesChange,
+  onAddLine,
+  onUpdateLine,
+  onRemoveLine,
 }: PurchaseOrderEditContentProps) {
-  const [supplierId, setSupplierId] = useState(order.supplier_id);
-  const [deliveryDate, setDeliveryDate] = useState(
-    order.expected_delivery_date ? order.expected_delivery_date.slice(0, 10) : "",
-  );
-  const [notes, setNotes] = useState(order.notes ?? "");
-  const createLine = useCallback(
-    (key: string) => createEmptyDraftPoLine(key, products, false, order.branch_id),
-    [order.branch_id, products],
-  );
-  const { lines, addLine, updateLine, removeLine } =
-    useErpDraftLines<DraftPoLineState>({
-      createInitialLines: () => buildDraftPoLinesFromOrder(order, products),
-      createLine,
-      keyPrefix: "new-line",
-      initialKeyCounter: order.lines.length + 1,
-    });
-  const [localError, setLocalError] = useState<string | null>(null);
-
-  const hasCurrentSupplierInDirectory = suppliers.some((s) => s.id === supplierId);
-  const totals = calculateDraftPoTotals(lines);
-
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault();
-    setLocalError(null);
-    if (!supplierId) {
-      setLocalError("Select a supplier first.");
-      return;
-    }
-    if (lines.length === 0 || lines.some((l) => !l.product_id)) {
-      setLocalError("Select a SKU on every purchase order line.");
-      return;
-    }
-
-    const payload: UpdatePurchaseOrderPayload = {
-      supplier_id: supplierId,
-      expected_delivery_date: deliveryDate || null,
-      notes: notes.trim() || null,
-      lines: serializeDraftPoLines(lines),
-    };
-
-    await onSubmit(order.id, payload);
-  }
-
-  const displayedError = localError ?? errorMessage;
+  const resolvedBranch = order.branch_name?.trim() || "—";
+  const resolvedCreator = order.created_by_name?.trim() || "—";
 
   return (
-    <ErpModalFrame
-      eyebrow={order.po_number}
-      title="Edit Draft Purchase Order"
-      onClose={onClose}
-      closeDisabled={submitting}
-    >
-      <form onSubmit={handleSubmit} className="mt-4 space-y-4 text-xs">
-        <ErpModalError message={displayedError} />
-
-        <div className="grid gap-3 sm:grid-cols-2">
-          <ErpFormField htmlFor="edit-po-supplier" label="Supplier" required>
-            <ErpSelect
-              id="edit-po-supplier"
-              required
-              value={supplierId}
-              onChange={(e) => setSupplierId(e.target.value)}
-            >
-              {!hasCurrentSupplierInDirectory && order.supplier_id ? (
-                <option value={order.supplier_id}>
-                  {order.supplier_code ? `${order.supplier_code} — ` : ""}
-                  {order.supplier_name ?? "Archived supplier"}
-                </option>
-              ) : null}
-              {suppliers.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.code} — {s.name}
-                </option>
-              ))}
-            </ErpSelect>
-          </ErpFormField>
-
-          <ErpFormField htmlFor="edit-po-delivery-date" label="Expected Delivery Date">
-            <ErpInput
-              id="edit-po-delivery-date"
-              type="date"
-              value={deliveryDate}
-              onChange={(e) => setDeliveryDate(e.target.value)}
-            />
-          </ErpFormField>
-
-          <ErpFormField htmlFor="edit-po-notes" label="Notes" className="sm:col-span-2">
-            <ErpInput
-              id="edit-po-notes"
-              type="text"
-              maxLength={500}
-              placeholder="Optional instructions for supplier or warehouse"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-            />
-          </ErpFormField>
-        </div>
-
-        <div className="border-t border-line pt-3">
-          <PurchaseOrderLineItemsEditor
-            lines={lines}
-            products={products}
-            branchId={order.branch_id}
-            submitting={submitting}
-            idPrefix="edit-po"
-            showLineNotes={false}
-            onAddLine={addLine}
-            onUpdateLine={updateLine}
-            onRemoveLine={removeLine}
-          />
-        </div>
-
-        <ErpModalTotalsBar
-          subtotal={totals.subtotal}
-          tax={totals.tax}
-          total={totals.total}
-          subtotalLabel="Est. Subtotal"
-          taxLabel="Tax"
-          totalLabel="Est. Total"
+    <ErpSplitFormCanvas className="px-5 py-6 sm:px-7 sm:py-6 lg:px-7 lg:py-6">
+      <ErpSplitFormSection
+        title="Supplier & Delivery"
+        description="Receiving branch and preparer are fixed on draft orders; update vendor and delivery schedule below."
+        className="py-6"
+      >
+        <ErpSheetSummaryStrip
+          items={[
+            {
+              label: "Receiving Branch",
+              value: resolvedBranch,
+            },
+            {
+              label: "Prepared By",
+              value: (
+                <span className="inline-flex min-w-0 items-center gap-2">
+                  <ErpUserAvatar
+                    src={order.created_by_avatar_data_url}
+                    name={order.created_by_name?.trim() || "Creator"}
+                    size="xs"
+                  />
+                  <span className="truncate">{resolvedCreator}</span>
+                </span>
+              ),
+            },
+          ]}
         />
 
-        <ErpModalFooter
-          onCancel={onClose}
-          submitting={submitting}
-          submitLabel={submitting ? "Saving..." : "Save Draft Changes"}
-        />
-      </form>
-    </ErpModalFrame>
+        <div className="mt-5 border-t border-line/70 pt-5">
+          <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
+            <PurchasingSupplierField
+              idPrefix="edit-po"
+              variant="sheet"
+              showManageLink={false}
+              suppliers={suppliers}
+              supplierId={supplierId}
+              selectedSupplier={selectedSupplier}
+              archivedSupplier={
+                order.supplier_id
+                  ? {
+                      id: order.supplier_id,
+                      code: order.supplier_code,
+                      name: order.supplier_name,
+                    }
+                  : null
+              }
+              onSupplierChange={onSupplierChange}
+              disabled={submitting}
+            />
+
+            <ErpFormField htmlFor="edit-po-delivery-date" label="Expected Delivery Date">
+              <ErpInput
+                id="edit-po-delivery-date"
+                name="expected_delivery_date"
+                type="date"
+                noMargin
+                disabled={submitting}
+                value={deliveryDate}
+                onChange={(e) => onDeliveryDateChange(e.target.value)}
+                className={ERP_SPLIT_INPUT_CLASS}
+              />
+            </ErpFormField>
+          </div>
+        </div>
+      </ErpSplitFormSection>
+
+      <PurchaseOrderLineItemsSheetSection
+        idPrefix="edit-po"
+        title="Order Items"
+        description="Update SKUs, quantities, UoM, unit prices, and PPN rates."
+        lines={lines}
+        products={products}
+        branchId={order.branch_id}
+        submitting={submitting}
+        showLineNotes={false}
+        onAddLine={onAddLine}
+        onUpdateLine={onUpdateLine}
+        onRemoveLine={onRemoveLine}
+      />
+
+      <ErpSplitNotesSection
+        id="edit-po-notes"
+        title="Notes & Delivery Instructions"
+        description="Optional. Printed on the Purchase Order and visible to the receiving warehouse."
+        label="Instructions"
+        placeholder="e.g., Deliver before 15:00; include packing slip and COA on arrival."
+        maxLength={500}
+        rows={3}
+        value={notes}
+        onChange={onNotesChange}
+        disabled={submitting}
+        className="py-6"
+      />
+
+      <ErpSheetTotalsSummary
+        subtotal={totals.subtotal}
+        tax={totals.tax}
+        total={totals.total}
+        taxLabel="Estimated PPN"
+        totalLabel="Grand Total"
+        itemsSummary={itemsSummary}
+      />
+    </ErpSplitFormCanvas>
   );
 }

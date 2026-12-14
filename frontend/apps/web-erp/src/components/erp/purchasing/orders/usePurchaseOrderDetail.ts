@@ -12,7 +12,9 @@ import { useOverlayTarget } from "@/components/erp/shared/overlays/ErpOverlay";
 import { canOperationalMutate } from "@/components/erp/shared/utils/erpPermissions";
 import {
   cancelPurchaseOrder,
+  closePurchaseOrder,
   createPurchaseOrderWhatsappLink,
+  downloadPurchaseOrderPdf,
   fetchInventoryProducts,
   fetchPurchaseOrderDetail,
   fetchSuppliers,
@@ -25,6 +27,7 @@ import {
   type UpdatePurchaseOrderPayload,
 } from "@/lib/workspace/workspaceClient";
 import { isPurchaseOrderApproved } from "../purchaseOrderShareUtils";
+import { usePurchasingPdfDownload } from "../shared/usePurchasingPdfDownload";
 
 export function usePurchaseOrderDetail(poId: string) {
   const {
@@ -50,12 +53,24 @@ export function usePurchaseOrderDetail(poId: string) {
 
   const editTarget = useOverlayTarget<PurchaseOrderDetailDto>();
   const cancelTarget = useOverlayTarget<PurchaseOrderDetailDto>();
+  const closeTarget = useOverlayTarget<PurchaseOrderDetailDto>();
   const submitTarget = useOverlayTarget<PurchaseOrderDetailDto>();
   const printTarget = useOverlayTarget<PurchaseOrderDetailDto>();
   const emailTarget = useOverlayTarget<PurchaseOrderDetailDto>();
   const whatsappTarget = useOverlayTarget<PurchaseOrderDetailDto>();
 
   const canMutate = canOperationalMutate(context, "purchasing.create_po");
+  const canReceiveGrn = canOperationalMutate(
+    context,
+    "purchasing.receive_grn",
+    "inventory.receive_stock",
+  );
+  const { downloadingPdf, handleDownloadPdf } = usePurchasingPdfDownload<PurchaseOrderDetailDto>({
+    downloader: (po, filename) => downloadPurchaseOrderPdf(po.id, filename),
+    getFilename: (po) => `${po.po_number}.pdf`,
+    onError: (msg) => feedback.setErrorMessage(msg),
+    fallbackError: "Failed to download Purchase Order PDF.",
+  });
 
   const ensureEditMasterData = useCallback(async () => {
     if (suppliers.length > 0 && products.length > 0) return;
@@ -73,22 +88,21 @@ export function usePurchaseOrderDetail(poId: string) {
   async function handleUpdate(targetPoId: string, payload: UpdatePurchaseOrderPayload): Promise<boolean> {
     return runMutation(() => updatePurchaseOrder(targetPoId, payload), {
       errorFallback: "Failed to update Purchase Order.",
-      onSuccess: async () => {
-        editTarget.close();
-        feedback.setNotice("Purchase Order draft updated.");
-        await reload();
-      },
+      onSuccess: async () => { editTarget.close(); feedback.setNotice("Purchase Order draft updated."); await reload(); },
     });
   }
 
   async function handleCancel(targetPoId: string): Promise<boolean> {
     return runMutation(() => cancelPurchaseOrder(targetPoId), {
       errorFallback: "Failed to cancel Purchase Order.",
-      onSuccess: async () => {
-        cancelTarget.close();
-        feedback.setNotice("Purchase Order cancelled.");
-        await reload();
-      },
+      onSuccess: async () => { cancelTarget.close(); feedback.setNotice("Purchase Order cancelled."); await reload(); },
+    });
+  }
+
+  async function handleClose(targetPoId: string): Promise<boolean> {
+    return runMutation(() => closePurchaseOrder(targetPoId), {
+      errorFallback: "Failed to close Purchase Order.",
+      onSuccess: async () => { closeTarget.close(); feedback.setNotice("Purchase Order closed."); await reload(); },
     });
   }
 
@@ -97,11 +111,7 @@ export function usePurchaseOrderDetail(poId: string) {
     if (!target) return;
     await runMutation(() => submitPurchaseOrder(target.id), {
       errorFallback: "Failed to submit Purchase Order for approval.",
-      onSuccess: async () => {
-        submitTarget.close();
-        feedback.setNotice(`PO ${target.po_number} submitted for approval.`);
-        await reload();
-      },
+      onSuccess: async () => { submitTarget.close(); feedback.setNotice(`PO ${target.po_number} submitted for approval.`); await reload(); },
     });
   }
 
@@ -110,9 +120,7 @@ export function usePurchaseOrderDetail(poId: string) {
       errorFallback: "Failed to send Purchase Order email.",
       onSuccess: async (res) => {
         emailTarget.close();
-        feedback.setNotice(
-          `PO sent via email${res.data?.recipient_email ? ` to ${res.data.recipient_email}` : ""}.`,
-        );
+        feedback.setNotice(`PO sent via email${res.data?.recipient_email ? ` to ${res.data.recipient_email}` : ""}.`);
         await reload();
       },
     });
@@ -154,14 +162,23 @@ export function usePurchaseOrderDetail(poId: string) {
     suppliers,
     products,
     canMutate,
+    canReceiveGrn,
     tenantName,
     isCancelled: order?.status === "CANCELLED",
     isApproved: order ? isPurchaseOrderApproved(order.status) : false,
     isReceivable: order ? order.status === "APPROVED" || order.status === "PARTIALLY_RECEIVED" : false,
+    canCloseOrBill: order
+      ? order.status === "APPROVED" ||
+        order.status === "PARTIALLY_RECEIVED" ||
+        order.status === "FULLY_RECEIVED"
+      : false,
     subtotal,
     taxAmount,
+    downloadingPdf,
+    handleDownloadPdf,
     editTarget,
     cancelTarget,
+    closeTarget,
     submitTarget,
     printTarget,
     emailTarget,
@@ -169,6 +186,7 @@ export function usePurchaseOrderDetail(poId: string) {
     handleOpenEdit,
     handleUpdate,
     handleCancel,
+    handleClose,
     handleConfirmSubmit,
     handleSendEmail,
     handleCreateWhatsappLink,

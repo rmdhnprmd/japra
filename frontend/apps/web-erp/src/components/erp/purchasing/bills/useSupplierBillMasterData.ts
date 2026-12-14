@@ -12,6 +12,7 @@ import { isPurchaseOrderApproved } from "../purchaseOrderShareUtils";
 export function useSupplierBillMasterData(
   effectiveBranchId: string,
   handleApiError: (data: unknown, fallbackMessage: string) => void,
+  onLoaded?: (suppliers: SupplierDto[], linkableOrders: PurchaseOrderDto[]) => void,
 ) {
   const [suppliers, setSuppliers] = useState<SupplierDto[]>([]);
   const [orders, setOrders] = useState<PurchaseOrderDto[]>([]);
@@ -23,12 +24,18 @@ export function useSupplierBillMasterData(
         fetchPurchaseOrders({ branch_id: effectiveBranchId || undefined }),
       ]);
       if (!isCurrent()) return;
-      if (supRes.ok && supRes.data) setSuppliers(supRes.data.data);
+      const loadedSuppliers = supRes.ok && supRes.data ? supRes.data.data : [];
+      const loadedOrders = poRes.ok && poRes.data ? poRes.data.data : [];
+      if (supRes.ok && supRes.data) setSuppliers(loadedSuppliers);
       else handleApiError(supRes.data, "Failed to load suppliers.");
-      if (poRes.ok && poRes.data) setOrders(poRes.data.data);
+      if (poRes.ok && poRes.data) setOrders(loadedOrders);
       else handleApiError(poRes.data, "Failed to load purchase orders.");
+      onLoaded?.(
+        loadedSuppliers,
+        loadedOrders.filter((po) => isPurchaseOrderApproved(po.status)),
+      );
     },
-    [effectiveBranchId, handleApiError],
+    [effectiveBranchId, handleApiError, onLoaded],
   );
 
   const { loading: loadingMaster } = useErpAsyncLoad(loadMasterData);

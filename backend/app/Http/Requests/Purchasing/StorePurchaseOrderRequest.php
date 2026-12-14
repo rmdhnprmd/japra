@@ -26,7 +26,7 @@ final class StorePurchaseOrderRequest extends FormRequest
             'lines.*.uom_name' => ['nullable', 'string', 'max:30'],
             'lines.*.conversion_to_base' => ['nullable', 'numeric', 'gt:0'],
             'lines.*.ordered_qty' => ['required', 'numeric', 'gt:0'],
-            'lines.*.unit_price' => ['required', 'numeric', 'min:0'],
+            'lines.*.unit_price' => ['required', 'numeric', 'gt:0'],
             'lines.*.tax_rate' => ['nullable', 'numeric', 'min:0', 'max:1'],
             'lines.*.notes' => ['nullable', 'string', 'max:300'],
         ];

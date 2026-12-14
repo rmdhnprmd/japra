@@ -5,6 +5,7 @@ export default function CreatePurchaseOrderPage() {
   return (
     <ErpRouteGuard
       requireOperationSubItem={{ operationKey: "purchasing", subKey: "purchasing-orders" }}
+      requireOperationalMutation
       requirePermissions={["purchasing.create_po"]}
     >
       <CreatePurchaseOrderWorkspace />

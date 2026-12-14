@@ -1,4 +1,8 @@
-import type { PurchaseOrderDto, SupplierBillDto } from "@japra/api-contract";
+import type {
+  PurchaseOrderDto,
+  SupplierBillDto,
+  SupplierBillLineDto,
+} from "@japra/api-contract";
 import {
   clampNonNegative,
   clampTaxRate,
@@ -19,6 +23,7 @@ export interface DraftBillTotals {
   subtotal: number;
   tax: number;
   total: number;
+  totalQty: number;
 }
 
 export function createEmptyBillLine(key: string): DraftBillLineState {
@@ -71,9 +76,10 @@ export function calculateDraftBillTotals(lines: DraftBillLineState[]): DraftBill
         subtotal: acc.subtotal + amounts.subtotal,
         tax: acc.tax + amounts.taxAmount,
         total: acc.total + amounts.lineTotal,
+        totalQty: acc.totalQty + (Number(line.qty) || 0),
       };
     },
-    { subtotal: 0, tax: 0, total: 0 },
+    { subtotal: 0, tax: 0, total: 0, totalQty: 0 },
   );
 }
 
@@ -86,4 +92,35 @@ export function serializeDraftBillLines(lines: DraftBillLineState[]) {
     unit_price: clampNonNegative(line.unit_price),
     tax_rate: clampTaxRate(line.tax_rate),
   }));
+}
+
+export function areDraftBillLinesEqual(
+  currentLines: DraftBillLineState[],
+  originalLines: SupplierBillLineDto[],
+): boolean {
+  if (currentLines.length !== originalLines.length) return false;
+
+  return currentLines.every((line, index) => {
+    const orig = originalLines[index];
+    if (!orig) return false;
+
+    return (
+      (line.purchase_order_line_id ?? "") === (orig.purchase_order_line_id ?? "") &&
+      (line.product_id ?? "") === (orig.product_id ?? "") &&
+      line.description.trim() === orig.description.trim() &&
+      clampNonNegative(line.qty) === orig.qty &&
+      clampNonNegative(line.unit_price) === orig.unit_price &&
+      Math.abs(clampTaxRate(line.tax_rate) - orig.tax_rate) < 1e-6
+    );
+  });
+}
+
+export function formatBillDraftItemsSummary(
+  lines: ReadonlyArray<DraftBillLineState>,
+  totalQty: number,
+): string {
+  const validCount = lines.filter(
+    (l) => Boolean(l.description.trim()) && (Number(l.qty) || 0) > 0,
+  ).length;
+  return `${validCount} ${validCount === 1 ? "line" : "lines"} · ${totalQty} ${totalQty === 1 ? "unit" : "units"}`;
 }

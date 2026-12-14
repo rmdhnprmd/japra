@@ -6,20 +6,16 @@ namespace App\Http\Controllers\Purchasing;
 
 use App\Actions\Purchasing\ManagePurchaseOrderAction;
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Purchasing\CreatePurchaseOrderWhatsappLinkRequest;
-use App\Http\Requests\Purchasing\SendPurchaseOrderEmailRequest;
 use App\Http\Requests\Purchasing\StorePurchaseOrderRequest;
 use App\Http\Requests\Purchasing\UpdatePurchaseOrderRequest;
+use App\Http\Resources\Purchasing\PurchaseOrderResource;
 use App\Models\Branch;
-use App\Models\GoodsReceivedNoteLine;
 use App\Models\PurchaseOrder;
 use App\Models\Tenant;
-use App\Services\Purchasing\PurchasingDocumentTraceService;
-use App\Services\Rbac\DigitalSignaturePolicy;
+use App\Models\User;
+use App\Services\Purchasing\PurchasingExportCsvGenerator;
+use App\Services\Purchasing\PurchasingScopedDocumentLookup;
 use App\Services\Rbac\OperationalAccessGuard;
-use App\Services\Rbac\PermissionCatalog;
-use App\Services\Shared\Documents\DocumentAuditTimelineLoader;
-use App\Services\Workspace\BrandIdentityResolver;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
@@ -27,427 +23,121 @@ use Symfony\Component\HttpFoundation\Response;
 
 final class PurchaseOrderController extends Controller
 {
+    private const VIEW_PERMISSIONS = ['purchasing.view', 'purchasing.create_po', 'purchasing.receive_grn', 'purchasing.verify_3way'];
+
     public function __construct(
         private readonly OperationalAccessGuard $accessGuard,
         private readonly ManagePurchaseOrderAction $managePo,
-        private readonly BrandIdentityResolver $brandResolver,
-        private readonly PurchasingDocumentTraceService $traceService,
-        private readonly DocumentAuditTimelineLoader $auditTimelineLoader,
+        private readonly PurchaseOrderResource $resource,
+        private readonly PurchasingScopedDocumentLookup $documentLookup,
+        private readonly PurchasingExportCsvGenerator $csvGenerator,
     ) {}
 
     public function index(Request $request): JsonResponse
     {
-        [$actor, $tenant] = $this->resolveTenant($request);
-        $auth = $this->accessGuard->authorize(
-            tenant: $tenant,
-            actor: $actor,
-            requiredPermissions: ['purchasing.view', 'purchasing.create_po', 'purchasing.receive_grn', 'purchasing.verify_3way'],
-            requestedBranchId: $request->query('branch_id') ? (string) $request->query('branch_id') : null,
-            isMutation: false,
-            requireBranch: false,
-        );
+        $ctx = $this->authorizeList($request);
 
-        if (! $auth['ok']) {
-            return $this->respondFailure($auth, $request, $actor, 'purchase_order');
+        return $ctx instanceof JsonResponse ? $ctx : response()->json($this->resource->indexPayload($request, $ctx[0], $ctx[1]));
+    }
+
+    public function exportCsv(Request $request): HttpResponse|JsonResponse
+    {
+        $ctx = $this->authorizeList($request);
+        if ($ctx instanceof JsonResponse) {
+            return $ctx;
         }
+        [$tenant, $branch] = $ctx;
 
-        $branch = $auth['branch'];
-        $statusFilter = $request->query('status') ? strtoupper(trim((string) $request->query('status'))) : null;
-        if ($statusFilter === 'ALL') {
-            $statusFilter = null;
-        }
-        $receivableOnly = filter_var($request->query('receivable_only', false), FILTER_VALIDATE_BOOLEAN);
-
-        $orders = PurchaseOrder::query()
-            ->with($this->orderRelations())
-            ->where('tenant_id', $tenant->id)
-            ->when($branch instanceof Branch, static fn ($q) => $q->where('branch_id', $branch->id))
-            ->when($statusFilter !== null, static fn ($q) => $q->where('status', $statusFilter))
-            ->when($receivableOnly, static fn ($q) => $q->whereIn('status', ['APPROVED', 'PARTIALLY_RECEIVED']))
-            ->orderByDesc('created_at')
-            ->limit(150)
-            ->get();
-
-        $lineIds = $orders->flatMap(static fn (PurchaseOrder $po) => $po->lines->pluck('id'))->all();
-        $damagedByLine = $this->loadDamagedByLine($tenant->id, $lineIds);
-
-        return response()->json([
-            'data' => $orders->map(fn (PurchaseOrder $po): array => $this->formatOrder($po, $tenant, $damagedByLine))->values()->all(),
-        ]);
+        return $this->csvGenerator->ordersResponse($this->resource->exportRows($request, $tenant, $branch), $branch);
     }
 
     public function show(Request $request, string $poId): JsonResponse
     {
         [$actor, $tenant] = $this->resolveTenant($request);
-        $auth = $this->accessGuard->authorize(
-            tenant: $tenant,
-            actor: $actor,
-            requiredPermissions: ['purchasing.view', 'purchasing.create_po', 'purchasing.receive_grn', 'purchasing.verify_3way'],
-            requestedBranchId: null,
-            isMutation: false,
-            requireBranch: false,
-        );
-
-        if (! $auth['ok']) {
-            return $this->respondFailure($auth, $request, $actor, 'purchase_order', $poId);
+        $resolved = $this->documentLookup->authorizeAndFindPurchaseOrder($tenant, $actor, $poId, self::VIEW_PERMISSIONS, false, false, PurchaseOrderResource::relations());
+        if (! $resolved['ok']) {
+            return $this->respondFailure($resolved, $request, $actor, 'purchase_order', $poId);
         }
 
-        $branch = $auth['branch'];
-        $po = PurchaseOrder::query()
-            ->with($this->orderRelations())
-            ->where('tenant_id', $tenant->id)
-            ->when($branch instanceof Branch, static fn ($q) => $q->where('branch_id', $branch->id))
-            ->find($poId);
-
-        if (! $po instanceof PurchaseOrder) {
-            return response()->json(['error' => 'PO_NOT_FOUND', 'message' => 'Purchase order not found.'], Response::HTTP_NOT_FOUND);
-        }
-
-        $lineIds = $po->lines->pluck('id')->all();
-        $damagedByLine = $this->loadDamagedByLine($tenant->id, $lineIds);
-
-        return response()->json([
-            'data' => [
-                ...$this->formatOrder($po, $tenant, $damagedByLine),
-                'trace' => $this->traceService->forPurchaseOrder($po, $actor),
-                'audit_timeline' => $this->auditTimelineLoader->loadForSubject(
-                    $tenant->id,
-                    ['PO', 'PURCHASE_ORDER'],
-                    $po->id,
-                ),
-            ],
-        ]);
-    }
-
-    /** @return list<string> */
-    private function orderRelations(): array
-    {
-        return [
-            'branch:id,business_unit_id,code,name,address,phone_number',
-            'branch.businessUnit:id,name,brand_name,logo_data_url',
-            'supplier:id,code,name,contact_email,phone_number,tax_id_npwp,payment_terms_days',
-            'creator:id,full_name,signature_data_url',
-            'creator.roles:id,code,name,base_built_in_code',
-            'approver:id,full_name,signature_data_url',
-            'approver.roles:id,code,name,base_built_in_code',
-            'lines.product:id,sku,name,base_uom',
-        ];
-    }
-
-    /**
-     * @param  list<string>  $lineIds
-     * @return array<string, float|int|string>
-     */
-    private function loadDamagedByLine(string $tenantId, array $lineIds): array
-    {
-        if ($lineIds === []) {
-            return [];
-        }
-
-        return GoodsReceivedNoteLine::query()
-            ->join('goods_received_notes as grn', 'grn.id', '=', 'goods_received_note_lines.goods_received_note_id')
-            ->where('goods_received_note_lines.tenant_id', $tenantId)
-            ->where('grn.status', 'POSTED')
-            ->whereIn('goods_received_note_lines.purchase_order_line_id', $lineIds)
-            ->groupBy('goods_received_note_lines.purchase_order_line_id')
-            ->selectRaw('goods_received_note_lines.purchase_order_line_id, COALESCE(SUM(goods_received_note_lines.damaged_qty), 0) as damaged_total')
-            ->pluck('damaged_total', 'purchase_order_line_id')
-            ->all();
-    }
-
-    /**
-     * @param  array<string, float|int|string>  $damagedByLine
-     * @return array<string, mixed>
-     */
-    private function formatOrder(PurchaseOrder $po, Tenant $tenant, array $damagedByLine): array
-    {
-        $brandPayload = $this->brandResolver->resolveApiPayload($tenant, $po->branch);
-
-        return [
-            'id' => $po->id,
-            'branch_id' => $po->branch_id,
-            ...$brandPayload,
-            'supplier_id' => $po->supplier_id,
-            'supplier_code' => $po->supplier?->code,
-            'supplier_name' => $po->supplier?->name,
-            'supplier_email' => $po->supplier?->contact_email,
-            'supplier_phone' => $po->supplier?->phone_number,
-            'supplier_npwp' => $po->supplier?->tax_id_npwp,
-            'supplier_payment_terms_days' => $po->supplier?->payment_terms_days,
-            'po_number' => $po->po_number,
-            'status' => $po->status,
-            'total_amount' => (float) $po->total_amount,
-            'expected_delivery_date' => $po->expected_delivery_date?->toDateString(),
-            'notes' => $po->notes,
-            'created_by' => $po->created_by,
-            'created_by_name' => $po->creator?->full_name,
-            'created_by_role_label' => PermissionCatalog::primaryShortRoleLabelForUser($po->creator),
-            'creator_signature' => DigitalSignaturePolicy::resolveCreatorSignature($po->creator_signature, $po->status, $po->creator),
-            'creator_signed_at' => $po->creator_signed_at?->toIso8601String(),
-            'approved_by_name' => $po->approver?->full_name,
-            'approved_by_role_label' => PermissionCatalog::primaryShortRoleLabelForUser($po->approver),
-            'approver_signature' => DigitalSignaturePolicy::resolveApproverSignature($po->approver_signature, $po->status, $po->approver),
-            'approved_at' => $po->approved_at?->toIso8601String(),
-            'submitted_at' => $po->submitted_at?->toIso8601String(),
-            'last_emailed_at' => $po->last_emailed_at?->toIso8601String(),
-            'last_emailed_to' => $po->last_emailed_to,
-            'last_whatsapp_sent_at' => $po->last_whatsapp_sent_at?->toIso8601String(),
-            'last_whatsapp_sent_to' => $po->last_whatsapp_sent_to,
-            'created_at' => $po->created_at?->toIso8601String(),
-            'lines' => $po->lines->map(static fn ($l): array => [
-                'id' => $l->id,
-                'product_id' => $l->product_id,
-                'sku' => $l->product?->sku,
-                'product_name' => $l->product?->name,
-                'uom_name' => $l->uom_name,
-                'conversion_to_base' => (float) $l->conversion_to_base,
-                'ordered_qty' => (float) $l->ordered_qty,
-                'received_qty' => (float) $l->received_qty,
-                'damaged_qty' => (float) ($damagedByLine[$l->id] ?? 0.0),
-                'remaining_qty' => max(0.0, round((float) $l->ordered_qty - (float) $l->received_qty, 4)),
-                'unit_price' => (float) $l->unit_price,
-                'tax_rate' => (float) $l->tax_rate,
-                'line_total' => (float) $l->line_total,
-            ])->values()->all(),
-        ];
-    }
-
-    /** @return array<string, mixed> */
-    private function formatMutationOrder(PurchaseOrder $po, Tenant $tenant): array
-    {
-        $po->load($this->orderRelations());
-        $lineIds = $po->lines->pluck('id')->all();
-        $damagedByLine = $this->loadDamagedByLine($tenant->id, $lineIds);
-
-        return $this->formatOrder($po, $tenant, $damagedByLine);
+        return response()->json($this->resource->detailPayload($resolved['po'], $tenant, $actor));
     }
 
     public function store(StorePurchaseOrderRequest $request): JsonResponse
     {
         [$actor, $tenant] = $this->resolveTenant($request);
         $data = $request->validated();
-
-        $auth = $this->accessGuard->authorize(
-            tenant: $tenant,
-            actor: $actor,
-            requiredPermissions: ['purchasing.create_po'],
-            requestedBranchId: isset($data['branch_id']) ? (string) $data['branch_id'] : null,
-            isMutation: true,
-            requireBranch: true,
-        );
-
+        $auth = $this->accessGuard->authorize($tenant, $actor, ['purchasing.create_po'], isset($data['branch_id']) ? (string) $data['branch_id'] : null, true, true);
         if (! $auth['ok']) {
             return $this->respondFailure($auth, $request, $actor, 'purchase_order');
         }
 
         /** @var Branch $branch */
         $branch = $auth['branch'];
-        $result = $this->managePo->create(
-            tenant: $tenant,
-            branch: $branch,
-            actor: $actor,
-            data: $data,
-            idempotencyKey: $request->header('Idempotency-Key') ? (string) $request->header('Idempotency-Key') : null,
-            ipAddress: $request->ip(),
-        );
-
+        $idempotencyKey = $request->header('Idempotency-Key') ? (string) $request->header('Idempotency-Key') : null;
+        $result = $this->managePo->create($tenant, $branch, $actor, $data, $idempotencyKey, $request->ip());
         if (! $result['ok']) {
             return $this->respondFailure($result, $request, $actor, 'purchase_order');
         }
 
-        return response()->json(['data' => $this->formatMutationOrder($result['po'], $tenant)], Response::HTTP_CREATED);
+        return response()->json(['data' => $this->resource->formatMutationOrder($result['po'], $tenant)], Response::HTTP_CREATED);
     }
 
     public function update(UpdatePurchaseOrderRequest $request, string $poId): JsonResponse
     {
-        [$actor, $tenant] = $this->resolveTenant($request);
-        $po = PurchaseOrder::query()->where('tenant_id', $tenant->id)->find($poId);
-        if (! $po instanceof PurchaseOrder) {
-            return response()->json(['error' => 'PO_NOT_FOUND', 'message' => 'Purchase Order not found.'], Response::HTTP_NOT_FOUND);
-        }
-
-        $auth = $this->accessGuard->authorize(
-            tenant: $tenant,
-            actor: $actor,
-            requiredPermissions: ['purchasing.create_po'],
-            requestedBranchId: $po->branch_id,
-            isMutation: true,
-            requireBranch: true,
-        );
-
-        if (! $auth['ok']) {
-            return $this->respondFailure($auth, $request, $actor, 'purchase_order', $po->id);
-        }
-
-        $result = $this->managePo->updateDraft($tenant, $actor, $po, $request->validated(), $request->ip());
-        if (! $result['ok']) {
-            return $this->respondFailure($result, $request, $actor, 'purchase_order', $po->id);
-        }
-
-        return response()->json(['data' => $this->formatMutationOrder($result['po'], $tenant)]);
+        return $this->runOrderMutation($request, $poId, fn (Tenant $t, Branch $b, User $u, PurchaseOrder $po): array => $this->managePo->updateDraft($t, $u, $po, $request->validated(), $request->ip()));
     }
 
     public function submit(Request $request, string $poId): JsonResponse
     {
-        [$actor, $tenant] = $this->resolveTenant($request);
-        $po = PurchaseOrder::query()->where('tenant_id', $tenant->id)->find($poId);
-        if (! $po instanceof PurchaseOrder) {
-            return response()->json(['error' => 'PO_NOT_FOUND', 'message' => 'Purchase Order not found.'], Response::HTTP_NOT_FOUND);
-        }
-
-        $auth = $this->accessGuard->authorize(
-            tenant: $tenant,
-            actor: $actor,
-            requiredPermissions: ['purchasing.create_po'],
-            requestedBranchId: $po->branch_id,
-            isMutation: true,
-            requireBranch: true,
-        );
-
-        if (! $auth['ok']) {
-            return $this->respondFailure($auth, $request, $actor, 'purchase_order', $po->id);
-        }
-
-        /** @var Branch $branch */
-        $branch = $auth['branch'];
-        $result = $this->managePo->submit($tenant, $branch, $actor, $po, $request->ip());
-        if (! $result['ok']) {
-            return $this->respondFailure($result, $request, $actor, 'purchase_order', $po->id);
-        }
-
-        return response()->json([
-            'data' => $this->formatMutationOrder($result['po'], $tenant),
-            'approval_item_id' => $result['approval_item']->id,
-        ]);
+        return $this->runOrderMutation($request, $poId, fn (Tenant $t, Branch $b, User $u, PurchaseOrder $po): array => $this->managePo->submit($t, $b, $u, $po, $request->ip()), static fn (array $r): array => ['approval_item_id' => $r['approval_item']->id]);
     }
 
     public function cancel(Request $request, string $poId): JsonResponse
     {
-        [$actor, $tenant] = $this->resolveTenant($request);
-        $po = PurchaseOrder::query()->where('tenant_id', $tenant->id)->find($poId);
-        if (! $po instanceof PurchaseOrder) {
-            return response()->json(['error' => 'PO_NOT_FOUND', 'message' => 'Purchase Order not found.'], Response::HTTP_NOT_FOUND);
-        }
-
-        $auth = $this->accessGuard->authorize(
-            tenant: $tenant,
-            actor: $actor,
-            requiredPermissions: ['purchasing.create_po'],
-            requestedBranchId: $po->branch_id,
-            isMutation: true,
-            requireBranch: true,
-        );
-
-        if (! $auth['ok']) {
-            return $this->respondFailure($auth, $request, $actor, 'purchase_order', $po->id);
-        }
-
-        $result = $this->managePo->cancel($tenant, $actor, $po, $request->ip());
-        if (! $result['ok']) {
-            return $this->respondFailure($result, $request, $actor, 'purchase_order', $po->id);
-        }
-
-        return response()->json(['data' => $this->formatMutationOrder($result['po'], $tenant)]);
+        return $this->runOrderMutation($request, $poId, fn (Tenant $t, Branch $b, User $u, PurchaseOrder $po): array => $this->managePo->cancel($t, $u, $po, $request->ip()));
     }
 
-    public function downloadPdf(Request $request, string $poId): HttpResponse|JsonResponse
+    public function close(Request $request, string $poId): JsonResponse
     {
-        [$actor, $tenant] = $this->resolveTenant($request);
-        $po = PurchaseOrder::query()->where('tenant_id', $tenant->id)->find($poId);
-        if (! $po instanceof PurchaseOrder) {
-            return response()->json(['error' => 'PO_NOT_FOUND', 'message' => 'Purchase Order not found.'], Response::HTTP_NOT_FOUND);
-        }
-
-        $auth = $this->accessGuard->authorize(
-            tenant: $tenant,
-            actor: $actor,
-            requiredPermissions: ['purchasing.view', 'purchasing.create_po', 'purchasing.receive_grn', 'purchasing.verify_3way'],
-            requestedBranchId: $po->branch_id,
-            isMutation: false,
-            requireBranch: true,
-        );
-
-        if (! $auth['ok']) {
-            return $this->respondFailure($auth, $request, $actor, 'purchase_order', $po->id);
-        }
-
-        $result = $this->managePo->generatePdf($tenant, $po);
-        if (! $result['ok']) {
-            return $this->respondFailure($result, $request, $actor, 'purchase_order', $po->id);
-        }
-
-        return response($result['bytes'], Response::HTTP_OK, [
-            'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'attachment; filename="'.$result['filename'].'"',
-        ]);
+        return $this->runOrderMutation($request, $poId, fn (Tenant $t, Branch $b, User $u, PurchaseOrder $po): array => $this->managePo->close($t, $u, $po, $request->ip()));
     }
 
-    public function sendEmail(SendPurchaseOrderEmailRequest $request, string $poId): JsonResponse
+    /**
+     * @param  callable(Tenant, Branch, User, PurchaseOrder): array<string, mixed>  $action
+     * @param  null|callable(array<string, mixed>): array<string, mixed>  $extraFields
+     */
+    private function runOrderMutation(Request $request, string $poId, callable $action, ?callable $extraFields = null): JsonResponse
     {
         [$actor, $tenant] = $this->resolveTenant($request);
-        $po = PurchaseOrder::query()->where('tenant_id', $tenant->id)->find($poId);
-        if (! $po instanceof PurchaseOrder) {
-            return response()->json(['error' => 'PO_NOT_FOUND', 'message' => 'Purchase Order not found.'], Response::HTTP_NOT_FOUND);
+        $resolved = $this->documentLookup->authorizeAndFindPurchaseOrder($tenant, $actor, $poId, ['purchasing.create_po'], true, true);
+        if (! $resolved['ok']) {
+            return $this->respondFailure($resolved, $request, $actor, 'purchase_order', $poId);
         }
 
-        $auth = $this->accessGuard->authorize(
-            tenant: $tenant,
-            actor: $actor,
-            requiredPermissions: ['purchasing.create_po'],
-            requestedBranchId: $po->branch_id,
-            isMutation: true,
-            requireBranch: true,
-        );
-
-        if (! $auth['ok']) {
-            return $this->respondFailure($auth, $request, $actor, 'purchase_order', $po->id);
-        }
-
-        $result = $this->managePo->sendEmail($tenant, $actor, $po, $request->validated(), $request->ip());
+        /** @var Branch $branch */
+        $branch = $resolved['branch'];
+        $result = $action($tenant, $branch, $actor, $resolved['po']);
         if (! $result['ok']) {
-            return $this->respondFailure($result, $request, $actor, 'purchase_order', $po->id);
+            return $this->respondFailure($result, $request, $actor, 'purchase_order', $resolved['po']->id);
         }
 
-        return response()->json([
-            'data' => $this->formatMutationOrder($result['po'], $tenant),
-            'recipient_email' => $result['recipient_email'],
-        ]);
+        $payload = ['data' => $this->resource->formatMutationOrder($result['po'], $tenant)];
+        if ($extraFields !== null) {
+            $payload = array_merge($payload, $extraFields($result));
+        }
+
+        return response()->json($payload);
     }
 
-    public function createWhatsappLink(CreatePurchaseOrderWhatsappLinkRequest $request, string $poId): JsonResponse
+    /** @return array{0: Tenant, 1: ?Branch}|JsonResponse */
+    private function authorizeList(Request $request): array|JsonResponse
     {
         [$actor, $tenant] = $this->resolveTenant($request);
-        $po = PurchaseOrder::query()->where('tenant_id', $tenant->id)->find($poId);
-        if (! $po instanceof PurchaseOrder) {
-            return response()->json(['error' => 'PO_NOT_FOUND', 'message' => 'Purchase Order not found.'], Response::HTTP_NOT_FOUND);
-        }
-
-        $auth = $this->accessGuard->authorize(
-            tenant: $tenant,
-            actor: $actor,
-            requiredPermissions: ['purchasing.create_po'],
-            requestedBranchId: $po->branch_id,
-            isMutation: true,
-            requireBranch: true,
-        );
-
+        $auth = $this->accessGuard->authorize($tenant, $actor, self::VIEW_PERMISSIONS, $request->query('branch_id') ? (string) $request->query('branch_id') : null, false, false);
         if (! $auth['ok']) {
-            return $this->respondFailure($auth, $request, $actor, 'purchase_order', $po->id);
+            return $this->respondFailure($auth, $request, $actor, 'purchase_order');
         }
 
-        $result = $this->managePo->createWhatsappLink($tenant, $actor, $po, $request->validated(), $request->ip());
-        if (! $result['ok']) {
-            return $this->respondFailure($result, $request, $actor, 'purchase_order', $po->id);
-        }
-
-        return response()->json([
-            'data' => $this->formatMutationOrder($result['po'], $tenant),
-            'signed_pdf_url' => $result['signed_pdf_url'],
-            'expires_at' => $result['expires_at'],
-            'whatsapp_url' => $result['whatsapp_url'],
-            'message_text' => $result['message_text'],
-            'recipient_phone' => $result['recipient_phone'],
-            'filename' => $result['filename'],
-        ]);
+        return [$tenant, $auth['branch'] instanceof Branch ? $auth['branch'] : null];
     }
 }

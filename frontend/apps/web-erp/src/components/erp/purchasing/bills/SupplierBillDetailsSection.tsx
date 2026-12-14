@@ -1,13 +1,25 @@
 "use client";
 
 import type { PurchaseOrderDto, SupplierDto } from "@japra/api-contract";
-import { Building2 } from "lucide-react";
+import { PurchasingSupplierField } from "@/components/erp/purchasing/shared/PurchasingSupplierField";
+import {
+  ERP_SPLIT_INPUT_CLASS,
+  ErpSplitFormSection,
+} from "@/components/erp/shared/documents/ErpSplitCreateShell";
 import { ErpBranchScopeField } from "@/components/erp/shared/forms/ErpBranchScopeField";
-import { ErpFormSectionCard } from "@/components/erp/shared/forms/ErpFormPrimitives";
-import type { ActiveModuleBranch, EffectiveBranchInfo } from "@/components/erp/shared/utils/moduleBranchScope";
-import { SupplierBillFormFields } from "./SupplierBillFormFields";
+import {
+  ErpFormField,
+  ErpInput,
+} from "@/components/erp/shared/forms/ErpFormPrimitives";
+import type {
+  ActiveModuleBranch,
+  EffectiveBranchInfo,
+} from "@/components/erp/shared/utils/moduleBranchScope";
+import { SupplierBillAttachmentField } from "./SupplierBillAttachmentField";
+import { SupplierBillPoAndInvoiceFields } from "./SupplierBillPoAndInvoiceFields";
 
 interface SupplierBillDetailsSectionProps {
+  idPrefix?: string;
   isAllBranchesScope: boolean;
   activeBranches: ActiveModuleBranch[];
   effectiveBranchId: string;
@@ -17,6 +29,7 @@ interface SupplierBillDetailsSectionProps {
   onDueDateChange: (value: string) => void;
   suppliers: SupplierDto[];
   supplierId: string;
+  selectedSupplier: SupplierDto | null;
   onSupplierChange: (supplierId: string) => void;
   linkableOrders: PurchaseOrderDto[];
   poId: string;
@@ -27,11 +40,16 @@ interface SupplierBillDetailsSectionProps {
   onVendorInvoiceNoChange: (value: string) => void;
   taxInvoiceNo: string;
   onTaxInvoiceNoChange: (value: string) => void;
-  notes: string;
-  onNotesChange: (value: string) => void;
+  attachmentFile?: File | null;
+  onAttachmentFileChange?: (file: File | null) => void;
+  disabled?: boolean;
 }
 
+/**
+ * "Vendor & Invoice Details" section of the Supplier Bill create sheet.
+ */
 export function SupplierBillDetailsSection({
+  idPrefix = "create-bill",
   isAllBranchesScope,
   activeBranches,
   effectiveBranchId,
@@ -41,6 +59,7 @@ export function SupplierBillDetailsSection({
   onDueDateChange,
   suppliers,
   supplierId,
+  selectedSupplier,
   onSupplierChange,
   linkableOrders,
   poId,
@@ -51,46 +70,79 @@ export function SupplierBillDetailsSection({
   onVendorInvoiceNoChange,
   taxInvoiceNo,
   onTaxInvoiceNoChange,
-  notes,
-  onNotesChange,
+  attachmentFile = null,
+  onAttachmentFileChange,
+  disabled = false,
 }: SupplierBillDetailsSectionProps) {
   return (
-    <ErpFormSectionCard
-      icon={Building2}
-      title="Vendor & Invoice Metadata"
-      description="Specify the branch, supplier, optional PO reference, vendor invoice number, Tax Invoice (Faktur Pajak) number, and due date."
+    <ErpSplitFormSection
+      title="Vendor & Invoice Details"
+      description="Choose the branch, due date, supplier, optional Purchase Order reference, and vendor invoice numbers."
     >
-      <SupplierBillFormFields
-        mode="create"
-        idPrefix="bill"
-        gridClassName="mt-4 grid gap-4 sm:grid-cols-2"
-        branchSlot={
-          <ErpBranchScopeField
-            id="bill-branch"
-            isAllBranchesScope={isAllBranchesScope}
-            effectiveBranchId={effectiveBranchId}
-            effectiveBranch={effectiveBranch}
-            activeBranches={activeBranches}
-            onChange={onBranchChange}
+      <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
+        <ErpBranchScopeField
+          id={`${idPrefix}-branch`}
+          variant="sheet"
+          isAllBranchesScope={isAllBranchesScope}
+          effectiveBranchId={effectiveBranchId}
+          effectiveBranch={effectiveBranch}
+          activeBranches={activeBranches}
+          onChange={onBranchChange}
+        />
+
+        <ErpFormField
+          htmlFor={`${idPrefix}-due-date`}
+          label="Due Date"
+          required
+          hint="Defaults from the supplier's NET payment terms."
+        >
+          <ErpInput
+            id={`${idPrefix}-due-date`}
+            name="due_date"
+            type="date"
+            mono
+            required
+            noMargin
+            disabled={disabled}
+            value={dueDate}
+            onChange={(e) => onDueDateChange(e.target.value)}
+            className={`${ERP_SPLIT_INPUT_CLASS} tabular-nums`}
           />
-        }
-        suppliers={suppliers}
-        orders={linkableOrders}
-        selectedPo={selectedPo}
-        supplierId={supplierId}
-        dueDate={dueDate}
-        poId={poId}
-        vendorInvoiceNo={vendorInvoiceNo}
-        taxInvoiceNo={taxInvoiceNo}
-        notes={notes}
-        onSupplierChange={onSupplierChange}
-        onDueDateChange={onDueDateChange}
-        onPoChange={onPoChange}
-        onApplyPoLines={onApplyPoLines}
-        onVendorInvoiceNoChange={onVendorInvoiceNoChange}
-        onTaxInvoiceNoChange={onTaxInvoiceNoChange}
-        onNotesChange={onNotesChange}
-      />
-    </ErpFormSectionCard>
+        </ErpFormField>
+
+        <PurchasingSupplierField
+          idPrefix={idPrefix}
+          variant="sheet"
+          suppliers={suppliers}
+          supplierId={supplierId}
+          selectedSupplier={selectedSupplier}
+          onSupplierChange={onSupplierChange}
+          disabled={disabled}
+        />
+
+        <SupplierBillPoAndInvoiceFields
+          idPrefix={idPrefix}
+          linkableOrders={linkableOrders}
+          poId={poId}
+          selectedPo={selectedPo}
+          vendorInvoiceNo={vendorInvoiceNo}
+          onVendorInvoiceNoChange={onVendorInvoiceNoChange}
+          taxInvoiceNo={taxInvoiceNo}
+          onTaxInvoiceNoChange={onTaxInvoiceNoChange}
+          onPoChange={onPoChange}
+          onApplyPoLines={onApplyPoLines}
+          disabled={disabled}
+        />
+
+        {onAttachmentFileChange ? (
+          <SupplierBillAttachmentField
+            idPrefix={idPrefix}
+            file={attachmentFile}
+            onChange={onAttachmentFileChange}
+            disabled={disabled}
+          />
+        ) : null}
+      </div>
+    </ErpSplitFormSection>
   );
 }

@@ -1,13 +1,11 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { ErpListWorkspaceShell } from "@/components/erp/shared/ui/ErpListWorkspaceShell";
 import { ErpSuspenseBoundary } from "@/components/erp/shared/ui/ErpSuspenseBoundary";
-import { PurchaseOrderCancelModal } from "./PurchaseOrderCancelModal";
-import { PurchaseOrderEditModal } from "./PurchaseOrderEditModal";
-import { PurchaseOrderEmailModal } from "./PurchaseOrderEmailModal";
-import { PurchaseOrderPrintModal } from "./PurchaseOrderPrintModal";
-import { PurchaseOrderWhatsappModal } from "./PurchaseOrderWhatsappModal";
+import { PurchaseOrderWorkspaceModals } from "./PurchaseOrderWorkspaceModals";
 import { PurchaseOrdersList } from "./PurchaseOrdersList";
+import { PurchaseOrdersSummaryStrip } from "./PurchaseOrdersSummaryStrip";
 import { PurchasingSubNav } from "../PurchasingSubNav";
 import {
   usePurchaseOrdersWorkspace,
@@ -15,6 +13,7 @@ import {
 } from "./usePurchaseOrdersWorkspace";
 
 function PurchaseOrdersWorkspaceContent() {
+  const router = useRouter();
   const ws = usePurchaseOrdersWorkspace();
   const { feedback, filter } = ws;
 
@@ -25,16 +24,28 @@ function PurchaseOrdersWorkspaceContent() {
       search={{
         id: "po-search",
         name: "po_search",
-        ariaLabel: "Filter purchase orders by PO number, supplier, or SKU",
+        ariaLabel: "Filter purchase orders by PO number, supplier, PIC, or SKU",
         value: filter.search,
         onChange: filter.setSearch,
-        placeholder: "Filter PO / supplier / SKU...",
+        placeholder: "Filter PO / supplier / PIC / SKU...",
       }}
       createAction={{
         href: "/purchasing/orders/create",
-        label: "Create Purchase Order",
+        label: "Purchase Order",
         visible: ws.canMutate,
       }}
+      refreshAction={{
+        refreshing: ws.loading,
+        disabled: ws.loading || ws.submitting,
+        onClick: () => void ws.reload(),
+        ariaLabel: "Refresh purchase orders",
+      }}
+      exportAction={{
+        exporting: ws.exportingCsv,
+        disabled: ws.loading || ws.exportingCsv,
+        onClick: () => void ws.handleExportCsv(),
+      }}
+      actionsPlacement="sheet"
       subNav={<PurchasingSubNav />}
       tabs={{
         ariaLabel: "Filter Purchase Orders by status",
@@ -44,80 +55,32 @@ function PurchaseOrdersWorkspaceContent() {
       }}
       feedback={feedback}
       redirectBanner={ws.redirectBanner}
+      beforeContent={
+        !ws.loading && ws.summary && ws.summary.total_count > 0 ? (
+          <PurchaseOrdersSummaryStrip summary={ws.summary} />
+        ) : undefined
+      }
       loading={ws.loading}
       loadingMessage="Loading Purchase Orders..."
-      overlays={
-        <>
-          <PurchaseOrderEditModal
-            open={ws.editTarget.open}
-            order={ws.editTarget.target}
-            suppliers={ws.suppliers}
-            products={ws.products}
-            submitting={ws.submitting}
-            errorMessage={ws.modalError}
-            onClose={() => {
-              ws.setModalError(null);
-              ws.editTarget.close();
-            }}
-            onExited={ws.editTarget.clear}
-            onSubmit={ws.handleUpdate}
-          />
-
-          <PurchaseOrderCancelModal
-            open={ws.cancelTarget.open}
-            order={ws.cancelTarget.target}
-            submitting={ws.submitting}
-            errorMessage={ws.modalError}
-            onClose={() => {
-              ws.setModalError(null);
-              ws.cancelTarget.close();
-            }}
-            onExited={ws.cancelTarget.clear}
-            onConfirm={ws.handleCancel}
-          />
-
-          <PurchaseOrderPrintModal
-            open={ws.printTarget.open}
-            order={ws.printTarget.target}
-            tenantName={ws.tenantName}
-            onClose={ws.printTarget.close}
-            onExited={ws.printTarget.clear}
-          />
-
-          <PurchaseOrderEmailModal
-            open={ws.emailTarget.open}
-            order={ws.emailTarget.target}
-            tenantName={ws.tenantName}
-            submitting={ws.submitting}
-            errorMessage={ws.modalError}
-            onClose={() => {
-              ws.setModalError(null);
-              ws.emailTarget.close();
-            }}
-            onExited={ws.emailTarget.clear}
-            onSend={ws.handleSendEmail}
-          />
-
-          <PurchaseOrderWhatsappModal
-            open={ws.whatsappTarget.open}
-            order={ws.whatsappTarget.target}
-            submitting={ws.submitting}
-            errorMessage={ws.modalError}
-            onClose={() => {
-              ws.setModalError(null);
-              ws.whatsappTarget.close();
-            }}
-            onExited={ws.whatsappTarget.clear}
-            onGenerateLink={ws.handleCreateWhatsappLink}
-          />
-        </>
-      }
+      pagination={{
+        pagination: filter.paginationMeta,
+        onPageChange: filter.setPage,
+        onPerPageChange: filter.setPerPage,
+        disabled: ws.loading || ws.submitting,
+      }}
+      overlays={<PurchaseOrderWorkspaceModals ws={ws} />}
     >
       <PurchaseOrdersList
-        orders={filter.filteredItems}
+        orders={ws.orders}
         isFiltered={filter.isFiltered}
+        sort={{
+          sortKey: filter.sortKey,
+          sortDir: filter.sortDir,
+          onToggleSort: filter.toggleSort,
+        }}
         canSubmit={ws.canMutate}
         submitting={ws.submitting}
+        downloadingPdf={ws.downloadingPdf}
         onEditPo={(po) => {
           ws.setModalError(null);
           ws.editTarget.openWith(po);
@@ -126,7 +89,14 @@ function PurchaseOrdersWorkspaceContent() {
           ws.setModalError(null);
           ws.cancelTarget.openWith(po);
         }}
+        onClosePo={(po) => {
+          ws.setModalError(null);
+          ws.closeTarget.openWith(po);
+        }}
         onPrintPo={(po) => ws.printTarget.openWith(po)}
+        onDownloadPdfPo={(po) => void ws.handleDownloadPdf(po)}
+        onDuplicatePo={(po) => router.push(`/purchasing/orders/create?duplicate_from=${po.id}`)}
+        onCreateBillPo={(po) => router.push(`/purchasing/bills/create?po_id=${po.id}`)}
         onWhatsappPo={(po) => {
           ws.setModalError(null);
           ws.whatsappTarget.openWith(po);

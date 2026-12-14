@@ -7,6 +7,7 @@ import { formatIdr } from "@/lib/workspace/formatters";
 import { PurchasingSubNav } from "../PurchasingSubNav";
 import { SupplierBillCancelModal } from "./SupplierBillCancelModal";
 import { SupplierBillEditModal } from "./SupplierBillEditModal";
+import { SupplierBillPrintModal } from "./SupplierBillPrintModal";
 import { SupplierBillsTable } from "./SupplierBillsTable";
 import {
   useSupplierBillsWorkspace,
@@ -29,13 +30,24 @@ function SupplierBillsWorkspaceContent() {
         value: filter.search,
         onChange: filter.setSearch,
         placeholder: "Filter Bill / Inv / Tax Invoice / PO...",
-        containerClassName: "sm:w-72",
       }}
       createAction={{
         href: "/purchasing/bills/create",
-        label: "Create Supplier Bill",
+        label: "Supplier Bill",
         visible: ws.canMutate,
       }}
+      refreshAction={{
+        refreshing: ws.loading,
+        disabled: ws.loading || ws.submitting,
+        onClick: () => void ws.reload(),
+        ariaLabel: "Refresh supplier bills",
+      }}
+      exportAction={{
+        exporting: ws.exportingCsv,
+        disabled: ws.loading || ws.exportingCsv,
+        onClick: () => void ws.handleExportCsv(),
+      }}
+      actionsPlacement="sheet"
       subNav={<PurchasingSubNav />}
       tabs={{
         ariaLabel: "Filter Supplier Bills by status",
@@ -47,6 +59,12 @@ function SupplierBillsWorkspaceContent() {
       redirectBanner={ws.redirectBanner}
       loading={ws.loading}
       loadingMessage="Loading Supplier Bills..."
+      pagination={{
+        pagination: filter.paginationMeta,
+        onPageChange: filter.setPage,
+        onPerPageChange: filter.setPerPage,
+        disabled: ws.loading || ws.submitting,
+      }}
       overlays={
         <>
           <SupplierBillEditModal
@@ -109,14 +127,26 @@ function SupplierBillsWorkspaceContent() {
               </p>
             ) : null}
           </ErpConfirmModal>
+          <SupplierBillPrintModal
+            open={ws.printTarget.open}
+            bill={ws.printTarget.target}
+            onClose={ws.printTarget.close}
+            onExited={ws.printTarget.clear}
+          />
         </>
       }
     >
       <SupplierBillsTable
-        bills={filter.filteredItems}
+        bills={ws.bills}
         isFiltered={filter.isFiltered}
+        sort={{
+          sortKey: filter.sortKey,
+          sortDir: filter.sortDir,
+          onToggleSort: filter.toggleSort,
+        }}
         canSubmit={ws.canMutate}
         submitting={ws.submitting}
+        downloadingPdf={ws.downloadingPdf}
         onEditBill={(bill) => {
           ws.setModalError(null);
           ws.editTarget.openWith(bill);
@@ -129,6 +159,8 @@ function SupplierBillsWorkspaceContent() {
           ws.setModalError(null);
           ws.submitTarget.openWith(bill);
         }}
+        onPrintBill={(bill) => ws.printTarget.openWith(bill)}
+        onDownloadPdfBill={(bill) => void ws.handleDownloadPdf(bill)}
       />
     </ErpListWorkspaceShell>
   );

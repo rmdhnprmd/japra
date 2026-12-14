@@ -1,7 +1,12 @@
-import type { PurchaseOrderDetailDto, PurchaseOrderDto } from "@japra/api-contract";
+import type {
+  PaginationMetaDto,
+  PurchaseOrderDetailDto,
+  PurchaseOrderDto,
+} from "@japra/api-contract";
 import { apiRequest, type ApiResponse } from "@/lib/apiClient";
 import {
   buildQueryString,
+  downloadCsvBlobFile,
   downloadPdfBlobFile,
   fetchPdfBlob,
   patchJson,
@@ -9,13 +14,43 @@ import {
   type PdfBlobResult,
 } from "../helpers";
 
+export interface PurchaseOrdersSummaryDto {
+  total_count: number;
+  open_count: number;
+  open_commitment: number;
+  pending_approval_count: number;
+  pending_approval_amount: number;
+  awaiting_receipt_count: number;
+  awaiting_receipt_amount: number;
+  partially_received_count: number;
+  draft_count: number;
+  draft_amount: number;
+}
+
 export function fetchPurchaseOrders(params: {
   branch_id?: string | null;
   status?: string | null;
   receivable_only?: string | null;
-} = {}): Promise<ApiResponse<{ data: PurchaseOrderDto[] }>> {
+  q?: string | null;
+  page?: number | null;
+  per_page?: number | null;
+  sort?: string | null;
+  dir?: "asc" | "desc" | null;
+} = {}): Promise<
+  ApiResponse<{
+    data: PurchaseOrderDto[];
+    pagination?: PaginationMetaDto;
+    status_counts?: Record<string, number>;
+    summary?: PurchaseOrdersSummaryDto;
+  }>
+> {
   const qs = buildQueryString(params);
-  return apiRequest<{ data: PurchaseOrderDto[] }>(`/api/purchasing/orders${qs}`, { method: "GET" });
+  return apiRequest<{
+    data: PurchaseOrderDto[];
+    pagination?: PaginationMetaDto;
+    status_counts?: Record<string, number>;
+    summary?: PurchaseOrdersSummaryDto;
+  }>(`/api/purchasing/orders${qs}`, { method: "GET" });
 }
 
 export function fetchPurchaseOrderDetail(
@@ -78,6 +113,27 @@ export function cancelPurchaseOrder(
   poId: string,
 ): Promise<ApiResponse<{ data: PurchaseOrderDto }>> {
   return postJson<{ data: PurchaseOrderDto }>(`/api/purchasing/orders/${poId}/cancel`);
+}
+
+export function closePurchaseOrder(
+  poId: string,
+): Promise<ApiResponse<{ data: PurchaseOrderDto }>> {
+  return postJson<{ data: PurchaseOrderDto }>(`/api/purchasing/orders/${poId}/close`);
+}
+
+export function downloadPurchaseOrdersCsv(params: {
+  branch_id?: string | null;
+  status?: string | null;
+  q?: string | null;
+  sort?: string | null;
+  dir?: "asc" | "desc" | null;
+} = {}): Promise<{ ok: boolean; error?: string }> {
+  const qs = buildQueryString(params);
+  return downloadCsvBlobFile(
+    `/api/purchasing/orders/export${qs}`,
+    "purchase-orders.csv",
+    "Failed to export Purchase Orders CSV.",
+  );
 }
 
 export interface SendPurchaseOrderEmailPayload {

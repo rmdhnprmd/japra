@@ -10,7 +10,6 @@ import {
   PrintMetaStrip,
   PrintNotesCard,
   PrintPartyCard,
-  PrintStatusBadge,
   PrintTotalsCard,
   type PrintTableColumn,
 } from "@/components/erp/shared/print/ErpPrintDocumentPrimitives";
@@ -23,14 +22,9 @@ import {
   createPrintSkuDescriptionColumn,
   createPrintTaxColumn,
 } from "@/components/erp/shared/print/erpPrintColumns";
-import { formatDateId, formatDateTimeId, formatEnumLabel, formatIdr } from "@/lib/workspace/formatters";
-import {
-  formatPoUserWithRole,
-  resolvePoStatusTone,
-  resolvePoWatermark,
-} from "./purchaseOrderPrintHelpers";
+import { formatDateId, formatDateTimeId, formatIdr } from "@/lib/workspace/formatters";
+import { resolvePoWatermark } from "./purchaseOrderPrintHelpers";
 import { PurchaseOrderPrintSignatures } from "./PurchaseOrderPrintSignatures";
-import { isPurchaseOrderApproved } from "../purchaseOrderShareUtils";
 
 type PoLine = PurchaseOrderDto["lines"][number];
 
@@ -68,13 +62,6 @@ export function PurchaseOrderPrintDocument({
     rawSubtotal,
   );
   const watermark = resolvePoWatermark(order.status);
-  const statusTone = resolvePoStatusTone(order.status);
-  const preparedBy = formatPoUserWithRole(order.created_by_name, order.created_by_role_label, "Staff");
-  const approvedBy = formatPoUserWithRole(
-    order.approved_by_name,
-    order.approved_by_role_label,
-    isPurchaseOrderApproved(order.status) ? "-" : "Pending Approval",
-  );
 
   return (
     <PrintDocumentShell
@@ -87,9 +74,6 @@ export function PurchaseOrderPrintDocument({
         brand={brand}
         documentTitle="Purchase Order"
         documentNumber={order.po_number}
-        badge={
-          <PrintStatusBadge label={formatEnumLabel(order.status)} tone={statusTone} />
-        }
       />
 
       <PrintMetaStrip
@@ -113,7 +97,7 @@ export function PurchaseOrderPrintDocument({
         <PrintPartyCard
           title="Vendor / Supplier"
           name={order.supplier_name ?? "Supplier"}
-          code={order.supplier_code}
+          picName={order.supplier_pic_name}
           fields={[
             { label: "Email", value: order.supplier_email },
             { label: "Phone / WA", value: order.supplier_phone },
@@ -124,13 +108,18 @@ export function PurchaseOrderPrintDocument({
         <PrintInfoCard title="Terms & Authorization">
           <div className="space-y-1 p-3.5 text-xs text-zinc-700">
             <p className="font-bold text-zinc-950">Ship To: {brand.branchLabel}</p>
+            {brand.branchAddress ? (
+              <p className="text-[11px] leading-snug text-zinc-600">
+                {brand.branchAddress}
+              </p>
+            ) : null}
+            {order.created_by_name?.trim() ? (
+              <p>PIC: {order.created_by_name.trim()}</p>
+            ) : null}
+            {order.created_by_phone?.trim() ? (
+              <p>Phone / WA: {order.created_by_phone.trim()}</p>
+            ) : null}
             <p>Payment Terms: Net {order.supplier_payment_terms_days ?? 30} days</p>
-            <p>
-              Prepared By: <span className="font-medium text-zinc-900">{preparedBy}</span>
-            </p>
-            <p>
-              Approved By: <span className="font-medium text-zinc-900">{approvedBy}</span>
-            </p>
           </div>
         </PrintInfoCard>
       </div>

@@ -15,13 +15,18 @@ import { useOverlayTarget } from "@/components/erp/shared/overlays/ErpOverlay";
 import { canOperationalMutate } from "@/components/erp/shared/utils/erpPermissions";
 import {
   cancelSupplierBill,
+  downloadSupplierBillAttachment,
+  downloadSupplierBillPdf,
   fetchPurchaseOrders,
   fetchSupplierBillDetail,
   fetchSuppliers,
   submitSupplierBill,
   updateSupplierBill,
+  uploadSupplierBillAttachment,
   type UpdateSupplierBillPayload,
 } from "@/lib/workspace/workspaceClient";
+import { usePurchasingPdfDownload } from "../shared/usePurchasingPdfDownload";
+import { useSupplierBillCredit } from "./useSupplierBillCredit";
 
 export function useSupplierBillDetail(billId: string) {
   const { context } = useWorkspaceContext();
@@ -43,8 +48,16 @@ export function useSupplierBillDetail(billId: string) {
   const editTarget = useOverlayTarget<SupplierBillDetailDto>();
   const cancelTarget = useOverlayTarget<SupplierBillDetailDto>();
   const submitTarget = useOverlayTarget<SupplierBillDetailDto>();
+  const printTarget = useOverlayTarget<SupplierBillDetailDto>();
+  const [downloadingAttachment, setDownloadingAttachment] = useState(false);
 
   const canMutate = canOperationalMutate(context, "purchasing.create_po");
+  const { downloadingPdf, handleDownloadPdf } = usePurchasingPdfDownload<SupplierBillDetailDto>({
+    downloader: (doc, filename) => downloadSupplierBillPdf(doc.id, filename),
+    getFilename: (doc) => `${doc.bill_number}.pdf`,
+    onError: (msg) => feedback.setErrorMessage(msg),
+    fallbackError: "Failed to download Supplier Bill PDF.",
+  });
 
   const loadBill = useCallback(
     async (isCurrent: () => boolean) => {
@@ -116,6 +129,31 @@ export function useSupplierBillDetail(billId: string) {
     });
   }
 
+  async function handleUploadAttachment(file: File) {
+    if (!bill) return;
+    await runMutation(() => uploadSupplierBillAttachment(bill.id, file), {
+      errorFallback: "Failed to upload supplier bill attachment.",
+      errorTarget: "feedback",
+      onSuccess: async () => {
+        feedback.setNotice(`Attachment uploaded to ${bill.bill_number}.`);
+        await reload();
+      },
+    });
+  }
+
+  async function handleDownloadAttachment() {
+    if (!bill) return;
+    setDownloadingAttachment(true);
+    try {
+      const res = await downloadSupplierBillAttachment(bill.id, bill.bill_number);
+      if (!res.ok) {
+        feedback.setErrorMessage(res.error ?? "Failed to download attachment.");
+      }
+    } finally {
+      setDownloadingAttachment(false);
+    }
+  }
+
   const subtotal = useMemo(
     () => (bill ? bill.lines.reduce((sum, l) => sum + l.qty * l.unit_price, 0) : 0),
     [bill],
@@ -124,29 +162,16 @@ export function useSupplierBillDetail(billId: string) {
     () => computeDocumentCardAmounts(bill?.total_amount ?? 0, subtotal),
     [bill?.total_amount, subtotal],
   );
-  const outstanding = bill ? Math.max(0, bill.total_amount - bill.paid_amount) : 0;
+  const outstanding = bill
+    ? (bill.open_amount ?? Math.max(0, bill.total_amount - bill.paid_amount - (bill.debited_amount ?? 0)))
+    : 0;
+  const credit = useSupplierBillCredit({ context, bill, outstanding, reloadBill: reload, feedback, runMutation });
 
   return {
-    feedback,
-    bill,
-    notFound,
-    loading,
-    reload,
-    suppliers,
-    orders,
-    submitting,
-    modalError,
-    setModalError,
-    canMutate,
-    subtotal,
-    taxAmount,
-    outstanding,
-    editTarget,
-    cancelTarget,
-    submitTarget,
-    handleOpenEdit,
-    handleUpdate,
-    handleCancel,
-    handleConfirmSubmit,
+    feedback, bill, notFound, loading, reload, suppliers, orders, submitting,
+    modalError, setModalError, canMutate, subtotal, taxAmount, outstanding, credit,
+    editTarget, cancelTarget, submitTarget, printTarget, downloadingPdf, handleDownloadPdf,
+    downloadingAttachment, handleUploadAttachment, handleDownloadAttachment, handleOpenEdit,
+    handleUpdate, handleCancel, handleConfirmSubmit,
   };
 }

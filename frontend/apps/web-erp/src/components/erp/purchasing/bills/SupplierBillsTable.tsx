@@ -1,160 +1,191 @@
 "use client";
 
 import type { SupplierBillDto } from "@japra/api-contract";
-import { ArrowRight, Pencil, Send, XCircle } from "lucide-react";
-import Link from "next/link";
+import type { ReactNode } from "react";
+import {
+  computeDocumentCardAmounts,
+  formatDocumentBreakdownLabel,
+} from "@/components/erp/shared/documents/documentAmountUtils";
+import {
+  ErpDocumentTableList,
+  type ErpDocumentTableListRow,
+  type ErpDocumentTableSortConfig,
+} from "@/components/erp/shared/documents/ErpDocumentTableList";
+import { formatDateTimeId, formatEnumLabel, formatIdr } from "@/lib/workspace/formatters";
+import { buildSupplierBillRowActions } from "./buildSupplierBillRowActions";
 import {
   formatSupplierBillRef,
-  SupplierBillMobileCard,
-  SupplierBillStatusBadge,
-} from "@/components/erp/purchasing/bills/SupplierBillMobileCard";
-import { ErpLinkButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
-import {
-  ErpRowActionMenu,
-  type ErpRowActionItem,
-} from "@/components/erp/shared/ui/ErpRowActionMenu";
-import { ErpStatusBox } from "@/components/erp/shared/ui/ErpStatusBox";
-import { ErpTableShell } from "@/components/erp/shared/ui/ErpTableShell";
-import { formatIdr } from "@/lib/workspace/formatters";
+  resolveSupplierBillBadgeTone,
+  type SupplierBillSortKey,
+} from "./supplierBillsWorkspaceUtils";
 
 interface SupplierBillsTableProps {
   bills: SupplierBillDto[];
   canSubmit: boolean;
   submitting: boolean;
+  downloadingPdf?: boolean;
   isFiltered?: boolean;
   onEditBill: (bill: SupplierBillDto) => void;
   onCancelBill: (bill: SupplierBillDto) => void;
   onSubmitBill: (bill: SupplierBillDto) => void;
+  onPrintBill?: (bill: SupplierBillDto) => void;
+  onDownloadPdfBill?: (bill: SupplierBillDto) => void;
+  sort?: Omit<ErpDocumentTableSortConfig<SupplierBillSortKey>, "columns">;
 }
 
 export function SupplierBillsTable({
   bills,
   canSubmit,
   submitting,
+  downloadingPdf = false,
   isFiltered = false,
   onEditBill,
   onCancelBill,
   onSubmitBill,
+  onPrintBill,
+  onDownloadPdfBill,
+  sort,
 }: SupplierBillsTableProps) {
-  if (bills.length === 0) {
-    return (
-      <ErpStatusBox
-        message={
-          isFiltered
-            ? "No Supplier Bills match the current filter."
-            : "No Supplier Bills recorded yet."
-        }
-      />
-    );
-  }
 
-  function buildQuickActions(bill: SupplierBillDto): ErpRowActionItem[] {
-    if (!canSubmit || bill.status !== "DRAFT") return [];
-    return [
-      {
-        id: "edit",
-        label: "Edit Draft",
-        icon: Pencil,
-        disabled: submitting,
-        onSelect: () => onEditBill(bill),
-      },
-      {
-        id: "submit",
-        label: "Submit for 3-Way Match",
-        icon: Send,
-        tone: "accent",
-        disabled: submitting,
-        onSelect: () => onSubmitBill(bill),
-      },
-      {
-        id: "cancel",
-        label: "Cancel Draft",
-        icon: XCircle,
-        tone: "danger",
-        disabled: submitting,
-        onSelect: () => onCancelBill(bill),
-      },
-    ];
-  }
+  const rows: ErpDocumentTableListRow[] = bills.map((bill) => {
+    const subtotal = bill.lines.reduce((sum, line) => sum + line.qty * line.unit_price, 0);
+    const { taxAmount } = computeDocumentCardAmounts(bill.total_amount, subtotal);
+    const itemLabel = bill.lines.length === 1 ? "1 item" : `${bill.lines.length} items`;
+
+    const partyName = bill.supplier_name?.trim() || "Supplier";
+    const pic = bill.supplier_pic_name?.trim() || null;
+    const termsLabel =
+      bill.supplier_payment_terms_days != null
+        ? `Net ${bill.supplier_payment_terms_days}d`
+        : null;
+    const secondaryLabel = termsLabel ?? (bill.supplier_code?.trim() || null);
+
+    let partySubtext: ReactNode;
+    if (pic && secondaryLabel) {
+      partySubtext = (
+        <>
+          <span>PIC: {pic}</span>
+          {" · "}
+          <span className="font-mono text-[10.5px]">{secondaryLabel}</span>
+        </>
+      );
+    } else if (pic) {
+      partySubtext = `PIC: ${pic}`;
+    } else if (secondaryLabel) {
+      partySubtext = secondaryLabel;
+    }
+
+    const middleSubtext = bill.vendor_invoice_no
+      ? `Inv: ${bill.vendor_invoice_no}`
+      : bill.tax_invoice_no
+        ? `Faktur: ${bill.tax_invoice_no}`
+        : !bill.po_number
+          ? "Direct Bill"
+          : null;
+
+    const creatorName = bill.created_by_name?.trim() || "Staff";
+    const creatorCreatedLabel = bill.created_at ? formatDateTimeId(bill.created_at) : null;
+    const debitedAmount = bill.debited_amount ?? 0;
+    const settlementSubtextParts = [
+      bill.paid_amount > 0 ? `Paid ${formatIdr(bill.paid_amount)}` : null,
+      debitedAmount > 0 ? `Debited ${formatIdr(debitedAmount)}` : null,
+    ].filter(Boolean);
+
+    return {
+      id: bill.id,
+      detailHref: `/purchasing/bills/${bill.id}`,
+      documentNumber: bill.bill_number,
+      documentBadge: bill.po_number ? (
+        <span className="rounded-md border border-line bg-bg/80 px-1.5 py-0.5 font-mono text-[10px] text-muted">
+          PO {bill.po_number}
+        </span>
+      ) : undefined,
+      documentSubtext: bill.branch_name ?? undefined,
+      partyName,
+      partyTitle: [partyName, pic ? `PIC: ${pic}` : null, termsLabel].filter(Boolean).join(" · "),
+      partyAvatarSrc: bill.supplier_avatar_data_url ?? null,
+      partySubtext,
+      partySubtextMono: !pic && Boolean(secondaryLabel),
+      middleCell: (
+        <div className="font-mono">
+          <p className="text-ink">
+            Due {bill.due_date ?? "—"} · {itemLabel}
+          </p>
+          {middleSubtext ? (
+            <p className="mt-0.5 text-[10.5px] text-muted">{middleSubtext}</p>
+          ) : null}
+        </div>
+      ),
+      creatorName,
+      creatorTitle: creatorCreatedLabel ? `${creatorName} · ${creatorCreatedLabel}` : creatorName,
+      creatorAvatarSrc: bill.created_by_avatar_data_url ?? null,
+      creatorSubtext: creatorCreatedLabel ?? undefined,
+      totalAmount: formatIdr(bill.total_amount),
+      totalSubtext:
+        settlementSubtextParts.length > 0 && bill.status !== "PAID"
+          ? settlementSubtextParts.join(" · ")
+          : undefined,
+      statusLabel: formatEnumLabel(bill.status),
+      statusTone: resolveSupplierBillBadgeTone(bill.status),
+      actions: buildSupplierBillRowActions({
+        bill,
+        canSubmit,
+        submitting,
+        downloadingPdf,
+        onEditBill,
+        onCancelBill,
+        onSubmitBill,
+        onPrintBill,
+        onDownloadPdfBill,
+      }),
+      actionsAriaLabel: `Actions for bill ${bill.bill_number}`,
+      actionsTitle: "Supplier bill actions",
+      cardActionsAriaLabel: `Quick actions for bill ${bill.bill_number}`,
+      cardSubtitle: [partyName, pic ? `PIC: ${pic}` : null, bill.branch_name?.trim() || null]
+        .filter(Boolean)
+        .join(" · "),
+      cardMeta: <span className="font-mono text-[10.5px]">{formatSupplierBillRef(bill)}</span>,
+      cardBreakdown: formatDocumentBreakdownLabel(subtotal, taxAmount) ?? undefined,
+      cardSummarySlot: (
+        <span className="font-mono text-[11px]">
+          Due {bill.due_date ?? "—"}
+          {settlementSubtextParts.length > 0
+            ? ` · ${settlementSubtextParts.join(" · ")}`
+            : ""}
+        </span>
+      ),
+    };
+  });
+
+  const sortConfig: ErpDocumentTableSortConfig<SupplierBillSortKey> | undefined = sort
+    ? {
+        ...sort,
+        columns: {
+          document: "number",
+          party: "supplier",
+          middle: "due_date",
+          creator: "creator",
+          total: "total",
+          status: "status",
+        },
+      }
+    : undefined;
 
   return (
-    <div className="space-y-3">
-      <div className="space-y-3 md:hidden">
-        {bills.map((bill) => (
-          <SupplierBillMobileCard
-            key={bill.id}
-            bill={bill}
-            quickActions={buildQuickActions(bill)}
-          />
-        ))}
-      </div>
-
-      <ErpTableShell
-        className="hidden md:block"
-        head={
-          <tr>
-            <th className="whitespace-nowrap px-4 py-3">Bill &amp; Ref</th>
-            <th className="whitespace-nowrap px-4 py-3">Supplier</th>
-            <th className="whitespace-nowrap px-4 py-3">Due Date</th>
-            <th className="whitespace-nowrap px-4 py-3 text-right">Total</th>
-            <th className="whitespace-nowrap px-4 py-3">Status</th>
-            <th className="whitespace-nowrap px-4 py-3 text-right">Action</th>
-          </tr>
-        }
-      >
-        {bills.map((bill) => {
-          const detailHref = `/purchasing/bills/${bill.id}`;
-          const quickActions = buildQuickActions(bill);
-
-          return (
-            <tr key={bill.id} className="hover:bg-surface-2/40">
-              <td className="px-4 py-3">
-                <Link
-                  href={detailHref}
-                  className="whitespace-nowrap font-mono text-[11px] font-semibold text-accent hover:underline"
-                >
-                  {bill.bill_number}
-                </Link>
-                <p className="font-mono text-[10.5px] text-muted">
-                  {formatSupplierBillRef(bill)}
-                </p>
-              </td>
-              <td className="px-4 py-3 text-ink">{bill.supplier_name ?? "—"}</td>
-              <td className="whitespace-nowrap px-4 py-3 font-mono text-muted">
-                {bill.due_date ?? "—"}
-              </td>
-              <td className="whitespace-nowrap px-4 py-3 text-right font-mono font-semibold text-ink">
-                {formatIdr(bill.total_amount)}
-              </td>
-              <td className="whitespace-nowrap px-4 py-3">
-                <SupplierBillStatusBadge status={bill.status} />
-              </td>
-              <td className="whitespace-nowrap px-4 py-3 text-right">
-                <div className="inline-flex items-center justify-end gap-1.5">
-                  {quickActions.length > 0 ? (
-                    <ErpRowActionMenu
-                      ariaLabel={`Actions for bill ${bill.bill_number}`}
-                      title="Supplier bill actions"
-                      disabled={submitting}
-                      items={quickActions}
-                    />
-                  ) : null}
-                  <ErpLinkButton
-                    href={detailHref}
-                    variant="secondary"
-                    size="sm"
-                    rounded="lg"
-                    className="gap-1"
-                  >
-                    <span>Details</span>
-                    <ArrowRight className="size-3.5" aria-hidden />
-                  </ErpLinkButton>
-                </div>
-              </td>
-            </tr>
-          );
-        })}
-      </ErpTableShell>
-    </div>
+    <ErpDocumentTableList
+      rows={rows}
+      sort={sortConfig}
+      emptyMessage={
+        isFiltered
+          ? "No Supplier Bills match the current filter."
+          : "No Supplier Bills recorded yet."
+      }
+      documentHeader="Bill"
+      partyHeader="Supplier"
+      middleHeader="Due / Ref"
+      creatorHeader="Created By"
+      showPartyAvatar
+      showCreatorColumn
+    />
   );
 }

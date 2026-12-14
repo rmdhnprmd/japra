@@ -1,173 +1,92 @@
 "use client";
 
 import type { PurchaseOrderDto, SupplierBillDto, SupplierDto } from "@japra/api-contract";
-import { useState, type FormEvent } from "react";
-import { ErpModalTotalsBar } from "@/components/erp/shared/documents/ErpDocumentSummary";
-import {
-  ErpModalError,
-  ErpModalFooter,
-  ErpModalFrame,
-} from "@/components/erp/shared/overlays/ErpModalFrame";
-import { useErpDraftLines } from "@/components/erp/shared/hooks/useErpDraftLines";
-import type { UpdateSupplierBillPayload } from "@/lib/workspace/workspaceClient";
-import { isPurchaseOrderApproved } from "../purchaseOrderShareUtils";
+import { ErpSplitFormCanvas } from "@/components/erp/shared/documents/ErpSplitCreateShell";
+import { ErpSplitNotesSection } from "@/components/erp/shared/documents/ErpSplitNotesSection";
+import { ErpSheetTotalsSummary } from "@/components/erp/shared/overlays/ErpSheetModal";
 import { SupplierBillLineItemsEditor } from "./SupplierBillLineItemsEditor";
-import {
-  buildDraftBillLinesFromBill,
-  buildDraftBillLinesFromPo,
-  calculateDraftBillTotals,
-  createEmptyBillLine,
-  serializeDraftBillLines,
-  type DraftBillLineState,
-} from "./supplierBillLineUtils";
-import { SupplierBillFormFields } from "./SupplierBillFormFields";
+import { SupplierBillEditVendorSection } from "./SupplierBillEditVendorSection";
+import type { DraftBillLineState, DraftBillTotals } from "./supplierBillLineUtils";
 
-interface SupplierBillEditContentProps {
+export interface SupplierBillEditContentProps {
   bill: SupplierBillDto;
   suppliers: SupplierDto[];
-  orders: PurchaseOrderDto[];
+  branchOrders: PurchaseOrderDto[];
+  supplierId: string;
+  selectedSupplier: SupplierDto | null;
+  poId: string;
+  selectedPo: PurchaseOrderDto | null;
+  vendorInvoiceNo: string;
+  taxInvoiceNo: string;
+  dueDate: string;
+  notes: string;
+  lines: DraftBillLineState[];
+  totals: DraftBillTotals;
+  itemsSummary: string;
   submitting: boolean;
-  errorMessage?: string | null;
-  onClose: () => void;
-  onSubmit: (billId: string, payload: UpdateSupplierBillPayload) => Promise<boolean>;
+  onSupplierChange: (supplierId: string) => void;
+  onPoChange: (poId: string) => void;
+  onApplyPoLines: (po: PurchaseOrderDto) => void;
+  onVendorInvoiceNoChange: (value: string) => void;
+  onTaxInvoiceNoChange: (value: string) => void;
+  onDueDateChange: (value: string) => void;
+  onNotesChange: (value: string) => void;
+  onAddLine: () => void;
+  onUpdateLine: (key: string, patch: Partial<DraftBillLineState>) => void;
+  onRemoveLine: (key: string) => void;
 }
 
-export function SupplierBillEditContent({
-  bill,
-  suppliers,
-  orders,
-  submitting,
-  errorMessage,
-  onClose,
-  onSubmit,
-}: SupplierBillEditContentProps) {
-  const [supplierId, setSupplierId] = useState(bill.supplier_id);
-  const [poId, setPoId] = useState(bill.purchase_order_id ?? "");
-  const [vendorInvoiceNo, setVendorInvoiceNo] = useState(bill.vendor_invoice_no ?? "");
-  const [taxInvoiceNo, setTaxInvoiceNo] = useState(bill.tax_invoice_no ?? "");
-  const [dueDate, setDueDate] = useState(bill.due_date ? bill.due_date.slice(0, 10) : "");
-  const [notes, setNotes] = useState(bill.notes ?? "");
-  const { lines, allocateKey, addLine, updateLine, removeLine, replaceLines } =
-    useErpDraftLines<DraftBillLineState>({
-      createInitialLines: () => buildDraftBillLinesFromBill(bill),
-      createLine: createEmptyBillLine,
-      keyPrefix: "edit-bill-line",
-      initialKeyCounter: bill.lines.length + 1,
-    });
-  const [localError, setLocalError] = useState<string | null>(null);
-
-  const branchOrders = orders.filter(
-    (po) => po.branch_id === bill.branch_id && isPurchaseOrderApproved(po.status),
-  );
-  const selectedPo = branchOrders.find((po) => po.id === poId) ?? null;
-  const hasCurrentSupplierInDirectory = suppliers.some((s) => s.id === supplierId);
-  const hasCurrentPoInBranchList = !poId || branchOrders.some((po) => po.id === poId);
-  const totals = calculateDraftBillTotals(lines);
-
-  function applyPoLines(po: PurchaseOrderDto) {
-    if (po.lines.length === 0) return;
-    replaceLines(buildDraftBillLinesFromPo(po, allocateKey));
-  }
-
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault();
-    setLocalError(null);
-    if (!supplierId) {
-      setLocalError("Select a supplier first.");
-      return;
-    }
-    if (!dueDate) {
-      setLocalError("Specify a due date.");
-      return;
-    }
-    if (lines.length === 0 || lines.some((l) => !l.description.trim() || (Number(l.qty) || 0) <= 0)) {
-      setLocalError("Enter a description and quantity greater than 0 on every bill line.");
-      return;
-    }
-
-    await onSubmit(bill.id, {
-      supplier_id: supplierId,
-      purchase_order_id: poId || null,
-      vendor_invoice_no: vendorInvoiceNo.trim() || null,
-      tax_invoice_no: taxInvoiceNo.trim() || null,
-      due_date: dueDate,
-      notes: notes.trim() || null,
-      lines: serializeDraftBillLines(lines),
-    });
-  }
-
-  const displayedError = localError ?? errorMessage;
+export function SupplierBillEditContent(props: SupplierBillEditContentProps) {
+  const {
+    notes,
+    lines,
+    totals,
+    itemsSummary,
+    submitting,
+    onNotesChange,
+    onAddLine,
+    onUpdateLine,
+    onRemoveLine,
+  } = props;
 
   return (
-    <ErpModalFrame
-      eyebrow={bill.bill_number}
-      title="Edit Draft Supplier Bill"
-      onClose={onClose}
-      closeDisabled={submitting}
-    >
-      <form onSubmit={handleSubmit} className="mt-4 space-y-4 text-xs">
-        <ErpModalError message={displayedError} />
+    <ErpSplitFormCanvas className="px-5 py-6 sm:px-7 sm:py-6 lg:px-7 lg:py-6">
+      <SupplierBillEditVendorSection {...props} />
 
-        <SupplierBillFormFields
-          mode="edit"
-          idPrefix="edit-bill"
-          suppliers={suppliers}
-          orders={branchOrders}
-          selectedPo={selectedPo}
-          archivedSupplierFallback={
-            !hasCurrentSupplierInDirectory && bill.supplier_id
-              ? {
-                  id: bill.supplier_id,
-                  label: bill.supplier_name ?? "Archived supplier",
-                }
-              : null
-          }
-          archivedPoFallback={
-            !hasCurrentPoInBranchList && bill.purchase_order_id
-              ? {
-                  id: bill.purchase_order_id,
-                  label: bill.po_number ?? "Linked PO",
-                }
-              : null
-          }
-          supplierId={supplierId}
-          dueDate={dueDate}
-          poId={poId}
-          vendorInvoiceNo={vendorInvoiceNo}
-          taxInvoiceNo={taxInvoiceNo}
-          notes={notes}
-          onSupplierChange={setSupplierId}
-          onDueDateChange={setDueDate}
-          onPoChange={setPoId}
-          onApplyPoLines={applyPoLines}
-          onVendorInvoiceNoChange={setVendorInvoiceNo}
-          onTaxInvoiceNoChange={setTaxInvoiceNo}
-          onNotesChange={setNotes}
-        />
+      <SupplierBillLineItemsEditor
+        variant="sheet"
+        idPrefix="edit-bill"
+        title="Bill Line Items"
+        description="Update line descriptions, quantities, unit prices, and PPN rates."
+        lines={lines}
+        submitting={submitting}
+        onAddLine={onAddLine}
+        onUpdateLine={onUpdateLine}
+        onRemoveLine={onRemoveLine}
+      />
 
-        <div className="border-t border-line pt-3">
-          <SupplierBillLineItemsEditor
-            lines={lines}
-            submitting={submitting}
-            idPrefix="edit-bill"
-            onAddLine={addLine}
-            onUpdateLine={updateLine}
-            onRemoveLine={removeLine}
-          />
-        </div>
+      <ErpSplitNotesSection
+        id="edit-bill-notes"
+        title="Notes & AP Instructions"
+        description="Optional. Visible to Accounting during 3-way match verification."
+        label="Notes"
+        placeholder="e.g., Invoice matches GRN delivery; partial tax invoice attached."
+        maxLength={500}
+        rows={3}
+        value={notes}
+        onChange={onNotesChange}
+        disabled={submitting}
+        className="py-6"
+      />
 
-        <ErpModalTotalsBar
-          subtotal={totals.subtotal}
-          tax={totals.tax}
-          total={totals.total}
-        />
-
-        <ErpModalFooter
-          onCancel={onClose}
-          submitting={submitting}
-          submitLabel={submitting ? "Saving..." : "Save Draft Changes"}
-        />
-      </form>
-    </ErpModalFrame>
+      <ErpSheetTotalsSummary
+        subtotal={totals.subtotal}
+        tax={totals.tax}
+        total={totals.total}
+        taxLabel="Estimated PPN"
+        totalLabel="Grand Total"
+        itemsSummary={itemsSummary}
+      />
+    </ErpSplitFormCanvas>
   );
 }

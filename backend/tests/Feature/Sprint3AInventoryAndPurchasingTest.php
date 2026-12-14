@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use App\Mail\PurchaseOrderMail;
+use App\Models\User;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -220,6 +222,8 @@ it('executes full PO -> Approval callback -> Anti-Self-GRN -> Over-Receive guard
         ->postJson('https://app.japra.com/api/purchasing/suppliers', [
             'code' => 'SUP-GAYO',
             'name' => 'CV Gayo Roastery',
+            'pic_name' => 'Budi Santoso',
+            'address' => 'Jl. Sudirman No. 1, Jakarta',
             'bank_code' => 'BCA',
             'bank_account_number' => '111222333',
             'bank_account_holder' => 'CV Gayo Roastery',
@@ -296,7 +300,7 @@ it('executes full PO -> Approval callback -> Anti-Self-GRN -> Over-Receive guard
     $bmPoSubmit->assertStatus(200);
     $bmApprovalId = (string) $bmPoSubmit->json('approval_item_id');
 
-    $taUser = \App\Models\User::on('pgsql_super_admin')->withoutGlobalScopes()->findOrFail($env['ta_user_id']);
+    $taUser = User::on('pgsql_super_admin')->withoutGlobalScopes()->findOrFail($env['ta_user_id']);
     $this->actingAs($taUser, 'web')
         ->withHeaders(['Host' => 'app.japra.com'])
         ->postJson("https://app.japra.com/api/approvals/{$bmApprovalId}/approve", ['version' => 1])
@@ -469,6 +473,13 @@ it('handles Stock Opname approval GL posting, Period Lock 403 block, and Inter-B
         ->postJson("https://app.japra.com/api/approvals/{$opApprovalId}/approve", ['version' => 1])
         ->assertStatus(200);
 
+    $approvedDetailRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson("https://app.japra.com/api/inventory/opnames/{$opnameId}")
+        ->assertStatus(200)
+        ->assertJsonPath('data.status', 'APPROVED');
+    expect($approvedDetailRes->json('data.approved_at'))->not->toBeNull();
+    expect($approvedDetailRes->json('data.decided_at'))->toBe($approvedDetailRes->json('data.approved_at'));
+
     $stockAfterOpname = (float) DB::connection('pgsql_super_admin')->table('branch_product_stocks')
         ->where('branch_id', $env['branch_a_id'])
         ->where('product_id', $productId)
@@ -502,6 +513,24 @@ it('handles Stock Opname approval GL posting, Period Lock 403 block, and Inter-B
     $receiveRes->assertStatus(200)
         ->assertJsonPath('data.status', 'RESOLVED')
         ->assertJsonPath('data.shortage_resolution', 'LOGISTICS_CLAIM');
+
+    $showRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson("https://app.japra.com/api/inventory/transfers/{$transferId}");
+    $showRes->assertStatus(200)
+        ->assertJsonPath('data.id', $transferId)
+        ->assertJsonPath('data.status', 'RESOLVED')
+        ->assertJsonPath('data.origin_branch_code', 'JKT-01')
+        ->assertJsonPath('data.destination_branch_code', 'BDG-02');
+    expect($showRes->json('data.transfer_number'))->not->toBeEmpty();
+    expect($showRes->json('data.created_by_name'))->not->toBeEmpty();
+    expect($showRes->json('data.dispatched_by_name'))->not->toBeEmpty();
+    expect($showRes->json('data.received_by_name'))->not->toBeEmpty();
+    expect($showRes->json('data.lines'))->toHaveCount(1);
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/inventory/transfers/00000000-0000-7000-8000-000000000000')
+        ->assertStatus(404)
+        ->assertJsonPath('error', 'TRANSFER_NOT_FOUND');
 
     $stockB = DB::connection('pgsql_super_admin')->table('branch_product_stocks')
         ->where('branch_id', $env['branch_b_id'])
@@ -545,6 +574,8 @@ it('soft-deletes suppliers while preserving purchase order references and freein
         ->postJson('https://app.japra.com/api/purchasing/suppliers', [
             'code' => 'SUP-TEMP',
             'name' => 'PT Supplier Sementara',
+            'pic_name' => 'Budi Santoso',
+            'address' => 'Jl. Sudirman No. 1, Jakarta',
         ]);
     $supRes->assertStatus(201);
     $supplierId = (string) $supRes->json('data.id');
@@ -585,6 +616,8 @@ it('soft-deletes suppliers while preserving purchase order references and freein
         ->postJson('https://app.japra.com/api/purchasing/suppliers', [
             'code' => 'SUP-TEMP',
             'name' => 'PT Supplier Baru',
+            'pic_name' => 'Budi Santoso',
+            'address' => 'Jl. Sudirman No. 1, Jakarta',
         ]);
     $recreateRes->assertStatus(201);
 });
@@ -609,6 +642,8 @@ it('edits and cancels DRAFT purchase orders while locking non-DRAFT orders', fun
         ->postJson('https://app.japra.com/api/purchasing/suppliers', [
             'code' => 'SUP-EDIT-PO',
             'name' => 'CV Supplier Draft PO',
+            'pic_name' => 'Budi Santoso',
+            'address' => 'Jl. Sudirman No. 1, Jakarta',
         ]);
     $supRes->assertStatus(201);
     $supplierId = (string) $supRes->json('data.id');
@@ -709,6 +744,8 @@ it('generates PDF and emails approved purchase orders with PDF attachment and au
         ->postJson('https://app.japra.com/api/purchasing/suppliers', [
             'code' => 'SUP-NO-EMAIL',
             'name' => 'CV Supplier Tanpa Email',
+            'pic_name' => 'Budi Santoso',
+            'address' => 'Jl. Sudirman No. 1, Jakarta',
             'phone_number' => '081234567890',
         ]);
     $supWithoutEmailRes->assertStatus(201);
@@ -718,6 +755,8 @@ it('generates PDF and emails approved purchase orders with PDF attachment and au
         ->postJson('https://app.japra.com/api/purchasing/suppliers', [
             'code' => 'SUP-WITH-EMAIL',
             'name' => 'PT Supplier Kopi Nusantara',
+            'pic_name' => 'Budi Santoso',
+            'address' => 'Jl. Sudirman No. 1, Jakarta',
             'contact_email' => 'order@supplierkopi.test',
             'phone_number' => '081987654321',
         ]);
@@ -933,6 +972,8 @@ it('stamps creator signature on PO draft and submit, and stamps approver signatu
         ->postJson('https://app.japra.com/api/purchasing/suppliers', [
             'code' => 'SUP-SIG',
             'name' => 'PT Kopi Bertanda Tangan',
+            'pic_name' => 'Budi Santoso',
+            'address' => 'Jl. Sudirman No. 1, Jakarta',
         ]);
     $supRes->assertStatus(201);
     $supplierId = (string) $supRes->json('data.id');
@@ -1013,6 +1054,8 @@ it('allows editing and cancelling DRAFT Supplier Bills while blocking mutations 
         ->postJson('https://app.japra.com/api/purchasing/suppliers', [
             'code' => 'SUP-BILL-01',
             'name' => 'PT Supplier Flores',
+            'pic_name' => 'Budi Santoso',
+            'address' => 'Jl. Sudirman No. 1, Jakarta',
         ]);
     $supRes->assertStatus(201);
     $supplierId = (string) $supRes->json('data.id');
@@ -1027,6 +1070,17 @@ it('allows editing and cancelling DRAFT Supplier Bills while blocking mutations 
     $poRes->assertStatus(201);
     $poId = (string) $poRes->json('data.id');
     $poLineId = (string) $poRes->json('data.lines.0.id');
+
+    $subPoRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson("https://app.japra.com/api/purchasing/orders/{$poId}/submit");
+    $subPoRes->assertStatus(200);
+
+    loginAsEmail($this, $env['bm_email']);
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/approvals/'.((string) $subPoRes->json('approval_item_id')).'/approve', ['version' => 1])
+        ->assertStatus(200);
+
+    loginAsEmail($this, $env['purchasing_email']);
 
     // 1. Create Draft Bill 1 (linked to PO), edit metadata & lines, then cancel it
     $bill1Res = $this->withHeaders(['Host' => 'app.japra.com'])
@@ -1156,6 +1210,8 @@ it('reverses POSTED GRNs cleanly while blocking when billed or stock has been co
         ->postJson('https://app.japra.com/api/purchasing/suppliers', [
             'code' => 'SUP-GRN-REV',
             'name' => 'PT Matcha Nusantara',
+            'pic_name' => 'Budi Santoso',
+            'address' => 'Jl. Sudirman No. 1, Jakarta',
         ]);
     $supRes->assertStatus(201);
     $supplierId = (string) $supRes->json('data.id');
@@ -1376,6 +1432,8 @@ it('handles GRN damaged/RTV quantities consistently, enriches Approval subject_d
         ->postJson('https://app.japra.com/api/purchasing/suppliers', [
             'code' => 'SUP-RTV-01',
             'name' => 'PT RTV Nusantara',
+            'pic_name' => 'Budi Santoso',
+            'address' => 'Jl. Sudirman No. 1, Jakarta',
             'payment_terms_days' => 30,
             'bank_code' => 'BCA',
             'bank_account_number' => '111222333',
@@ -1555,6 +1613,8 @@ test('BE-01 and BE-02: malformed purchasing UUIDs return 404 and all-zero GRN is
         ->postJson('https://app.japra.com/api/purchasing/suppliers', [
             'name' => 'PT BE Guard Supplier',
             'code' => 'SUP-BE-01',
+            'pic_name' => 'Budi Santoso',
+            'address' => 'Jl. Sudirman No. 1, Jakarta',
             'contact_email' => 'be@supplier.test',
         ])
         ->assertStatus(201)
@@ -1626,6 +1686,8 @@ test('W2 regression: mutation DTO parity (B-05), pending bank change guard (B-03
         ->postJson('https://app.japra.com/api/purchasing/suppliers', [
             'code' => 'SUP-W2',
             'name' => 'PT W2 Supplier',
+            'pic_name' => 'Budi Santoso',
+            'address' => 'Jl. Sudirman No. 1, Jakarta',
             'bank_code' => 'BCA',
             'bank_account_number' => '100200300',
             'bank_account_holder' => 'PT W2 Supplier',
@@ -1757,4 +1819,1702 @@ test('W2 regression: mutation DTO parity (B-05), pending bank change guard (B-03
         ->assertJsonPath('data.status', 'PENDING_VERIFICATION')
         ->assertJsonPath('data.branch_name', 'Cabang Jakarta')
         ->assertJsonMissingPath('data.tenant_id');
+});
+
+it('filters deleted suppliers, allows read-only show, restores deleted suppliers, and blocks restore on active code conflict', function (): void {
+    $env = bootstrapSprint3AWorkspace($this, 's3asuprestore');
+    loginAsEmail($this, $env['purchasing_email']);
+
+    $supRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/purchasing/suppliers', [
+            'code' => 'SUP-RST-01',
+            'name' => 'PT Supplier Restore',
+            'pic_name' => 'Budi Santoso',
+            'address' => 'Jl. Sudirman No. 1, Jakarta',
+        ]);
+    $supRes->assertStatus(201);
+    $supplierId = (string) $supRes->json('data.id');
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->deleteJson("https://app.japra.com/api/purchasing/suppliers/{$supplierId}")
+        ->assertStatus(200)
+        ->assertJsonPath('status', 'deleted');
+
+    $activeList = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/purchasing/suppliers');
+    $activeList->assertStatus(200)
+        ->assertJsonPath('deleted_count', 1);
+    expect(collect($activeList->json('data'))->pluck('id')->all())->not->toContain($supplierId);
+
+    $deletedList = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/purchasing/suppliers?status=deleted');
+    $deletedList->assertStatus(200)
+        ->assertJsonPath('deleted_count', 1);
+    expect(collect($deletedList->json('data'))->pluck('id')->all())->toContain($supplierId);
+    expect($deletedList->json('data.0.deleted_at'))->not->toBeNull();
+
+    $showRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson("https://app.japra.com/api/purchasing/suppliers/{$supplierId}");
+    $showRes->assertStatus(200)
+        ->assertJsonPath('data.id', $supplierId);
+    expect($showRes->json('data.deleted_at'))->not->toBeNull();
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->deleteJson("https://app.japra.com/api/purchasing/suppliers/{$supplierId}")
+        ->assertStatus(404);
+
+    $restoreRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson("https://app.japra.com/api/purchasing/suppliers/{$supplierId}/restore");
+    $restoreRes->assertStatus(200)
+        ->assertJsonPath('status', 'restored')
+        ->assertJsonPath('data.id', $supplierId)
+        ->assertJsonPath('data.deleted_at', null);
+
+    $restoredList = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/purchasing/suppliers');
+    $restoredList->assertStatus(200)
+        ->assertJsonPath('deleted_count', 0);
+    expect(collect($restoredList->json('data'))->pluck('id')->all())->toContain($supplierId);
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->deleteJson("https://app.japra.com/api/purchasing/suppliers/{$supplierId}")
+        ->assertStatus(200);
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/purchasing/suppliers', [
+            'code' => 'SUP-RST-01',
+            'name' => 'PT Supplier Pengganti',
+            'pic_name' => 'Siti Aminah',
+            'address' => 'Jl. Thamrin No. 2, Jakarta',
+        ])
+        ->assertStatus(201);
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson("https://app.japra.com/api/purchasing/suppliers/{$supplierId}/restore")
+        ->assertStatus(409)
+        ->assertJsonPath('error', 'SUPPLIER_CODE_CONFLICT');
+});
+
+it('paginates, sorts, and searches suppliers by email when page parameters are supplied', function (): void {
+    $env = bootstrapSprint3AWorkspace($this, 's3asuppage');
+    loginAsEmail($this, $env['purchasing_email']);
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/purchasing/suppliers', [
+            'code' => 'SUP-PG-01',
+            'name' => 'PT Alpha Supplier',
+            'pic_name' => 'Andi Wijaya',
+            'contact_email' => 'alpha@vendor.test',
+            'address' => 'Jl. Merdeka No. 10, Jakarta',
+            'payment_terms_days' => 14,
+        ])
+        ->assertStatus(201);
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/purchasing/suppliers', [
+            'code' => 'SUP-PG-02',
+            'name' => 'PT Beta Supplier',
+            'pic_name' => 'Budi Hartono',
+            'contact_email' => 'beta@vendor.test',
+            'address' => 'Jl. Sudirman No. 20, Jakarta',
+            'payment_terms_days' => 45,
+        ])
+        ->assertStatus(201);
+
+    $page1 = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/purchasing/suppliers?page=1&per_page=1&sort=payment_terms_days&dir=desc');
+    $page1->assertStatus(200)
+        ->assertJsonPath('pagination.current_page', 1)
+        ->assertJsonPath('pagination.per_page', 1)
+        ->assertJsonPath('pagination.total', 2)
+        ->assertJsonPath('pagination.last_page', 2)
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.code', 'SUP-PG-02');
+
+    $page2 = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/purchasing/suppliers?page=2&per_page=1&sort=payment_terms_days&dir=desc');
+    $page2->assertStatus(200)
+        ->assertJsonPath('pagination.current_page', 2)
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.code', 'SUP-PG-01');
+
+    $emailSearch = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/purchasing/suppliers?q=beta%40vendor.test&page=1&per_page=10');
+    $emailSearch->assertStatus(200)
+        ->assertJsonPath('pagination.total', 1)
+        ->assertJsonPath('data.0.code', 'SUP-PG-02');
+
+    $unpaginated = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/purchasing/suppliers');
+    $unpaginated->assertStatus(200)
+        ->assertJsonMissingPath('pagination')
+        ->assertJsonCount(2, 'data');
+});
+
+it('paginates, searches, sorts, and serializes supplier and creator avatars on purchase orders index', function (): void {
+    $env = bootstrapSprint3AWorkspace($this, 's3apopag');
+    loginAsEmail($this, $env['warehouse_a_email']);
+
+    $prodRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/inventory/products', [
+            'sku' => 'SKU-PO-PAG-01',
+            'name' => 'Ethiopian Roasted Beans',
+            'base_uom' => 'Bag',
+            'default_sell_price' => 120000,
+            'tax_rate' => 0.11,
+        ]);
+    $prodRes->assertStatus(201);
+    $productId = (string) $prodRes->json('data.id');
+
+    $supplierAvatar = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    $creatorAvatar = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+    DB::connection('pgsql_super_admin')->table('users')
+        ->where('email', $env['purchasing_email'])
+        ->update(['avatar_data_url' => $creatorAvatar]);
+
+    loginAsEmail($this, $env['purchasing_email']);
+    $sup1Res = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/purchasing/suppliers', [
+            'code' => 'SUP-PO-01',
+            'name' => 'PT Alpha Roastery',
+            'pic_name' => 'Dewi Lestari',
+            'address' => 'Jl. Asia Afrika No. 1, Bandung',
+        ]);
+    $sup1Res->assertStatus(201);
+    $sup1Id = (string) $sup1Res->json('data.id');
+
+    DB::connection('pgsql_super_admin')->table('suppliers')
+        ->where('id', $sup1Id)
+        ->update(['avatar_data_url' => $supplierAvatar]);
+
+    $sup2Res = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/purchasing/suppliers', [
+            'code' => 'SUP-PO-02',
+            'name' => 'PT Beta Packaging',
+            'pic_name' => 'Andi Wijaya',
+            'address' => 'Jl. Basuki Rahmat No. 5, Surabaya',
+        ]);
+    $sup2Res->assertStatus(201);
+    $sup2Id = (string) $sup2Res->json('data.id');
+
+    $po1Res = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/purchasing/orders', [
+            'supplier_id' => $sup1Id,
+            'lines' => [
+                ['product_id' => $productId, 'ordered_qty' => 2, 'unit_price' => 50000, 'tax_rate' => 0.11],
+            ],
+        ]);
+    $po1Res->assertStatus(201);
+    $po1Number = (string) $po1Res->json('data.po_number');
+
+    $po2Res = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/purchasing/orders', [
+            'supplier_id' => $sup2Id,
+            'lines' => [
+                ['product_id' => $productId, 'ordered_qty' => 4, 'unit_price' => 60000, 'tax_rate' => 0.11],
+            ],
+        ]);
+    $po2Res->assertStatus(201);
+    $po2Id = (string) $po2Res->json('data.id');
+    $po2Number = (string) $po2Res->json('data.po_number');
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson("https://app.japra.com/api/purchasing/orders/{$po2Id}/cancel")
+        ->assertStatus(200);
+
+    $page1 = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/purchasing/orders?page=1&per_page=1&sort=number&dir=desc');
+    $page1->assertStatus(200)
+        ->assertJsonPath('pagination.current_page', 1)
+        ->assertJsonPath('pagination.per_page', 1)
+        ->assertJsonPath('pagination.total', 2)
+        ->assertJsonPath('pagination.last_page', 2)
+        ->assertJsonPath('status_counts.ALL', 2)
+        ->assertJsonPath('status_counts.DRAFT', 1)
+        ->assertJsonPath('status_counts.CANCELLED', 1)
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.po_number', $po2Number)
+        ->assertJsonPath('data.0.supplier_pic_name', 'Andi Wijaya')
+        ->assertJsonPath('data.0.created_by_avatar_data_url', $creatorAvatar);
+
+    $picSearch = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/purchasing/orders?q=Dewi%20Lestari&page=1&per_page=10&sort=supplier&dir=asc');
+    $picSearch->assertStatus(200)
+        ->assertJsonPath('pagination.total', 1)
+        ->assertJsonPath('status_counts.ALL', 1)
+        ->assertJsonPath('data.0.po_number', $po1Number)
+        ->assertJsonPath('data.0.supplier_pic_name', 'Dewi Lestari')
+        ->assertJsonPath('data.0.supplier_avatar_data_url', $supplierAvatar)
+        ->assertJsonPath('data.0.created_by_avatar_data_url', $creatorAvatar);
+
+    $statusFilter = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/purchasing/orders?status=DRAFT&page=1&per_page=10');
+    $statusFilter->assertStatus(200)
+        ->assertJsonPath('pagination.total', 1)
+        ->assertJsonPath('status_counts.ALL', 2)
+        ->assertJsonPath('data.0.po_number', $po1Number);
+});
+
+it('recalculates moving average cost and keeps GL inventory aligned on GRN reversal (B-16)', function (): void {
+    $env = bootstrapSprint3AWorkspace($this, 'b16norm');
+    loginAsEmail($this, $env['warehouse_a_email']);
+
+    $prodRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/inventory/products', [
+            'sku' => 'SKU-B16-NORM',
+            'name' => 'Single Origin Arabica 1kg',
+            'base_uom' => 'Pack',
+            'default_sell_price' => 280000,
+            'tax_rate' => 0.11,
+        ]);
+    $prodRes->assertStatus(201);
+    $productId = (string) $prodRes->json('data.id');
+
+    loginAsEmail($this, $env['purchasing_email']);
+    $supRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/purchasing/suppliers', [
+            'code' => 'SUP-B16-NORM',
+            'name' => 'PT Kopi Valuation',
+            'pic_name' => 'Rina Sari',
+            'address' => 'Jl. Kebon Sirih No. 1, Jakarta',
+        ]);
+    $supRes->assertStatus(201);
+    $supplierId = (string) $supRes->json('data.id');
+
+    $createAndApprovePo = function (int $unitPrice) use ($env, $supplierId, $productId): array {
+        loginAsEmail($this, $env['purchasing_email']);
+        $poRes = $this->withHeaders(['Host' => 'app.japra.com'])
+            ->postJson('https://app.japra.com/api/purchasing/orders', [
+                'supplier_id' => $supplierId,
+                'lines' => [
+                    ['product_id' => $productId, 'ordered_qty' => 10, 'unit_price' => $unitPrice, 'tax_rate' => 0.11],
+                ],
+            ]);
+        $poRes->assertStatus(201);
+        $poId = (string) $poRes->json('data.id');
+        $poLineId = (string) $poRes->json('data.lines.0.id');
+
+        $subRes = $this->withHeaders(['Host' => 'app.japra.com'])
+            ->postJson("https://app.japra.com/api/purchasing/orders/{$poId}/submit");
+        $subRes->assertStatus(200);
+
+        loginAsEmail($this, $env['bm_email']);
+        $this->withHeaders(['Host' => 'app.japra.com'])
+            ->postJson('https://app.japra.com/api/approvals/'.((string) $subRes->json('approval_item_id')).'/approve', ['version' => 1])
+            ->assertStatus(200);
+
+        return [$poId, $poLineId];
+    };
+
+    [$po1Id, $po1LineId] = $createAndApprovePo(100000);
+    loginAsEmail($this, $env['warehouse_a_email']);
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/purchasing/grn', [
+            'purchase_order_id' => $po1Id,
+            'lines' => [['purchase_order_line_id' => $po1LineId, 'received_qty' => 10]],
+        ])
+        ->assertStatus(201);
+
+    [$po2Id, $po2LineId] = $createAndApprovePo(200000);
+    loginAsEmail($this, $env['warehouse_a_email']);
+    $grn2Res = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/purchasing/grn', [
+            'purchase_order_id' => $po2Id,
+            'lines' => [['purchase_order_line_id' => $po2LineId, 'received_qty' => 10]],
+        ]);
+    $grn2Res->assertStatus(201);
+    $grn2Id = (string) $grn2Res->json('data.id');
+
+    $blended = DB::connection('pgsql_super_admin')->table('branch_product_stocks')
+        ->where('tenant_id', $env['tenant_id'])
+        ->where('branch_id', $env['branch_a_id'])
+        ->where('product_id', $productId)
+        ->first(['on_hand_qty', 'avg_unit_cost']);
+    expect((float) $blended->on_hand_qty)->toBe(20.0);
+    expect((float) $blended->avg_unit_cost)->toBe(150000.0);
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson("https://app.japra.com/api/purchasing/grn/{$grn2Id}/reverse", [
+            'reason' => 'Reversal GRN beda harga',
+        ])
+        ->assertStatus(200)
+        ->assertJsonPath('data.status', 'REVERSED');
+
+    $after = DB::connection('pgsql_super_admin')->table('branch_product_stocks')
+        ->where('tenant_id', $env['tenant_id'])
+        ->where('branch_id', $env['branch_a_id'])
+        ->where('product_id', $productId)
+        ->first(['on_hand_qty', 'avg_unit_cost']);
+    expect((float) $after->on_hand_qty)->toBe(10.0);
+    expect((float) $after->avg_unit_cost)->toBe(100000.0);
+
+    $revMovement = DB::connection('pgsql_super_admin')->table('stock_movements')
+        ->where('tenant_id', $env['tenant_id'])
+        ->where('reference_id', $grn2Id)
+        ->where('movement_type', 'GRN_REVERSAL')
+        ->first();
+    expect($revMovement)->not->toBeNull();
+    expect((float) $revMovement->qty)->toBe(-10.0);
+    expect((float) $revMovement->unit_cost)->toBe(200000.0);
+
+    $glByCode = static fn (string $code): float => (float) DB::connection('pgsql_super_admin')
+        ->table('journal_entry_lines as jel')
+        ->join('journal_entries as je', 'je.id', '=', 'jel.journal_entry_id')
+        ->join('chart_of_accounts as coa', 'coa.id', '=', 'jel.coa_id')
+        ->where('je.tenant_id', $env['tenant_id'])
+        ->where('coa.code', $code)
+        ->selectRaw('COALESCE(SUM(jel.debit - jel.credit), 0) as net')
+        ->value('net');
+
+    expect($glByCode('1130'))->toBe(1000000.0);
+    expect($glByCode('5102'))->toBe(0.0);
+    expect(abs($glByCode('2105') + 1000000.0))->toBeLessThan(0.01);
+});
+
+it('clamps negative residual value to COGS_VARIANCE on GRN reversal after partial consumption (B-16)', function (): void {
+    $env = bootstrapSprint3AWorkspace($this, 'b16clamp');
+    loginAsEmail($this, $env['warehouse_a_email']);
+
+    $prodRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/inventory/products', [
+            'sku' => 'SKU-B16-CLAMP',
+            'name' => 'House Blend Robusta 1kg',
+            'base_uom' => 'Pack',
+            'default_sell_price' => 250000,
+            'tax_rate' => 0.11,
+        ]);
+    $prodRes->assertStatus(201);
+    $productId = (string) $prodRes->json('data.id');
+
+    loginAsEmail($this, $env['purchasing_email']);
+    $supRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/purchasing/suppliers', [
+            'code' => 'SUP-B16-CLAMP',
+            'name' => 'PT Robusta Nusantara',
+            'pic_name' => 'Dian Pratama',
+            'address' => 'Jl. Asia Afrika No. 9, Bandung',
+        ]);
+    $supRes->assertStatus(201);
+    $supplierId = (string) $supRes->json('data.id');
+
+    $createReceiveGrn = function (int $unitPrice) use ($env, $supplierId, $productId): string {
+        loginAsEmail($this, $env['purchasing_email']);
+        $poRes = $this->withHeaders(['Host' => 'app.japra.com'])
+            ->postJson('https://app.japra.com/api/purchasing/orders', [
+                'supplier_id' => $supplierId,
+                'lines' => [
+                    ['product_id' => $productId, 'ordered_qty' => 10, 'unit_price' => $unitPrice, 'tax_rate' => 0.11],
+                ],
+            ]);
+        $poRes->assertStatus(201);
+        $poId = (string) $poRes->json('data.id');
+        $poLineId = (string) $poRes->json('data.lines.0.id');
+
+        $subRes = $this->withHeaders(['Host' => 'app.japra.com'])
+            ->postJson("https://app.japra.com/api/purchasing/orders/{$poId}/submit");
+        $subRes->assertStatus(200);
+
+        loginAsEmail($this, $env['bm_email']);
+        $this->withHeaders(['Host' => 'app.japra.com'])
+            ->postJson('https://app.japra.com/api/approvals/'.((string) $subRes->json('approval_item_id')).'/approve', ['version' => 1])
+            ->assertStatus(200);
+
+        loginAsEmail($this, $env['warehouse_a_email']);
+        $grnRes = $this->withHeaders(['Host' => 'app.japra.com'])
+            ->postJson('https://app.japra.com/api/purchasing/grn', [
+                'purchase_order_id' => $poId,
+                'lines' => [['purchase_order_line_id' => $poLineId, 'received_qty' => 10]],
+            ]);
+        $grnRes->assertStatus(201);
+
+        return (string) $grnRes->json('data.id');
+    };
+
+    $createReceiveGrn(50000);
+    $grn2Id = $createReceiveGrn(200000);
+
+    // Consume 8 units via approved Stock Opname -> leaves 12 units @ Rp 125.000 (subledger = Rp 1.500.000)
+    $opStart = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/inventory/opnames', ['notes' => 'Partial consumption']);
+    $opStart->assertStatus(201);
+    $opId = (string) $opStart->json('data.id');
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson("https://app.japra.com/api/inventory/opnames/{$opId}/lines", [
+            'lines' => [['product_id' => $productId, 'counted_qty' => 12]],
+        ])
+        ->assertStatus(200);
+    $opSub = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson("https://app.japra.com/api/inventory/opnames/{$opId}/submit");
+    $opSub->assertStatus(200);
+
+    loginAsEmail($this, $env['bm_email']);
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/approvals/'.((string) $opSub->json('approval_item_id')).'/approve', ['version' => 1])
+        ->assertStatus(200);
+
+    loginAsEmail($this, $env['warehouse_a_email']);
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson("https://app.japra.com/api/purchasing/grn/{$grn2Id}/reverse", [
+            'reason' => 'Reversal setelah konsumsi sebagian',
+        ])
+        ->assertStatus(200)
+        ->assertJsonPath('data.status', 'REVERSED');
+
+    $after = DB::connection('pgsql_super_admin')->table('branch_product_stocks')
+        ->where('tenant_id', $env['tenant_id'])
+        ->where('branch_id', $env['branch_a_id'])
+        ->where('product_id', $productId)
+        ->first(['on_hand_qty', 'avg_unit_cost']);
+    expect((float) $after->on_hand_qty)->toBe(2.0);
+    expect((float) $after->avg_unit_cost)->toBe(0.0);
+
+    $revJeLines = DB::connection('pgsql_super_admin')
+        ->table('journal_entry_lines as jel')
+        ->join('journal_entries as je', 'je.id', '=', 'jel.journal_entry_id')
+        ->join('chart_of_accounts as coa', 'coa.id', '=', 'jel.coa_id')
+        ->where('je.tenant_id', $env['tenant_id'])
+        ->where('je.source_type', 'REVERSAL')
+        ->where('je.source_id', $grn2Id)
+        ->select(['coa.code', 'jel.debit', 'jel.credit'])
+        ->get()
+        ->keyBy('code');
+
+    expect((float) $revJeLines['1130']->credit)->toBe(1500000.0);
+    expect((float) $revJeLines['5102']->credit)->toBe(500000.0);
+    expect((float) $revJeLines['2105']->debit)->toBe(2000000.0);
+
+    $netInventoryGl = (float) DB::connection('pgsql_super_admin')
+        ->table('journal_entry_lines as jel')
+        ->join('journal_entries as je', 'je.id', '=', 'jel.journal_entry_id')
+        ->join('chart_of_accounts as coa', 'coa.id', '=', 'jel.coa_id')
+        ->where('je.tenant_id', $env['tenant_id'])
+        ->where('coa.code', '1130')
+        ->selectRaw('COALESCE(SUM(jel.debit - jel.credit), 0) as net')
+        ->value('net');
+    expect($netInventoryGl)->toBe(0.0);
+});
+
+it('guards active supplier bills per PO line and acquires shared 3-way match advisory lock on GRN reversal (B-17)', function (): void {
+    $env = bootstrapSprint3AWorkspace($this, 'b17guard');
+    loginAsEmail($this, $env['warehouse_a_email']);
+
+    $prodARes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/inventory/products', [
+            'sku' => 'SKU-B17-A',
+            'name' => 'Producto A 1kg',
+            'base_uom' => 'Pack',
+            'default_sell_price' => 150000,
+            'tax_rate' => 0.11,
+        ]);
+    $prodARes->assertStatus(201);
+    $prodAId = (string) $prodARes->json('data.id');
+
+    $prodBRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/inventory/products', [
+            'sku' => 'SKU-B17-B',
+            'name' => 'Producto B 1kg',
+            'base_uom' => 'Pack',
+            'default_sell_price' => 150000,
+            'tax_rate' => 0.11,
+        ]);
+    $prodBRes->assertStatus(201);
+    $prodBId = (string) $prodBRes->json('data.id');
+
+    loginAsEmail($this, $env['purchasing_email']);
+    $supRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/purchasing/suppliers', [
+            'code' => 'SUP-B17',
+            'name' => 'PT Multi Line Vendor',
+            'pic_name' => 'Hendra Wijaya',
+            'address' => 'Jl. Diponegoro No. 12, Jakarta',
+        ]);
+    $supRes->assertStatus(201);
+    $supplierId = (string) $supRes->json('data.id');
+
+    $poRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/purchasing/orders', [
+            'supplier_id' => $supplierId,
+            'lines' => [
+                ['product_id' => $prodAId, 'ordered_qty' => 10, 'unit_price' => 100000, 'tax_rate' => 0.11],
+                ['product_id' => $prodBId, 'ordered_qty' => 10, 'unit_price' => 100000, 'tax_rate' => 0.11],
+            ],
+        ]);
+    $poRes->assertStatus(201);
+    $poId = (string) $poRes->json('data.id');
+    $lineAId = (string) collect($poRes->json('data.lines'))->firstWhere('product_id', $prodAId)['id'];
+    $lineBId = (string) collect($poRes->json('data.lines'))->firstWhere('product_id', $prodBId)['id'];
+
+    $subPo = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson("https://app.japra.com/api/purchasing/orders/{$poId}/submit");
+    $subPo->assertStatus(200);
+
+    loginAsEmail($this, $env['bm_email']);
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/approvals/'.((string) $subPo->json('approval_item_id')).'/approve', ['version' => 1])
+        ->assertStatus(200);
+
+    loginAsEmail($this, $env['warehouse_a_email']);
+    $grnARes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/purchasing/grn', [
+            'purchase_order_id' => $poId,
+            'lines' => [['purchase_order_line_id' => $lineAId, 'received_qty' => 10]],
+        ]);
+    $grnARes->assertStatus(201);
+    $grnAId = (string) $grnARes->json('data.id');
+
+    $grnBRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/purchasing/grn', [
+            'purchase_order_id' => $poId,
+            'lines' => [['purchase_order_line_id' => $lineBId, 'received_qty' => 10]],
+        ]);
+    $grnBRes->assertStatus(201);
+    $grnBId = (string) $grnBRes->json('data.id');
+
+    loginAsEmail($this, $env['purchasing_email']);
+    $billRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/purchasing/bills', [
+            'supplier_id' => $supplierId,
+            'purchase_order_id' => $poId,
+            'due_date' => '2026-12-30',
+            'lines' => [
+                [
+                    'purchase_order_line_id' => $lineAId,
+                    'product_id' => $prodAId,
+                    'description' => 'Producto A 1kg',
+                    'qty' => 10,
+                    'unit_price' => 100000,
+                    'tax_rate' => 0.11,
+                ],
+            ],
+        ]);
+    $billRes->assertStatus(201);
+    $billId = (string) $billRes->json('data.id');
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson("https://app.japra.com/api/purchasing/bills/{$billId}/submit")
+        ->assertStatus(200);
+
+    loginAsEmail($this, $env['warehouse_a_email']);
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson("https://app.japra.com/api/purchasing/grn/{$grnAId}/reverse", [
+            'reason' => 'Reversal GRN line A yang sudah ditagihkan',
+        ])
+        ->assertStatus(422)
+        ->assertJsonPath('error', 'GRN_LINKED_TO_SUPPLIER_BILL');
+
+    /** @var list<array{sql: string, bindings: list<mixed>}> $capturedQueries */
+    $capturedQueries = [];
+    DB::listen(static function ($query) use (&$capturedQueries): void {
+        $capturedQueries[] = [
+            'sql' => $query->sql,
+            'bindings' => $query->bindings,
+        ];
+    });
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson("https://app.japra.com/api/purchasing/grn/{$grnBId}/reverse", [
+            'reason' => 'Reversal GRN line B yang belum ditagihkan',
+        ])
+        ->assertStatus(200)
+        ->assertJsonPath('data.status', 'REVERSED');
+
+    $advisoryLocks = array_values(array_filter(
+        $capturedQueries,
+        static fn (array $q): bool => str_contains($q['sql'], 'pg_advisory_xact_lock')
+            && in_array("po_three_way_match:{$poId}", $q['bindings'], true),
+    ));
+    expect($advisoryLocks)->not->toBeEmpty();
+});
+
+it('replays mutating purchasing restore and cancel POST endpoints with Idempotency-Key (S-01)', function (): void {
+    $env = bootstrapSprint3AWorkspace($this, 's01idem');
+    loginAsEmail($this, $env['warehouse_a_email']);
+
+    $prodRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/inventory/products', [
+            'sku' => 'SKU-S01-IDEM',
+            'name' => 'Kopi Idempotent 1kg',
+            'base_uom' => 'Pack',
+            'default_sell_price' => 120000,
+            'tax_rate' => 0.11,
+        ]);
+    $prodRes->assertStatus(201);
+    $productId = (string) $prodRes->json('data.id');
+
+    loginAsEmail($this, $env['purchasing_email']);
+    $supRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/purchasing/suppliers', [
+            'code' => 'SUP-S01',
+            'name' => 'PT Idempotent Supply',
+            'pic_name' => 'Rina Kartika',
+            'address' => 'Jl. Merdeka No. 10, Jakarta',
+        ]);
+    $supRes->assertStatus(201);
+    $supplierId = (string) $supRes->json('data.id');
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->deleteJson("https://app.japra.com/api/purchasing/suppliers/{$supplierId}")
+        ->assertStatus(200);
+
+    $restoreKey = 'w22-restore-'.$supplierId;
+    $restore1 = $this->withHeaders(['Host' => 'app.japra.com', 'Idempotency-Key' => $restoreKey])
+        ->postJson("https://app.japra.com/api/purchasing/suppliers/{$supplierId}/restore");
+    $restore1->assertStatus(200)->assertJsonPath('status', 'restored');
+
+    $restore2 = $this->withHeaders(['Host' => 'app.japra.com', 'Idempotency-Key' => $restoreKey])
+        ->postJson("https://app.japra.com/api/purchasing/suppliers/{$supplierId}/restore");
+    $restore2->assertStatus(200)->assertJsonPath('status', 'restored');
+    expect($restore2->headers->get('X-Idempotency-Replay'))->toBe('true');
+
+    $poRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/purchasing/orders', [
+            'supplier_id' => $supplierId,
+            'lines' => [
+                ['product_id' => $productId, 'ordered_qty' => 2, 'unit_price' => 80000, 'tax_rate' => 0.11],
+            ],
+        ]);
+    $poRes->assertStatus(201);
+    $poId = (string) $poRes->json('data.id');
+
+    $poCancelKey = 'w22-po-cancel-'.$poId;
+    $poCancel1 = $this->withHeaders(['Host' => 'app.japra.com', 'Idempotency-Key' => $poCancelKey])
+        ->postJson("https://app.japra.com/api/purchasing/orders/{$poId}/cancel");
+    $poCancel1->assertStatus(200)->assertJsonPath('data.status', 'CANCELLED');
+
+    $poCancel2 = $this->withHeaders(['Host' => 'app.japra.com', 'Idempotency-Key' => $poCancelKey])
+        ->postJson("https://app.japra.com/api/purchasing/orders/{$poId}/cancel");
+    $poCancel2->assertStatus(200)->assertJsonPath('data.status', 'CANCELLED');
+    expect($poCancel2->headers->get('X-Idempotency-Replay'))->toBe('true');
+
+    $billRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/purchasing/bills', [
+            'supplier_id' => $supplierId,
+            'due_date' => '2026-12-30',
+            'lines' => [
+                ['product_id' => $productId, 'description' => 'Biaya Kargo', 'qty' => 1, 'unit_price' => 50000, 'tax_rate' => 0.11],
+            ],
+        ]);
+    $billRes->assertStatus(201);
+    $billId = (string) $billRes->json('data.id');
+
+    $billCancelKey = 'w22-bill-cancel-'.$billId;
+    $billCancel1 = $this->withHeaders(['Host' => 'app.japra.com', 'Idempotency-Key' => $billCancelKey])
+        ->postJson("https://app.japra.com/api/purchasing/bills/{$billId}/cancel");
+    $billCancel1->assertStatus(200)->assertJsonPath('data.status', 'CANCELLED');
+
+    $billCancel2 = $this->withHeaders(['Host' => 'app.japra.com', 'Idempotency-Key' => $billCancelKey])
+        ->postJson("https://app.japra.com/api/purchasing/bills/{$billId}/cancel");
+    $billCancel2->assertStatus(200)->assertJsonPath('data.status', 'CANCELLED');
+    expect($billCancel2->headers->get('X-Idempotency-Replay'))->toBe('true');
+});
+
+it('escapes SQL LIKE wildcard metacharacters in all purchasing search endpoints (O-01)', function (): void {
+    $env = bootstrapSprint3AWorkspace($this, 'o01escape');
+    loginAsEmail($this, $env['warehouse_a_email']);
+
+    $prodRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/inventory/products', [
+            'sku' => 'SKU-O01-BASE',
+            'name' => 'Produk Standar Search',
+            'base_uom' => 'Pack',
+            'default_sell_price' => 100000,
+            'tax_rate' => 0.11,
+        ]);
+    $prodRes->assertStatus(201);
+    $productId = (string) $prodRes->json('data.id');
+
+    loginAsEmail($this, $env['purchasing_email']);
+    $supPlainRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/purchasing/suppliers', [
+            'code' => 'SUPNORM01',
+            'name' => 'PT Kopi Normal',
+            'pic_name' => 'Andi Biasa',
+            'address' => 'Jl. Melati No. 1, Jakarta',
+        ]);
+    $supPlainRes->assertStatus(201);
+    $supPlainId = (string) $supPlainRes->json('data.id');
+
+    $supSpecialRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/purchasing/suppliers', [
+            'code' => 'SUPSPEC01',
+            'name' => 'PT Diskon 50%_\\Jaya',
+            'pic_name' => 'Budi Khusus',
+            'address' => 'Jl. Anggrek No. 2, Jakarta',
+        ]);
+    $supSpecialRes->assertStatus(201);
+    $supSpecialId = (string) $supSpecialRes->json('data.id');
+
+    $poPlainRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/purchasing/orders', [
+            'supplier_id' => $supPlainId,
+            'notes' => 'Order reguler biasa',
+            'lines' => [
+                ['product_id' => $productId, 'ordered_qty' => 10, 'unit_price' => 50000, 'tax_rate' => 0.11],
+            ],
+        ]);
+    $poPlainRes->assertStatus(201);
+    $poPlainId = (string) $poPlainRes->json('data.id');
+    $poPlainLineId = (string) $poPlainRes->json('data.lines.0.id');
+
+    $poSpecialRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/purchasing/orders', [
+            'supplier_id' => $supPlainId,
+            'notes' => 'Promo 50%_\\Batch',
+            'lines' => [
+                ['product_id' => $productId, 'ordered_qty' => 5, 'unit_price' => 50000, 'tax_rate' => 0.11],
+            ],
+        ]);
+    $poSpecialRes->assertStatus(201);
+    $poSpecialId = (string) $poSpecialRes->json('data.id');
+
+    $subPoPlain = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson("https://app.japra.com/api/purchasing/orders/{$poPlainId}/submit");
+    $subPoPlain->assertStatus(200);
+
+    loginAsEmail($this, $env['bm_email']);
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/approvals/'.((string) $subPoPlain->json('approval_item_id')).'/approve', ['version' => 1])
+        ->assertStatus(200);
+
+    loginAsEmail($this, $env['warehouse_a_email']);
+    $grnPlainRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/purchasing/grn', [
+            'purchase_order_id' => $poPlainId,
+            'vendor_delivery_no' => 'SJ-NORMAL-01',
+            'lines' => [['purchase_order_line_id' => $poPlainLineId, 'received_qty' => 4]],
+        ]);
+    $grnPlainRes->assertStatus(201);
+    $grnPlainId = (string) $grnPlainRes->json('data.id');
+
+    $grnSpecialRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/purchasing/grn', [
+            'purchase_order_id' => $poPlainId,
+            'vendor_delivery_no' => 'SJ-50%_\\01',
+            'lines' => [['purchase_order_line_id' => $poPlainLineId, 'received_qty' => 4]],
+        ]);
+    $grnSpecialRes->assertStatus(201);
+    $grnSpecialId = (string) $grnSpecialRes->json('data.id');
+
+    loginAsEmail($this, $env['purchasing_email']);
+    $billPlainRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/purchasing/bills', [
+            'supplier_id' => $supPlainId,
+            'purchase_order_id' => $poPlainId,
+            'vendor_invoice_no' => 'INV-NORMAL-01',
+            'due_date' => '2026-12-30',
+            'lines' => [['description' => 'Tagihan biasa', 'qty' => 2, 'unit_price' => 50000, 'tax_rate' => 0.11]],
+        ]);
+    $billPlainRes->assertStatus(201);
+    $billPlainId = (string) $billPlainRes->json('data.id');
+
+    $billSpecialRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/purchasing/bills', [
+            'supplier_id' => $supPlainId,
+            'purchase_order_id' => $poPlainId,
+            'vendor_invoice_no' => 'INV-50%_\\01',
+            'due_date' => '2026-12-30',
+            'lines' => [['description' => 'Tagihan khusus', 'qty' => 2, 'unit_price' => 50000, 'tax_rate' => 0.11]],
+        ]);
+    $billSpecialRes->assertStatus(201);
+    $billSpecialId = (string) $billSpecialRes->json('data.id');
+
+    foreach (['%', '_', '\\'] as $wildcard) {
+        $qs = http_build_query(['q' => $wildcard]);
+
+        $supSearch = $this->withHeaders(['Host' => 'app.japra.com'])
+            ->getJson("https://app.japra.com/api/purchasing/suppliers?{$qs}");
+        $supSearch->assertStatus(200);
+        expect(collect($supSearch->json('data'))->pluck('id')->all())->toBe([$supSpecialId]);
+        expect(collect($supSearch->json('data'))->pluck('id')->all())->not->toContain($supPlainId);
+
+        $poSearch = $this->withHeaders(['Host' => 'app.japra.com'])
+            ->getJson("https://app.japra.com/api/purchasing/orders?{$qs}");
+        $poSearch->assertStatus(200);
+        expect(collect($poSearch->json('data'))->pluck('id')->all())->toBe([$poSpecialId]);
+        expect(collect($poSearch->json('data'))->pluck('id')->all())->not->toContain($poPlainId);
+
+        $grnSearch = $this->withHeaders(['Host' => 'app.japra.com'])
+            ->getJson("https://app.japra.com/api/purchasing/grn?{$qs}");
+        $grnSearch->assertStatus(200);
+        expect(collect($grnSearch->json('data'))->pluck('id')->all())->toBe([$grnSpecialId]);
+        expect(collect($grnSearch->json('data'))->pluck('id')->all())->not->toContain($grnPlainId);
+
+        $billSearch = $this->withHeaders(['Host' => 'app.japra.com'])
+            ->getJson("https://app.japra.com/api/purchasing/bills?{$qs}");
+        $billSearch->assertStatus(200);
+        expect(collect($billSearch->json('data'))->pluck('id')->all())->toBe([$billSpecialId]);
+        expect(collect($billSearch->json('data'))->pluck('id')->all())->not->toContain($billPlainId);
+    }
+});
+
+test('S-02: single-document purchasing routes authorize RBAC and branch scope before lookup to prevent existence oracles', function (): void {
+    $env = bootstrapSprint3AWorkspace($this, 's3as02');
+
+    // Create Branch B Purchasing, Branch A Accountant, and a Dashboard-only custom role user
+    $rolesRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/workspace/roles');
+    $rolesRes->assertStatus(200);
+    $rolesByCode = collect($rolesRes->json('roles'))->pluck('id', 'code')->all();
+
+    $dupRoleRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/workspace/roles/duplicate', [
+            'base_role_code' => 'WAREHOUSE_STAFF',
+            'name' => 'Dashboard Viewer Only',
+            'permission_codes' => ['dashboard.view'],
+        ]);
+    $dupRoleRes->assertStatus(201);
+    $viewerOnlyRoleId = (string) $dupRoleRes->json('role.id');
+
+    $purchasingBEmail = 's3as02.po.b@example.test';
+    $accountantEmail = 's3as02.acc.a@example.test';
+    $viewerOnlyEmail = 's3as02.viewer@example.test';
+
+    foreach ([
+        ['Purchasing BDG', $purchasingBEmail, $env['branch_b_id'], $rolesByCode['PURCHASING']],
+        ['Accountant JKT', $accountantEmail, $env['branch_a_id'], $rolesByCode['ACCOUNTANT']],
+        ['Viewer Only JKT', $viewerOnlyEmail, $env['branch_a_id'], $viewerOnlyRoleId],
+    ] as [$fullName, $email, $branchId, $roleId]) {
+        $this->withHeaders(['Host' => 'app.japra.com'])
+            ->postJson('https://app.japra.com/api/workspace/members', [
+                'full_name' => $fullName,
+                'credential_method' => 'EMAIL',
+                'email' => $email,
+                'branch_id' => $branchId,
+                'role_ids' => [$roleId],
+                'password' => 'StrongPass#2026',
+            ])
+            ->assertStatus(201);
+    }
+
+    // Seed Product, Supplier, Draft PO, Approved PO + Posted GRN, PO-linked Draft Bill, and Standalone Draft Bill in Branch A
+    loginAsEmail($this, $env['warehouse_a_email']);
+    $productRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/inventory/products', [
+            'sku' => 'SKU-S02-01',
+            'name' => 'Produk Oracle Guard',
+            'base_uom' => 'PCS',
+            'default_sell_price' => 50000,
+        ]);
+    $productRes->assertStatus(201);
+    $productId = (string) $productRes->json('data.id');
+
+    loginAsEmail($this, $env['purchasing_email']);
+    $supRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/purchasing/suppliers', [
+            'code' => 'SUP-S02-01',
+            'name' => 'PT Oracle Guard Supplier',
+            'pic_name' => 'Budi Santoso',
+            'address' => 'Jl. Sudirman No. 1, Jakarta',
+            'contact_email' => 'oracle@supplier.test',
+            'phone_number' => '+6281234567890',
+        ]);
+    $supRes->assertStatus(201);
+    $supplierId = (string) $supRes->json('data.id');
+
+    $draftPoRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/purchasing/orders', [
+            'supplier_id' => $supplierId,
+            'lines' => [['product_id' => $productId, 'ordered_qty' => 5, 'unit_price' => 20000, 'tax_rate' => 0.11]],
+        ]);
+    $draftPoRes->assertStatus(201);
+    $draftPoId = (string) $draftPoRes->json('data.id');
+
+    $approvedPoRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/purchasing/orders', [
+            'supplier_id' => $supplierId,
+            'lines' => [['product_id' => $productId, 'ordered_qty' => 5, 'unit_price' => 20000, 'tax_rate' => 0.11]],
+        ]);
+    $approvedPoRes->assertStatus(201);
+    $approvedPoId = (string) $approvedPoRes->json('data.id');
+    $approvedPoLineId = (string) $approvedPoRes->json('data.lines.0.id');
+
+    $submitPoRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson("https://app.japra.com/api/purchasing/orders/{$approvedPoId}/submit");
+    $submitPoRes->assertStatus(200);
+
+    loginAsEmail($this, $env['bm_email']);
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/approvals/'.((string) $submitPoRes->json('approval_item_id')).'/approve', ['version' => 1])
+        ->assertStatus(200);
+
+    loginAsEmail($this, $env['warehouse_a_email']);
+    $grnRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/purchasing/grn', [
+            'purchase_order_id' => $approvedPoId,
+            'vendor_delivery_no' => 'SJ-S02-01',
+            'lines' => [['purchase_order_line_id' => $approvedPoLineId, 'received_qty' => 5]],
+        ]);
+    $grnRes->assertStatus(201);
+    $grnId = (string) $grnRes->json('data.id');
+
+    loginAsEmail($this, $env['purchasing_email']);
+    $poBillRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/purchasing/bills', [
+            'supplier_id' => $supplierId,
+            'purchase_order_id' => $approvedPoId,
+            'vendor_invoice_no' => 'INV-S02-PO',
+            'due_date' => '2026-12-30',
+            'lines' => [['description' => 'Tagihan PO', 'qty' => 2, 'unit_price' => 20000, 'tax_rate' => 0.11]],
+        ]);
+    $poBillRes->assertStatus(201);
+    $poBillId = (string) $poBillRes->json('data.id');
+
+    loginAsEmail($this, $accountantEmail);
+    $standaloneBillRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/purchasing/bills', [
+            'supplier_id' => $supplierId,
+            'vendor_invoice_no' => 'INV-S02-STD',
+            'due_date' => '2026-12-30',
+            'lines' => [['description' => 'Tagihan Jasa', 'qty' => 1, 'unit_price' => 50000, 'tax_rate' => 0]],
+        ]);
+    $standaloneBillRes->assertStatus(201);
+    $standaloneBillId = (string) $standaloneBillRes->json('data.id');
+
+    $missingId = Uuid::v7()->toRfc4122();
+    $callEndpoint = function (string $method, string $path, array $payload = []) {
+        return match ($method) {
+            'GET' => $this->withHeaders(['Host' => 'app.japra.com'])->getJson("https://app.japra.com/api/purchasing/{$path}"),
+            'PATCH' => $this->withHeaders(['Host' => 'app.japra.com'])->patchJson("https://app.japra.com/api/purchasing/{$path}", $payload),
+            'POST' => $this->withHeaders(['Host' => 'app.japra.com'])->postJson("https://app.japra.com/api/purchasing/{$path}", $payload),
+        };
+    };
+
+    $allTenRoutes = [
+        ['PATCH', "orders/{$draftPoId}", "orders/{$missingId}", ['notes' => 'Probe']],
+        ['POST', "orders/{$draftPoId}/submit", "orders/{$missingId}/submit", []],
+        ['POST', "orders/{$draftPoId}/cancel", "orders/{$missingId}/cancel", []],
+        ['GET', "orders/{$approvedPoId}/pdf", "orders/{$missingId}/pdf", []],
+        ['POST', "orders/{$approvedPoId}/send-email", "orders/{$missingId}/send-email", ['recipient_email' => 'probe@supplier.test']],
+        ['POST', "orders/{$approvedPoId}/whatsapp-link", "orders/{$missingId}/whatsapp-link", ['recipient_phone' => '6281234567890']],
+        ['POST', "grn/{$grnId}/reverse", "grn/{$missingId}/reverse", ['reason' => 'Probe reversal reason']],
+        ['PATCH', "bills/{$poBillId}", "bills/{$missingId}", ['notes' => 'Probe']],
+        ['POST', "bills/{$poBillId}/submit", "bills/{$missingId}/submit", []],
+        ['POST', "bills/{$poBillId}/cancel", "bills/{$missingId}/cancel", []],
+    ];
+
+    // 1. Unauthorized role (Dashboard Viewer Only) gets 403 across all 10 routes for BOTH existing & random UUIDs
+    loginAsEmail($this, $viewerOnlyEmail);
+    foreach ($allTenRoutes as [$method, $existingPath, $missingPath, $payload]) {
+        $callEndpoint($method, $existingPath, $payload)->assertStatus(403)->assertJsonPath('error', 'INSUFFICIENT_PERMISSION');
+        $callEndpoint($method, $missingPath, $payload)->assertStatus(403)->assertJsonPath('error', 'INSUFFICIENT_PERMISSION');
+    }
+
+    // 2. Cross-branch authorized actors get 404 identically for valid Branch A UUIDs & random non-existent UUIDs
+    loginAsEmail($this, $purchasingBEmail);
+    foreach ([
+        ['PATCH', "orders/{$draftPoId}", "orders/{$missingId}", ['notes' => 'Probe']],
+        ['POST', "orders/{$draftPoId}/submit", "orders/{$missingId}/submit", []],
+        ['POST', "orders/{$draftPoId}/cancel", "orders/{$missingId}/cancel", []],
+        ['GET', "orders/{$approvedPoId}/pdf", "orders/{$missingId}/pdf", []],
+        ['POST', "orders/{$approvedPoId}/send-email", "orders/{$missingId}/send-email", ['recipient_email' => 'probe@supplier.test']],
+        ['POST', "orders/{$approvedPoId}/whatsapp-link", "orders/{$missingId}/whatsapp-link", ['recipient_phone' => '6281234567890']],
+        ['PATCH', "bills/{$poBillId}", "bills/{$missingId}", ['notes' => 'Probe']],
+        ['POST', "bills/{$poBillId}/submit", "bills/{$missingId}/submit", []],
+        ['POST', "bills/{$poBillId}/cancel", "bills/{$missingId}/cancel", []],
+    ] as [$method, $existingPath, $missingPath, $payload]) {
+        $callEndpoint($method, $existingPath, $payload)->assertStatus(404);
+        $callEndpoint($method, $missingPath, $payload)->assertStatus(404);
+    }
+
+    loginAsEmail($this, $env['warehouse_b_email']);
+    $callEndpoint('POST', "grn/{$grnId}/reverse", ['reason' => 'Cross branch probe'])->assertStatus(404)->assertJsonPath('error', 'GRN_NOT_FOUND');
+    $callEndpoint('POST', "grn/{$missingId}/reverse", ['reason' => 'Cross branch probe'])->assertStatus(404)->assertJsonPath('error', 'GRN_NOT_FOUND');
+
+    // 3. Tenant Admin in STRICT View-Only gets 403 on all 9 mutating routes even for random UUIDs, while PDF read returns 200 (existing) / 404 (missing)
+    $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/auth/logout');
+    $taUser = User::on('pgsql_super_admin')->withoutGlobalScopes()->findOrFail($env['ta_user_id']);
+    foreach ($allTenRoutes as [$method, $existingPath, $missingPath, $payload]) {
+        if ($method === 'GET') {
+            $this->actingAs($taUser, 'web');
+            $callEndpoint($method, $existingPath)->assertStatus(200);
+            $this->actingAs($taUser, 'web');
+            $callEndpoint($method, $missingPath)->assertStatus(404);
+
+            continue;
+        }
+
+        $this->actingAs($taUser, 'web');
+        $callEndpoint($method, $existingPath, $payload)->assertStatus(403);
+        $this->actingAs($taUser, 'web');
+        $callEndpoint($method, $missingPath, $payload)->assertStatus(403);
+    }
+
+    // 4. Same-branch Accountant is blocked (403) on PO-linked bill mutations but permitted (200) on standalone bill draft update & cancel
+    loginAsEmail($this, $accountantEmail);
+    $callEndpoint('PATCH', "bills/{$poBillId}", ['notes' => 'Blocked PO bill edit'])->assertStatus(403)->assertJsonPath('error', 'INSUFFICIENT_PERMISSION');
+    $callEndpoint('POST', "bills/{$poBillId}/submit")->assertStatus(403)->assertJsonPath('error', 'INSUFFICIENT_PERMISSION');
+    $callEndpoint('POST', "bills/{$poBillId}/cancel")->assertStatus(403)->assertJsonPath('error', 'INSUFFICIENT_PERMISSION');
+
+    $callEndpoint('PATCH', "bills/{$standaloneBillId}", ['notes' => 'Updated standalone bill'])->assertStatus(200);
+    $callEndpoint('POST', "bills/{$standaloneBillId}/cancel")->assertStatus(200)->assertJsonPath('data.status', 'CANCELLED');
+});
+
+it('batch-loads PO line products/UoMs, rejects invalid products or UoMs, and derives conversion server-side (B-13)', function (): void {
+    $env = bootstrapSprint3AWorkspace($this, 'b13uom');
+    loginAsEmail($this, $env['warehouse_a_email']);
+
+    $prodRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/inventory/products', [
+            'sku' => 'SKU-B13-01',
+            'name' => 'Gula Aren Organik',
+            'base_uom' => 'PCS',
+            'default_sell_price' => 25000,
+            'tax_rate' => 0.11,
+            'uoms' => [
+                ['uom_name' => 'Box', 'conversion_to_base' => 12],
+            ],
+        ]);
+    $prodRes->assertStatus(201);
+    $productId = (string) $prodRes->json('data.id');
+
+    $prod2Res = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/inventory/products', [
+            'sku' => 'SKU-B13-02',
+            'name' => 'Susu Oat Barista',
+            'base_uom' => 'Carton',
+            'default_sell_price' => 45000,
+            'tax_rate' => 0.11,
+        ]);
+    $prod2Res->assertStatus(201);
+    $product2Id = (string) $prod2Res->json('data.id');
+
+    loginAsEmail($this, $env['purchasing_email']);
+    $supId = (string) $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/purchasing/suppliers', [
+            'code' => 'SUP-B13-01',
+            'name' => 'PT Supplier B13',
+            'pic_name' => 'Budi Santoso',
+            'address' => 'Jl. Sudirman No. 1, Jakarta',
+        ])
+        ->assertStatus(201)
+        ->json('data.id');
+
+    // Unknown product_id returns 422 PRODUCT_NOT_FOUND
+    $missingProdId = Uuid::v7()->toRfc4122();
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/purchasing/orders', [
+            'supplier_id' => $supId,
+            'lines' => [
+                ['product_id' => $missingProdId, 'uom_name' => 'PCS', 'ordered_qty' => 2, 'unit_price' => 10000],
+            ],
+        ])
+        ->assertStatus(422)
+        ->assertJsonPath('error', 'PRODUCT_NOT_FOUND');
+
+    // Unconfigured UoM returns 422 INVALID_PRODUCT_UOM even when client supplies conversion_to_base
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/purchasing/orders', [
+            'supplier_id' => $supId,
+            'lines' => [
+                ['product_id' => $productId, 'uom_name' => 'PALLET', 'conversion_to_base' => 99, 'ordered_qty' => 1, 'unit_price' => 100000],
+            ],
+        ])
+        ->assertStatus(422)
+        ->assertJsonPath('error', 'INVALID_PRODUCT_UOM');
+
+    // Case-insensitive UoM & base_uom matching + strictly server-derived conversion_to_base + batched queries
+    $conn = DB::connection('pgsql_write');
+    $conn->flushQueryLog();
+    $conn->enableQueryLog();
+
+    $poRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/purchasing/orders', [
+            'supplier_id' => $supId,
+            'lines' => [
+                ['product_id' => $productId, 'uom_name' => 'box', 'conversion_to_base' => 999, 'ordered_qty' => 2, 'unit_price' => 120000],
+                ['product_id' => $productId, 'uom_name' => 'pcs', 'conversion_to_base' => 50, 'ordered_qty' => 5, 'unit_price' => 10000],
+                ['product_id' => $product2Id, 'uom_name' => 'carton', 'conversion_to_base' => 77, 'ordered_qty' => 3, 'unit_price' => 30000],
+                ['product_id' => $product2Id, 'uom_name' => 'Carton', 'conversion_to_base' => 12, 'ordered_qty' => 1, 'unit_price' => 30000],
+            ],
+        ]);
+    $queries = $conn->getQueryLog();
+    $conn->disableQueryLog();
+
+    $poRes->assertStatus(201);
+    $poId = (string) $poRes->json('data.id');
+    expect($poRes->json('data.lines.0.uom_name'))->toBe('Box');
+    expect((float) $poRes->json('data.lines.0.conversion_to_base'))->toBe(12.0);
+    expect($poRes->json('data.lines.1.uom_name'))->toBe('PCS');
+    expect((float) $poRes->json('data.lines.1.conversion_to_base'))->toBe(1.0);
+    expect($poRes->json('data.lines.2.uom_name'))->toBe('Carton');
+    expect((float) $poRes->json('data.lines.2.conversion_to_base'))->toBe(1.0);
+    expect($poRes->json('data.lines.3.uom_name'))->toBe('Carton');
+    expect((float) $poRes->json('data.lines.3.conversion_to_base'))->toBe(1.0);
+
+    $productQueries = collect($queries)->filter(
+        static fn (array $q): bool => str_contains(strtolower($q['query']), 'from "products"'),
+    )->values();
+    $uomQueries = collect($queries)->filter(
+        static fn (array $q): bool => str_contains(strtolower($q['query']), 'from "product_uoms"'),
+    )->values();
+    expect($uomQueries->count())->toBe(1);
+    expect($productQueries->count())->toBeLessThanOrEqual(3);
+    foreach ($productQueries as $query) {
+        expect(strtolower($query['query']))->toContain(' in (');
+    }
+
+    // Draft update rejects unknown product & invalid UoM cleanly without deleting existing lines
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->patchJson("https://app.japra.com/api/purchasing/orders/{$poId}", [
+            'lines' => [
+                ['product_id' => $missingProdId, 'uom_name' => 'PCS', 'ordered_qty' => 1, 'unit_price' => 10000],
+            ],
+        ])
+        ->assertStatus(422)
+        ->assertJsonPath('error', 'PRODUCT_NOT_FOUND');
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->patchJson("https://app.japra.com/api/purchasing/orders/{$poId}", [
+            'lines' => [
+                ['product_id' => $productId, 'uom_name' => 'PALLET', 'conversion_to_base' => 99, 'ordered_qty' => 1, 'unit_price' => 10000],
+            ],
+        ])
+        ->assertStatus(422)
+        ->assertJsonPath('error', 'INVALID_PRODUCT_UOM');
+
+    $afterFailedPatch = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson("https://app.japra.com/api/purchasing/orders/{$poId}")
+        ->assertStatus(200);
+    expect(count($afterFailedPatch->json('data.lines')))->toBe(4);
+});
+
+it('rejects duplicate supplier code cleanly and blocks deleting suppliers with pending bank change approvals (B-14)', function (): void {
+    $env = bootstrapSprint3AWorkspace($this, 'b14sup');
+    loginAsEmail($this, $env['purchasing_email']);
+
+    $supId = (string) $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/purchasing/suppliers', [
+            'code' => 'SUP-B14-01',
+            'name' => 'PT B14 Mandiri',
+            'pic_name' => 'Budi Santoso',
+            'address' => 'Jl. Sudirman No. 1, Jakarta',
+            'bank_code' => 'BCA',
+            'bank_account_number' => '111222333',
+            'bank_account_holder' => 'PT B14 Mandiri',
+        ])
+        ->assertStatus(201)
+        ->json('data.id');
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/purchasing/suppliers', [
+            'code' => 'sup-b14-01',
+            'name' => 'PT B14 Duplicate',
+            'pic_name' => 'Andi',
+            'address' => 'Jl. Thamrin No. 2, Jakarta',
+        ])
+        ->assertStatus(422)
+        ->assertJsonPath('error', 'DUPLICATE_SUPPLIER_CODE');
+
+    // Submit bank account change -> status becomes PENDING_APPROVAL
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->patchJson("https://app.japra.com/api/purchasing/suppliers/{$supId}", [
+            'bank_account_number' => '999888777',
+        ])
+        ->assertStatus(200)
+        ->assertJsonPath('data.bank_change_status', 'PENDING_APPROVAL');
+
+    // Soft-delete is blocked with 409 BANK_CHANGE_PENDING while bank change approval is open
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->deleteJson("https://app.japra.com/api/purchasing/suppliers/{$supId}")
+        ->assertStatus(409)
+        ->assertJsonPath('error', 'BANK_CHANGE_PENDING');
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson("https://app.japra.com/api/purchasing/suppliers/{$supId}")
+        ->assertStatus(200)
+        ->assertJsonPath('data.deleted_at', null);
+
+    // Approve bank change as BM -> delete succeeds cleanly
+    loginAsEmail($this, $env['bm_email']);
+    $inbox = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/approvals?tab=pending')
+        ->assertStatus(200);
+    $bankApprovalId = (string) collect($inbox->json('items'))
+        ->firstWhere('subject_id', $supId)['id'];
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson("https://app.japra.com/api/approvals/{$bankApprovalId}/approve", ['version' => 1])
+        ->assertStatus(200);
+
+    loginAsEmail($this, $env['purchasing_email']);
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->deleteJson("https://app.japra.com/api/purchasing/suppliers/{$supId}")
+        ->assertStatus(200)
+        ->assertJsonPath('status', 'deleted');
+});
+
+it('enforces PO status, PO supplier parity, and line PO-reference cleanup when creating or updating supplier bills (B-18)', function (): void {
+    $env = bootstrapSprint3AWorkspace($this, 'b18bill');
+    loginAsEmail($this, $env['warehouse_a_email']);
+
+    $productId = (string) $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/inventory/products', [
+            'sku' => 'SKU-B18-01',
+            'name' => 'Matcha Powder',
+            'base_uom' => 'Pack',
+            'default_sell_price' => 90000,
+            'tax_rate' => 0.11,
+        ])
+        ->assertStatus(201)
+        ->json('data.id');
+
+    loginAsEmail($this, $env['purchasing_email']);
+    $supplierAId = (string) $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/purchasing/suppliers', [
+            'code' => 'SUP-B18-A',
+            'name' => 'PT Vendor A',
+            'pic_name' => 'Budi',
+            'address' => 'Jl. Sudirman 1, Jakarta',
+        ])
+        ->assertStatus(201)
+        ->json('data.id');
+
+    $supplierBId = (string) $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/purchasing/suppliers', [
+            'code' => 'SUP-B18-B',
+            'name' => 'PT Vendor B',
+            'pic_name' => 'Siti',
+            'address' => 'Jl. Sudirman 2, Jakarta',
+        ])
+        ->assertStatus(201)
+        ->json('data.id');
+
+    $draftPoRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/purchasing/orders', [
+            'supplier_id' => $supplierAId,
+            'lines' => [['product_id' => $productId, 'ordered_qty' => 3, 'unit_price' => 50000]],
+        ])->assertStatus(201);
+    $draftPoId = (string) $draftPoRes->json('data.id');
+
+    $pendingPoRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/purchasing/orders', [
+            'supplier_id' => $supplierAId,
+            'lines' => [['product_id' => $productId, 'ordered_qty' => 3, 'unit_price' => 50000]],
+        ])->assertStatus(201);
+    $pendingPoId = (string) $pendingPoRes->json('data.id');
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson("https://app.japra.com/api/purchasing/orders/{$pendingPoId}/submit")
+        ->assertStatus(200);
+
+    $cancelledPoRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/purchasing/orders', [
+            'supplier_id' => $supplierAId,
+            'lines' => [['product_id' => $productId, 'ordered_qty' => 3, 'unit_price' => 50000]],
+        ])->assertStatus(201);
+    $cancelledPoId = (string) $cancelledPoRes->json('data.id');
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson("https://app.japra.com/api/purchasing/orders/{$cancelledPoId}/cancel")
+        ->assertStatus(200);
+
+    $approvedPo1Res = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/purchasing/orders', [
+            'supplier_id' => $supplierAId,
+            'lines' => [['product_id' => $productId, 'ordered_qty' => 5, 'unit_price' => 50000]],
+        ])->assertStatus(201);
+    $approvedPo1Id = (string) $approvedPo1Res->json('data.id');
+    $approvedPo1LineId = (string) $approvedPo1Res->json('data.lines.0.id');
+    $sub1 = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson("https://app.japra.com/api/purchasing/orders/{$approvedPo1Id}/submit")
+        ->assertStatus(200);
+
+    $approvedPo2Res = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/purchasing/orders', [
+            'supplier_id' => $supplierAId,
+            'lines' => [['product_id' => $productId, 'ordered_qty' => 5, 'unit_price' => 50000]],
+        ])->assertStatus(201);
+    $approvedPo2Id = (string) $approvedPo2Res->json('data.id');
+    $sub2 = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson("https://app.japra.com/api/purchasing/orders/{$approvedPo2Id}/submit")
+        ->assertStatus(200);
+
+    loginAsEmail($this, $env['bm_email']);
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/approvals/'.((string) $sub1->json('approval_item_id')).'/approve', ['version' => 1])
+        ->assertStatus(200);
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/approvals/'.((string) $sub2->json('approval_item_id')).'/approve', ['version' => 1])
+        ->assertStatus(200);
+
+    loginAsEmail($this, $env['purchasing_email']);
+
+    // Non-billable PO statuses return 422 PO_NOT_BILLABLE
+    foreach ([$draftPoId, $pendingPoId, $cancelledPoId] as $nonBillablePoId) {
+        $this->withHeaders(['Host' => 'app.japra.com'])
+            ->postJson('https://app.japra.com/api/purchasing/bills', [
+                'supplier_id' => $supplierAId,
+                'purchase_order_id' => $nonBillablePoId,
+                'due_date' => '2026-12-30',
+                'lines' => [['description' => 'Non-billable PO test', 'qty' => 1, 'unit_price' => 50000]],
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('error', 'PO_NOT_BILLABLE');
+    }
+
+    // Wrong supplier against approved PO returns 422 PO_SUPPLIER_MISMATCH
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/purchasing/bills', [
+            'supplier_id' => $supplierBId,
+            'purchase_order_id' => $approvedPo1Id,
+            'due_date' => '2026-12-30',
+            'lines' => [['description' => 'Wrong supplier PO', 'qty' => 1, 'unit_price' => 50000]],
+        ])
+        ->assertStatus(422)
+        ->assertJsonPath('error', 'PO_SUPPLIER_MISMATCH');
+
+    // Create valid PO-linked bill with purchase_order_line_id
+    $billRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/purchasing/bills', [
+            'supplier_id' => $supplierAId,
+            'purchase_order_id' => $approvedPo1Id,
+            'due_date' => '2026-12-30',
+            'lines' => [[
+                'purchase_order_line_id' => $approvedPo1LineId,
+                'product_id' => $productId,
+                'description' => 'Matcha Powder',
+                'qty' => 5,
+                'unit_price' => 50000,
+            ]],
+        ])
+        ->assertStatus(201);
+    $billId = (string) $billRes->json('data.id');
+    expect($billRes->json('data.lines.0.purchase_order_line_id'))->toBe($approvedPo1LineId);
+
+    // Supplier-only PATCH changing supplier_id to Supplier B is blocked with 422 PO_SUPPLIER_MISMATCH
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->patchJson("https://app.japra.com/api/purchasing/bills/{$billId}", [
+            'supplier_id' => $supplierBId,
+        ])
+        ->assertStatus(422)
+        ->assertJsonPath('error', 'PO_SUPPLIER_MISMATCH');
+
+    // Switching purchase_order_id to approvedPo2 without lines clears stale purchase_order_line_id
+    $switchPoRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->patchJson("https://app.japra.com/api/purchasing/bills/{$billId}", [
+            'purchase_order_id' => $approvedPo2Id,
+        ])
+        ->assertStatus(200);
+    expect($switchPoRes->json('data.purchase_order_id'))->toBe($approvedPo2Id);
+    expect($switchPoRes->json('data.lines.0.purchase_order_line_id'))->toBeNull();
+
+    // Re-link approvedPo1 + line_id then unlink purchase_order_id => null without lines clears purchase_order_line_id
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->patchJson("https://app.japra.com/api/purchasing/bills/{$billId}", [
+            'purchase_order_id' => $approvedPo1Id,
+            'lines' => [[
+                'purchase_order_line_id' => $approvedPo1LineId,
+                'product_id' => $productId,
+                'description' => 'Matcha Powder',
+                'qty' => 5,
+                'unit_price' => 50000,
+            ]],
+        ])
+        ->assertStatus(200)
+        ->assertJsonPath('data.lines.0.purchase_order_line_id', $approvedPo1LineId);
+
+    $unlinkRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->patchJson("https://app.japra.com/api/purchasing/bills/{$billId}", [
+            'purchase_order_id' => null,
+        ])
+        ->assertStatus(200);
+    expect($unlinkRes->json('data.purchase_order_id'))->toBeNull();
+    expect($unlinkRes->json('data.lines.0.purchase_order_line_id'))->toBeNull();
+});
+
+it('rejects zero and negative unit_price on purchase order and supplier bill create and update (B-04)', function (): void {
+    $env = bootstrapSprint3AWorkspace($this, 'b04price');
+    loginAsEmail($this, $env['warehouse_a_email']);
+
+    $productId = (string) $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/inventory/products', [
+            'sku' => 'SKU-B04-01',
+            'name' => 'Sencha Leaves',
+            'base_uom' => 'Pack',
+            'default_sell_price' => 80000,
+            'tax_rate' => 0.11,
+        ])
+        ->assertStatus(201)
+        ->json('data.id');
+
+    loginAsEmail($this, $env['purchasing_email']);
+    $supplierId = (string) $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/purchasing/suppliers', [
+            'code' => 'SUP-B04-01',
+            'name' => 'PT Harga Positif',
+            'pic_name' => 'Andi',
+            'address' => 'Jl. Kebon Jeruk 5, Jakarta',
+        ])
+        ->assertStatus(201)
+        ->json('data.id');
+
+    foreach ([0, -1] as $invalidPrice) {
+        $this->withHeaders(['Host' => 'app.japra.com'])
+            ->postJson('https://app.japra.com/api/purchasing/orders', [
+                'supplier_id' => $supplierId,
+                'lines' => [[
+                    'product_id' => $productId,
+                    'ordered_qty' => 2,
+                    'unit_price' => $invalidPrice,
+                ]],
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['lines.0.unit_price']);
+
+        $this->withHeaders(['Host' => 'app.japra.com'])
+            ->postJson('https://app.japra.com/api/purchasing/bills', [
+                'supplier_id' => $supplierId,
+                'due_date' => '2026-12-30',
+                'lines' => [[
+                    'description' => 'Zero or negative bill item',
+                    'qty' => 2,
+                    'unit_price' => $invalidPrice,
+                ]],
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['lines.0.unit_price']);
+    }
+
+    $poId = (string) $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/purchasing/orders', [
+            'supplier_id' => $supplierId,
+            'lines' => [[
+                'product_id' => $productId,
+                'ordered_qty' => 2,
+                'unit_price' => 10000,
+            ]],
+        ])
+        ->assertStatus(201)
+        ->json('data.id');
+
+    $billId = (string) $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/purchasing/bills', [
+            'supplier_id' => $supplierId,
+            'due_date' => '2026-12-30',
+            'lines' => [[
+                'description' => 'Valid Draft Bill Item',
+                'qty' => 2,
+                'unit_price' => 10000,
+            ]],
+        ])
+        ->assertStatus(201)
+        ->json('data.id');
+
+    foreach ([0, -1] as $invalidPrice) {
+        $this->withHeaders(['Host' => 'app.japra.com'])
+            ->patchJson("https://app.japra.com/api/purchasing/orders/{$poId}", [
+                'lines' => [[
+                    'product_id' => $productId,
+                    'ordered_qty' => 2,
+                    'unit_price' => $invalidPrice,
+                ]],
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['lines.0.unit_price']);
+
+        $this->withHeaders(['Host' => 'app.japra.com'])
+            ->patchJson("https://app.japra.com/api/purchasing/bills/{$billId}", [
+                'lines' => [[
+                    'description' => 'Updated Invalid Price',
+                    'qty' => 2,
+                    'unit_price' => $invalidPrice,
+                ]],
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['lines.0.unit_price']);
+    }
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->patchJson("https://app.japra.com/api/purchasing/orders/{$poId}", [
+            'lines' => [[
+                'product_id' => $productId,
+                'ordered_qty' => 2,
+                'unit_price' => 1,
+            ]],
+        ])
+        ->assertStatus(200);
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->patchJson("https://app.japra.com/api/purchasing/bills/{$billId}", [
+            'lines' => [[
+                'description' => 'Minimum Positive Price',
+                'qty' => 2,
+                'unit_price' => 1,
+            ]],
+        ])
+        ->assertStatus(200);
+});
+
+it('has composite purchasing indexes in PostgreSQL pg_indexes (O-02)', function (): void {
+    $expectedIndexes = [
+        'idx_grn_branch_status_received',
+        'idx_grn_lines_tenant_po_line',
+        'idx_grn_tenant_po',
+        'idx_purchase_orders_tenant_supplier_created',
+        'idx_supplier_bills_branch_status_created',
+        'idx_supplier_bills_tenant_po',
+        'idx_supplier_bills_tenant_supplier_created',
+    ];
+
+    $rows = DB::select(
+        "SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND indexname IN ('idx_grn_branch_status_received', 'idx_grn_tenant_po', 'idx_grn_lines_tenant_po_line', 'idx_supplier_bills_branch_status_created', 'idx_supplier_bills_tenant_supplier_created', 'idx_supplier_bills_tenant_po', 'idx_purchase_orders_tenant_supplier_created')"
+    );
+
+    $found = collect($rows)->pluck('indexname')->sort()->values()->all();
+
+    expect($found)->toBe($expectedIndexes);
+});
+
+it('formats PO WhatsApp link expiry date in active branch timezone across WIB and WITA boundaries (B-15)', function (): void {
+    $ws = bootstrapSprint3AWorkspace($this, 'b15wa');
+    loginAsEmail($this, $ws['warehouse_a_email']);
+
+    $productId = (string) $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/inventory/products', [
+            'sku' => 'SKU-B15-01',
+            'name' => 'Kopi Waktu 1kg',
+            'base_uom' => 'KG',
+            'default_sell_price' => 80000,
+            'tax_rate' => 0.11,
+        ])
+        ->assertStatus(201)
+        ->json('data.id');
+
+    loginAsEmail($this, $ws['purchasing_email']);
+    $supplierId = (string) $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/purchasing/suppliers', [
+            'code' => 'SUP-B15-01',
+            'name' => 'PT Kopi Waktu Nusantara',
+            'pic_name' => 'Budi Waktu',
+            'address' => 'Jl. Sudirman No. 1, Jakarta',
+            'phone_number' => '081234567890',
+        ])
+        ->assertStatus(201)
+        ->json('data.id');
+
+    $poId = (string) $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/purchasing/orders', [
+            'supplier_id' => $supplierId,
+            'lines' => [[
+                'product_id' => $productId,
+                'ordered_qty' => 2,
+                'unit_price' => 50000,
+            ]],
+        ])
+        ->assertStatus(201)
+        ->json('data.id');
+
+    $approvalId = (string) $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson("https://app.japra.com/api/purchasing/orders/{$poId}/submit")
+        ->assertStatus(200)
+        ->json('approval_item_id');
+
+    loginAsEmail($this, $ws['bm_email']);
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson("https://app.japra.com/api/approvals/{$approvalId}/approve", ['version' => 1])
+        ->assertStatus(200);
+
+    loginAsEmail($this, $ws['purchasing_email']);
+
+    // Freeze time at 2026-12-07 16:30:00 UTC -> +1 day = 2026-12-08 16:30:00 UTC
+    // Which is 2026-12-08 23:30 WIB (Asia/Jakarta) vs 2026-12-09 00:30 WITA (Asia/Makassar)
+    Carbon::setTestNow(Carbon::parse('2026-12-07 16:30:00', 'UTC'));
+
+    try {
+        $wibRes = $this->withHeaders(['Host' => 'app.japra.com'])
+            ->postJson("https://app.japra.com/api/purchasing/orders/{$poId}/whatsapp-link", [
+                'expires_in_days' => 1,
+            ]);
+        $wibRes->assertStatus(200);
+        expect((string) $wibRes->json('message_text'))->toContain('berlaku s.d. 08 Dec 2026');
+
+        DB::connection('pgsql_super_admin')->table('branches')
+            ->where('id', $ws['branch_a_id'])
+            ->update(['timezone' => 'Asia/Makassar']);
+
+        $witaRes = $this->withHeaders(['Host' => 'app.japra.com'])
+            ->postJson("https://app.japra.com/api/purchasing/orders/{$poId}/whatsapp-link", [
+                'expires_in_days' => 1,
+            ]);
+        $witaRes->assertStatus(200);
+        expect((string) $witaRes->json('message_text'))->toContain('berlaku s.d. 09 Dec 2026');
+    } finally {
+        Carbon::setTestNow();
+    }
+});
+
+it('serves stock opname detail payload to authorized branch staff and tenant admins while enforcing 404 and cross-branch 403', function (): void {
+    $ws = bootstrapSprint3AWorkspace($this, 'opndtl');
+    loginAsEmail($this, $ws['warehouse_a_email']);
+
+    $productId = (string) $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/inventory/products', [
+            'sku' => 'SKU-OPN-DTL',
+            'name' => 'Kopi Opname Detail',
+            'base_uom' => 'KG',
+            'default_sell_price' => 90000,
+        ])
+        ->assertStatus(201)
+        ->json('data.id');
+
+    DB::connection('pgsql_super_admin')->table('branch_product_stocks')
+        ->where('branch_id', $ws['branch_a_id'])
+        ->where('product_id', $productId)
+        ->update(['on_hand_qty' => '10.0000', 'avg_unit_cost' => '30000.0000']);
+
+    $opStart = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/inventory/opnames', ['notes' => 'Detail check'])
+        ->assertStatus(201);
+    $opnameId = (string) $opStart->json('data.id');
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson("https://app.japra.com/api/inventory/opnames/{$opnameId}/lines", [
+            'lines' => [['product_id' => $productId, 'counted_qty' => 8, 'notes' => 'Top rack']],
+        ])
+        ->assertStatus(200);
+
+    // 1. Authorized branch user gets full detail payload
+    $detailRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson("https://app.japra.com/api/inventory/opnames/{$opnameId}");
+    $detailRes->assertStatus(200)
+        ->assertJsonPath('data.id', $opnameId)
+        ->assertJsonPath('data.branch_code', 'JKT-01')
+        ->assertJsonPath('data.branch_unit_name', 'Retail Unit')
+        ->assertJsonPath('data.lines.0.sku', 'SKU-OPN-DTL')
+        ->assertJsonPath('data.lines.0.notes', 'Top rack');
+
+    expect($detailRes->json('data.created_at'))->not->toBeNull();
+    expect($detailRes->json('data.approved_at'))->toBeNull();
+    expect($detailRes->json('data.decided_at'))->toBeNull();
+    expect((float) $detailRes->json('data.lines.0.adjustment_variance'))->toBe(-2.0);
+    expect((float) $detailRes->json('data.lines.0.unit_cost_snapshot'))->toBe(30000.0);
+    expect((float) $detailRes->json('data.lines.0.variance_value'))->toBe(-60000.0);
+
+    // 2. Tenant admin can inspect any branch opname detail without specifying branch_id
+    $this->withHeaders(['Host' => 'app.japra.com'])->postJson('https://app.japra.com/api/auth/logout');
+    $taUser = User::on('pgsql_super_admin')->withoutGlobalScopes()->findOrFail($ws['ta_user_id']);
+    $this->actingAs($taUser, 'web')
+        ->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson("https://app.japra.com/api/inventory/opnames/{$opnameId}")
+        ->assertStatus(200)
+        ->assertJsonPath('data.id', $opnameId);
+
+    // 3. Invalid UUID and non-existent UUID return 404 OPNAME_NOT_FOUND
+    $this->actingAs($taUser, 'web')
+        ->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/inventory/opnames/not-a-uuid')
+        ->assertStatus(404)
+        ->assertJsonPath('error', 'OPNAME_NOT_FOUND');
+
+    $missingId = Uuid::v7()->toRfc4122();
+    $this->actingAs($taUser, 'web')
+        ->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson("https://app.japra.com/api/inventory/opnames/{$missingId}")
+        ->assertStatus(404)
+        ->assertJsonPath('error', 'OPNAME_NOT_FOUND');
+
+    // 4. Warehouse staff assigned to another branch cannot view Branch A's opname
+    app('auth')->forgetGuards();
+    loginAsEmail($this, $ws['warehouse_b_email']);
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson("https://app.japra.com/api/inventory/opnames/{$opnameId}")
+        ->assertStatus(403);
 });

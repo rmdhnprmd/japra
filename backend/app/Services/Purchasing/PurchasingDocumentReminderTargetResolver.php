@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Purchasing;
 
+use App\Models\Branch;
 use App\Models\PurchaseOrder;
 use App\Models\SupplierBill;
 use App\Models\Tenant;
@@ -12,6 +13,7 @@ use App\Services\Rbac\OperationalAccessGuard;
 use App\Services\Shared\Documents\DocumentReminderTarget;
 use App\Services\Shared\Documents\DocumentReminderTargetResolverInterface;
 use App\Services\Shared\Documents\DocumentReminderTargetResult;
+use App\Services\Shared\Documents\DocumentResponsibilityResult;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -63,11 +65,7 @@ final class PurchasingDocumentReminderTargetResolver implements DocumentReminder
             return $this->resolveForSupplierBill($tenant, $actor, $documentId, $stage);
         }
 
-        return DocumentReminderTargetResult::failure(
-            Response::HTTP_UNPROCESSABLE_ENTITY,
-            'UNSUPPORTED_DOCUMENT_TYPE',
-            'Unsupported document type for reminder.',
-        );
+        return $this->unprocessable('UNSUPPORTED_DOCUMENT_TYPE', 'Unsupported document type for reminder.');
     }
 
     private function resolveForPurchaseOrder(
@@ -76,69 +74,37 @@ final class PurchasingDocumentReminderTargetResolver implements DocumentReminder
         string $poId,
         string $stageKey,
     ): DocumentReminderTargetResult {
+        $auth = $this->authorizeOversight($tenant, $actor);
+        if (! $auth['ok']) {
+            return $auth['result'];
+        }
+
         $po = PurchaseOrder::query()
             ->with(['lines:id,purchase_order_id,ordered_qty,received_qty', 'grns:id,purchase_order_id,status', 'supplierBills'])
             ->where('tenant_id', $tenant->id)
+            ->when($auth['branch'] instanceof Branch, static fn ($q) => $q->where('branch_id', $auth['branch']->id))
             ->find($poId);
 
         if (! $po instanceof PurchaseOrder) {
-            return DocumentReminderTargetResult::failure(
-                Response::HTTP_NOT_FOUND,
-                'DOCUMENT_NOT_FOUND',
-                'Purchase Order was not found.',
-            );
-        }
-
-        $authError = $this->authorizeOversight($tenant, $actor, $po->branch_id);
-        if ($authError !== null) {
-            return $authError;
+            return $this->notFound('Purchase Order was not found.');
         }
 
         $activeApprovals = $this->stageResolver->loadActiveApprovals($tenant->id, [$po->id]);
 
         if ($stageKey === 'po') {
             $responsibility = $this->stageResolver->resolvePoStage($tenant, $po, $actor, $activeApprovals);
-            if ($responsibility === null) {
-                return DocumentReminderTargetResult::failure(
-                    Response::HTTP_UNPROCESSABLE_ENTITY,
-                    'STAGE_NOT_ACTIONABLE',
-                    'This Purchase Order stage is no longer awaiting action.',
-                );
-            }
 
-            return DocumentReminderTargetResult::ok(new DocumentReminderTarget(
-                documentType: 'PURCHASE_ORDER',
-                documentId: $po->id,
-                documentNumber: $po->po_number,
-                stageKey: 'po',
-                actionLabel: $responsibility->actionLabel,
-                branchId: $po->branch_id,
-                actionUrl: '/purchasing/orders/'.$po->id,
-                responsibility: $responsibility,
-            ));
+            return $responsibility !== null
+                ? $this->okPoTarget($po, 'po', $responsibility)
+                : $this->unprocessable('STAGE_NOT_ACTIONABLE', 'This Purchase Order stage is no longer awaiting action.');
         }
 
         if ($stageKey === 'grn') {
-            $grnStatus = $this->computeGrnStageStatus($po);
-            $responsibility = $this->stageResolver->resolveGrnStage($tenant, $po, $grnStatus, $actor);
-            if ($responsibility === null) {
-                return DocumentReminderTargetResult::failure(
-                    Response::HTTP_UNPROCESSABLE_ENTITY,
-                    'STAGE_NOT_ACTIONABLE',
-                    'Goods receiving is not currently awaiting action for this Purchase Order.',
-                );
-            }
+            $responsibility = $this->stageResolver->resolveGrnStage($tenant, $po, $this->computeGrnStageStatus($po), $actor);
 
-            return DocumentReminderTargetResult::ok(new DocumentReminderTarget(
-                documentType: 'PURCHASE_ORDER',
-                documentId: $po->id,
-                documentNumber: $po->po_number,
-                stageKey: 'grn',
-                actionLabel: $responsibility->actionLabel,
-                branchId: $po->branch_id,
-                actionUrl: '/purchasing/orders/'.$po->id,
-                responsibility: $responsibility,
-            ));
+            return $responsibility !== null
+                ? $this->okPoTarget($po, 'grn', $responsibility)
+                : $this->unprocessable('STAGE_NOT_ACTIONABLE', 'Goods receiving is not currently awaiting action for this Purchase Order.');
         }
 
         if ($stageKey === 'bill') {
@@ -154,31 +120,13 @@ final class PurchasingDocumentReminderTargetResolver implements DocumentReminder
                 : ((! $poFullyReceived || ((float) $payableBills->sum('total_amount') + 0.01) < (float) $po->total_amount) ? 'partial' : 'completed');
 
             $resolved = $this->stageResolver->resolveBillStage($tenant, $po, null, $billStageStatus, $actor, $activeApprovals);
-            if ($resolved === null) {
-                return DocumentReminderTargetResult::failure(
-                    Response::HTTP_UNPROCESSABLE_ENTITY,
-                    'STAGE_NOT_ACTIONABLE',
-                    'Supplier billing is not currently awaiting creation for this Purchase Order.',
-                );
-            }
 
-            return DocumentReminderTargetResult::ok(new DocumentReminderTarget(
-                documentType: $resolved['document_type'],
-                documentId: $resolved['document_id'],
-                documentNumber: $resolved['document_number'],
-                stageKey: 'bill',
-                actionLabel: $resolved['responsibility']->actionLabel,
-                branchId: $po->branch_id,
-                actionUrl: $resolved['action_url'],
-                responsibility: $resolved['responsibility'],
-            ));
+            return $resolved !== null
+                ? $this->okResolvedStage($resolved, 'bill', $po->branch_id)
+                : $this->unprocessable('STAGE_NOT_ACTIONABLE', 'Supplier billing is not currently awaiting creation for this Purchase Order.');
         }
 
-        return DocumentReminderTargetResult::failure(
-            Response::HTTP_UNPROCESSABLE_ENTITY,
-            'INVALID_STAGE_KEY',
-            'Invalid stage key for Purchase Order reminder.',
-        );
+        return $this->unprocessable('INVALID_STAGE_KEY', 'Invalid stage key for Purchase Order reminder.');
     }
 
     private function resolveForSupplierBill(
@@ -187,108 +135,74 @@ final class PurchasingDocumentReminderTargetResolver implements DocumentReminder
         string $billId,
         string $stageKey,
     ): DocumentReminderTargetResult {
+        $auth = $this->authorizeOversight($tenant, $actor);
+        if (! $auth['ok']) {
+            return $auth['result'];
+        }
+
         $bill = SupplierBill::query()
             ->where('tenant_id', $tenant->id)
+            ->when($auth['branch'] instanceof Branch, static fn ($q) => $q->where('branch_id', $auth['branch']->id))
             ->find($billId);
 
         if (! $bill instanceof SupplierBill) {
-            return DocumentReminderTargetResult::failure(
-                Response::HTTP_NOT_FOUND,
-                'DOCUMENT_NOT_FOUND',
-                'Supplier Bill was not found.',
-            );
-        }
-
-        $authError = $this->authorizeOversight($tenant, $actor, $bill->branch_id);
-        if ($authError !== null) {
-            return $authError;
+            return $this->notFound('Supplier Bill was not found.');
         }
 
         $activeApprovals = $this->stageResolver->loadActiveApprovals($tenant->id, [$bill->id]);
 
         if ($stageKey === 'bill') {
             $resolved = $this->stageResolver->resolveBillStage($tenant, null, $bill, 'active', $actor, $activeApprovals);
-            if ($resolved === null) {
-                return DocumentReminderTargetResult::failure(
-                    Response::HTTP_UNPROCESSABLE_ENTITY,
-                    'STAGE_NOT_ACTIONABLE',
-                    'This Supplier Bill is no longer awaiting submission, verification, or approval.',
-                );
-            }
 
-            return DocumentReminderTargetResult::ok(new DocumentReminderTarget(
-                documentType: $resolved['document_type'],
-                documentId: $resolved['document_id'],
-                documentNumber: $resolved['document_number'],
-                stageKey: 'bill',
-                actionLabel: $resolved['responsibility']->actionLabel,
-                branchId: $bill->branch_id,
-                actionUrl: $resolved['action_url'],
-                responsibility: $resolved['responsibility'],
-            ));
+            return $resolved !== null
+                ? $this->okResolvedStage($resolved, 'bill', $bill->branch_id)
+                : $this->unprocessable('STAGE_NOT_ACTIONABLE', 'This Supplier Bill is no longer awaiting submission, verification, or approval.');
         }
 
         if ($stageKey === 'payment') {
             if (! in_array($bill->status, ['APPROVED', 'PARTIALLY_PAID'], true)) {
-                return DocumentReminderTargetResult::failure(
-                    Response::HTTP_UNPROCESSABLE_ENTITY,
-                    'STAGE_NOT_ACTIONABLE',
-                    'This Supplier Bill is not currently awaiting payment settlement.',
-                );
+                return $this->unprocessable('STAGE_NOT_ACTIONABLE', 'This Supplier Bill is not currently awaiting payment settlement.');
             }
 
             $resolved = $this->stageResolver->resolvePaymentStage($tenant, $bill, $actor, $activeApprovals);
-            if ($resolved === null) {
-                return DocumentReminderTargetResult::failure(
-                    Response::HTTP_UNPROCESSABLE_ENTITY,
-                    'STAGE_NOT_ACTIONABLE',
-                    'This Supplier Bill has no remaining payable balance.',
-                );
-            }
 
-            return DocumentReminderTargetResult::ok(new DocumentReminderTarget(
-                documentType: $resolved['document_type'],
-                documentId: $resolved['document_id'],
-                documentNumber: $resolved['document_number'],
-                stageKey: 'payment',
-                actionLabel: $resolved['responsibility']->actionLabel,
-                branchId: $bill->branch_id,
-                actionUrl: $resolved['action_url'],
-                responsibility: $resolved['responsibility'],
-            ));
+            return $resolved !== null
+                ? $this->okResolvedStage($resolved, 'payment', $bill->branch_id)
+                : $this->unprocessable('STAGE_NOT_ACTIONABLE', 'This Supplier Bill has no remaining payable balance.');
         }
 
-        return DocumentReminderTargetResult::failure(
-            Response::HTTP_UNPROCESSABLE_ENTITY,
-            'INVALID_STAGE_KEY',
-            'Invalid stage key for Supplier Bill reminder.',
-        );
+        return $this->unprocessable('INVALID_STAGE_KEY', 'Invalid stage key for Supplier Bill reminder.');
     }
 
     /**
      * Reminder is oversight/follow-up (isMutation: false), so Tenant Admins / Co-Admins
      * are allowed even in Strict View-Only mode, while branch-scoped users must belong to the branch.
+     *
+     * @return array{ok: true, branch: ?Branch}|array{ok: false, result: DocumentReminderTargetResult}
      */
-    private function authorizeOversight(Tenant $tenant, User $actor, ?string $branchId): ?DocumentReminderTargetResult
+    private function authorizeOversight(Tenant $tenant, User $actor): array
     {
         $auth = $this->accessGuard->authorize(
             tenant: $tenant,
             actor: $actor,
             requiredPermissions: self::VIEW_PERMISSIONS,
-            requestedBranchId: $branchId,
+            requestedBranchId: null,
             isMutation: false,
             requireBranch: false,
         );
 
         if ($auth['ok']) {
-            return null;
+            return ['ok' => true, 'branch' => $auth['branch']];
         }
 
-        return DocumentReminderTargetResult::failure(
-            (int) ($auth['status'] ?? Response::HTTP_FORBIDDEN),
-            (string) ($auth['error'] ?? 'FORBIDDEN'),
-            (string) ($auth['message'] ?? 'You are not authorized to send a reminder for this document.'),
-        );
+        return [
+            'ok' => false,
+            'result' => DocumentReminderTargetResult::failure(
+                (int) ($auth['status'] ?? Response::HTTP_FORBIDDEN),
+                (string) ($auth['error'] ?? 'FORBIDDEN'),
+                (string) ($auth['message'] ?? 'You are not authorized to send a reminder for this document.'),
+            ),
+        ];
     }
 
     private function computeGrnStageStatus(PurchaseOrder $po): string
@@ -314,5 +228,55 @@ final class PurchasingDocumentReminderTargetResolver implements DocumentReminder
         }
 
         return 'pending';
+    }
+
+    private function okPoTarget(
+        PurchaseOrder $po,
+        string $stageKey,
+        DocumentResponsibilityResult $responsibility,
+    ): DocumentReminderTargetResult {
+        return DocumentReminderTargetResult::ok(new DocumentReminderTarget(
+            documentType: 'PURCHASE_ORDER',
+            documentId: $po->id,
+            documentNumber: $po->po_number,
+            stageKey: $stageKey,
+            actionLabel: $responsibility->actionLabel,
+            branchId: $po->branch_id,
+            actionUrl: '/purchasing/orders/'.$po->id,
+            responsibility: $responsibility,
+        ));
+    }
+
+    /**
+     * @param  array{
+     *   responsibility: DocumentResponsibilityResult,
+     *   document_type: string,
+     *   document_id: string,
+     *   document_number: string,
+     *   action_url: string
+     * }  $resolved
+     */
+    private function okResolvedStage(array $resolved, string $stageKey, string $branchId): DocumentReminderTargetResult
+    {
+        return DocumentReminderTargetResult::ok(new DocumentReminderTarget(
+            documentType: $resolved['document_type'],
+            documentId: $resolved['document_id'],
+            documentNumber: $resolved['document_number'],
+            stageKey: $stageKey,
+            actionLabel: $resolved['responsibility']->actionLabel,
+            branchId: $branchId,
+            actionUrl: $resolved['action_url'],
+            responsibility: $resolved['responsibility'],
+        ));
+    }
+
+    private function unprocessable(string $code, string $message): DocumentReminderTargetResult
+    {
+        return DocumentReminderTargetResult::failure(Response::HTTP_UNPROCESSABLE_ENTITY, $code, $message);
+    }
+
+    private function notFound(string $message): DocumentReminderTargetResult
+    {
+        return DocumentReminderTargetResult::failure(Response::HTTP_NOT_FOUND, 'DOCUMENT_NOT_FOUND', $message);
     }
 }

@@ -25,6 +25,8 @@ class PurchaseOrder extends Model
         'tenant_id',
         'branch_id',
         'supplier_id',
+        'purchase_requisition_id',
+        'purchase_rfq_id',
         'po_number',
         'status',
         'total_amount',
@@ -97,5 +99,15 @@ class PurchaseOrder extends Model
     public function supplierBills(): HasMany
     {
         return $this->hasMany(SupplierBill::class, 'purchase_order_id');
+    }
+
+    public function purchaseRequisition(): BelongsTo
+    {
+        return $this->belongsTo(PurchaseRequisition::class, 'purchase_requisition_id');
+    }
+
+    public function purchaseRfq(): BelongsTo
+    {
+        return $this->belongsTo(PurchaseRfq::class, 'purchase_rfq_id');
     }
 }

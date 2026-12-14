@@ -30,7 +30,7 @@ final class StoreSupplierBillRequest extends FormRequest
             'lines.*.product_id' => ['nullable', 'uuid'],
             'lines.*.description' => ['required', 'string', 'max:255'],
             'lines.*.qty' => ['required', 'numeric', 'gt:0'],
-            'lines.*.unit_price' => ['required', 'numeric', 'min:0'],
+            'lines.*.unit_price' => ['required', 'numeric', 'gt:0'],
             'lines.*.tax_rate' => ['nullable', 'numeric', 'min:0', 'max:1'],
         ];
     }

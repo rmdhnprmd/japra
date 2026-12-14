@@ -1,8 +1,27 @@
 "use client";
 
 import type { PurchaseOrderDto } from "@japra/api-contract";
-import { ErpConfirmModal } from "@/components/erp/shared/overlays/ErpModalFrame";
-import { formatIdr } from "@/lib/workspace/formatters";
+import {
+  ErpDraftCancelModal,
+  type ErpDraftCancelSummary,
+} from "@/components/erp/shared/documents/ErpDraftCancelModal";
+
+export function buildPurchaseOrderCancelSummary(
+  order: PurchaseOrderDto | null | undefined,
+): ErpDraftCancelSummary | null {
+  if (!order) return null;
+  return {
+    id: order.id,
+    documentNumber: order.po_number,
+    documentLabel: "Purchase Order",
+    shortLabel: "PO",
+    partyName: order.supplier_name?.trim() || "Supplier",
+    branchName: order.branch_name?.trim() || "Branch",
+    lineCount: order.lines.length,
+    totalAmount: order.total_amount,
+    lockDescription: "locked from editing or approval submission",
+  };
+}
 
 interface PurchaseOrderCancelModalProps {
   open: boolean;
@@ -24,39 +43,15 @@ export function PurchaseOrderCancelModal({
   onConfirm,
 }: PurchaseOrderCancelModalProps) {
   return (
-    <ErpConfirmModal
-      open={open && Boolean(order)}
+    <ErpDraftCancelModal
+      open={open}
+      summary={buildPurchaseOrderCancelSummary(order)}
+      titleId="purchase-order-cancel-modal-title"
+      submitting={submitting}
+      errorMessage={errorMessage}
       onClose={onClose}
       onExited={onExited}
-      ariaLabel={order ? `Cancel Draft PO · ${order.po_number}` : "Cancel Draft Purchase Order"}
-      eyebrow={order?.po_number}
-      title="Cancel Draft Purchase Order"
-      errorMessage={errorMessage}
-      submitting={submitting}
-      cancelLabel="Keep Draft"
-      confirmLabel={submitting ? "Cancelling..." : "Cancel Draft PO"}
-      onConfirm={() => {
-        if (order) void onConfirm(order.id);
-      }}
-    >
-      {order ? (
-        <>
-          <div className="rounded-xl border border-line bg-bg/60 px-3 py-2.5">
-            <p className="font-medium text-ink">
-              {order.supplier_name ?? "Supplier"} · {order.branch_name ?? "Branch"}
-            </p>
-            <p className="mt-0.5 font-mono text-[11px] text-muted">
-              {order.lines.length} item(s) · Total {formatIdr(order.total_amount)}
-            </p>
-          </div>
-
-          <p className="leading-relaxed text-muted">
-            This draft PO will be marked{" "}
-            <span className="font-mono font-semibold text-danger-ink">CANCELLED</span> and locked
-            from editing or approval submission. Its PO number stays preserved in the audit trail.
-          </p>
-        </>
-      ) : null}
-    </ErpConfirmModal>
+      onConfirm={onConfirm}
+    />
   );
 }

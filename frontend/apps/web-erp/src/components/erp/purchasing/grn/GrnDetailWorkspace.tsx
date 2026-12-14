@@ -1,101 +1,88 @@
 "use client";
 
-import type { GrnDetailDto } from "@japra/api-contract";
-import { RotateCcw } from "lucide-react";
-import { useCallback, useMemo, useState } from "react";
-import { useWorkspaceContext } from "@/components/erp/WorkspaceContextProvider";
-import { ErpDocumentDetailShell } from "@/components/erp/shared/documents/ErpDocumentDetailShell";
+import { Download, Printer, Receipt, RotateCcw } from "lucide-react";
+import { formatPurchasingDocumentSubtitle } from "@/components/erp/purchasing/shared/PurchasingDetailBlocks";
 import { ErpDocumentTraceWidget } from "@/components/erp/shared/documents/ErpDocumentTraceWidget";
-import { ErpButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
-import { useErpAsyncLoad } from "@/components/erp/shared/hooks/useErpAsyncLoad";
-import { useErpFeedback } from "@/components/erp/shared/hooks/useErpFeedback";
-import { useErpMutation } from "@/components/erp/shared/hooks/useErpMutation";
-import { useOverlayTarget } from "@/components/erp/shared/overlays/ErpOverlay";
-import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
-import { canOperationalMutate } from "@/components/erp/shared/utils/erpPermissions";
-import { formatEnumLabel } from "@/lib/workspace/formatters";
-import { fetchGrnDetail, reverseGrn } from "@/lib/workspace/workspaceClient";
+import { ErpSplitFormCanvas } from "@/components/erp/shared/documents/ErpSplitCreateShell";
+import { ErpSplitDetailShell } from "@/components/erp/shared/documents/ErpSplitDetailShell";
+import { ErpLinkButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import {
-  buildGrnMetadataItems,
-  GrnDetailBody,
+  ErpRowActionMenu,
+  type ErpRowActionItem,
+} from "@/components/erp/shared/ui/ErpRowActionMenu";
+import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
+import { formatEnumLabel } from "@/lib/workspace/formatters";
+import {
+  GrnDetailLinesSection,
+  GrnDetailOverviewSection,
   GrnDetailSidebar,
 } from "./GrnDetailContent";
+import { GrnPrintModal } from "./GrnPrintModal";
 import { GrnReverseModal } from "./GrnReverseModal";
+import { useGrnDetail } from "./useGrnDetail";
 
 interface GrnDetailWorkspaceProps {
   grnId: string;
 }
 
 export function GrnDetailWorkspace({ grnId }: GrnDetailWorkspaceProps) {
-  const { context } = useWorkspaceContext();
-  const feedback = useErpFeedback();
-  const { handleApiError } = feedback;
   const {
+    grn,
+    loading,
+    notFound,
+    reload,
+    feedback,
     submitting,
-    errorMessage: modalError,
-    setErrorMessage: setModalError,
-    runMutation,
-  } = useErpMutation(feedback, { errorTarget: "local" });
+    modalError,
+    setModalError,
+    reverseTarget,
+    printTarget,
+    canMutate,
+    canCreateBill,
+    downloadingPdf,
+    handleDownloadPdf,
+    isReversed,
+    totals,
+    handleReverse,
+  } = useGrnDetail(grnId);
 
-  const [grn, setGrn] = useState<GrnDetailDto | null>(null);
-  const [notFound, setNotFound] = useState(false);
-  const reverseTarget = useOverlayTarget<GrnDetailDto>();
-
-  const canMutate = canOperationalMutate(
-    context,
-    "purchasing.receive_grn",
-    "inventory.receive_stock",
-  );
-
-  const loadGrn = useCallback(
-    async (isCurrent: () => boolean) => {
-      setNotFound(false);
-      const res = await fetchGrnDetail(grnId);
-      if (!isCurrent()) return;
-      if (res.ok && res.data) {
-        setGrn(res.data.data);
-      } else if (res.status === 404) {
-        setGrn(null);
-        setNotFound(true);
-      } else {
-        handleApiError(res.data, "Failed to load Goods Received Note details.");
-      }
-    },
-    [grnId, handleApiError],
-  );
-
-  const { loading, reload } = useErpAsyncLoad(loadGrn);
-
-  async function handleReverse(targetGrnId: string, reason: string): Promise<boolean> {
-    return runMutation(() => reverseGrn(targetGrnId, { reason }), {
-      errorFallback: "Failed to reverse GRN.",
-      onSuccess: async (res) => {
-        const jeNo = res.data?.reversal_journal_number;
-        reverseTarget.close();
-        feedback.setNotice(
-          `GRN ${grn?.grn_number ?? ""} reversed${jeNo ? ` (Reversal Journal: ${jeNo})` : ""}.`,
-        );
-        await reload();
-      },
-    });
-  }
-
-  const isReversed = grn?.status === "REVERSED";
-  const totals = useMemo(() => {
-    if (!grn) return { received: 0, damaged: 0, value: 0 };
-    return grn.lines.reduce(
-      (acc, l) => ({
-        received: acc.received + l.received_qty,
-        damaged: acc.damaged + l.damaged_qty,
-        value: acc.value + l.line_total,
-      }),
-      { received: 0, damaged: 0, value: 0 },
-    );
-  }, [grn]);
+  const overflowActions: ErpRowActionItem[] = grn
+    ? [
+        {
+          id: "print",
+          label: "Print / PDF",
+          icon: Printer,
+          disabled: submitting,
+          onSelect: () => printTarget.openWith(grn),
+        },
+        {
+          id: "download-pdf",
+          label: downloadingPdf ? "Downloading PDF..." : "Download PDF",
+          icon: Download,
+          disabled: submitting || downloadingPdf,
+          onSelect: () => void handleDownloadPdf(grn),
+        },
+        ...(canMutate && grn.status === "POSTED"
+          ? [
+              {
+                id: "reverse",
+                label: "Reverse GRN",
+                icon: RotateCcw,
+                tone: "danger" as const,
+                disabled: submitting,
+                onSelect: () => {
+                  setModalError(null);
+                  reverseTarget.openWith(grn);
+                },
+              },
+            ]
+          : []),
+      ]
+    : [];
 
   return (
     <>
-      <ErpDocumentDetailShell
+      <ErpSplitDetailShell
         backHref="/purchasing/grn"
         backLabel="Back to GRNs"
         icon="inventory"
@@ -107,43 +94,57 @@ export function GrnDetailWorkspace({ grnId }: GrnDetailWorkspaceProps) {
             </ErpStatusBadge>
           ) : undefined
         }
-        subtitle={
-          grn
-            ? `${grn.supplier_name ?? "Supplier"}${grn.po_number ? ` · PO ${grn.po_number}` : ""}`
-            : undefined
-        }
+        subtitle={grn ? formatPurchasingDocumentSubtitle(grn) : undefined}
         headerActions={
-          grn && canMutate && grn.status === "POSTED" ? (
-            <ErpButton
-              type="button"
-              variant="danger"
-              size="sm"
-              rounded="lg"
-              disabled={submitting}
-              onClick={() => {
-                setModalError(null);
-                reverseTarget.openWith(grn);
-              }}
-              className="gap-1.5"
-            >
-              <RotateCcw className="size-3.5" aria-hidden />
-              <span>Reverse GRN</span>
-            </ErpButton>
+          grn ? (
+            <>
+              {canCreateBill && grn.status === "POSTED" ? (
+                <ErpLinkButton
+                  href={`/purchasing/bills/create?po_id=${grn.purchase_order_id}`}
+                  variant="primary"
+                  size="sm"
+                  rounded="lg"
+                  className="gap-1.5"
+                >
+                  <Receipt className="size-3.5" aria-hidden />
+                  <span>Create Supplier Bill</span>
+                </ErpLinkButton>
+              ) : null}
+              {overflowActions.length > 0 ? (
+                <ErpRowActionMenu
+                  ariaLabel={`Actions for GRN ${grn.grn_number}`}
+                  items={overflowActions}
+                  disabled={submitting}
+                />
+              ) : null}
+            </>
           ) : null
         }
         loading={loading}
         notFound={notFound}
+        notFoundMessage="The requested Goods Received Note could not be found or is outside your current branch scope."
         errorMessage={feedback.errorMessage}
         notice={feedback.notice}
         blockPayload={feedback.blockPayload}
         onDismissBlock={() => feedback.setBlockPayload(null)}
         onRetry={() => void reload()}
-        traceSlot={grn ? <ErpDocumentTraceWidget trace={grn.trace} /> : null}
-        metadataItems={grn ? buildGrnMetadataItems(grn) : []}
-        sidebar={grn ? <GrnDetailSidebar lineCount={grn.lines.length} totals={totals} /> : null}
-      >
-        {grn ? <GrnDetailBody grn={grn} /> : null}
-      </ErpDocumentDetailShell>
+        topBand={
+          grn?.trace ? (
+            <ErpDocumentTraceWidget trace={grn.trace} variant="sheet" />
+          ) : null
+        }
+        mainCanvas={
+          grn ? (
+            <ErpSplitFormCanvas>
+              <GrnDetailOverviewSection grn={grn} />
+              <GrnDetailLinesSection grn={grn} totals={totals} />
+            </ErpSplitFormCanvas>
+          ) : null
+        }
+        dossierRail={
+          grn ? <GrnDetailSidebar grn={grn} totals={totals} /> : null
+        }
+      />
 
       <GrnReverseModal
         open={reverseTarget.open}
@@ -156,6 +157,13 @@ export function GrnDetailWorkspace({ grnId }: GrnDetailWorkspaceProps) {
         }}
         onExited={reverseTarget.clear}
         onConfirm={handleReverse}
+      />
+
+      <GrnPrintModal
+        open={printTarget.open}
+        grn={printTarget.target}
+        onClose={printTarget.close}
+        onExited={printTarget.clear}
       />
     </>
   );

@@ -1,20 +1,22 @@
 "use client";
 
-import { Pencil, Send, XCircle } from "lucide-react";
-import { ErpDocumentDetailShell } from "@/components/erp/shared/documents/ErpDocumentDetailShell";
+import { useWorkspaceContext } from "@/components/erp/WorkspaceContextProvider";
+import { formatPurchasingDocumentSubtitle } from "@/components/erp/purchasing/shared/PurchasingDetailBlocks";
 import { ErpDocumentTraceWidget } from "@/components/erp/shared/documents/ErpDocumentTraceWidget";
-import { ErpButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { ErpSplitFormCanvas } from "@/components/erp/shared/documents/ErpSplitCreateShell";
+import { ErpSplitDetailShell } from "@/components/erp/shared/documents/ErpSplitDetailShell";
+import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
+import { hasWorkspacePermission } from "@/components/erp/shared/utils/erpPermissions";
+import { formatEnumLabel } from "@/lib/workspace/formatters";
+import { SupplierBillAttachmentCard } from "./SupplierBillAttachmentCard";
 import {
-  ErpRowActionMenu,
-  type ErpRowActionItem,
-} from "@/components/erp/shared/ui/ErpRowActionMenu";
-import {
-  buildSupplierBillMetaItems,
-  SupplierBillDetailLinesCard,
+  SupplierBillDetailLinesSection,
+  SupplierBillDetailOverviewSection,
   SupplierBillDetailSidebar,
 } from "./SupplierBillDetailContent";
+import { SupplierBillDetailHeaderActions } from "./SupplierBillDetailHeaderActions";
 import { SupplierBillDetailModals } from "./SupplierBillDetailModals";
-import { SupplierBillStatusBadge } from "./SupplierBillMobileCard";
+import { resolveSupplierBillBadgeTone } from "./supplierBillsWorkspaceUtils";
 import { useSupplierBillDetail } from "./useSupplierBillDetail";
 
 interface SupplierBillDetailWorkspaceProps {
@@ -22,6 +24,7 @@ interface SupplierBillDetailWorkspaceProps {
 }
 
 export function SupplierBillDetailWorkspace({ billId }: SupplierBillDetailWorkspaceProps) {
+  const { context } = useWorkspaceContext();
   const state = useSupplierBillDetail(billId);
   const {
     feedback,
@@ -30,85 +33,49 @@ export function SupplierBillDetailWorkspace({ billId }: SupplierBillDetailWorksp
     loading,
     reload,
     submitting,
-    setModalError,
     canMutate,
     subtotal,
     taxAmount,
     outstanding,
-    cancelTarget,
-    submitTarget,
-    handleOpenEdit,
+    downloadingAttachment,
+    handleUploadAttachment,
+    handleDownloadAttachment,
   } = state;
 
-  const overflowActions: ErpRowActionItem[] =
-    bill && canMutate && bill.status === "DRAFT"
-      ? [
-          {
-            id: "edit",
-            label: "Edit Draft",
-            icon: Pencil,
-            disabled: submitting,
-            onSelect: () => {
-              void handleOpenEdit(bill);
-            },
-          },
-          {
-            id: "cancel",
-            label: "Cancel Draft",
-            icon: XCircle,
-            tone: "danger",
-            disabled: submitting,
-            onSelect: () => {
-              setModalError(null);
-              cancelTarget.openWith(bill);
-            },
-          },
-        ]
-      : [];
+  const canOpenFinanceAp = hasWorkspacePermission(
+    context,
+    "finance.view",
+    "finance.journal_create",
+    "finance.reconcile_bank",
+  );
+  const apHandoff: { label: string; variant: "primary" | "secondary" } | null =
+    bill && canOpenFinanceAp && !["DRAFT", "CANCELLED", "REJECTED"].includes(bill.status)
+      ? bill.status === "SUBMITTED" || bill.status === "PENDING_VERIFICATION"
+        ? { label: "Verify 3-Way Match", variant: "primary" }
+        : bill.status === "PAID"
+          ? { label: "Open in Finance AP", variant: "secondary" }
+          : { label: "Open in Finance AP", variant: "primary" }
+      : null;
 
   return (
     <>
-      <ErpDocumentDetailShell
+      <ErpSplitDetailShell
         backHref="/purchasing/bills"
         backLabel="Back to Supplier Bills"
         icon="finance"
         title={bill ? bill.bill_number : "Supplier Bill Details"}
-        statusBadge={bill ? <SupplierBillStatusBadge status={bill.status} /> : undefined}
-        subtitle={
-          bill
-            ? `${bill.supplier_name ?? "Supplier"}${bill.po_number ? ` · PO ${bill.po_number}` : " · Direct Bill"}`
-            : undefined
+        statusBadge={
+          bill ? (
+            <ErpStatusBadge tone={resolveSupplierBillBadgeTone(bill.status)}>
+              {formatEnumLabel(bill.status)}
+            </ErpStatusBadge>
+          ) : undefined
         }
-        headerActions={
-          bill && canMutate && bill.status === "DRAFT" ? (
-            <>
-              <ErpButton
-                type="button"
-                variant="primary"
-                size="sm"
-                rounded="lg"
-                disabled={submitting}
-                onClick={() => {
-                  setModalError(null);
-                  submitTarget.openWith(bill);
-                }}
-                className="gap-1.5"
-              >
-                <Send className="size-3.5" aria-hidden />
-                <span>Submit for 3-Way Match</span>
-              </ErpButton>
-              {overflowActions.length > 0 ? (
-                <ErpRowActionMenu
-                  ariaLabel={`Actions for bill ${bill.bill_number}`}
-                  items={overflowActions}
-                  disabled={submitting}
-                />
-              ) : null}
-            </>
-          ) : null
-        }
+        subtitle={bill ? formatPurchasingDocumentSubtitle(bill) : undefined}
+        headerActions={<SupplierBillDetailHeaderActions state={state} apHandoff={apHandoff} />}
         loading={loading}
         notFound={notFound}
+        notFoundMessage="The requested Supplier Bill could not be found or is outside your current branch scope."
         errorMessage={feedback.errorMessage}
         notice={feedback.notice}
         blockPayload={feedback.blockPayload}
@@ -116,9 +83,28 @@ export function SupplierBillDetailWorkspace({ billId }: SupplierBillDetailWorksp
         onRetry={() => {
           void reload();
         }}
-        traceSlot={bill ? <ErpDocumentTraceWidget trace={bill.trace} /> : null}
-        metadataItems={bill ? buildSupplierBillMetaItems(bill) : []}
-        sidebar={
+        topBand={
+          bill?.trace ? (
+            <ErpDocumentTraceWidget trace={bill.trace} variant="sheet" />
+          ) : null
+        }
+        mainCanvas={
+          bill ? (
+            <ErpSplitFormCanvas>
+              <SupplierBillDetailOverviewSection bill={bill} />
+              <SupplierBillDetailLinesSection bill={bill} />
+              <SupplierBillAttachmentCard
+                bill={bill}
+                canUpload={canMutate}
+                uploading={submitting}
+                downloading={downloadingAttachment}
+                onUpload={(file) => void handleUploadAttachment(file)}
+                onDownload={() => void handleDownloadAttachment()}
+              />
+            </ErpSplitFormCanvas>
+          ) : null
+        }
+        dossierRail={
           bill ? (
             <SupplierBillDetailSidebar
               bill={bill}
@@ -128,9 +114,7 @@ export function SupplierBillDetailWorkspace({ billId }: SupplierBillDetailWorksp
             />
           ) : null
         }
-      >
-        {bill ? <SupplierBillDetailLinesCard bill={bill} /> : null}
-      </ErpDocumentDetailShell>
+      />
 
       <SupplierBillDetailModals state={state} />
     </>

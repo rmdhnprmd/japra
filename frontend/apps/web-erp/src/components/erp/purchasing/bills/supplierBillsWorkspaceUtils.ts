@@ -1,6 +1,46 @@
 import type { SupplierBillDto } from "@japra/api-contract";
 import type { StatusLabelOption } from "@/components/erp/shared/hooks/useErpListFilter";
 import { createModeRedirectBannerBuilder } from "@/components/erp/shared/hooks/useErpRedirectBanner";
+import type { ErpSortDir } from "@/components/erp/shared/hooks/useErpSort";
+import type { ErpStatusBadgeTone } from "@/components/erp/shared/ui/ErpStatusBadge";
+import { resolveErpStatusTone } from "@/components/erp/shared/utils/erpStatusTone";
+
+export type SupplierBillSortKey =
+  | "number"
+  | "supplier"
+  | "due_date"
+  | "creator"
+  | "total"
+  | "status";
+
+export const BILL_SORT_DEFAULT_DIRS: Partial<Record<SupplierBillSortKey, ErpSortDir>> = {
+  number: "desc",
+  supplier: "asc",
+  due_date: "asc",
+  creator: "asc",
+  total: "desc",
+  status: "asc",
+};
+
+const SUPPLIER_BILL_TONE_OVERRIDES = {
+  DRAFT: "neutral",
+  PENDING_VERIFICATION: "warning",
+} as const;
+
+/**
+ * Semantic status pill tone used across Supplier Bills list and detail workspaces.
+ */
+export function resolveSupplierBillBadgeTone(status: string): ErpStatusBadgeTone {
+  return resolveErpStatusTone(status, SUPPLIER_BILL_TONE_OVERRIDES);
+}
+
+/**
+ * Formats secondary vendor invoice and PO references for Supplier Bill rows and cards.
+ */
+export function formatSupplierBillRef(bill: SupplierBillDto): string {
+  const vendorRef = bill.vendor_invoice_no ? `Inv: ${bill.vendor_invoice_no}` : "No vendor ref";
+  return bill.po_number ? `${vendorRef} · PO: ${bill.po_number}` : vendorRef;
+}
 
 export type BillStatusFilter =
   | "ALL"

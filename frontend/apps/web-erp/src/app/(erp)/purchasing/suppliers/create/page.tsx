@@ -5,6 +5,7 @@ export default function CreateSupplierPage() {
   return (
     <ErpRouteGuard
       requireOperationSubItem={{ operationKey: "purchasing", subKey: "purchasing-suppliers" }}
+      requireOperationalMutation
       requirePermissions={["purchasing.create_po"]}
     >
       <CreateSupplierWorkspace />

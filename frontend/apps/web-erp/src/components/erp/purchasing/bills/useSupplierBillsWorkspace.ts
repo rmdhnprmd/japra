@@ -5,27 +5,29 @@ import { useCallback, useState } from "react";
 import { useOverlayTarget } from "@/components/erp/shared/overlays/ErpOverlay";
 import { canOperationalMutate } from "@/components/erp/shared/utils/erpPermissions";
 import { useErpAsyncLoad } from "@/components/erp/shared/hooks/useErpAsyncLoad";
-import { useErpListFilter } from "@/components/erp/shared/hooks/useErpListFilter";
+import { useErpCsvExport } from "@/components/erp/shared/hooks/useErpCsvExport";
+import { useErpServerListFilter } from "@/components/erp/shared/hooks/useErpServerListFilter";
 import { useErpWorkspaceWithRedirect } from "@/components/erp/shared/hooks/useErpWorkspaceBootstrap";
 import {
-  cancelSupplierBill,
+  downloadSupplierBillPdf,
+  downloadSupplierBillsCsv,
   fetchPurchaseOrders,
   fetchSupplierBills,
   fetchSuppliers,
-  submitSupplierBill,
-  updateSupplierBill,
-  type UpdateSupplierBillPayload,
 } from "@/lib/workspace/workspaceClient";
+import { usePurchasingPdfDownload } from "../shared/usePurchasingPdfDownload";
+import { createSupplierBillWorkspaceMutations } from "./supplierBillsMutationHandlers";
 import {
   BILL_REDIRECT_KEYS,
+  BILL_SORT_DEFAULT_DIRS,
   BILL_STATUS_LABELS,
   buildBillRedirectBanner,
-  matchesBillSearch,
   resolveBillCleanHref,
   type BillStatusFilter,
+  type SupplierBillSortKey,
 } from "./supplierBillsWorkspaceUtils";
 
-export { BILL_STATUS_LABELS, type BillStatusFilter };
+export { BILL_STATUS_LABELS, type BillStatusFilter, type SupplierBillSortKey };
 
 /**
  * Coordinates data loading, filtering, modal state, and mutations for Supplier Bills.
@@ -52,78 +54,120 @@ export function useSupplierBillsWorkspace() {
   const editTarget = useOverlayTarget<SupplierBillDto>();
   const cancelTarget = useOverlayTarget<SupplierBillDto>();
   const submitTarget = useOverlayTarget<SupplierBillDto>();
+  const printTarget = useOverlayTarget<SupplierBillDto>();
 
   const [bills, setBills] = useState<SupplierBillDto[]>([]);
   const [suppliers, setSuppliers] = useState<SupplierDto[]>([]);
   const [orders, setOrders] = useState<PurchaseOrderDto[]>([]);
 
-  const filter = useErpListFilter(bills, BILL_STATUS_LABELS, matchesBillSearch);
+  const filter = useErpServerListFilter<BillStatusFilter, SupplierBillSortKey>(
+    BILL_STATUS_LABELS,
+    {
+      branchKey: branchParam,
+      defaultSortDirs: BILL_SORT_DEFAULT_DIRS,
+    },
+  );
+  const { setPaginationMeta, setStatusCounts } = filter;
 
   const canMutate = canOperationalMutate(context, "purchasing.create_po");
 
-  const loadData = useCallback(
+  const loadBills = useCallback(
     async (isCurrent: () => boolean) => {
-      const [billRes, supRes, poRes] = await Promise.all([
-        fetchSupplierBills(branchParam),
+      const billRes = await fetchSupplierBills({
+        branch_id: branchParam,
+        status: filter.statusFilter,
+        q: filter.debouncedSearch,
+        page: filter.page,
+        per_page: filter.perPage,
+        sort: filter.sortKey,
+        dir: filter.sortDir,
+      });
+      if (!isCurrent()) return;
+      if (billRes.ok && billRes.data) {
+        setBills(billRes.data.data);
+        setPaginationMeta(billRes.data.pagination ?? null);
+        setStatusCounts(billRes.data.status_counts ?? null);
+      } else {
+        handleApiError(billRes.data, "Failed to load Supplier Bills.");
+      }
+    },
+    [
+      branchParam,
+      filter.statusFilter,
+      filter.debouncedSearch,
+      filter.page,
+      filter.perPage,
+      filter.sortKey,
+      filter.sortDir,
+      setPaginationMeta,
+      setStatusCounts,
+      handleApiError,
+    ],
+  );
+
+  const loadMasterData = useCallback(
+    async (isCurrent: () => boolean) => {
+      const [supRes, poRes] = await Promise.all([
         fetchSuppliers(),
         fetchPurchaseOrders({ branch_id: branchParam }),
       ]);
       if (!isCurrent()) return;
-      if (billRes.ok && billRes.data) setBills(billRes.data.data);
-      else handleApiError(billRes.data, "Failed to load Supplier Bills.");
       if (supRes.ok && supRes.data) setSuppliers(supRes.data.data);
       if (poRes.ok && poRes.data) setOrders(poRes.data.data);
     },
-    [branchParam, handleApiError],
+    [branchParam],
   );
 
-  const { loading, reload } = useErpAsyncLoad(loadData);
+  const { loading, reload } = useErpAsyncLoad(loadBills);
+  useErpAsyncLoad(loadMasterData);
 
-  async function handleUpdate(
-    billId: string,
-    payload: UpdateSupplierBillPayload,
-  ): Promise<boolean> {
-    return runMutation(() => updateSupplierBill(billId, payload), {
-      errorFallback: "Failed to update draft Supplier Bill.",
-      successNotice: "Draft Supplier Bill updated.",
-      onSuccess: async () => {
-        editTarget.close();
-        await reload();
-      },
-    });
-  }
+  const exportCsv = useCallback(
+    () =>
+      downloadSupplierBillsCsv({
+        branch_id: branchParam,
+        status: filter.statusFilter,
+        q: filter.debouncedSearch,
+        sort: filter.sortKey,
+        dir: filter.sortDir,
+      }),
+    [branchParam, filter.statusFilter, filter.debouncedSearch, filter.sortKey, filter.sortDir],
+  );
 
-  async function handleCancel(billId: string): Promise<boolean> {
-    return runMutation(() => cancelSupplierBill(billId), {
-      errorFallback: "Failed to cancel draft Supplier Bill.",
-      successNotice: "Draft Supplier Bill cancelled.",
-      onSuccess: async () => {
-        cancelTarget.close();
-        await reload();
-      },
-    });
-  }
+  const { exportingCsv, handleExportCsv } = useErpCsvExport({
+    exporter: exportCsv,
+    onError: (msg) => feedback.setErrorMessage(msg),
+    fallbackError: "Failed to export Supplier Bills CSV.",
+  });
 
-  async function handleConfirmSubmit() {
-    const bill = submitTarget.target;
-    if (!bill) return;
-    await runMutation(() => submitSupplierBill(bill.id), {
-      errorFallback: "Failed to submit bill for verification.",
-      successNotice: "Supplier Bill handed off to Finance for 3-Way Match Verification.",
-      onSuccess: async () => {
-        submitTarget.close();
-        await reload();
-      },
-    });
-  }
+  const { downloadingPdf, handleDownloadPdf } = usePurchasingPdfDownload<SupplierBillDto>({
+    downloader: (bill, filename) => downloadSupplierBillPdf(bill.id, filename),
+    getFilename: (bill) => `${bill.bill_number}.pdf`,
+    onError: (msg) => feedback.setErrorMessage(msg),
+    fallbackError: "Failed to download Supplier Bill PDF.",
+  });
+
+  const mutations = createSupplierBillWorkspaceMutations({
+    runMutation,
+    reload,
+    closeEdit: editTarget.close,
+    closeCancel: cancelTarget.close,
+    closeSubmit: submitTarget.close,
+    getSubmitTarget: () => submitTarget.target,
+  });
 
   return {
     feedback,
     redirectBanner,
+    bills,
     filter,
     suppliers,
     orders,
     loading,
+    reload,
+    exportingCsv,
+    handleExportCsv,
+    downloadingPdf,
+    handleDownloadPdf,
     submitting,
     canMutate,
     modalError,
@@ -131,8 +175,7 @@ export function useSupplierBillsWorkspace() {
     editTarget,
     cancelTarget,
     submitTarget,
-    handleUpdate,
-    handleCancel,
-    handleConfirmSubmit,
+    printTarget,
+    ...mutations,
   };
 }
