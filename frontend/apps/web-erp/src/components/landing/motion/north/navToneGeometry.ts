@@ -1,4 +1,4 @@
-export const NAV_PROBE_Y = 40;
+export const NAV_PROBE_Y = 30;
 export const NAV_COVER_TOP_Y = 14;
 const NAV_COVER_BOTTOM_Y = 64;
 const NAV_CURTAIN_COVERAGE_THRESHOLD = 0.85;

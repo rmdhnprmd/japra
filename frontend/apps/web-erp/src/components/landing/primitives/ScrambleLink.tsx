@@ -1,7 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import type { MouseEventHandler, ReactNode, RefObject } from "react";
+import type {
+  ButtonHTMLAttributes,
+  MouseEventHandler,
+  PointerEvent,
+  ReactNode,
+  RefObject,
+} from "react";
 import { cn } from "@/lib/utils";
 import { useScrambleHover } from "./useScrambleHover";
 
@@ -102,5 +108,57 @@ export function ScrambleLink({
   }
 
   return <a {...sharedProps}>{inner}</a>;
+}
+
+type ScrambleButtonProps = Omit<
+  ButtonHTMLAttributes<HTMLButtonElement>,
+  "children"
+> & {
+  label: string;
+  hoverInk?: boolean;
+  cursorMode?: "morph" | "link";
+  dataCursorLavender?: "true";
+  children?: ReactNode;
+};
+
+/**
+ * Button counterpart to ScrambleLink for interactive tabs, topic pills, and actions
+ * using the same width-locked timecode glyph scramble and directional 1px underline wipe.
+ */
+export function ScrambleButton({
+  label,
+  className,
+  hoverInk = false,
+  cursorMode = "link",
+  dataCursorLavender,
+  type = "button",
+  onPointerEnter,
+  children,
+  ...buttonProps
+}: ScrambleButtonProps) {
+  const { displayRef, handlePointerEnter } = useScrambleHover(label);
+
+  const handleCombinedPointerEnter = (e: PointerEvent<HTMLButtonElement>) => {
+    handlePointerEnter(e);
+    onPointerEnter?.(e);
+  };
+
+  return (
+    <button
+      {...buttonProps}
+      type={type}
+      onPointerEnter={handleCombinedPointerEnter}
+      data-cursor-mode={cursorMode}
+      data-cursor-lavender={dataCursorLavender}
+      className={cn("scramble-link group", className)}
+    >
+      <ScrambleSlot
+        label={label}
+        displayRef={displayRef}
+        hoverInk={hoverInk}
+      />
+      {children}
+    </button>
+  );
 }
 

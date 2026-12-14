@@ -103,3 +103,11 @@ export const PTX_CONFIG = {
 /** Routes participating in the Melon Studio transition system */
 export const PTX_ELIGIBLE_ROUTES = new Set(["/", "/about", "/pricing", "/login", "/signup"]);
 
+export function isPtxEligibleRoute(pathname: string): boolean {
+  return (
+    PTX_ELIGIBLE_ROUTES.has(pathname) ||
+    pathname === "/docs" ||
+    pathname.startsWith("/docs/")
+  );
+}
+

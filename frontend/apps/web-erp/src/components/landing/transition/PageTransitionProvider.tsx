@@ -17,7 +17,7 @@ import {
   computePtxScalarField,
   extractMarchingSquaresClipPath,
 } from "./ptxNoiseField";
-import { PTX_CONFIG, PTX_ELIGIBLE_ROUTES, type PtxOrigin } from "./ptxTypes";
+import { isPtxEligibleRoute, PTX_CONFIG, type PtxOrigin } from "./ptxTypes";
 import { createPtxWebglRenderer } from "./ptxWebglRenderer";
 
 type ViewTransitionDoc = Document & {
@@ -62,7 +62,7 @@ function parseEligibleInternalTarget(
   try {
     const url = new URL(rawHref, window.location.origin);
     if (url.origin !== window.location.origin) return null;
-    if (!PTX_ELIGIBLE_ROUTES.has(url.pathname)) return null;
+    if (!isPtxEligibleRoute(url.pathname)) return null;
 
     if (url.pathname === currentPathname) {
       return null;
@@ -112,7 +112,7 @@ function demoteFromTopLayer(el: PopoverEl): void {
 /**
  * Root-mounted Melon Studio 3-Tier Page Transition Controller (`"burn" | "grain" | "fade"`):
  * - Pre-warms the 2D 3-octave fBm scalar field & prefetches target routes on `pointerdown`.
- * - Intercepts cross-page navigations across `/`, `/about`, `/pricing`, `/login`, and `/signup`.
+ * - Intercepts cross-page navigations across `/`, `/about`, `/pricing`, `/docs`, `/docs/[slug]`, `/login`, and `/signup`.
  * - Coordinates Next.js App Router DOM commit with `document.startViewTransition`, Marching Squares
  *   SVG `clip-path`, top-layer WebGL ember/grain rim shader, and 55% Liquid/Ink H1 + Blueprint reveal.
  */

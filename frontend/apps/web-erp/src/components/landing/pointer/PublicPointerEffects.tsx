@@ -12,6 +12,14 @@ import type { FluidMistController } from "./fluidMistEngine";
 const FINE_POINTER_QUERY = "(hover: hover) and (pointer: fine)";
 const PUBLIC_ROUTES = new Set(["/", "/about", "/pricing"]);
 
+function isPublicPointerRoute(pathname: string): boolean {
+  return (
+    PUBLIC_ROUTES.has(pathname) ||
+    pathname === "/docs" ||
+    pathname.startsWith("/docs/")
+  );
+}
+
 function getEligibilitySnapshot(): boolean {
   if (typeof window === "undefined") return false;
   return (
@@ -55,11 +63,11 @@ const getServerFalse = () => false;
 /**
  * Root-mounted pointer stage (direct child of `<body>`, outside `<main class="isolate">`)
  * hosting the lazy-loaded WebGL2 fluid "mist" canvas and imperative morphing cursor.
- * Active strictly on public marketing routes (`/`, `/about`, `/pricing`).
+ * Active strictly on public marketing & guide routes (`/`, `/about`, `/pricing`, `/docs`, `/docs/*`).
  */
 export function PublicPointerEffects() {
   const pathname = usePathname();
-  const isPublicRoute = PUBLIC_ROUTES.has(pathname);
+  const isPublicRoute = isPublicPointerRoute(pathname);
 
   const isEligible = useSyncExternalStore(
     subscribeEligibility,

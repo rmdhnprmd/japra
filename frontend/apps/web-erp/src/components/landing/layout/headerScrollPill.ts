@@ -1,7 +1,7 @@
 import { MQ } from "../motion/tokens";
 import { createViewportResizeFilter } from "../motion/viewport";
 
-const SCROLL_BACKDROP_PX = 24;
+const SCROLL_BACKDROP_PX = 8;
 const DIRECTION_DELTA_PX = 8;
 const HERO_HIDE_RATIO = 0.5;
 

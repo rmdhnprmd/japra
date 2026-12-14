@@ -6,6 +6,7 @@
 export const NAV_ITEMS = [
   { label: "Solutions & Modules", href: "/#modules" },
   { label: "Architecture", href: "/#architecture" },
+  { label: "Docs", href: "/docs" },
   { label: "About Us", href: "/about" },
   { label: "Pricing", href: "/pricing" },
 ] as const;
@@ -35,4 +36,3 @@ export const FOOTER = {
   ],
   copyright: "© 2026 PT Japra Solusi Teknologi. All rights reserved.",
 };
-

@@ -12,7 +12,7 @@ export type PtxRevealTargets = {
 const MOBILE_PHONE_MQ = "(max-width: 809.98px)";
 
 /**
- * Queries cohesive above-the-fold elements on the newly mounted route (`/`, `/about`, `/pricing`, `/login`, `/signup`)
+ * Queries cohesive above-the-fold elements on the newly mounted route (`/`, `/about`, `/pricing`, `/docs`, `/login`, `/signup`)
  * so they can be primed right before the burn reveal and animated cleanly at 55% (`605ms`).
  */
 export function queryDestinationRevealTargets(): PtxRevealTargets {
@@ -29,11 +29,12 @@ export function queryDestinationRevealTargets(): PtxRevealTargets {
     return rect.height > 0 && rect.top < maxFoldY && rect.bottom > 0;
   };
 
-  // Primary display H1 across /, /about, /pricing, /login, and /signup
+  // Primary display H1 across /, /about, /pricing, /docs, /login, and /signup
   const rawHeading =
     document.querySelector<HTMLElement>("#hero-title") ??
     document.querySelector<HTMLElement>("#about-title") ??
     document.querySelector<HTMLElement>("#pricing-title") ??
+    document.querySelector<HTMLElement>("#docs-title") ??
     document.querySelector<HTMLElement>("main h1");
 
   const heading = isInFold(rawHeading) ? rawHeading : null;
@@ -64,6 +65,19 @@ export function queryDestinationRevealTargets(): PtxRevealTargets {
     );
     if (isInFold(pricingIntroGrid)) subElements.push(pricingIntroGrid);
     if (isInFold(pricingTierGrid)) cardElements.push(pricingTierGrid);
+  } else if (document.getElementById("docs-page")) {
+    const docsSubs = Array.from(
+      document.querySelectorAll<HTMLElement>("#docs-page [data-ptx-sub]"),
+    );
+    const docsBlocks = Array.from(
+      document.querySelectorAll<HTMLElement>("#docs-page [data-ptx-block]"),
+    );
+    docsSubs.forEach((el) => {
+      if (isInFold(el)) subElements.push(el);
+    });
+    docsBlocks.forEach((el) => {
+      if (isInFold(el)) cardElements.push(el);
+    });
   } else {
     // /login and /signup auth workspaces
     const authEyebrow = document.querySelector<HTMLElement>("main [data-ptx-eyebrow]");
