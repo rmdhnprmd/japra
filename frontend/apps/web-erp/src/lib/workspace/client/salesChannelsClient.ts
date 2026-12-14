@@ -5,6 +5,7 @@ import type {
   SalesChannelsOverviewResponse,
 } from "@japra/api-contract";
 import { apiRequest } from "../../apiClient";
+import { buildQueryString } from "./helpers";
 
 async function unwrap<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await apiRequest<T & { message?: string; error?: string }>(path, init);
@@ -14,8 +15,11 @@ async function unwrap<T>(path: string, init?: RequestInit): Promise<T> {
   return res.data;
 }
 
-export function fetchSalesChannelsOverview(): Promise<SalesChannelsOverviewResponse> {
-  return unwrap<SalesChannelsOverviewResponse>("/api/channels/overview");
+export function fetchSalesChannelsOverview(
+  branchId?: string | null,
+): Promise<SalesChannelsOverviewResponse> {
+  const qs = buildQueryString({ branch_id: branchId || undefined });
+  return unwrap<SalesChannelsOverviewResponse>(`/api/channels/overview${qs}`);
 }
 
 export function createSalesChannelConnection(payload: {
@@ -39,6 +43,8 @@ export function updateSalesChannelConnection(
     buffer_qty?: number;
     status?: SalesChannelConnectionStatus;
     shop_name?: string;
+    access_token?: string;
+    refresh_token?: string;
   },
 ): Promise<{ connection: SalesChannelConnectionRecord }> {
   return unwrap(`/api/channels/connections/${connectionId}`, {

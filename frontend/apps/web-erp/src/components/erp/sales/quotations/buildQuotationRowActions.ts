@@ -3,12 +3,14 @@ import {
   ArrowRightLeft,
   Ban,
   CheckCircle2,
+  Download,
   ExternalLink,
   Mail,
   MessageCircle,
   Pencil,
   Printer,
   Send,
+  XCircle,
 } from "lucide-react";
 import type { ErpRowActionItem } from "@/components/erp/shared/ui/ErpRowActionMenu";
 import { isQuotationShareable } from "./quotationShareUtils";
@@ -17,9 +19,12 @@ interface BuildQuotationRowActionsParams {
   quotation: SalesQuotationDto;
   canMutate: boolean;
   submitting: boolean;
+  isDownloading: boolean;
   onEditQuotation: (quotation: SalesQuotationDto) => void;
   onCancelQuotation: (quotation: SalesQuotationDto) => void;
+  onRejectQuotation: (quotation: SalesQuotationDto) => void;
   onPrintQuotation: (quotation: SalesQuotationDto) => void;
+  onDownloadPdf: (quotation: SalesQuotationDto) => void;
   onWhatsappQuotation: (quotation: SalesQuotationDto) => void;
   onEmailQuotation: (quotation: SalesQuotationDto) => void;
   onStatusTransition: (quotationId: string, status: "SENT" | "ACCEPTED" | "REJECTED") => Promise<void>;
@@ -31,9 +36,12 @@ export function buildQuotationRowActions({
   quotation: sq,
   canMutate,
   submitting,
+  isDownloading,
   onEditQuotation,
   onCancelQuotation,
+  onRejectQuotation,
   onPrintQuotation,
+  onDownloadPdf,
   onWhatsappQuotation,
   onEmailQuotation,
   onStatusTransition,
@@ -51,6 +59,13 @@ export function buildQuotationRowActions({
       icon: Printer,
       disabled: submitting,
       onSelect: () => onPrintQuotation(sq),
+    },
+    {
+      id: "download",
+      label: isDownloading ? "Downloading PDF..." : "Download PDF",
+      icon: Download,
+      disabled: submitting || isDownloading,
+      onSelect: () => onDownloadPdf(sq),
     },
   ];
 
@@ -104,16 +119,26 @@ export function buildQuotationRowActions({
   }
 
   if (canMutate && sq.status === "SENT") {
-    actions.push({
-      id: "mark-accepted",
-      label: "Mark Accepted",
-      icon: CheckCircle2,
-      tone: "accent",
-      disabled: submitting,
-      onSelect: () => {
-        void onStatusTransition(sq.id, "ACCEPTED");
+    actions.push(
+      {
+        id: "mark-accepted",
+        label: "Mark Accepted",
+        icon: CheckCircle2,
+        tone: "accent",
+        disabled: submitting,
+        onSelect: () => {
+          void onStatusTransition(sq.id, "ACCEPTED");
+        },
       },
-    });
+      {
+        id: "mark-rejected",
+        label: "Mark Rejected",
+        icon: XCircle,
+        tone: "danger",
+        disabled: submitting,
+        onSelect: () => onRejectQuotation(sq),
+      },
+    );
   }
 
   if (canMutate && ["SENT", "ACCEPTED"].includes(sq.status) && !sq.converted_sales_order_id) {

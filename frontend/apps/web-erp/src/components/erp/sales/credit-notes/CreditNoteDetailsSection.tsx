@@ -1,24 +1,28 @@
 "use client";
 
 import type { SalesInvoiceDto } from "@japra/api-contract";
-import { Building2 } from "lucide-react";
+import { formatIdr } from "@japra/shared";
 import Link from "next/link";
+import { useWorkspaceContext } from "@/components/erp/WorkspaceContextProvider";
 import { CreditNoteSelectedInvoiceSummary } from "@/components/erp/sales/credit-notes/CreditNoteSelectedInvoiceSummary";
+import {
+  ERP_SPLIT_INPUT_CLASS,
+  ErpSplitFormSection,
+} from "@/components/erp/shared/documents/ErpSplitCreateShell";
 import { ErpBranchScopeField } from "@/components/erp/shared/forms/ErpBranchScopeField";
 import {
   ErpFormField,
-  ErpFormSectionCard,
   ErpInput,
   ErpSelect,
-  ErpTextarea,
 } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import type {
   ActiveModuleBranch,
   EffectiveBranchInfo,
 } from "@/components/erp/shared/utils/moduleBranchScope";
-import { formatIdr } from "@/lib/workspace/formatters";
+import { resolveOperationChildren } from "@/lib/workspace/ddnsNav";
 
 interface CreditNoteDetailsSectionProps {
+  idPrefix: string;
   isAllBranchesScope: boolean;
   branches: ActiveModuleBranch[];
   effectiveBranchId: string;
@@ -31,11 +35,13 @@ interface CreditNoteDetailsSectionProps {
   draftTotal: number;
   reason: string;
   onReasonChange: (value: string) => void;
-  notes: string;
-  onNotesChange: (value: string) => void;
+  disabled?: boolean;
 }
 
+const REASON_MAX_LENGTH = 500;
+
 export function CreditNoteDetailsSection({
+  idPrefix,
   isAllBranchesScope,
   branches,
   effectiveBranchId,
@@ -48,18 +54,24 @@ export function CreditNoteDetailsSection({
   draftTotal,
   reason,
   onReasonChange,
-  notes,
-  onNotesChange,
+  disabled = false,
 }: CreditNoteDetailsSectionProps) {
+  const { context, selectedScope } = useWorkspaceContext();
+  const canViewInvoices = resolveOperationChildren(
+    context,
+    selectedScope,
+    "sales",
+  ).some((sub) => sub.key === "sales-invoices");
+
   return (
-    <ErpFormSectionCard
-      icon={Building2}
-      title="Credit Note Details"
-      description="Select target branch, creditable Sales Invoice, and return or adjustment reason."
+    <ErpSplitFormSection
+      title="Invoice Reference & Reason"
+      description="Select the issuing branch, creditable Sales Invoice, and return or adjustment reason."
     >
-      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
         <ErpBranchScopeField
-          id="create-credit-note-branch"
+          id={`${idPrefix}-branch`}
+          variant="sheet"
           isAllBranchesScope={isAllBranchesScope}
           effectiveBranchId={effectiveBranchId}
           effectiveBranch={effectiveBranch}
@@ -68,27 +80,34 @@ export function CreditNoteDetailsSection({
         />
 
         <ErpFormField
-          htmlFor="create-credit-note-invoice"
+          htmlFor={`${idPrefix}-invoice`}
           label="Sales Invoice"
           required
           hint={
             invoices.length === 0 ? (
-              <>
-                No issued invoices found in this branch.{" "}
-                <Link
-                  href="/sales/invoices"
-                  className="font-medium text-accent hover:underline"
-                >
-                  Open Sales Invoices →
-                </Link>
-              </>
+              canViewInvoices ? (
+                <>
+                  No issued invoices found in this branch.{" "}
+                  <Link
+                    href="/sales/invoices"
+                    className="font-medium text-accent hover:underline"
+                  >
+                    Open Sales Invoices →
+                  </Link>
+                </>
+              ) : (
+                "No issued invoices found in this branch. Contact Billing or Branch Manager to issue an invoice."
+              )
             ) : undefined
           }
         >
           <ErpSelect
-            id="create-credit-note-invoice"
+            id={`${idPrefix}-invoice`}
             name="sales_invoice_id"
             required
+            disabled={disabled}
+            noMargin
+            className={ERP_SPLIT_INPUT_CLASS}
             value={salesInvoiceId}
             onChange={(e) => onInvoiceChange(e.target.value)}
           >
@@ -96,7 +115,7 @@ export function CreditNoteDetailsSection({
             {invoices.map((inv) => (
               <option key={inv.id} value={inv.id}>
                 {inv.invoice_number} — {inv.customer_name ?? "Customer"} (
-                {formatIdr(inv.remaining_balance)} rem.)
+                {formatIdr(inv.creditable_balance ?? inv.remaining_balance)} creditable)
               </option>
             ))}
           </ErpSelect>
@@ -110,38 +129,33 @@ export function CreditNoteDetailsSection({
         ) : null}
 
         <ErpFormField
-          htmlFor="create-credit-note-reason"
+          htmlFor={`${idPrefix}-reason`}
           label="Return / Adjustment Reason"
           required
           className="sm:col-span-2"
+          labelAction={
+            <span
+              className="font-mono text-[11px] text-muted tabular-nums"
+              aria-live="polite"
+            >
+              {reason.length.toLocaleString("id-ID")} / {REASON_MAX_LENGTH}
+            </span>
+          }
         >
           <ErpInput
-            id="create-credit-note-reason"
+            id={`${idPrefix}-reason`}
             name="reason"
             required
-            maxLength={500}
+            maxLength={REASON_MAX_LENGTH}
+            disabled={disabled}
+            noMargin
+            className={ERP_SPLIT_INPUT_CLASS}
             value={reason}
             onChange={(e) => onReasonChange(e.target.value)}
             placeholder="e.g. Damaged packaging on delivery, agreed post-invoice rebate..."
           />
         </ErpFormField>
-
-        <ErpFormField
-          htmlFor="create-credit-note-notes"
-          label="Internal Notes (optional)"
-          className="sm:col-span-2"
-        >
-          <ErpTextarea
-            id="create-credit-note-notes"
-            name="notes"
-            rows={2}
-            maxLength={1000}
-            value={notes}
-            onChange={(e) => onNotesChange(e.target.value)}
-            placeholder="Warehouse inspection notes, RMA reference, or AR reconciliation remark..."
-          />
-        </ErpFormField>
       </div>
-    </ErpFormSectionCard>
+    </ErpSplitFormSection>
   );
 }

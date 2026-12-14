@@ -3,18 +3,28 @@
 import { useState, type FormEvent } from "react";
 import { serializeDraftQuotationLines } from "@/components/erp/sales/shared/salesLineUtils";
 import { useSalesDocumentDraft } from "@/components/erp/sales/shared/useSalesDocumentDraft";
+import { formatIsoDateInTimezone } from "@/lib/workspace/formatters";
+import { resolveScopeMeta } from "@/lib/workspace/nav/scopeMeta";
 import {
   createSalesQuotation,
   updateSalesQuotation,
 } from "@/lib/workspace/workspaceClient";
 
-function defaultValidUntilDate(): string {
-  return new Date(Date.now() + 7 * 86400_000).toISOString().slice(0, 10);
+function defaultValidUntilDate(timezone?: string | null): string {
+  return formatIsoDateInTimezone(new Date(Date.now() + 7 * 86_400_000), timezone);
 }
 
 export function useCreateQuotationForm() {
   const draft = useSalesDocumentDraft<"send">("draft");
-  const [validUntil, setValidUntil] = useState(() => defaultValidUntilDate());
+  const workspaceTimezone = draft.branchScope.context
+    ? resolveScopeMeta(
+        draft.branchScope.context,
+        draft.branchScope.effectiveBranchId || draft.branchScope.selectedScope,
+      ).timezone
+    : "Asia/Jakarta";
+  const [validUntil, setValidUntil] = useState(() =>
+    defaultValidUntilDate(workspaceTimezone),
+  );
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();

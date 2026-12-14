@@ -1,5 +1,5 @@
 import type { SalesInvoiceDto } from "@japra/api-contract";
-import { Ban, CheckCircle2, Download, FileCheck2, Printer, ShieldAlert } from "lucide-react";
+import { Ban, CheckCircle2, Download, FileCheck2, Printer, RotateCcw, ShieldAlert } from "lucide-react";
 import type { ErpRowActionItem } from "@/components/erp/shared/ui/ErpRowActionMenu";
 
 interface BuildSalesInvoiceRowActionsParams {
@@ -7,6 +7,8 @@ interface BuildSalesInvoiceRowActionsParams {
   isOpen: boolean;
   canCreateInvoice: boolean;
   canVerifyAr: boolean;
+  canCreateCreditNote: boolean;
+  canRequestFallback: boolean;
   isSelfMaker: boolean;
   submitting: boolean;
   isDownloading: boolean;
@@ -16,6 +18,7 @@ interface BuildSalesInvoiceRowActionsParams {
   onCancelDraft: (inv: SalesInvoiceDto) => void;
   onToggleVerify: (inv: SalesInvoiceDto) => void;
   onRequestFallback: (inv: SalesInvoiceDto) => void;
+  onCreateCreditNote: (inv: SalesInvoiceDto) => void;
 }
 
 export function buildSalesInvoiceRowActions({
@@ -23,6 +26,8 @@ export function buildSalesInvoiceRowActions({
   isOpen,
   canCreateInvoice,
   canVerifyAr,
+  canCreateCreditNote,
+  canRequestFallback,
   isSelfMaker,
   submitting,
   isDownloading,
@@ -32,6 +37,7 @@ export function buildSalesInvoiceRowActions({
   onCancelDraft,
   onToggleVerify,
   onRequestFallback,
+  onCreateCreditNote,
 }: BuildSalesInvoiceRowActionsParams): ErpRowActionItem[] {
   const actions: ErpRowActionItem[] = [
     {
@@ -81,12 +87,24 @@ export function buildSalesInvoiceRowActions({
       });
     }
 
+    if (canRequestFallback) {
+      actions.push({
+        id: "escalate-fallback",
+        label: "Escalate to Tenant Admin",
+        icon: ShieldAlert,
+        disabled: submitting,
+        onSelect: () => onRequestFallback(inv),
+      });
+    }
+  }
+
+  if (canCreateCreditNote && inv.status !== "DRAFT" && inv.status !== "VOIDED") {
     actions.push({
-      id: "escalate-fallback",
-      label: "Escalate TA Fallback",
-      icon: ShieldAlert,
+      id: "create-cn",
+      label: "Create Credit Note",
+      icon: RotateCcw,
       disabled: submitting,
-      onSelect: () => onRequestFallback(inv),
+      onSelect: () => onCreateCreditNote(inv),
     });
   }
 

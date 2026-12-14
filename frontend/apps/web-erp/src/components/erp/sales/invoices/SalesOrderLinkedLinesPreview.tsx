@@ -1,8 +1,9 @@
 "use client";
 
 import type { SalesOrderDto } from "@japra/api-contract";
+import { formatIdr } from "@japra/shared";
 import { ErpSplitFormSection } from "@/components/erp/shared/documents/ErpSplitCreateShell";
-import { formatGroupedNumber, formatIdr } from "@/lib/workspace/formatters";
+import { formatGroupedNumber } from "@/lib/workspace/formatters";
 
 /**
  * Quiet-luxury read-only hairline table of confirmed Sales Order lines shown

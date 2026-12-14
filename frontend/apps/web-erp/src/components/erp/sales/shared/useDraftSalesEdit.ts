@@ -1,10 +1,12 @@
 "use client";
 
 import type { ProductDto } from "@japra/api-contract";
+import { formatIdr } from "@japra/shared";
 import { useCallback, useEffect, useState } from "react";
 import {
   calculateDraftSalesTotals,
   createEmptyDraftSalesLine,
+  findLineDiscountExceedingSubtotal,
   hydrateDraftSalesLines,
   type DraftSalesLineState,
   type HydratableSalesLine,
@@ -66,6 +68,10 @@ export function useDraftSalesEdit(
     }
     if (lines.some((l) => !(Number(l.qty) > 0))) {
       return "Every line item must have a quantity greater than 0.";
+    }
+    const invalidDiscount = findLineDiscountExceedingSubtotal(lines);
+    if (invalidDiscount) {
+      return `Item #${invalidDiscount.index + 1}: discount cannot exceed line subtotal (${formatIdr(invalidDiscount.grossSubtotal)}).`;
     }
     return null;
   }

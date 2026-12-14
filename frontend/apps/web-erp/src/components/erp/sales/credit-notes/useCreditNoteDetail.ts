@@ -1,17 +1,15 @@
 "use client";
 
 import type { CreditNoteDetailDto } from "@japra/api-contract";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { computeDocumentCardAmounts } from "@/components/erp/shared/documents/documentAmountUtils";
 import { useErpDocumentDetail } from "@/components/erp/shared/documents/useErpDocumentDetail";
 import { useOverlayTarget } from "@/components/erp/shared/overlays/ErpOverlay";
-import {
-  canOperationalMutate,
-  hasWorkspacePermission,
-} from "@/components/erp/shared/utils/erpPermissions";
+import { canOperationalMutate } from "@/components/erp/shared/utils/erpPermissions";
 import type { UpdateDraftCreditNotePayload } from "@/components/erp/sales/credit-notes/CreditNoteEditModal";
 import {
   cancelCreditNote,
+  downloadCreditNotePdf,
   fetchCreditNoteDetail,
   postCreditNoteReversal,
   submitCreditNote,
@@ -30,12 +28,15 @@ export function useCreditNoteDetail(cnId: string) {
   const cancelTarget = useOverlayTarget<CreditNoteDetailDto>();
   const postTarget = useOverlayTarget<CreditNoteDetailDto>();
   const printTarget = useOverlayTarget<CreditNoteDetailDto>();
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
 
   const creditNote = detail.data;
   const canSubmit = canOperationalMutate(detail.context, "sales.create_order");
-  const canPost =
-    hasWorkspacePermission(detail.context, "sales.verify_ar") ||
-    hasWorkspacePermission(detail.context, "finance.journal_create");
+  const canPost = canOperationalMutate(
+    detail.context,
+    "sales.verify_ar",
+    "finance.journal_create",
+  );
 
   const needsPhysicalReceipt = useMemo(
     () =>
@@ -121,11 +122,26 @@ export function useCreditNoteDetail(cnId: string) {
     });
   }
 
+  async function handleDownloadPdf(): Promise<void> {
+    if (!creditNote) return;
+    detail.feedback.setErrorMessage(null);
+    setDownloadingPdf(true);
+    try {
+      const res = await downloadCreditNotePdf(creditNote.id, `${creditNote.cn_number}.pdf`);
+      if (!res.ok) {
+        detail.feedback.setErrorMessage(res.error ?? "Failed to download Credit Note PDF.");
+      }
+    } finally {
+      setDownloadingPdf(false);
+    }
+  }
+
   return {
     ...detail,
     creditNote,
     canSubmit,
     canPost,
+    downloadingPdf,
     needsPhysicalReceipt,
     isReadyToPost,
     subtotal,
@@ -139,5 +155,6 @@ export function useCreditNoteDetail(cnId: string) {
     handleConfirmSubmit,
     handleCancelDraft,
     handleConfirmPost,
+    handleDownloadPdf,
   };
 }

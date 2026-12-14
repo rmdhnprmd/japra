@@ -1,6 +1,7 @@
 "use client";
 
 import type { CustomerDto } from "@japra/api-contract";
+import { formatIdr } from "@japra/shared";
 import { AlertTriangle } from "lucide-react";
 import Link from "next/link";
 import { ERP_SPLIT_INPUT_CLASS } from "@/components/erp/shared/documents/ErpSplitCreateShell";
@@ -9,7 +10,6 @@ import { ErpGovernanceNote } from "@/components/erp/shared/ui/ErpGovernanceNote"
 import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
 import { ErpUserAvatar } from "@/components/erp/shared/ui/ErpUserAvatar";
 import { cn } from "@/lib/utils";
-import { formatIdr } from "@/lib/workspace/formatters";
 
 interface SalesCustomerFieldProps {
   idPrefix: string;
@@ -19,6 +19,7 @@ interface SalesCustomerFieldProps {
   onCustomerChange: (customerId: string) => void;
   creditCheckTotal?: number;
   variant?: "card" | "sheet";
+  disabled?: boolean;
 }
 
 /**
@@ -32,6 +33,7 @@ export function SalesCustomerField({
   onCustomerChange,
   creditCheckTotal,
   variant = "card",
+  disabled = false,
 }: SalesCustomerFieldProps) {
   const isSheet = variant === "sheet";
   const exceedsAvailableCredit =
@@ -67,6 +69,7 @@ export function SalesCustomerField({
           name="customer_id"
           required
           value={customerId}
+          disabled={disabled}
           onChange={(e) => onCustomerChange(e.target.value)}
           noMargin={isSheet}
           className={isSheet ? ERP_SPLIT_INPUT_CLASS : "mt-1.5"}

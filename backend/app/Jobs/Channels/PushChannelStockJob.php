@@ -16,6 +16,8 @@ use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /**
  * Debounced (5s) after-commit stock push job enforcing Safety Buffer Stock:
@@ -27,6 +29,13 @@ final class PushChannelStockJob implements ShouldBeUnique, ShouldQueue, ShouldQu
 
     public int $uniqueFor = 5;
 
+    public int $tries = 5;
+
+    /** @var list<int> */
+    public array $backoff = [10, 30, 60, 180, 600];
+
+    public int $timeout = 60;
+
     public function __construct(
         public readonly string $tenantId,
         public readonly string $branchId,
@@ -35,6 +44,16 @@ final class PushChannelStockJob implements ShouldBeUnique, ShouldQueue, ShouldQu
     ) {
         $this->afterCommit();
         $this->onQueue('webhooks');
+    }
+
+    public function failed(?Throwable $exception): void
+    {
+        Log::error('PushChannelStockJob exhausted retries (dead-letter)', [
+            'tenant_id' => $this->tenantId,
+            'branch_id' => $this->branchId,
+            'product_id' => $this->productId,
+            'exception' => $exception?->getMessage(),
+        ]);
     }
 
     public function uniqueId(): string

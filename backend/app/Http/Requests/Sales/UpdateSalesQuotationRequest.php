@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Sales;
 
+use App\Services\Sales\SalesDocumentSupportService;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Validator;
 
 class UpdateSalesQuotationRequest extends FormRequest
 {
@@ -17,8 +19,8 @@ class UpdateSalesQuotationRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'status' => ['sometimes', 'string', 'in:DRAFT,SENT,ACCEPTED,REJECTED,EXPIRED'],
-            'valid_until' => ['sometimes', 'date'],
+            'status' => ['sometimes', 'required', 'string', 'in:DRAFT,SENT,ACCEPTED,REJECTED,EXPIRED'],
+            'valid_until' => ['sometimes', 'required', 'date'],
             'notes' => ['nullable', 'string', 'max:1000'],
             'rejection_reason' => ['nullable', 'string', 'max:500'],
             'lines' => ['sometimes', 'array', 'min:1'],
@@ -30,5 +32,14 @@ class UpdateSalesQuotationRequest extends FormRequest
             'lines.*.tax_rate' => ['nullable', 'numeric', 'min:0', 'max:1'],
         ];
     }
-}
 
+    /** @return array<int, callable(Validator): void> */
+    public function after(): array
+    {
+        return [
+            function (Validator $validator): void {
+                SalesDocumentSupportService::validateLineDiscounts($validator, $this->input('lines'), 'qty');
+            },
+        ];
+    }
+}

@@ -1,5 +1,5 @@
 import type { CustomerDto } from "@japra/api-contract";
-import { CreditCard, FileText, Pencil, Trash2 } from "lucide-react";
+import { CreditCard, FileText, Pencil, RotateCcw, Trash2 } from "lucide-react";
 import type { ErpRowActionItem } from "@/components/erp/shared/ui/ErpRowActionMenu";
 
 interface BuildCustomerRowActionsParams {
@@ -10,6 +10,7 @@ interface BuildCustomerRowActionsParams {
   onEditCustomer: (customer: CustomerDto) => void;
   onProposeLimit: (customer: CustomerDto) => void;
   onDeleteCustomer: (customer: CustomerDto) => void;
+  onRestoreCustomer?: (customer: CustomerDto) => void;
 }
 
 export function buildCustomerRowActions({
@@ -20,6 +21,7 @@ export function buildCustomerRowActions({
   onEditCustomer,
   onProposeLimit,
   onDeleteCustomer,
+  onRestoreCustomer,
 }: BuildCustomerRowActionsParams): ErpRowActionItem[] {
   const actions: ErpRowActionItem[] = [
     {
@@ -29,6 +31,19 @@ export function buildCustomerRowActions({
       onSelect: () => onOpenDetails(customer),
     },
   ];
+
+  if (customer.deleted_at) {
+    if (canMutate && onRestoreCustomer) {
+      actions.push({
+        id: "restore",
+        label: "Restore customer",
+        icon: RotateCcw,
+        disabled: submitting,
+        onSelect: () => onRestoreCustomer(customer),
+      });
+    }
+    return actions;
+  }
 
   if (canMutate) {
     actions.push(

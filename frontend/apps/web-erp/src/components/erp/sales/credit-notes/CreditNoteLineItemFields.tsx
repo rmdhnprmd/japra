@@ -1,6 +1,7 @@
 "use client";
 
 import type { ProductDto, ReturnCondition } from "@japra/api-contract";
+import { formatIdr } from "@japra/shared";
 import {
   RETURN_CONDITION_OPTIONS,
   type DraftCreditNoteLineState,
@@ -15,7 +16,6 @@ import {
   ErpTaxRateSelect,
 } from "@/components/erp/shared/line-items/ErpLineItemPrimitives";
 import { cn } from "@/lib/utils";
-import { formatIdr } from "@/lib/workspace/formatters";
 
 interface CreditNoteLineItemFieldsProps {
   line: DraftCreditNoteLineState;
@@ -24,7 +24,6 @@ interface CreditNoteLineItemFieldsProps {
   taxRate: number;
   disabled: boolean;
   idPrefix?: string;
-  variant?: "card" | "sheet";
   onProductChange: (key: string, productId: string) => void;
   onUpdate: (key: string, patch: Partial<DraftCreditNoteLineState>) => void;
 }
@@ -39,15 +38,11 @@ export function CreditNoteLineItemFields({
   taxRate,
   disabled,
   idPrefix = "create-cn",
-  variant = "card",
   onProductChange,
   onUpdate,
 }: CreditNoteLineItemFieldsProps) {
-  const isSheet = variant === "sheet";
-  const controlClass = isSheet ? ERP_SHEET_LINE_CONTROL_CLASS : undefined;
-
   return (
-    <div className="grid gap-2.5 sm:grid-cols-12">
+    <div className="grid gap-3 sm:grid-cols-12">
       <ErpFormField
         htmlFor={`${idPrefix}-condition-${line.key}`}
         label="Return Condition"
@@ -62,7 +57,7 @@ export function CreditNoteLineItemFields({
           sizeVariant="compact"
           required
           disabled={disabled}
-          className={controlClass}
+          className={ERP_SHEET_LINE_CONTROL_CLASS}
           value={line.return_condition}
           onChange={(e) =>
             onUpdate(line.key, {
@@ -90,7 +85,7 @@ export function CreditNoteLineItemFields({
           name={`line_${index}_product_id`}
           sizeVariant="compact"
           disabled={disabled}
-          className={controlClass}
+          className={ERP_SHEET_LINE_CONTROL_CLASS}
           value={line.product_id}
           onChange={(e) => onProductChange(line.key, e.target.value)}
         >
@@ -121,7 +116,7 @@ export function CreditNoteLineItemFields({
           step="0.01"
           required
           disabled={disabled}
-          className={cn("tabular-nums", controlClass)}
+          className={cn("tabular-nums", ERP_SHEET_LINE_CONTROL_CLASS)}
           value={line.qty}
           onChange={(e) => onUpdate(line.key, { qty: e.target.value })}
         />
@@ -145,7 +140,7 @@ export function CreditNoteLineItemFields({
           step="1"
           required
           disabled={disabled}
-          className={cn("tabular-nums", controlClass)}
+          className={cn("tabular-nums", ERP_SHEET_LINE_CONTROL_CLASS)}
           value={line.unit_price}
           onChange={(e) => onUpdate(line.key, { unit_price: e.target.value })}
         />
@@ -162,7 +157,8 @@ export function CreditNoteLineItemFields({
           id={`${idPrefix}-tax-${line.key}`}
           name={`line_${index}_tax_rate`}
           taxRate={taxRate}
-          className={controlClass}
+          disabled={disabled}
+          className={ERP_SHEET_LINE_CONTROL_CLASS}
           onChange={(nextTaxRate) =>
             onUpdate(line.key, { tax_rate: nextTaxRate })
           }

@@ -6,127 +6,72 @@ namespace App\Actions\Channels;
 
 use App\Jobs\Channels\PushChannelStockJob;
 use App\Models\Tenant;
+use App\Models\User;
 use App\Services\Channels\ChannelTokenCipher;
+use App\Services\SecurityAuditLogger;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Uid\Uuid;
 
 /**
- * Operational Sales Channels add-on use-cases (Tech 11 §1) with plan/entitlement gating.
+ * Operational Sales Channels add-on mutations (connections and SKU mappings) and delegation
+ * to modular query and order-resolution services.
  */
 final class ManageSalesChannelsAction
 {
     public function __construct(
         private readonly ChannelTokenCipher $cipher,
+        private readonly SecurityAuditLogger $auditLogger,
+        private readonly SalesChannelsQueryService $queryService,
+        private readonly SalesChannelOrderResolver $orderResolver,
     ) {}
 
-    /**
-     * @return ?array{http_status: int, body: array<string, mixed>}
-     */
-    public function checkEntitlement(Tenant $tenant): ?array
+    public function findConnectionBranchId(Tenant $tenant, string $connectionId): ?string
     {
-        if (strtoupper((string) $tenant->status) === 'TRIAL') {
-            return null;
-        }
-
-        if (in_array(strtoupper((string) $tenant->subscription_tier), ['BUSINESS', 'ENTERPRISE', 'CUSTOM'], true)) {
-            return null;
-        }
-
-        $entitled = DB::table('tenant_module_entitlements')
-            ->where('tenant_id', $tenant->id)
-            ->where('module_code', 'SALES_CHANNELS')
-            ->where('is_enabled', true)
-            ->where(static function ($q): void {
-                $q->whereNull('expires_at')->orWhere('expires_at', '>', now());
-            })
-            ->exists();
-
-        if ($entitled) {
-            return null;
-        }
-
-        return [
-            'http_status' => Response::HTTP_FORBIDDEN,
-            'body' => [
-                'error' => 'MODULE_NOT_IN_PLAN',
-                'module' => 'SALES_CHANNELS',
-                'message' => 'Sales Channels add-on requires Trial, Business, Enterprise, Custom plan, or active SALES_CHANNELS entitlement.',
-            ],
-        ];
+        return $this->queryService->findConnectionBranchId($tenant, $connectionId);
     }
 
-    /**
-     * @return array<string, mixed>
-     */
-    public function overview(Tenant $tenant): array
+    public function findOrderBranchId(Tenant $tenant, string $orderId): ?string
     {
-        $connections = DB::table('sales_channel_connections as c')
-            ->leftJoin('branches as b', 'b.id', '=', 'c.branch_id')
-            ->where('c.tenant_id', $tenant->id)
-            ->orderByDesc('c.created_at')
-            ->get([
-                'c.id',
-                'c.branch_id',
-                'b.name as branch_name',
-                'c.provider',
-                'c.external_shop_id',
-                'c.shop_name',
-                'c.buffer_qty',
-                'c.status',
-                'c.token_expires_at',
-                'c.created_at',
-                'c.updated_at',
-            ]);
+        return $this->queryService->findOrderBranchId($tenant, $orderId);
+    }
 
-        $mappings = DB::table('channel_sku_mappings as m')
-            ->join('sales_channel_connections as c', 'c.id', '=', 'm.connection_id')
-            ->join('products as p', 'p.id', '=', 'm.product_id')
-            ->where('m.tenant_id', $tenant->id)
-            ->orderByDesc('m.created_at')
-            ->limit(100)
-            ->get([
-                'm.id',
-                'm.connection_id',
-                'c.provider',
-                'c.external_shop_id',
-                'm.external_sku_id',
-                'm.external_variant_id',
-                'm.product_id',
-                'p.sku as product_sku',
-                'p.name as product_name',
-                'm.product_uom_id',
-                'm.created_at',
-            ]);
+    /** @return ?array{http_status: int, body: array<string, mixed>} */
+    public function checkEntitlement(Tenant $tenant): ?array
+    {
+        return $this->queryService->checkEntitlement($tenant);
+    }
 
-        $orders = $this->listOrders($tenant, null);
+    /** @return array<string, mixed> */
+    public function overview(Tenant $tenant, ?string $branchId = null): array
+    {
+        return $this->queryService->overview($tenant, $branchId);
+    }
 
-        $statusCounts = DB::table('sales_channel_orders')
-            ->where('tenant_id', $tenant->id)
-            ->selectRaw('status, COUNT(*)::int AS total')
-            ->groupBy('status')
-            ->pluck('total', 'status');
+    /** @return list<array<string, mixed>> */
+    public function listOrders(Tenant $tenant, ?string $status, ?string $branchId = null, int $limit = 100, int $offset = 0): array
+    {
+        return $this->queryService->listOrders($tenant, $status, $branchId, $limit, $offset);
+    }
 
-        return [
-            'summary' => [
-                'connected_count' => $connections->where('status', 'CHANNEL_CONNECTED')->count(),
-                'mapping_count' => $mappings->count(),
-                'synced_orders' => (int) ($statusCounts['ORDER_SYNCED'] ?? 0),
-                'unmapped_hold_orders' => (int) ($statusCounts['UNMAPPED_SKU_HOLD'] ?? 0),
-                'oos_conflict_orders' => (int) ($statusCounts['OUT_OF_STOCK_CONFLICT'] ?? 0),
-                'settled_orders' => (int) ($statusCounts['PAYOUT_SETTLED'] ?? 0),
-            ],
-            'connections' => $connections->values()->all(),
-            'sku_mappings' => $mappings->values()->all(),
-            'orders' => $orders,
-        ];
+    /** @return array{orders: list<array<string, mixed>>, meta: array{current_page: int, per_page: int, total: int, last_page: int}} */
+    public function paginateOrders(Tenant $tenant, ?string $status, ?string $branchId, int $page, int $perPage): array
+    {
+        return $this->queryService->paginateOrders($tenant, $status, $branchId, $page, $perPage);
+    }
+
+    /** @return array{http_status: int, body: array<string, mixed>} */
+    public function resolveUnmappedOrder(Tenant $tenant, string $orderId, ?User $actor = null, ?string $ipAddress = null): array
+    {
+        return $this->orderResolver->resolveUnmappedOrder($tenant, $orderId, $actor, $ipAddress);
     }
 
     /**
      * @param  array<string, mixed>  $data
-     * @return array<string, mixed>
+     * @return array{ok: true, connection: array<string, mixed>}|array{ok: false, status: int, error: string, message: string}
      */
-    public function createConnection(Tenant $tenant, array $data): array
+    public function createConnection(Tenant $tenant, array $data, ?User $actor = null, ?string $ipAddress = null): array
     {
         $id = Uuid::v7()->toRfc4122();
         $encrypted = $this->cipher->encrypt([
@@ -134,38 +79,68 @@ final class ManageSalesChannelsAction
             'refresh_token' => (string) ($data['refresh_token'] ?? ''),
         ]);
 
-        DB::table('sales_channel_connections')->insert([
-            'id' => $id,
-            'tenant_id' => $tenant->id,
-            'branch_id' => (string) $data['branch_id'],
-            'provider' => strtoupper((string) $data['provider']),
-            'external_shop_id' => trim((string) $data['external_shop_id']),
-            'shop_name' => isset($data['shop_name']) ? trim((string) $data['shop_name']) : null,
-            'encrypted_tokens' => $encrypted,
-            'token_expires_at' => $data['token_expires_at'] ?? now()->addDays(30),
-            'buffer_qty' => max(0, (int) ($data['buffer_qty'] ?? 0)),
-            'status' => 'CHANNEL_CONNECTED',
-            'is_sample_data' => false,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+        $branchId = (string) $data['branch_id'];
+        $provider = strtoupper((string) $data['provider']);
+        $externalShopId = trim((string) $data['external_shop_id']);
+        $bufferQty = max(0, (int) ($data['buffer_qty'] ?? 0));
 
-        return (array) DB::table('sales_channel_connections')
-            ->where('id', $id)
-            ->first(['id', 'branch_id', 'provider', 'external_shop_id', 'shop_name', 'buffer_qty', 'status', 'token_expires_at', 'created_at']);
+        $exists = DB::table('sales_channel_connections')
+            ->where('tenant_id', $tenant->id)
+            ->where('provider', $provider)
+            ->where('external_shop_id', $externalShopId)
+            ->exists();
+
+        if ($exists) {
+            return ['ok' => false, 'status' => Response::HTTP_CONFLICT, 'error' => 'CHANNEL_CONNECTION_ALREADY_EXISTS', 'message' => 'A marketplace connection for this provider and external shop ID already exists.'];
+        }
+
+        try {
+            DB::table('sales_channel_connections')->insert([
+                'id' => $id,
+                'tenant_id' => $tenant->id,
+                'branch_id' => $branchId,
+                'provider' => $provider,
+                'external_shop_id' => $externalShopId,
+                'shop_name' => isset($data['shop_name']) ? trim((string) $data['shop_name']) : null,
+                'encrypted_tokens' => $encrypted,
+                'token_expires_at' => $data['token_expires_at'] ?? now()->addDays(30),
+                'buffer_qty' => $bufferQty,
+                'status' => 'CHANNEL_CONNECTED',
+                'is_sample_data' => false,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        } catch (QueryException $e) {
+            if (($e->errorInfo[0] ?? null) === '23505') {
+                return ['ok' => false, 'status' => Response::HTTP_CONFLICT, 'error' => 'CHANNEL_CONNECTION_ALREADY_EXISTS', 'message' => 'A marketplace connection for this provider and external shop ID already exists.'];
+            }
+            throw $e;
+        }
+
+        $this->auditLogger->logTenantEvent(
+            tenantId: $tenant->id,
+            branchId: $branchId,
+            actorId: $actor?->id,
+            eventType: 'SALES_CHANNEL_CONNECTION_CREATED',
+            targetType: 'sales_channel_connection',
+            targetId: $id,
+            auditMetadata: ['provider' => $provider, 'external_shop_id' => $externalShopId, 'buffer_qty' => $bufferQty],
+            ipAddress: $ipAddress,
+        );
+
+        return [
+            'ok' => true,
+            'connection' => (array) DB::table('sales_channel_connections')->where('id', $id)->first(['id', 'branch_id', 'provider', 'external_shop_id', 'shop_name', 'buffer_qty', 'status', 'token_expires_at', 'created_at']),
+        ];
     }
 
     /**
      * @param  array<string, mixed>  $data
      * @return ?array<string, mixed>
      */
-    public function updateConnection(Tenant $tenant, string $connectionId, array $data): ?array
+    public function updateConnection(Tenant $tenant, string $connectionId, array $data, ?User $actor = null, ?string $ipAddress = null): ?array
     {
-        $existing = DB::table('sales_channel_connections')
-            ->where('tenant_id', $tenant->id)
-            ->where('id', $connectionId)
-            ->first();
-
+        $existing = DB::table('sales_channel_connections')->where('tenant_id', $tenant->id)->where('id', $connectionId)->first();
         if ($existing === null) {
             return null;
         }
@@ -188,209 +163,83 @@ final class ManageSalesChannelsAction
             $updates['token_expires_at'] = $data['token_expires_at'] ?? now()->addDays(30);
         }
 
-        DB::table('sales_channel_connections')
-            ->where('id', $connectionId)
-            ->update($updates);
+        DB::table('sales_channel_connections')->where('id', $connectionId)->update($updates);
 
-        return (array) DB::table('sales_channel_connections')
-            ->where('id', $connectionId)
-            ->first(['id', 'branch_id', 'provider', 'external_shop_id', 'shop_name', 'buffer_qty', 'status', 'token_expires_at', 'updated_at']);
+        $this->auditLogger->logTenantEvent(
+            tenantId: $tenant->id,
+            branchId: (string) $existing->branch_id,
+            actorId: $actor?->id,
+            eventType: 'SALES_CHANNEL_CONNECTION_UPDATED',
+            targetType: 'sales_channel_connection',
+            targetId: $connectionId,
+            auditMetadata: ['updated_fields' => array_values(array_diff(array_keys($updates), ['updated_at', 'encrypted_tokens'])), 'tokens_rotated' => array_key_exists('encrypted_tokens', $updates)],
+            ipAddress: $ipAddress,
+        );
+
+        return (array) DB::table('sales_channel_connections')->where('id', $connectionId)->first(['id', 'branch_id', 'provider', 'external_shop_id', 'shop_name', 'buffer_qty', 'status', 'token_expires_at', 'updated_at']);
     }
 
     /**
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
      */
-    public function upsertSkuMapping(Tenant $tenant, array $data): array
+    public function upsertSkuMapping(Tenant $tenant, array $data, ?User $actor = null, ?string $ipAddress = null): array
     {
-        $connection = DB::table('sales_channel_connections')
-            ->where('tenant_id', $tenant->id)
-            ->where('id', (string) $data['connection_id'])
-            ->first(['id', 'branch_id']);
-
+        $connection = DB::table('sales_channel_connections')->where('tenant_id', $tenant->id)->where('id', (string) $data['connection_id'])->first(['id', 'branch_id']);
         if ($connection === null) {
             abort(Response::HTTP_NOT_FOUND, 'Sales channel connection not found.');
         }
 
-        $variant = isset($data['external_variant_id']) && $data['external_variant_id'] !== ''
-            ? trim((string) $data['external_variant_id'])
-            : null;
+        $variant = isset($data['external_variant_id']) && $data['external_variant_id'] !== '' ? trim((string) $data['external_variant_id']) : null;
         $sku = trim((string) $data['external_sku_id']);
+        $productId = (string) $data['product_id'];
+        $productUomId = $data['product_uom_id'] ?? null;
 
-        $existing = DB::table('channel_sku_mappings')
-            ->where('tenant_id', $tenant->id)
-            ->where('connection_id', $connection->id)
-            ->where('external_sku_id', $sku)
-            ->when(
-                $variant !== null,
-                static fn ($q) => $q->where('external_variant_id', $variant),
-                static fn ($q) => $q->whereNull('external_variant_id'),
-            )
-            ->first(['id']);
+        $mappingId = DB::transaction(function () use ($tenant, $connection, $sku, $variant, $productId, $productUomId): string {
+            $existing = DB::table('channel_sku_mappings')
+                ->where('tenant_id', $tenant->id)
+                ->where('connection_id', $connection->id)
+                ->where('external_sku_id', $sku)
+                ->when($variant !== null, static fn ($q) => $q->where('external_variant_id', $variant), static fn ($q) => $q->whereNull('external_variant_id'))
+                ->lockForUpdate()
+                ->first(['id']);
 
-        $mappingId = $existing !== null ? (string) $existing->id : Uuid::v7()->toRfc4122();
-        if ($existing !== null) {
-            DB::table('channel_sku_mappings')
-                ->where('id', $mappingId)
-                ->update([
-                    'product_id' => (string) $data['product_id'],
-                    'product_uom_id' => $data['product_uom_id'] ?? null,
+            $id = $existing !== null ? (string) $existing->id : Uuid::v7()->toRfc4122();
+            if ($existing !== null) {
+                DB::table('channel_sku_mappings')->where('id', $id)->update(['product_id' => $productId, 'product_uom_id' => $productUomId, 'updated_at' => now()]);
+            } else {
+                DB::table('channel_sku_mappings')->insert([
+                    'id' => $id,
+                    'tenant_id' => $tenant->id,
+                    'connection_id' => $connection->id,
+                    'external_sku_id' => $sku,
+                    'external_variant_id' => $variant,
+                    'product_id' => $productId,
+                    'product_uom_id' => $productUomId,
+                    'is_sample_data' => false,
+                    'created_at' => now(),
                     'updated_at' => now(),
                 ]);
-        } else {
-            DB::table('channel_sku_mappings')->insert([
-                'id' => $mappingId,
-                'tenant_id' => $tenant->id,
-                'connection_id' => $connection->id,
-                'external_sku_id' => $sku,
-                'external_variant_id' => $variant,
-                'product_id' => (string) $data['product_id'],
-                'product_uom_id' => $data['product_uom_id'] ?? null,
-                'is_sample_data' => false,
-                'created_at' => now(),
-                'updated_at' => now(),
-            ]);
-        }
-
-        PushChannelStockJob::dispatch($tenant->id, (string) $connection->branch_id, (string) $data['product_id']);
-
-        return (array) DB::table('channel_sku_mappings')
-            ->where('id', $mappingId)
-            ->first();
-    }
-
-    /**
-     * @return list<array<string, mixed>>
-     */
-    public function listOrders(Tenant $tenant, ?string $status): array
-    {
-        return DB::table('sales_channel_orders as o')
-            ->join('sales_channel_connections as c', 'c.id', '=', 'o.connection_id')
-            ->where('o.tenant_id', $tenant->id)
-            ->when($status !== null && $status !== '', static fn ($q) => $q->where('o.status', strtoupper($status)))
-            ->orderByDesc('o.created_at')
-            ->limit(100)
-            ->get([
-                'o.id',
-                'o.branch_id',
-                'o.connection_id',
-                'c.provider',
-                'c.external_shop_id',
-                'o.external_order_id',
-                'o.status',
-                'o.gross_amount',
-                'o.marketplace_fee_amount',
-                'o.net_settlement_amount',
-                'o.settlement_id',
-                'o.tracking_number',
-                'o.journal_entry_id',
-                'o.settled_at',
-                'o.created_at',
-            ])
-            ->map(static fn ($row): array => (array) $row)
-            ->values()
-            ->all();
-    }
-
-    /**
-     * Re-evaluates an UNMAPPED_SKU_HOLD order after SKU mappings have been configured.
-     *
-     * @return array{http_status: int, body: array<string, mixed>}
-     */
-    public function resolveUnmappedOrder(Tenant $tenant, string $orderId): array
-    {
-        $order = DB::table('sales_channel_orders')
-            ->where('tenant_id', $tenant->id)
-            ->where('id', $orderId)
-            ->lockForUpdate()
-            ->first();
-
-        if ($order === null) {
-            return ['http_status' => Response::HTTP_NOT_FOUND, 'body' => ['error' => 'ORDER_NOT_FOUND']];
-        }
-
-        if ($order->status !== 'UNMAPPED_SKU_HOLD') {
-            return [
-                'http_status' => Response::HTTP_UNPROCESSABLE_ENTITY,
-                'body' => ['error' => 'ORDER_NOT_IN_UNMAPPED_HOLD', 'status' => $order->status],
-            ];
-        }
-
-        /** @var array<string, mixed> $payload */
-        $payload = json_decode((string) $order->payload, true) ?: [];
-        /** @var list<array{external_sku_id: string, external_variant_id?: ?string, qty: float}> $items */
-        $items = is_array($payload['items'] ?? null) ? $payload['items'] : [];
-
-        $requiredByProduct = [];
-        foreach ($items as $item) {
-            $variant = $item['external_variant_id'] ?? null;
-            $mapping = DB::table('channel_sku_mappings')
-                ->where('tenant_id', $tenant->id)
-                ->where('connection_id', $order->connection_id)
-                ->where('external_sku_id', $item['external_sku_id'])
-                ->when(
-                    $variant !== null && $variant !== '',
-                    static fn ($q) => $q->where('external_variant_id', $variant),
-                    static fn ($q) => $q->whereNull('external_variant_id'),
-                )
-                ->first(['product_id']);
-
-            if ($mapping === null) {
-                return [
-                    'http_status' => Response::HTTP_UNPROCESSABLE_ENTITY,
-                    'body' => ['error' => 'SKU_STILL_UNMAPPED', 'external_sku_id' => $item['external_sku_id']],
-                ];
             }
 
-            $pid = (string) $mapping->product_id;
-            $requiredByProduct[$pid] = ($requiredByProduct[$pid] ?? 0.0) + (float) ($item['qty'] ?? 1);
-        }
+            DB::afterCommit(static function () use ($tenant, $connection, $productId): void {
+                PushChannelStockJob::dispatch($tenant->id, (string) $connection->branch_id, $productId);
+            });
 
-        $newStatus = 'ORDER_SYNCED';
-        $reservedProducts = [];
-        $lockedStocks = [];
+            return $id;
+        });
 
-        foreach ($requiredByProduct as $pid => $neededQty) {
-            $stock = DB::table('branch_product_stocks')
-                ->where('tenant_id', $tenant->id)
-                ->where('branch_id', $order->branch_id)
-                ->where('product_id', $pid)
-                ->lockForUpdate()
-                ->first();
+        $this->auditLogger->logTenantEvent(
+            tenantId: $tenant->id,
+            branchId: (string) $connection->branch_id,
+            actorId: $actor?->id,
+            eventType: 'SALES_CHANNEL_SKU_MAPPING_UPSERTED',
+            targetType: 'channel_sku_mapping',
+            targetId: $mappingId,
+            auditMetadata: ['connection_id' => (string) $connection->id, 'external_sku_id' => $sku, 'product_id' => $productId, 'product_uom_id' => $productUomId],
+            ipAddress: $ipAddress,
+        );
 
-            $available = $stock !== null ? ((float) $stock->on_hand_qty - (float) $stock->committed_qty) : 0.0;
-            if ($stock === null || $available + 0.0001 < $neededQty) {
-                $newStatus = 'OUT_OF_STOCK_CONFLICT';
-                break;
-            }
-            $lockedStocks[$pid] = ['stock' => $stock, 'qty' => $neededQty];
-        }
-
-        if ($newStatus === 'ORDER_SYNCED') {
-            foreach ($lockedStocks as $pid => $entry) {
-                $newCommitted = round((float) $entry['stock']->committed_qty + $entry['qty'], 4);
-                DB::table('branch_product_stocks')
-                    ->where('id', $entry['stock']->id)
-                    ->update(['committed_qty' => number_format($newCommitted, 4, '.', ''), 'updated_at' => now()]);
-                $reservedProducts[$pid] = $entry['qty'];
-                PushChannelStockJob::dispatch($tenant->id, (string) $order->branch_id, $pid);
-            }
-        }
-
-        $payload['reserved_products'] = $reservedProducts;
-        $payload['unmapped_skus'] = [];
-
-        DB::table('sales_channel_orders')
-            ->where('id', $order->id)
-            ->update([
-                'status' => $newStatus,
-                'payload' => json_encode($payload, JSON_THROW_ON_ERROR),
-                'updated_at' => now(),
-            ]);
-
-        return [
-            'http_status' => Response::HTTP_OK,
-            'body' => ['id' => $order->id, 'status' => $newStatus, 'reserved_products' => $reservedProducts],
-        ];
+        return (array) DB::table('channel_sku_mappings')->where('id', $mappingId)->first();
     }
 }

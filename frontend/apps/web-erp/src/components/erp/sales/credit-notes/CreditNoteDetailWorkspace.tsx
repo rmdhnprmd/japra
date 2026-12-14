@@ -1,6 +1,7 @@
 "use client";
 
-import { Ban, CheckCircle2, Pencil, Printer, Send } from "lucide-react";
+import { Ban, CheckCircle2, Download, Pencil, Printer, Send } from "lucide-react";
+import { useRef } from "react";
 import { formatSalesDocumentSubtitle } from "@/components/erp/sales/shared/SalesCustomerPartyMeta";
 import { ErpDocumentTraceWidget } from "@/components/erp/shared/documents/ErpDocumentTraceWidget";
 import { ErpSplitFormCanvas } from "@/components/erp/shared/documents/ErpSplitCreateShell";
@@ -27,6 +28,7 @@ import { useCreditNoteDetail } from "./useCreditNoteDetail";
 export function CreditNoteDetailWorkspace({ cnId }: { cnId: string }) {
   const vm = useCreditNoteDetail(cnId);
   const { creditNote, feedback } = vm;
+  const actionsTriggerRef = useRef<HTMLButtonElement | null>(null);
 
   const showSubmitPrimary = Boolean(
     creditNote && vm.canSubmit && creditNote.status === "DRAFT",
@@ -37,13 +39,22 @@ export function CreditNoteDetailWorkspace({ cnId }: { cnId: string }) {
 
   const overflowActions: ErpRowActionItem[] = [];
   if (creditNote) {
-    overflowActions.push({
-      id: "print",
-      label: resolveCreditNotePrintLabel(creditNote.status),
-      icon: Printer,
-      disabled: vm.submitting,
-      onSelect: () => vm.printTarget.openWith(creditNote),
-    });
+    overflowActions.push(
+      {
+        id: "print",
+        label: resolveCreditNotePrintLabel(creditNote.status),
+        icon: Printer,
+        disabled: vm.submitting,
+        onSelect: () => vm.printTarget.openWith(creditNote),
+      },
+      {
+        id: "download",
+        label: vm.downloadingPdf ? "Downloading PDF..." : "Download PDF",
+        icon: Download,
+        disabled: vm.submitting || vm.downloadingPdf,
+        onSelect: () => void vm.handleDownloadPdf(),
+      },
+    );
     if (vm.canSubmit && creditNote.status === "DRAFT") {
       overflowActions.push(
         {
@@ -90,7 +101,9 @@ export function CreditNoteDetailWorkspace({ cnId }: { cnId: string }) {
         notFound={vm.notFound}
         notFoundMessage="The requested Credit Note could not be found or is outside your current branch scope."
         notice={feedback.notice}
+        onDismissNotice={() => feedback.setNotice(null)}
         errorMessage={feedback.errorMessage}
+        onDismissError={() => feedback.setErrorMessage(null)}
         blockPayload={feedback.blockPayload}
         onDismissBlock={() => feedback.setBlockPayload(null)}
         onRetry={() => void vm.reload()}
@@ -137,6 +150,7 @@ export function CreditNoteDetailWorkspace({ cnId }: { cnId: string }) {
                   ariaLabel={`Actions for credit note ${creditNote.cn_number}`}
                   items={overflowActions}
                   disabled={vm.submitting}
+                  triggerRef={actionsTriggerRef}
                 />
               ) : null}
             </>
@@ -170,7 +184,7 @@ export function CreditNoteDetailWorkspace({ cnId }: { cnId: string }) {
         }
       />
 
-      <CreditNoteDetailModals vm={vm} />
+      <CreditNoteDetailModals vm={vm} actionsTriggerRef={actionsTriggerRef} />
     </>
   );
 }

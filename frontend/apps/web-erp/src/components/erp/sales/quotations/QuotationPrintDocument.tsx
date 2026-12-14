@@ -1,6 +1,7 @@
 "use client";
 
 import type { SalesQuotationDto } from "@japra/api-contract";
+import { formatIdr } from "@japra/shared";
 import { useWorkspaceContext } from "@/components/erp/WorkspaceContextProvider";
 import { DocumentBrandHeader } from "@/components/erp/shared/print/DocumentBrandHeader";
 import {
@@ -17,7 +18,7 @@ import {
   formatDocumentUserWithRole,
   resolveDocumentBrandContext,
 } from "@/components/erp/shared/print/documentBrandUtils";
-import { formatDateId, formatDateTimeId, formatIdr } from "@/lib/workspace/formatters";
+import { formatDateId, formatDateTimeId } from "@/lib/workspace/formatters";
 import { buildQuotationTotalRows, QUOTATION_PRINT_COLUMNS } from "./quotationPrintConfig";
 import { resolveQuotationWatermark } from "./quotationShareUtils";
 import { computeSalesCardAmounts } from "../shared/salesDocumentUtils";

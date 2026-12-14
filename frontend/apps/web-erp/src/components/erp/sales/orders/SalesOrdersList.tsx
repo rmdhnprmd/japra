@@ -1,13 +1,14 @@
 "use client";
 
 import type { SalesOrderDto } from "@japra/api-contract";
+import { formatIdr } from "@japra/shared";
 import {
   ErpDocumentTableList,
   type ErpDocumentTableListRow,
   type ErpDocumentTableSortConfig,
 } from "@/components/erp/shared/documents/ErpDocumentTableList";
 import type { SalesOrderSortKey } from "./useSalesOrdersWorkspace";
-import { formatEnumLabel, formatIdr } from "@/lib/workspace/formatters";
+import { formatEnumLabel } from "@/lib/workspace/formatters";
 import {
   buildSalesDocumentPartyFields,
   buildSalesTableSortConfig,
@@ -23,12 +24,20 @@ interface SalesOrdersListProps {
   orders: SalesOrderDto[];
   isFiltered?: boolean;
   canMutate: boolean;
+  canDispatch: boolean;
+  canCreateInvoice: boolean;
+  canVerifyAr: boolean;
   submitting: boolean;
+  downloadingId: string | null;
   overridePendingSoId: string | null;
   onEditOrder: (order: SalesOrderDto) => void;
   onCancelOrder: (order: SalesOrderDto) => void;
   onPrintOrder: (order: SalesOrderDto) => void;
+  onDownloadPdf: (order: SalesOrderDto) => void;
   onSubmitOrder: (soId: string, escalateOverride?: boolean) => Promise<void>;
+  onDispatchDo: (order: SalesOrderDto) => void;
+  onCreateInvoice: (order: SalesOrderDto) => void;
+  onRecordDeposit: (order: SalesOrderDto) => void;
   sort?: Omit<ErpDocumentTableSortConfig<SalesOrderSortKey>, "columns">;
 }
 
@@ -36,12 +45,20 @@ export function SalesOrdersList({
   orders,
   isFiltered = false,
   canMutate,
+  canDispatch,
+  canCreateInvoice,
+  canVerifyAr,
   submitting,
+  downloadingId,
   overridePendingSoId,
   onEditOrder,
   onCancelOrder,
   onPrintOrder,
+  onDownloadPdf,
   onSubmitOrder,
+  onDispatchDo,
+  onCreateInvoice,
+  onRecordDeposit,
   sort,
 }: SalesOrdersListProps) {
   const rows: ErpDocumentTableListRow[] = orders.map((so) => {
@@ -84,12 +101,20 @@ export function SalesOrdersList({
       actions: buildSalesOrderRowActions({
         order: so,
         canMutate,
+        canDispatch,
+        canCreateInvoice,
+        canVerifyAr,
         submitting,
+        isDownloading: downloadingId === so.id,
         overridePendingSoId,
         onEditOrder,
         onCancelOrder,
         onPrintOrder,
+        onDownloadPdf,
         onSubmitOrder,
+        onDispatchDo,
+        onCreateInvoice,
+        onRecordDeposit,
       }),
       actionsAriaLabel: `Actions for SO ${so.so_number}`,
       actionsTitle: "Sales order actions",

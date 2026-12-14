@@ -1,5 +1,6 @@
 "use client";
 
+import type { RefObject } from "react";
 import type { SalesQuotationDto } from "@japra/api-contract";
 import { ErpDocumentWhatsappModal } from "@/components/erp/shared/documents/ErpDocumentWhatsappModal";
 import type {
@@ -14,6 +15,7 @@ interface QuotationWhatsappModalProps {
   errorMessage: string | null;
   onClose: () => void;
   onExited?: () => void;
+  returnFocusRef?: RefObject<HTMLElement | null>;
   onGenerateLink: (
     quotationId: string,
     payload: CreateSalesQuotationWhatsappLinkPayload,
@@ -27,6 +29,7 @@ export function QuotationWhatsappModal({
   errorMessage,
   onClose,
   onExited,
+  returnFocusRef,
   onGenerateLink,
 }: QuotationWhatsappModalProps) {
   return (
@@ -60,6 +63,7 @@ export function QuotationWhatsappModal({
       errorMessage={errorMessage}
       onClose={onClose}
       onExited={onExited}
+      returnFocusRef={returnFocusRef}
       onGenerateLink={(payload) =>
         quotation ? onGenerateLink(quotation.id, payload) : Promise.resolve(null)
       }

@@ -1,18 +1,21 @@
 "use client";
 
 import type { CustomerDetailDto } from "@japra/api-contract";
-import { Plus, ShieldAlert } from "lucide-react";
+import { formatIdr } from "@japra/shared";
+import { ArrowUpRight, Plus, RotateCcw, ShieldAlert } from "lucide-react";
 import {
   ErpDetailRail,
   ErpDetailRailSection,
   ErpDetailSpecList,
   ErpDetailStatStrip,
 } from "@/components/erp/shared/documents/ErpSplitDetailShell";
-import { ErpLinkButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import {
+  ErpButton,
+  ErpLinkButton,
+} from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { ErpGovernanceNote } from "@/components/erp/shared/ui/ErpGovernanceNote";
 import { ErpProgressBar } from "@/components/erp/shared/ui/ErpProgressBar";
 import { cn } from "@/lib/utils";
-import { formatIdr } from "@/lib/workspace/formatters";
 
 /**
  * Customer-specific sticky dossier rail summarizing credit exposure,
@@ -21,10 +24,28 @@ import { formatIdr } from "@/lib/workspace/formatters";
 export function CustomerDetailSidebar({
   customer,
   canMutate,
+  canCreateInvoice = false,
+  canManageCredit = false,
+  onOpenApplyCredit,
+  onOpenRequestRefund,
 }: {
   customer: CustomerDetailDto;
   canMutate: boolean;
+  canCreateInvoice?: boolean;
+  canManageCredit?: boolean;
+  onOpenApplyCredit?: () => void;
+  onOpenRequestRefund?: () => void;
 }) {
+  const creditAvailable =
+    customer.credit_ledger?.available_credit_balance ??
+    customer.customer_credit_balance ??
+    0;
+  const creditReserved =
+    customer.credit_ledger?.reserved_refund_balance ??
+    customer.reserved_credit_balance ??
+    0;
+  const hasCustomerCredit = creditAvailable > 0 || creditReserved > 0;
+  const hasOpenInvoices = (customer.credit_ledger?.open_invoices.length ?? 0) > 0;
   const utilizationPct =
     customer.credit_limit > 0
       ? Math.min(
@@ -38,30 +59,47 @@ export function CustomerDetailSidebar({
   return (
     <ErpDetailRail
       footer={
-        canMutate ? (
+        canMutate || canCreateInvoice ? (
           <div className="space-y-2">
-            <ErpLinkButton
-              href="/sales/orders/create"
-              variant="secondary"
-              size="md"
-              rounded="xl"
-              fullWidth
-              className="gap-1.5 bg-surface"
-            >
-              <Plus className="size-3.5" aria-hidden />
-              <span>Create Sales Order</span>
-            </ErpLinkButton>
-            <ErpLinkButton
-              href="/sales/quotations/create"
-              variant="ghost"
-              size="sm"
-              rounded="xl"
-              fullWidth
-              className="gap-1.5"
-            >
-              <Plus className="size-3.5" aria-hidden />
-              <span>Create Quotation</span>
-            </ErpLinkButton>
+            {canMutate ? (
+              <>
+                <ErpLinkButton
+                  href={`/sales/orders/create?customer_id=${customer.id}`}
+                  variant="secondary"
+                  size="md"
+                  rounded="xl"
+                  fullWidth
+                  className="gap-1.5 bg-surface"
+                >
+                  <Plus className="size-3.5" aria-hidden />
+                  <span>Create Sales Order</span>
+                </ErpLinkButton>
+                <ErpLinkButton
+                  href={`/sales/quotations/create?customer_id=${customer.id}`}
+                  variant="ghost"
+                  size="sm"
+                  rounded="xl"
+                  fullWidth
+                  className="gap-1.5"
+                >
+                  <Plus className="size-3.5" aria-hidden />
+                  <span>Create Quotation</span>
+                </ErpLinkButton>
+              </>
+            ) : null}
+            {canCreateInvoice ? (
+              <ErpLinkButton
+                href={`/sales/invoices/create?customer_id=${customer.id}`}
+                variant="secondary"
+                size="sm"
+                rounded="xl"
+                fullWidth
+                className="gap-1.5 bg-surface"
+              >
+                <Plus className="size-3.5" aria-hidden />
+                <span>Create Sales Invoice</span>
+              </ErpLinkButton>
+            ) : null}
           </div>
         ) : undefined
       }
@@ -128,6 +166,87 @@ export function CustomerDetailSidebar({
           </ErpGovernanceNote>
         ) : null}
       </ErpDetailRailSection>
+
+      {hasCustomerCredit ? (
+        <ErpDetailRailSection title="Customer Credit (2115)">
+          <ErpDetailSpecList
+            rows={[
+              {
+                label: "Available Credit",
+                value: formatIdr(creditAvailable),
+                mono: true,
+                tone: creditAvailable > 0 ? "positive" : undefined,
+              },
+              ...(creditReserved > 0
+                ? [
+                    {
+                      label: "Pending Refund Hold",
+                      value: formatIdr(creditReserved),
+                      mono: true,
+                    },
+                  ]
+                : []),
+            ]}
+          />
+          {canManageCredit ? (
+            <div className="mt-4 flex flex-col gap-2">
+              {creditAvailable > 0 && hasOpenInvoices && onOpenApplyCredit ? (
+                <ErpButton
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  rounded="xl"
+                  fullWidth
+                  className="gap-1.5"
+                  onClick={onOpenApplyCredit}
+                >
+                  <ArrowUpRight className="size-3.5" aria-hidden />
+                  <span>Apply Credit to Invoice</span>
+                </ErpButton>
+              ) : null}
+              {creditAvailable > 0 && onOpenRequestRefund ? (
+                <ErpButton
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  rounded="xl"
+                  fullWidth
+                  className="gap-1.5 bg-surface"
+                  onClick={onOpenRequestRefund}
+                >
+                  <RotateCcw className="size-3.5" aria-hidden />
+                  <span>Request Cash Refund</span>
+                </ErpButton>
+              ) : null}
+              <ErpLinkButton
+                href={`/sales/receipts/create?customer_id=${customer.id}`}
+                variant="secondary"
+                size="sm"
+                rounded="xl"
+                fullWidth
+                className="gap-1.5 bg-surface"
+              >
+                <Plus className="size-3.5" aria-hidden />
+                <span>Record Receipt / Deposit</span>
+              </ErpLinkButton>
+            </div>
+          ) : null}
+        </ErpDetailRailSection>
+      ) : canManageCredit ? (
+        <ErpDetailRailSection title="Customer Credit (2115)">
+          <ErpLinkButton
+            href={`/sales/receipts/create?customer_id=${customer.id}`}
+            variant="secondary"
+            size="sm"
+            rounded="xl"
+            fullWidth
+            className="gap-1.5 bg-surface"
+          >
+            <Plus className="size-3.5" aria-hidden />
+            <span>Record Receipt / Deposit</span>
+          </ErpLinkButton>
+        </ErpDetailRailSection>
+      ) : null}
 
       <ErpDetailRailSection title="Sales Summary">
         <ErpDetailSpecList

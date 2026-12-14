@@ -296,3 +296,84 @@ it('allows soft-deleting a customer whose historical invoices and orders are all
     expect($invoiceCustomer)->toBeInstanceOf(Customer::class);
     expect($invoiceCustomer?->name)->toBe('PT Customer Histori');
 });
+
+it('filters deleted customers, allows read-only show, restores deleted customers, and blocks restore on active code conflict', function (): void {
+    $ctx = bootstrapCustomerDeleteTenant($this, 'owner-del4@example.test', 'PT Restore Customer');
+
+    $createRes = $this->withHeaders(['Host' => 'app.japra.com', 'Idempotency-Key' => Uuid::v4()->toRfc4122()])
+        ->postJson('https://app.japra.com/api/sales/customers', [
+            'branch_id' => $ctx['branch_id'],
+            'code' => 'CUST-RST-01',
+            'name' => 'PT Customer Restore',
+            'pic_name' => 'Rina Wijaya',
+            'contact_email' => 'rina@customerrestore.test',
+            'phone_number' => '081200005555',
+            'payment_terms_days' => 30,
+            'credit_limit' => 5000000,
+        ]);
+    $createRes->assertStatus(201);
+    $customerId = (string) $createRes->json('data.id');
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->deleteJson("https://app.japra.com/api/sales/customers/{$customerId}?branch_id={$ctx['branch_id']}")
+        ->assertStatus(200)
+        ->assertJsonPath('status', 'deleted');
+
+    $activeList = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/sales/customers');
+    $activeList->assertStatus(200)
+        ->assertJsonPath('deleted_count', 1);
+    expect(collect($activeList->json('data'))->pluck('id')->all())->not->toContain($customerId);
+
+    $deletedList = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/sales/customers?status=deleted');
+    $deletedList->assertStatus(200)
+        ->assertJsonPath('deleted_count', 1);
+    expect(collect($deletedList->json('data'))->pluck('id')->all())->toContain($customerId);
+    expect($deletedList->json('data.0.deleted_at'))->not->toBeNull();
+
+    $showRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson("https://app.japra.com/api/sales/customers/{$customerId}");
+    $showRes->assertStatus(200)
+        ->assertJsonPath('data.id', $customerId);
+    expect($showRes->json('data.deleted_at'))->not->toBeNull();
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->deleteJson("https://app.japra.com/api/sales/customers/{$customerId}?branch_id={$ctx['branch_id']}")
+        ->assertStatus(404);
+
+    $restoreRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson("https://app.japra.com/api/sales/customers/{$customerId}/restore?branch_id={$ctx['branch_id']}");
+    $restoreRes->assertStatus(200)
+        ->assertJsonPath('status', 'restored')
+        ->assertJsonPath('data.id', $customerId)
+        ->assertJsonPath('data.deleted_at', null);
+
+    $restoredList = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/sales/customers');
+    $restoredList->assertStatus(200)
+        ->assertJsonPath('deleted_count', 0);
+    expect(collect($restoredList->json('data'))->pluck('id')->all())->toContain($customerId);
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->deleteJson("https://app.japra.com/api/sales/customers/{$customerId}?branch_id={$ctx['branch_id']}")
+        ->assertStatus(200);
+
+    $this->withHeaders(['Host' => 'app.japra.com', 'Idempotency-Key' => Uuid::v4()->toRfc4122()])
+        ->postJson('https://app.japra.com/api/sales/customers', [
+            'branch_id' => $ctx['branch_id'],
+            'code' => 'CUST-RST-01',
+            'name' => 'PT Customer Pengganti',
+            'pic_name' => 'Bambang',
+            'contact_email' => 'bambang@customerbaru.test',
+            'phone_number' => '081200006666',
+            'payment_terms_days' => 30,
+            'credit_limit' => 5000000,
+        ])
+        ->assertStatus(201);
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson("https://app.japra.com/api/sales/customers/{$customerId}/restore?branch_id={$ctx['branch_id']}")
+        ->assertStatus(409)
+        ->assertJsonPath('error', 'CUSTOMER_CODE_CONFLICT');
+});

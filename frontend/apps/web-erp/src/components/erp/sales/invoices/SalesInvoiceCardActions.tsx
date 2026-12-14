@@ -12,6 +12,7 @@ interface SalesInvoiceCardActionsProps {
   invoice: SalesInvoiceDto;
   isOpen: boolean;
   canVerifyAr: boolean;
+  canRequestFallback?: boolean;
   isSelfMaker: boolean;
   submitting: boolean;
   isDownloading: boolean;
@@ -25,6 +26,7 @@ export function SalesInvoiceCardActions({
   invoice: inv,
   isOpen,
   canVerifyAr,
+  canRequestFallback = true,
   isSelfMaker,
   submitting,
   isDownloading,
@@ -53,15 +55,17 @@ export function SalesInvoiceCardActions({
       right={
         isOpen ? (
           <>
-            <ErpButton
-              variant="secondary"
-              size="sm"
-              disabled={submitting}
-              onClick={() => onRequestFallback(inv)}
-              className="bg-transparent"
-            >
-              Escalate TA Fallback
-            </ErpButton>
+            {canRequestFallback ? (
+              <ErpButton
+                variant="secondary"
+                size="sm"
+                disabled={submitting}
+                onClick={() => onRequestFallback(inv)}
+                className="bg-transparent"
+              >
+                Escalate to Tenant Admin
+              </ErpButton>
+            ) : null}
 
             {canVerifyAr && !isSelfMaker ? (
               <ErpButton

@@ -1,7 +1,8 @@
 "use client";
 
 import type { ProductDto, SalesInvoiceDto } from "@japra/api-contract";
-import { useCallback, useMemo, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import { useCallback, useMemo, useRef, useState, type FormEvent } from "react";
 import { validateAndBuildCreditNotePayload } from "@/components/erp/sales/credit-notes/createCreditNoteFormUtils";
 import {
   calculateDraftCreditNoteTotals,
@@ -11,10 +12,7 @@ import {
 import { useModuleBranchScope } from "@/components/erp/shared/utils/moduleBranchScope";
 import { useErpAsyncLoad } from "@/components/erp/shared/hooks/useErpAsyncLoad";
 import { useErpDraftLines } from "@/components/erp/shared/hooks/useErpDraftLines";
-import {
-  useErpDraftSubmit,
-  type ErpDraftSubmitMode,
-} from "@/components/erp/shared/hooks/useErpDraftSubmit";
+import type { ErpDraftSubmitMode } from "@/components/erp/shared/hooks/useErpDraftSubmit";
 import { useErpFeedback } from "@/components/erp/shared/hooks/useErpFeedback";
 import {
   createCreditNote,
@@ -26,12 +24,18 @@ import {
 export type CreditNoteSubmitMode = ErpDraftSubmitMode<"submit">;
 
 export function useCreateCreditNoteForm() {
+  const router = useRouter();
   const branchScope = useModuleBranchScope();
   const feedback = useErpFeedback();
   const { handleApiError } = feedback;
   const { effectiveBranchId } = branchScope;
-  const { submittingMode, setSubmitMode, executeDraftOrSubmit } =
-    useErpDraftSubmit(feedback);
+  const [submittingMode, setSubmittingMode] =
+    useState<CreditNoteSubmitMode | null>(null);
+  const submitModeRef = useRef<CreditNoteSubmitMode>("draft");
+
+  function setSubmitMode(mode: CreditNoteSubmitMode) {
+    submitModeRef.current = mode;
+  }
 
   const [invoices, setInvoices] = useState<SalesInvoiceDto[]>([]);
   const [products, setProducts] = useState<ProductDto[]>([]);
@@ -102,13 +106,28 @@ export function useCreateCreditNoteForm() {
       return;
     }
 
-    await executeDraftOrSubmit({
-      listHref: "/sales/credit-notes",
-      createFallbackError: "Failed to create Credit Note draft.",
-      createDocument: () => createCreditNote(validation.payload),
-      submitDocument: (createdCn) => submitCreditNote(createdCn.id),
-      getDocumentNumber: (createdCn) => createdCn.cn_number,
-    });
+    const mode = submitModeRef.current;
+    setSubmittingMode(mode);
+
+    try {
+      const createRes = await createCreditNote(validation.payload);
+      if (!createRes.ok || !createRes.data?.data) {
+        feedback.handleApiError(
+          createRes.data,
+          "Failed to create Credit Note draft.",
+        );
+        return;
+      }
+
+      const created = createRes.data.data;
+      if (mode === "submit") {
+        await submitCreditNote(created.id);
+      }
+
+      router.push(`/sales/credit-notes/${created.id}`);
+    } finally {
+      setSubmittingMode(null);
+    }
   }
 
   return {

@@ -1,13 +1,13 @@
 "use client";
 
 import type { CustomerDto } from "@japra/api-contract";
+import { formatIdr } from "@japra/shared";
 import { ShieldAlert, Trash2 } from "lucide-react";
 import {
   ErpSheetConfirmModal,
   ErpSheetSummaryStrip,
 } from "@/components/erp/shared/overlays/ErpSheetModal";
 import { ErpGovernanceNote } from "@/components/erp/shared/ui/ErpGovernanceNote";
-import { formatIdr } from "@/lib/workspace/formatters";
 
 type DeletableCustomer = Pick<CustomerDto, "id" | "code" | "name"> &
   Partial<Pick<CustomerDto, "open_ar_balance" | "credit_limit">>;

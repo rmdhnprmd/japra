@@ -1,10 +1,12 @@
 "use client";
 
 import type { CustomerDto, ProductDto } from "@japra/api-contract";
+import { formatIdr } from "@japra/shared";
 import { useCallback, useMemo, useState } from "react";
 import {
   calculateDraftSalesTotals,
   createEmptyDraftSalesLine,
+  findLineDiscountExceedingSubtotal,
   type DraftSalesLineState,
 } from "@/components/erp/sales/shared/salesLineUtils";
 import { useModuleBranchScope } from "@/components/erp/shared/utils/moduleBranchScope";
@@ -34,7 +36,11 @@ export function useSalesDocumentDraft<TAction extends string = "submit">(
   const [customers, setCustomers] = useState<CustomerDto[]>([]);
   const [products, setProducts] = useState<ProductDto[]>([]);
 
-  const [customerId, setCustomerId] = useState("");
+  const [customerId, setCustomerId] = useState(() =>
+    typeof window !== "undefined"
+      ? (new URLSearchParams(window.location.search).get("customer_id") ?? "")
+      : "",
+  );
   const [notes, setNotes] = useState("");
   const createLine = useCallback(
     (key: string) => createEmptyDraftSalesLine(key, products, false),
@@ -88,6 +94,13 @@ export function useSalesDocumentDraft<TAction extends string = "submit">(
     ) {
       feedback.setErrorMessage(
         "Select a SKU and enter a quantity greater than 0 on every item.",
+      );
+      return false;
+    }
+    const invalidDiscount = findLineDiscountExceedingSubtotal(lines);
+    if (invalidDiscount) {
+      feedback.setErrorMessage(
+        `Item #${invalidDiscount.index + 1}: discount cannot exceed line subtotal (${formatIdr(invalidDiscount.grossSubtotal)}).`,
       );
       return false;
     }

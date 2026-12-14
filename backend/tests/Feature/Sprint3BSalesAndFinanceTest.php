@@ -236,6 +236,8 @@ it('executes B2B Customer/Credit Limit, Quotation->SO, Anti-Self-Dispatch & OOS 
         ->postJson('https://app.japra.com/api/purchasing/suppliers', [
             'code' => 'SUP-3B-01',
             'name' => 'PT Pemasok Nusantara',
+            'pic_name' => 'Budi Santoso',
+            'address' => 'Jl. Sudirman No. 1, Jakarta',
         ])->assertStatus(201);
     $supplierId = (string) $supRes->json('data.id');
 
@@ -313,12 +315,12 @@ it('executes B2B Customer/Credit Limit, Quotation->SO, Anti-Self-Dispatch & OOS 
     $soLineId = (string) $convRes->json('sales_order.lines.0.id');
 
     // Credit limit check blocks plain submit (422 CREDIT_LIMIT_EXCEEDED), then escalate_credit_override submits + reserves committed_qty
-    $this->withHeaders(['Host' => 'app.japra.com'])
+    $this->withHeaders(['Host' => 'app.japra.com', 'Idempotency-Key' => Uuid::v7()->toRfc4122()])
         ->postJson("https://app.japra.com/api/sales/orders/{$soId}/submit")
         ->assertStatus(422)
         ->assertJsonPath('error', 'CREDIT_LIMIT_EXCEEDED');
 
-    $soSub = $this->withHeaders(['Host' => 'app.japra.com'])
+    $soSub = $this->withHeaders(['Host' => 'app.japra.com', 'Idempotency-Key' => Uuid::v7()->toRfc4122()])
         ->postJson("https://app.japra.com/api/sales/orders/{$soId}/submit", ['escalate_credit_override' => true])
         ->assertStatus(200)
         ->assertJsonPath('data.status', 'PENDING_APPROVAL');
@@ -477,6 +479,8 @@ it('enforces 3-Way Match AP mismatch block, Path 1 Accountant verify+pay, Path 2
         ->postJson('https://app.japra.com/api/purchasing/suppliers', [
             'code' => 'SUP-AP-01',
             'name' => 'PT Botol Jaya',
+            'pic_name' => 'Budi Santoso',
+            'address' => 'Jl. Sudirman No. 1, Jakarta',
         ])->assertStatus(201);
     $supplierId = (string) $supRes->json('data.id');
 
@@ -1014,7 +1018,7 @@ it('generates PDF, emails, and creates signed WhatsApp links for Sales Quotation
     expect($draftPdfRes->getContent())->toStartWith('%PDF-1.4');
     expect($draftPdfRes->getContent())->toContain('DRAFT');
 
-    $this->withHeaders(['Host' => 'app.japra.com'])
+    $this->withHeaders(['Host' => 'app.japra.com', 'Idempotency-Key' => Uuid::v7()->toRfc4122()])
         ->postJson("https://app.japra.com/api/sales/quotations/{$sq1Id}/send-email")
         ->assertStatus(422)
         ->assertJsonPath('error', 'CUSTOMER_EMAIL_MISSING');
@@ -1026,7 +1030,7 @@ it('generates PDF, emails, and creates signed WhatsApp links for Sales Quotation
             'rejection_reason' => 'Harga melebihi anggaran pelanggan.',
         ])->assertStatus(200);
 
-    $this->withHeaders(['Host' => 'app.japra.com'])
+    $this->withHeaders(['Host' => 'app.japra.com', 'Idempotency-Key' => Uuid::v7()->toRfc4122()])
         ->postJson("https://app.japra.com/api/sales/quotations/{$sq1Id}/send-email", [
             'recipient_email' => 'fallback@customer.test',
         ])

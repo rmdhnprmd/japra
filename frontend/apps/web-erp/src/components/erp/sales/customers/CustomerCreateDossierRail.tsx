@@ -1,5 +1,6 @@
 "use client";
 
+import { formatIdr } from "@japra/shared";
 import { ShieldCheck, UserPlus } from "lucide-react";
 import {
   hasRequiredCustomerProfileFields,
@@ -12,7 +13,6 @@ import {
   type ErpDossierSpecRow,
 } from "@/components/erp/shared/documents/ErpDossierRail";
 import { ErpButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
-import { formatIdr } from "@/lib/workspace/formatters";
 
 interface CustomerCreateDossierRailProps {
   values: CustomerFormValues;

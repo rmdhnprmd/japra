@@ -146,12 +146,12 @@ it('cancels draft sales quotation, sales order, and credit note while blocking n
     $sqRes->assertStatus(201);
     $sqId = (string) $sqRes->json('data.id');
 
-    $this->withHeaders($headers)
+    $this->withHeaders($headers + ['Idempotency-Key' => Uuid::v4()->toRfc4122()])
         ->postJson("{$base}/api/sales/quotations/{$sqId}/cancel")
         ->assertStatus(200)
         ->assertJsonPath('data.status', 'CANCELLED');
 
-    $this->withHeaders($headers)
+    $this->withHeaders($headers + ['Idempotency-Key' => Uuid::v4()->toRfc4122()])
         ->postJson("{$base}/api/sales/quotations/{$sqId}/cancel")
         ->assertStatus(422)
         ->assertJsonPath('error', 'QUOTATION_NOT_CANCELLABLE');
@@ -179,12 +179,12 @@ it('cancels draft sales quotation, sales order, and credit note while blocking n
     $soRes->assertStatus(201);
     $soId = (string) $soRes->json('data.id');
 
-    $this->withHeaders($headers)
+    $this->withHeaders($headers + ['Idempotency-Key' => Uuid::v4()->toRfc4122()])
         ->postJson("{$base}/api/sales/orders/{$soId}/cancel")
         ->assertStatus(200)
         ->assertJsonPath('data.status', 'CANCELLED');
 
-    $this->withHeaders($headers)
+    $this->withHeaders($headers + ['Idempotency-Key' => Uuid::v4()->toRfc4122()])
         ->postJson("{$base}/api/sales/orders/{$soId}/cancel")
         ->assertStatus(422)
         ->assertJsonPath('error', 'SO_NOT_CANCELLABLE');
@@ -208,12 +208,12 @@ it('cancels draft sales quotation, sales order, and credit note while blocking n
     $cnRes->assertStatus(201);
     $cnId = (string) $cnRes->json('data.id');
 
-    $this->withHeaders($headers)
+    $this->withHeaders($headers + ['Idempotency-Key' => Uuid::v4()->toRfc4122()])
         ->postJson("{$base}/api/sales/credit-notes/{$cnId}/cancel")
         ->assertStatus(200)
         ->assertJsonPath('data.status', 'CANCELLED');
 
-    $this->withHeaders($headers)
+    $this->withHeaders($headers + ['Idempotency-Key' => Uuid::v4()->toRfc4122()])
         ->postJson("{$base}/api/sales/credit-notes/{$cnId}/cancel")
         ->assertStatus(422)
         ->assertJsonPath('error', 'CN_NOT_CANCELLABLE');
@@ -256,12 +256,12 @@ it('cancels draft sales quotation, sales order, and credit note while blocking n
     $draftInvRes->assertStatus(201)->assertJsonPath('data.status', 'DRAFT');
     $draftInvId = (string) $draftInvRes->json('data.id');
 
-    $this->withHeaders($headers)
+    $this->withHeaders($headers + ['Idempotency-Key' => Uuid::v4()->toRfc4122()])
         ->postJson("{$base}/api/sales/invoices/{$draftInvId}/cancel")
         ->assertStatus(200)
         ->assertJsonPath('data.status', 'VOIDED');
 
-    $this->withHeaders($headers)
+    $this->withHeaders($headers + ['Idempotency-Key' => Uuid::v4()->toRfc4122()])
         ->postJson("{$base}/api/sales/invoices/{$draftInvId}/cancel")
         ->assertStatus(422)
         ->assertJsonPath('error', 'INVOICE_NOT_DRAFT');

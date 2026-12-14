@@ -1,153 +1,47 @@
 "use client";
 
-import type { CustomerDto, PaginationMetaDto } from "@japra/api-contract";
-import { useCallback, useState } from "react";
 import { CustomerDeleteModal } from "@/components/erp/sales/customers/CustomerDeleteModal";
-import {
-  CustomerEditModal,
-  type UpdateCustomerProfilePayload,
-} from "@/components/erp/sales/customers/CustomerEditModal";
+import { CustomerEditModal } from "@/components/erp/sales/customers/CustomerEditModal";
 import { CustomerProposeLimitModal } from "@/components/erp/sales/customers/CustomerProposeLimitModal";
-import {
-  CUSTOMER_SORT_DEFAULT_DIRS,
-  CustomersTable,
-  type CustomerSortKey,
-} from "@/components/erp/sales/customers/CustomersTable";
+import { CustomersTable } from "@/components/erp/sales/customers/CustomersTable";
+import { useCustomersWorkspace } from "@/components/erp/sales/customers/useCustomersWorkspace";
 import { SalesSubNav } from "@/components/erp/sales/SalesSubNav";
-import { useDebouncedValue } from "@/components/erp/shared/hooks/useDebouncedValue";
-import { useErpAsyncLoad } from "@/components/erp/shared/hooks/useErpAsyncLoad";
-import { useErpPagination } from "@/components/erp/shared/hooks/useErpPagination";
-import { useErpSort } from "@/components/erp/shared/hooks/useErpSort";
-import { createCreatedRedirectBannerBuilder } from "@/components/erp/shared/hooks/useErpRedirectBanner";
-import { useErpWorkspaceWithRedirect } from "@/components/erp/shared/hooks/useErpWorkspaceBootstrap";
-import { useOverlayTarget } from "@/components/erp/shared/overlays/ErpOverlay";
 import { ErpListWorkspaceShell } from "@/components/erp/shared/ui/ErpListWorkspaceShell";
+import { buildRecordStatusTabs } from "@/components/erp/shared/ui/ErpRecordStatusTabs";
 import { ErpSuspenseBoundary } from "@/components/erp/shared/ui/ErpSuspenseBoundary";
-import { canOperationalMutate } from "@/components/erp/shared/utils/erpPermissions";
-import { deleteCustomer, fetchCustomers, updateCustomer } from "@/lib/workspace/workspaceClient";
-
-const REDIRECT_PARAM_KEYS = ["created"] as const;
-const resolveCleanHref = () => "/sales/customers";
-const buildRedirectBanner = createCreatedRedirectBannerBuilder(
-  (created) => `Customer ${created} registered and added to directory.`,
-);
 
 function CustomersWorkspaceContent() {
   const {
-    context,
-    branchParam,
-    feedback,
+    customers,
+    paginationMeta,
+    deletedCount,
+    statusFilter,
+    search,
+    debouncedSearch,
+    setPage,
+    setPerPage,
+    sortKey,
+    sortDir,
+    toggleSort,
+    setSearch,
+    handleStatusChange,
+    canMutate,
+    loading,
+    reload,
+    exportingCsv,
+    handleExportCsv,
     submitting,
-    runMutation,
+    feedback,
     redirectBanner,
-    clearRedirectBanner,
-  } = useErpWorkspaceWithRedirect({
-    redirect: {
-      buildBanner: buildRedirectBanner,
-      keysToStrip: REDIRECT_PARAM_KEYS,
-      resolveCleanHref,
-    },
-  });
-  const { handleApiError } = feedback;
-
-  const [customers, setCustomers] = useState<CustomerDto[]>([]);
-  const [paginationMeta, setPaginationMeta] = useState<PaginationMetaDto | null>(null);
-  const [search, setSearchState] = useState("");
-  const editTarget = useOverlayTarget<CustomerDto>();
-  const limitTarget = useOverlayTarget<CustomerDto>();
-  const deleteTarget = useOverlayTarget<CustomerDto>();
-  const debouncedSearch = useDebouncedValue(search, 300);
-  const { page, perPage, setPage, setPerPage, resetPage } = useErpPagination();
-  const { sortKey, sortDir, toggleSort } = useErpSort<CustomerSortKey>({
-    defaultKey: "name",
-    defaultDir: "asc",
-    defaultDirs: CUSTOMER_SORT_DEFAULT_DIRS,
-    onChange: resetPage,
-  });
-
-  const setSearch = useCallback(
-    (next: string) => {
-      setSearchState(next);
-      resetPage();
-    },
-    [resetPage],
-  );
-
-  const canMutate = canOperationalMutate(context, "sales.create_order");
-
-  const loadData = useCallback(
-    async (isCurrent: () => boolean) => {
-      const res = await fetchCustomers({
-        q: debouncedSearch.trim() || undefined,
-        page,
-        per_page: perPage,
-        sort: sortKey,
-        dir: sortDir,
-      });
-      if (!isCurrent()) return;
-      if (res.ok && res.data) {
-        setCustomers(res.data.data);
-        setPaginationMeta(res.data.pagination ?? null);
-      } else {
-        handleApiError(res.data, "Failed to load customers.");
-      }
-    },
-    [debouncedSearch, page, perPage, sortKey, sortDir, handleApiError],
-  );
-
-  const { loading, reload } = useErpAsyncLoad(loadData);
-
-  async function handleProposeLimit(customerId: string, creditLimit: number) {
-    clearRedirectBanner();
-    return runMutation(
-      () =>
-        updateCustomer(customerId, {
-          branch_id: branchParam,
-          credit_limit: creditLimit,
-        }),
-      {
-        errorFallback: "Failed to propose credit limit change.",
-        successNotice: "Credit Limit change routed to Approval Inbox.",
-        onSuccess: async () => {
-          await reload();
-        },
-      },
-    );
-  }
-
-  async function handleUpdateProfile(
-    customerId: string,
-    payload: UpdateCustomerProfilePayload,
-  ) {
-    clearRedirectBanner();
-    return runMutation(
-      () =>
-        updateCustomer(customerId, {
-          branch_id: branchParam,
-          ...payload,
-        }),
-      {
-        errorFallback: "Failed to update customer profile.",
-        successNotice: "Customer profile updated.",
-        onSuccess: async () => {
-          await reload();
-        },
-      },
-    );
-  }
-
-  async function handleDeleteCustomer(customerId: string): Promise<boolean> {
-    clearRedirectBanner();
-    const customerCode = deleteTarget.target?.code ?? "";
-    return runMutation(() => deleteCustomer(customerId, branchParam), {
-      errorFallback: "Failed to delete customer.",
-      successNotice: `Customer ${customerCode} deleted.`,
-      onSuccess: async () => {
-        deleteTarget.close();
-        await reload();
-      },
-    });
-  }
+    editTarget,
+    limitTarget,
+    deleteTarget,
+    handleProposeLimit,
+    handleUpdateProfile,
+    handleDeleteCustomer,
+    handleRestoreCustomer,
+    openDeleteCustomer,
+  } = useCustomersWorkspace();
 
   return (
     <ErpListWorkspaceShell
@@ -167,7 +61,24 @@ function CustomersWorkspaceContent() {
         label: "Customer",
         visible: canMutate,
       }}
+      refreshAction={{
+        refreshing: loading,
+        disabled: loading || submitting,
+        onClick: () => void reload(),
+        ariaLabel: "Refresh customers",
+      }}
+      exportAction={{
+        exporting: exportingCsv,
+        disabled: loading || exportingCsv,
+        onClick: () => void handleExportCsv(),
+      }}
       actionsPlacement="sheet"
+      tabs={{
+        ariaLabel: "Filter customers by status",
+        activeKey: statusFilter,
+        onChange: handleStatusChange,
+        items: buildRecordStatusTabs(deletedCount),
+      }}
       subNav={<SalesSubNav />}
       feedback={feedback}
       redirectBanner={redirectBanner}
@@ -215,14 +126,14 @@ function CustomersWorkspaceContent() {
         onToggleSort={toggleSort}
         customers={customers}
         canMutate={canMutate}
+        isDeletedView={statusFilter === "deleted"}
         isFiltered={Boolean(debouncedSearch.trim())}
         submitting={submitting}
         onProposeLimit={limitTarget.openWith}
         onEditCustomer={editTarget.openWith}
-        onDeleteCustomer={(customer) => {
-          feedback.clearFeedback();
-          clearRedirectBanner();
-          deleteTarget.openWith(customer);
+        onDeleteCustomer={openDeleteCustomer}
+        onRestoreCustomer={(customer) => {
+          void handleRestoreCustomer(customer);
         }}
       />
     </ErpListWorkspaceShell>

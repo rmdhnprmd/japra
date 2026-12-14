@@ -7,19 +7,30 @@ namespace App\Http\Controllers\Webhooks;
 use App\Http\Controllers\Controller;
 use App\Jobs\Channels\ProcessChannelWebhookJob;
 use App\Services\Channels\ChannelAdapterRegistry;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Uid\Uuid;
+use Throwable;
 
 /**
  * Global non-RLS Durable Webhook Receiver for Shopee / Tokopedia / TikTok Shop (Tech 11 §1 & §2.1).
- * Verifies HMAC signature BEFORE inserting into `channel_webhook_events` and dispatching Horizon worker.
+ * Verifies HMAC signature & replay window BEFORE atomically inserting into `channel_webhook_events`.
  */
 final class ChannelWebhookController extends Controller
 {
+    private const REPLAY_WINDOW_SECONDS = 300;
+
+    private const TIMESTAMP_HEADERS = [
+        'X-Webhook-Timestamp',
+        'X-Shopee-Timestamp',
+        'X-Tokopedia-Timestamp',
+        'X-TikTok-Timestamp',
+    ];
+
     public function __construct(
         private readonly ChannelAdapterRegistry $registry,
     ) {}
@@ -46,34 +57,43 @@ final class ChannelWebhookController extends Controller
         }
 
         $payload = $request->all();
-        $normalized = $adapter->normalizeWebhookEvent($payload);
-        $eventId = $normalized['event_id'] !== '' ? $normalized['event_id'] : Uuid::v7()->toRfc4122();
-        $shopId = $normalized['external_shop_id'];
-
-        $existing = DB::connection('pgsql_write')
-            ->table('channel_webhook_events')
-            ->where('provider', $adapter->provider())
-            ->where('event_id', $eventId)
-            ->first(['id', 'event_id']);
-
-        if ($existing !== null) {
-            return response()->json([
-                'status' => 'duplicate_ignored',
-                'webhook_event_id' => $existing->id,
-                'event_id' => $existing->event_id,
-            ], Response::HTTP_OK);
+        $timestampError = $this->validateReplayWindow($request, $payload);
+        if ($timestampError !== null) {
+            return $timestampError;
         }
 
+        $normalized = $adapter->normalizeWebhookEvent($payload);
+        $eventId = $normalized['event_id'] !== ''
+            ? $normalized['event_id']
+            : 'sha256:'.hash('sha256', $rawBody);
+        $shopId = $normalized['external_shop_id'];
+
         $webhookEventId = Uuid::v7()->toRfc4122();
-        DB::connection('pgsql_write')->table('channel_webhook_events')->insert([
-            'id' => $webhookEventId,
-            'provider' => $adapter->provider(),
-            'event_id' => $eventId,
-            'external_shop_id' => $shopId !== '' ? $shopId : 'UNKNOWN_SHOP',
-            'payload' => json_encode($payload, JSON_THROW_ON_ERROR),
-            'status' => 'RECEIVED',
-            'created_at' => now(),
-        ]);
+        $inserted = DB::connection('pgsql_write')
+            ->table('channel_webhook_events')
+            ->insertOrIgnore([
+                'id' => $webhookEventId,
+                'provider' => $adapter->provider(),
+                'event_id' => $eventId,
+                'external_shop_id' => $shopId !== '' ? $shopId : 'UNKNOWN_SHOP',
+                'payload' => json_encode($payload, JSON_THROW_ON_ERROR),
+                'status' => 'RECEIVED',
+                'created_at' => now(),
+            ]);
+
+        if ($inserted === 0) {
+            $existing = DB::connection('pgsql_write')
+                ->table('channel_webhook_events')
+                ->where('provider', $adapter->provider())
+                ->where('event_id', $eventId)
+                ->first(['id', 'event_id']);
+
+            return response()->json([
+                'status' => 'duplicate_ignored',
+                'webhook_event_id' => $existing?->id,
+                'event_id' => $existing?->event_id ?? $eventId,
+            ], Response::HTTP_OK);
+        }
 
         ProcessChannelWebhookJob::dispatch($webhookEventId);
 
@@ -83,5 +103,62 @@ final class ChannelWebhookController extends Controller
             'webhook_event_id' => $webhookEventId,
             'event_id' => $eventId,
         ], Response::HTTP_OK);
+    }
+
+    /**
+     * Rejects stale or far-future webhook timestamps outside the ±300s replay window when provided.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    private function validateReplayWindow(Request $request, array $payload): ?JsonResponse
+    {
+        $rawTimestamp = null;
+        foreach (self::TIMESTAMP_HEADERS as $header) {
+            $value = $request->header($header);
+            if (is_string($value) && trim($value) !== '') {
+                $rawTimestamp = trim($value);
+                break;
+            }
+        }
+
+        if ($rawTimestamp === null && isset($payload['timestamp']) && (is_int($payload['timestamp']) || is_float($payload['timestamp']) || (is_string($payload['timestamp']) && trim($payload['timestamp']) !== ''))) {
+            $rawTimestamp = trim((string) $payload['timestamp']);
+        }
+
+        if ($rawTimestamp === null) {
+            return null;
+        }
+
+        $parsedEpoch = $this->parseTimestampToEpoch($rawTimestamp);
+        if ($parsedEpoch === null) {
+            return response()->json([
+                'error' => 'INVALID_WEBHOOK_TIMESTAMP',
+                'message' => 'Malformed marketplace webhook timestamp.',
+            ], Response::HTTP_UNAUTHORIZED);
+        }
+
+        if (abs(now()->getTimestamp() - $parsedEpoch) > self::REPLAY_WINDOW_SECONDS) {
+            return response()->json([
+                'error' => 'WEBHOOK_TIMESTAMP_EXPIRED',
+                'message' => 'Marketplace webhook timestamp is outside the accepted replay window.',
+            ], Response::HTTP_UNAUTHORIZED);
+        }
+
+        return null;
+    }
+
+    private function parseTimestampToEpoch(string $raw): ?int
+    {
+        if (ctype_digit($raw)) {
+            $numeric = (int) $raw;
+
+            return $numeric > 1_000_000_000_000 ? intdiv($numeric, 1000) : $numeric;
+        }
+
+        try {
+            return CarbonImmutable::parse($raw)->getTimestamp();
+        } catch (Throwable) {
+            return null;
+        }
     }
 }

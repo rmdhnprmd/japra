@@ -1,25 +1,20 @@
 "use client";
 
 import type { CashBankAccountDto, SalesInvoiceDto } from "@japra/api-contract";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useWorkspaceContext } from "@/components/erp/WorkspaceContextProvider";
 import {
   ErpDocumentTableList,
-  type ErpDocumentTableListRow,
   type ErpDocumentTableSortConfig,
 } from "@/components/erp/shared/documents/ErpDocumentTableList";
+import { canOperationalMutate } from "@/components/erp/shared/utils/erpPermissions";
 import type { InvoiceSortKey } from "./useInvoicesArWorkspace";
-import { resolveErpStatusTone } from "@/components/erp/shared/utils/erpStatusTone";
-import { formatEnumLabel, formatIdr } from "@/lib/workspace/formatters";
-import {
-  buildSalesDocumentPartyFields,
-  buildSalesTableSortConfig,
-  computeSalesCardAmounts,
-  formatSalesBreakdownLabel,
-  summarizeSalesLines,
-} from "../shared/salesDocumentUtils";
-import { buildSalesInvoiceRowActions } from "./buildSalesInvoiceRowActions";
-import { SalesInvoiceVerifyForm } from "./SalesInvoiceVerifyForm";
-import { formatSalesCustomerCardTitle } from "../shared/SalesCustomerPartyMeta";
+import { buildSalesTableSortConfig } from "../shared/salesDocumentUtils";
+import { buildSalesInvoiceListRows } from "./buildSalesInvoiceListRows";
+import { SalesInvoiceEscalationModal } from "./SalesInvoiceEscalationModal";
+
+export { SalesInvoiceEscalationModal };
 
 interface SalesInvoicesListProps {
   invoices: SalesInvoiceDto[];
@@ -36,20 +31,26 @@ interface SalesInvoicesListProps {
   onCancelDraft: (inv: SalesInvoiceDto) => void;
   onVerifyAr: (
     invoiceId: string,
-    payload: { amount?: number; cash_bank_account_id: string; transfer_reference: string },
+    payload: {
+      amount?: number;
+      cash_bank_account_id: string;
+      transfer_reference: string;
+      allow_overpayment?: boolean;
+      payment_proof?: File | null;
+    },
   ) => Promise<boolean>;
   onRequestFallback: (
     inv: SalesInvoiceDto,
-    payload: { cash_bank_account_id?: string; transfer_reference: string },
+    payload: {
+      amount?: number;
+      cash_bank_account_id?: string;
+      transfer_reference: string;
+      allow_overpayment?: boolean;
+      payment_proof?: File | null;
+    },
   ) => Promise<void>;
   sort?: Omit<ErpDocumentTableSortConfig<InvoiceSortKey>, "columns">;
 }
-
-const INVOICE_TONE_OVERRIDES = {
-  DRAFT: "neutral",
-  ISSUED: "neutral",
-  OVERDUE: "warning",
-} as const;
 
 export function SalesInvoicesList({
   invoices,
@@ -68,138 +69,145 @@ export function SalesInvoicesList({
   onRequestFallback,
   sort,
 }: SalesInvoicesListProps) {
+  const router = useRouter();
+  const { context } = useWorkspaceContext();
+  const tenantTimezone = context?.tenant?.default_timezone ?? null;
+  const canCreateCreditNote = canOperationalMutate(context, "sales.create_order");
+  const canRequestFallback =
+    canCreateInvoice ||
+    canVerifyAr ||
+    canOperationalMutate(
+      context,
+      "sales.create_invoice",
+      "sales.verify_ar",
+      "approvals.approve_level1",
+    );
+
   const [verifyInvoiceId, setVerifyInvoiceId] = useState<string | null>(null);
   const [cashBankAccountId, setCashBankAccountId] = useState("");
   const [payAmount, setPayAmount] = useState("");
   const [transferRef, setTransferRef] = useState("");
+  const [paymentProofFile, setPaymentProofFile] = useState<File | null>(null);
+  const [escalateTarget, setEscalateTarget] = useState<SalesInvoiceDto | null>(null);
+  const [escalateAccountId, setEscalateAccountId] = useState("");
+  const [escalatePayAmount, setEscalatePayAmount] = useState("");
+  const [escalateTransferRef, setEscalateTransferRef] = useState("");
+  const [escalateProofFile, setEscalateProofFile] = useState<File | null>(null);
 
-  async function handleConfirmVerify(invoiceId: string) {
+  function openEscalateModal(target: SalesInvoiceDto) {
+    setEscalateTarget(target);
+    setEscalateAccountId(cashBankAccountId || accounts[0]?.id || "");
+    setEscalatePayAmount(String(target.remaining_balance));
+    setEscalateTransferRef(`AR-REQ-${target.invoice_number}`);
+    setEscalateProofFile(null);
+  }
+
+  async function handleConfirmEscalate(allowOverpayment = false) {
+    if (!escalateTarget) return;
+    await onRequestFallback(escalateTarget, {
+      amount: escalatePayAmount ? Number(escalatePayAmount) : undefined,
+      cash_bank_account_id: escalateAccountId || undefined,
+      transfer_reference:
+        escalateTransferRef.trim() || `AR-REQ-${escalateTarget.invoice_number}`,
+      allow_overpayment: allowOverpayment || undefined,
+      payment_proof: escalateProofFile,
+    });
+    setEscalateTarget(null);
+    setEscalateProofFile(null);
+  }
+
+  async function handleConfirmVerify(invoiceId: string, allowOverpayment = false) {
     if (!cashBankAccountId || !transferRef.trim()) return;
     const ok = await onVerifyAr(invoiceId, {
       amount: payAmount ? Number(payAmount) : undefined,
       cash_bank_account_id: cashBankAccountId,
       transfer_reference: transferRef.trim(),
+      allow_overpayment: allowOverpayment || undefined,
+      payment_proof: paymentProofFile,
     });
     if (ok) {
       setVerifyInvoiceId(null);
       setTransferRef("");
+      setPaymentProofFile(null);
     }
   }
 
   function handleToggleVerify(inv: SalesInvoiceDto) {
     setVerifyInvoiceId(verifyInvoiceId === inv.id ? null : inv.id);
     setPayAmount(String(inv.remaining_balance));
+    setPaymentProofFile(null);
     if (!cashBankAccountId && accounts[0]) setCashBankAccountId(accounts[0].id);
   }
 
-  const rows: ErpDocumentTableListRow[] = invoices.map((inv) => {
-    const isOpen = ["ISSUED", "PARTIALLY_PAID"].includes(inv.status);
-    const isSelfMaker = inv.created_by === currentUserId;
-    const subtotal = inv.lines.reduce((sum, line) => sum + line.qty * line.unit_price, 0);
-    const { taxAmount } = computeSalesCardAmounts(inv.total_amount, subtotal);
-    const { itemLabel, totalQty } = summarizeSalesLines(inv.lines, (line) => line.qty);
-
-    return {
-      id: inv.id,
-      detailHref: `/sales/invoices/${inv.id}`,
-      documentNumber: inv.invoice_number,
-      documentSubtext: inv.so_number ? `SO: ${inv.so_number}` : undefined,
-      documentSubtextMono: true,
-      middleCell: <span className="font-mono text-muted">{inv.due_date ?? "—"}</span>,
-      ...buildSalesDocumentPartyFields(inv),
-      totalAmount: formatIdr(inv.total_amount),
-      totalSubtext:
-        inv.remaining_balance > 0 ? (
-          <p
-            className={
-              inv.status === "OVERDUE"
-                ? "mt-0.5 text-[10.5px] text-warning"
-                : "mt-0.5 text-[10.5px] text-muted"
-            }
-          >
-            Open: {formatIdr(inv.remaining_balance)}
-          </p>
-        ) : null,
-      statusLabel: formatEnumLabel(inv.status),
-      statusTone: resolveErpStatusTone(inv.status, INVOICE_TONE_OVERRIDES),
-      actions: buildSalesInvoiceRowActions({
-        invoice: inv,
-        isOpen,
-        canCreateInvoice,
-        canVerifyAr,
-        isSelfMaker,
-        submitting,
-        isDownloading: downloadingInvoiceId === inv.id,
-        onPreviewPrint,
-        onDownloadPdf,
-        onIssueInvoice,
-        onCancelDraft,
-        onToggleVerify: handleToggleVerify,
-        onRequestFallback: (target) => {
-          void onRequestFallback(target, {
-            cash_bank_account_id: cashBankAccountId || accounts[0]?.id,
-            transfer_reference: transferRef.trim() || `AR-REQ-${target.invoice_number}`,
-          });
-        },
-      }),
-      actionsAriaLabel: `Actions for Invoice ${inv.invoice_number}`,
-      actionsTitle: "Invoice actions",
-      cardActionsAriaLabel: `Quick actions for Invoice ${inv.invoice_number}`,
-      cardSubtitle: formatSalesCustomerCardTitle({
-        customerName: inv.customer_name,
-        customerLocationName: inv.customer_location_name,
-        customerPicName: inv.customer_pic_name,
-        branchName: inv.branch_name,
-        extraParts: [
-          inv.so_number ? `SO: ${inv.so_number}` : null,
-          `Due: ${inv.due_date ?? "—"}`,
-        ],
-      }),
-      cardMeta: (
-        <>
-          {inv.ar_verified_by_name ? `Verified by ${inv.ar_verified_by_name} · ` : ""}
-          {inv.tax_invoice_no ? `Tax: ${inv.tax_invoice_no} · ` : ""}
-          {`Paid: ${formatIdr(inv.paid_amount)} · Credited: ${formatIdr(inv.credited_amount)}`}
-        </>
-      ),
-      cardBreakdown: formatSalesBreakdownLabel(subtotal, taxAmount),
-      cardSummarySlot: (
-        <span className="font-mono text-[11px]">
-          {itemLabel} · Qty {totalQty}
-          {inv.remaining_balance > 0 ? ` · Open AR ${formatIdr(inv.remaining_balance)}` : ""}
-        </span>
-      ),
-      expandedContent:
-        verifyInvoiceId === inv.id ? (
-          <SalesInvoiceVerifyForm
-            accounts={accounts}
-            cashBankAccountId={cashBankAccountId}
-            payAmount={payAmount}
-            transferRef={transferRef}
-            submitting={submitting}
-            onAccountChange={setCashBankAccountId}
-            onAmountChange={setPayAmount}
-            onTransferRefChange={setTransferRef}
-            onConfirm={() => void handleConfirmVerify(inv.id)}
-          />
-        ) : null,
-    };
+  const rows = buildSalesInvoiceListRows({
+    invoices,
+    accounts,
+    tenantTimezone,
+    currentUserId,
+    canCreateInvoice,
+    canVerifyAr,
+    canCreateCreditNote,
+    canRequestFallback,
+    submitting,
+    downloadingInvoiceId,
+    verifyInvoiceId,
+    cashBankAccountId,
+    payAmount,
+    transferRef,
+    paymentProofFile,
+    onPreviewPrint,
+    onDownloadPdf,
+    onIssueInvoice,
+    onCancelDraft,
+    onToggleVerify: handleToggleVerify,
+    onRequestFallback: openEscalateModal,
+    onCreateCreditNote: (inv) =>
+      router.push(`/sales/credit-notes/create?invoice_id=${inv.id}`),
+    onAccountChange: setCashBankAccountId,
+    onAmountChange: setPayAmount,
+    onTransferRefChange: setTransferRef,
+    onPaymentProofChange: setPaymentProofFile,
+    onConfirmVerify: (invoiceId, allowOverpayment) =>
+      void handleConfirmVerify(invoiceId, allowOverpayment),
   });
 
   return (
-    <ErpDocumentTableList
-      rows={rows}
-      sort={buildSalesTableSortConfig(sort, "due_date")}
-      emptyMessage={
-        isFiltered
-          ? "No Sales Invoices match the current filter."
-          : "No Sales Invoices issued yet."
-      }
-      documentHeader="Invoice"
-      partyHeader="Customer"
-      middleHeader="Due Date"
-      showPartyAvatar
-      showCreatorColumn
-    />
+    <>
+      <ErpDocumentTableList
+        rows={rows}
+        sort={buildSalesTableSortConfig(sort, "due_date")}
+        emptyMessage={
+          isFiltered
+            ? "No Sales Invoices match the current filter."
+            : "No Sales Invoices issued yet."
+        }
+        documentHeader="Invoice"
+        partyHeader="Customer"
+        middleHeader="Due Date"
+        showPartyAvatar
+        showCreatorColumn
+      />
+
+      <SalesInvoiceEscalationModal
+        open={Boolean(escalateTarget)}
+        invoiceNumber={escalateTarget?.invoice_number ?? ""}
+        customerName={escalateTarget?.customer_name ?? "Customer"}
+        remainingBalance={escalateTarget?.remaining_balance ?? 0}
+        pendingCreditNotesAmount={escalateTarget?.pending_credit_notes_amount}
+        pendingCreditNotesCount={escalateTarget?.pending_credit_notes_count}
+        accounts={accounts}
+        cashBankAccountId={escalateAccountId}
+        payAmount={escalatePayAmount}
+        transferRef={escalateTransferRef}
+        paymentProofFile={escalateProofFile}
+        submitting={submitting}
+        onAccountChange={setEscalateAccountId}
+        onAmountChange={setEscalatePayAmount}
+        onTransferRefChange={setEscalateTransferRef}
+        onPaymentProofChange={setEscalateProofFile}
+        onClose={() => setEscalateTarget(null)}
+        onConfirm={(allowOverpayment) => void handleConfirmEscalate(Boolean(allowOverpayment))}
+      />
+    </>
   );
 }

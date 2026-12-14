@@ -93,5 +93,15 @@ class SalesInvoice extends Model
     {
         return $this->hasMany(CreditNote::class, 'sales_invoice_id');
     }
+
+    public function arAllocations(): HasMany
+    {
+        return $this->hasMany(ArAllocation::class, 'sales_invoice_id');
+    }
+
+    public function arCreditApplications(): HasMany
+    {
+        return $this->hasMany(ArCreditApplication::class, 'sales_invoice_id');
+    }
 }
 

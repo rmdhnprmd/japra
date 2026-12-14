@@ -6,33 +6,83 @@ namespace App\Services\Sales;
 
 use App\Models\Customer;
 use App\Models\Product;
-use App\Models\ProductUom;
+use App\Models\SalesInvoice;
+use App\Models\SalesOrder;
 use App\Models\User;
 use App\Services\Rbac\PermissionCatalog;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Validator;
 
 /**
  * Shared calculations for Customer open AR exposure, UoM base conversions, and line totals.
  */
 final class SalesDocumentSupportService
 {
+    public function __construct(
+        private ?SalesDocumentProductUomResolver $productUomResolver = null,
+    ) {}
+
     public function openArExposure(string $tenantId, string $customerId): float
     {
-        $unpaidInvoices = (float) (DB::table('sales_invoices')
-            ->where('tenant_id', $tenantId)
-            ->where('customer_id', $customerId)
-            ->whereIn('status', ['ISSUED', 'PARTIALLY_PAID'])
-            ->selectRaw('COALESCE(SUM(GREATEST(0, total_amount - paid_amount - credited_amount)), 0) as open_ar')
-            ->value('open_ar') ?? 0);
+        return $this->openArExposureMap($tenantId, [$customerId])[$customerId] ?? 0.0;
+    }
 
-        $openOrdersNotInvoiced = (float) (DB::table('sales_orders')
+    /**
+     * Batch-computes open AR exposure (unpaid invoices + open uninvoiced credit SOs)
+     * in 2 aggregate SQL queries regardless of customer count.
+     *
+     * @param  list<string>  $customerIds
+     * @return array<string, float>
+     */
+    public function openArExposureMap(string $tenantId, array $customerIds): array
+    {
+        $ids = array_values(array_unique(array_filter(
+            $customerIds,
+            static fn (mixed $id): bool => is_string($id) && trim($id) !== '',
+        )));
+
+        if ($ids === []) {
+            return [];
+        }
+
+        $unpaidInvoices = DB::table('sales_invoices')
             ->where('tenant_id', $tenantId)
-            ->where('customer_id', $customerId)
+            ->whereIn('customer_id', $ids)
+            ->whereIn('status', ['ISSUED', 'PARTIALLY_PAID'])
+            ->selectRaw('customer_id, COALESCE(SUM(GREATEST(0, total_amount - paid_amount - credited_amount)), 0) as open_ar')
+            ->groupBy('customer_id')
+            ->pluck('open_ar', 'customer_id');
+
+        $openOrdersNotInvoiced = DB::table('sales_orders')
+            ->where('tenant_id', $tenantId)
+            ->whereIn('customer_id', $ids)
             ->where('payment_terms_type', 'CREDIT')
             ->whereIn('status', ['PENDING_APPROVAL', 'APPROVED', 'CONFIRMED', 'PARTIALLY_DELIVERED', 'DELIVERED'])
-            ->sum('total_amount') ?? 0);
+            ->selectRaw('customer_id, COALESCE(SUM(total_amount), 0) as open_orders')
+            ->groupBy('customer_id')
+            ->pluck('open_orders', 'customer_id');
 
-        return round($unpaidInvoices + $openOrdersNotInvoiced, 4);
+        $map = [];
+        foreach ($ids as $id) {
+            $map[$id] = round(
+                (float) ($unpaidInvoices[$id] ?? 0) + (float) ($openOrdersNotInvoiced[$id] ?? 0),
+                4,
+            );
+        }
+
+        return $map;
+    }
+
+    /**
+     * Batch-prefetches tenant-scoped products referenced by document lines in a single query.
+     *
+     * @param  list<array<string, mixed>>  $lines
+     * @return array{ok: true, products: Collection<string, Product>}|array{ok: false, status: int, error: string, message: string}
+     */
+    public function prefetchProductsForLines(string $tenantId, array $lines): array
+    {
+        return $this->uomResolver()->prefetchProductsForLines($tenantId, $lines);
     }
 
     /**
@@ -40,31 +90,44 @@ final class SalesDocumentSupportService
      */
     public function resolveUom(string $tenantId, Product $product, ?string $requestedUom): array
     {
-        $uomName = trim((string) ($requestedUom ?? $product->base_uom));
-        if ($uomName === '' || strcasecmp($uomName, $product->base_uom) === 0) {
-            return [
-                'uom_name' => $product->base_uom,
-                'conversion_to_base' => 1.0,
-            ];
+        return $this->uomResolver()->resolveUom($tenantId, $product, $requestedUom);
+    }
+
+    private function uomResolver(): SalesDocumentProductUomResolver
+    {
+        return $this->productUomResolver ??= new SalesDocumentProductUomResolver;
+    }
+
+    /**
+     * Validates that each line's discount_amount does not exceed qty * unit_price.
+     */
+    public static function validateLineDiscounts(Validator $validator, mixed $lines, string $qtyField): void
+    {
+        if (! is_array($lines)) {
+            return;
         }
 
-        $uom = ProductUom::query()
-            ->where('tenant_id', $tenantId)
-            ->where('product_id', $product->id)
-            ->whereRaw('LOWER(uom_name) = ?', [strtolower($uomName)])
-            ->first();
+        foreach ($lines as $index => $line) {
+            if (! is_array($line)) {
+                continue;
+            }
 
-        if ($uom instanceof ProductUom) {
-            return [
-                'uom_name' => $uom->uom_name,
-                'conversion_to_base' => (float) $uom->conversion_to_base,
-            ];
+            $qty = isset($line[$qtyField]) && is_numeric($line[$qtyField]) ? (float) $line[$qtyField] : null;
+            $unitPrice = isset($line['unit_price']) && is_numeric($line['unit_price']) ? (float) $line['unit_price'] : null;
+            $discount = isset($line['discount_amount']) && is_numeric($line['discount_amount']) ? (float) $line['discount_amount'] : 0.0;
+
+            if ($qty === null || $unitPrice === null) {
+                continue;
+            }
+
+            $grossSubtotal = round($qty * $unitPrice, 4);
+            if (self::exceedsGrossSubtotal($discount, $grossSubtotal)) {
+                $validator->errors()->add(
+                    "lines.{$index}.discount_amount",
+                    'Line discount cannot exceed line subtotal (qty × unit price).'
+                );
+            }
         }
-
-        return [
-            'uom_name' => $product->base_uom,
-            'conversion_to_base' => 1.0,
-        ];
     }
 
     /**
@@ -72,7 +135,12 @@ final class SalesDocumentSupportService
      */
     public function calculateLineTotals(float $qty, float $unitPrice, float $discountAmount, float $taxRate): array
     {
-        $netSubtotal = max(0.0, round(($qty * $unitPrice) - $discountAmount, 4));
+        $grossSubtotal = round($qty * $unitPrice, 4);
+        if ($discountAmount < 0.0 || self::exceedsGrossSubtotal($discountAmount, $grossSubtotal)) {
+            throw new \InvalidArgumentException('Line discount cannot exceed line subtotal.');
+        }
+
+        $netSubtotal = max(0.0, round($grossSubtotal - $discountAmount, 4));
         $tax = round($netSubtotal * $taxRate, 4);
         $total = round($netSubtotal + $tax, 4);
 
@@ -81,6 +149,11 @@ final class SalesDocumentSupportService
             'tax' => $tax,
             'total' => $total,
         ];
+    }
+
+    private static function exceedsGrossSubtotal(float $discount, float $grossSubtotal): bool
+    {
+        return $discount > $grossSubtotal + 0.0001;
     }
 
     /**
@@ -134,5 +207,55 @@ final class SalesDocumentSupportService
         }
 
         return $payload;
+    }
+
+    /**
+     * Recomputes parent SalesOrder payment status across all non-voided sibling invoices.
+     */
+    public function syncSalesOrderPaymentStatus(string $tenantId, string $salesOrderId): void
+    {
+        $salesOrder = SalesOrder::query()
+            ->where('tenant_id', $tenantId)
+            ->find($salesOrderId);
+
+        if (! $salesOrder instanceof SalesOrder || $salesOrder->status === 'CANCELLED') {
+            return;
+        }
+
+        $nonVoidedInvoices = SalesInvoice::query()
+            ->where('tenant_id', $tenantId)
+            ->where('sales_order_id', $salesOrderId)
+            ->where('status', '!=', 'VOIDED')
+            ->get(['id', 'status', 'total_amount', 'paid_amount', 'credited_amount']);
+
+        if ($nonVoidedInvoices->isEmpty()) {
+            return;
+        }
+
+        $allPaid = $nonVoidedInvoices->every(
+            static fn (SalesInvoice $inv): bool => $inv->status === 'PAID',
+        );
+        $anySettled = $nonVoidedInvoices->contains(
+            static fn (SalesInvoice $inv): bool => ((float) $inv->paid_amount + (float) $inv->credited_amount) > 0.0001,
+        );
+
+        $totalInvoiced = round((float) $nonVoidedInvoices->sum('total_amount'), 4);
+        $totalSettled = round((float) $nonVoidedInvoices->sum(
+            static fn (SalesInvoice $inv): float => min(
+                (float) $inv->total_amount,
+                (float) $inv->paid_amount + (float) $inv->credited_amount,
+            ),
+        ), 4);
+        $soTotal = round((float) $salesOrder->total_amount, 4);
+
+        $fullySettled = $allPaid && ($soTotal <= 0.0 || ($totalInvoiced + 0.01 >= $soTotal && $totalSettled + 0.01 >= $soTotal));
+        $targetStatus = $fullySettled ? 'PAID' : ($anySettled ? 'PARTIALLY_PAID' : null);
+
+        if ($targetStatus !== null && $salesOrder->status !== $targetStatus) {
+            SalesOrder::query()
+                ->where('tenant_id', $tenantId)
+                ->where('id', $salesOrderId)
+                ->update(['status' => $targetStatus]);
+        }
     }
 }

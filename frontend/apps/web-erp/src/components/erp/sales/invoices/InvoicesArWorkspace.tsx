@@ -2,6 +2,7 @@
 
 import { SalesInvoicePrintModal } from "@/components/erp/sales/invoices/SalesInvoicePrintModal";
 import { SalesInvoicesList } from "@/components/erp/sales/invoices/SalesInvoicesList";
+import { SalesInvoicesSummaryStrip } from "@/components/erp/sales/invoices/SalesInvoicesSummaryStrip";
 import { type InvoiceStatusFilter } from "@/components/erp/sales/invoices/salesInvoiceFilters";
 import { useInvoicesArWorkspace } from "@/components/erp/sales/invoices/useInvoicesArWorkspace";
 import { SalesSubNav } from "@/components/erp/sales/SalesSubNav";
@@ -18,7 +19,11 @@ function InvoicesArWorkspaceContent() {
     feedback,
     redirectBanner,
     invoices,
+    summary,
     loading,
+    reload,
+    exportingCsv,
+    handleExportCsv,
     submitting,
     accounts,
     canCreateInvoice,
@@ -55,6 +60,17 @@ function InvoicesArWorkspaceContent() {
         label: "Sales Invoice",
         visible: canCreateInvoice,
       }}
+      refreshAction={{
+        refreshing: loading,
+        disabled: loading || submitting,
+        onClick: () => void reload(),
+        ariaLabel: "Refresh sales invoices",
+      }}
+      exportAction={{
+        exporting: exportingCsv,
+        disabled: loading || exportingCsv,
+        onClick: () => void handleExportCsv(),
+      }}
       actionsPlacement="sheet"
       subNav={<SalesSubNav />}
       tabs={{
@@ -65,6 +81,11 @@ function InvoicesArWorkspaceContent() {
       }}
       feedback={feedback}
       redirectBanner={redirectBanner}
+      beforeContent={
+        !loading && summary && summary.total_count > 0 ? (
+          <SalesInvoicesSummaryStrip summary={summary} />
+        ) : undefined
+      }
       loading={loading}
       loadingMessage="Loading Sales Invoices..."
       pagination={{

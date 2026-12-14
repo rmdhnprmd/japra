@@ -1,7 +1,7 @@
 "use client";
 
 import type { SalesQuotationDetailDto } from "@japra/api-contract";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { computeDocumentCardAmounts } from "@/components/erp/shared/documents/documentAmountUtils";
 import { useErpDocumentDetail } from "@/components/erp/shared/documents/useErpDocumentDetail";
 import { useOverlayTarget } from "@/components/erp/shared/overlays/ErpOverlay";
@@ -10,6 +10,7 @@ import {
   cancelSalesQuotation,
   convertQuotationToSalesOrder,
   createSalesQuotationWhatsappLink,
+  downloadSalesQuotationPdf,
   fetchSalesQuotationDetail,
   sendSalesQuotationEmail,
   updateSalesQuotation,
@@ -28,10 +29,12 @@ export function useQuotationDetail(quotationId: string) {
 
   const editTarget = useOverlayTarget<SalesQuotationDetailDto>();
   const cancelTarget = useOverlayTarget<SalesQuotationDetailDto>();
+  const rejectTarget = useOverlayTarget<SalesQuotationDetailDto>();
   const convertTarget = useOverlayTarget<SalesQuotationDetailDto>();
   const printTarget = useOverlayTarget<SalesQuotationDetailDto>();
   const emailTarget = useOverlayTarget<SalesQuotationDetailDto>();
   const whatsappTarget = useOverlayTarget<SalesQuotationDetailDto>();
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
 
   const canMutate = canOperationalMutate(detail.context, "sales.create_order");
   const quotation = detail.data;
@@ -99,6 +102,46 @@ export function useQuotationDetail(quotationId: string) {
     );
   }
 
+  async function handleRejectQuotation(
+    targetId: string,
+    rejectionReason: string,
+  ): Promise<boolean> {
+    return detail.runMutation(
+      () =>
+        updateSalesQuotation(targetId, {
+          status: "REJECTED",
+          rejection_reason: rejectionReason,
+        }),
+      {
+        errorFallback: "Failed to mark quotation as Rejected.",
+        onSuccess: async () => {
+          rejectTarget.close();
+          detail.feedback.setNotice(
+            `Quotation ${quotation?.quotation_number ?? ""} marked as Rejected.`,
+          );
+          await detail.reload();
+        },
+      },
+    );
+  }
+
+  async function handleDownloadPdf(): Promise<void> {
+    if (!quotation) return;
+    detail.feedback.setErrorMessage(null);
+    setDownloadingPdf(true);
+    try {
+      const res = await downloadSalesQuotationPdf(
+        quotation.id,
+        `${quotation.quotation_number}.pdf`,
+      );
+      if (!res.ok) {
+        detail.feedback.setErrorMessage(res.error ?? "Failed to download Sales Quotation PDF.");
+      }
+    } finally {
+      setDownloadingPdf(false);
+    }
+  }
+
   async function handleConvertToSo(): Promise<void> {
     const target = convertTarget.target;
     if (!target) return;
@@ -156,8 +199,10 @@ export function useQuotationDetail(quotationId: string) {
     subtotal,
     discountTotal,
     taxAmount,
+    downloadingPdf,
     editTarget,
     cancelTarget,
+    rejectTarget,
     convertTarget,
     printTarget,
     emailTarget,
@@ -165,6 +210,8 @@ export function useQuotationDetail(quotationId: string) {
     handleUpdateDraft,
     handleCancelDraft,
     handleUpdateStatus,
+    handleRejectQuotation,
+    handleDownloadPdf,
     handleConvertToSo,
     handleSendEmail,
     handleCreateWhatsappLink,

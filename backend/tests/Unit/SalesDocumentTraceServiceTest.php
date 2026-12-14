@@ -91,6 +91,7 @@ function makeSalesTraceDo(string $soId, string $number, string $status = 'DISPAT
 {
     $do = new DeliveryOrder;
     $do->id = Uuid::v7()->toRfc4122();
+    $do->tenant_id = Uuid::v7()->toRfc4122();
     $do->sales_order_id = $soId;
     $do->do_number = $number;
     $do->status = $status;
@@ -210,11 +211,21 @@ it('builds O2C trace with RBAC-gated next actions and bidirectional credit note 
 
     $fullTrace = $service->forSalesOrder($fullSo);
     expect($fullTrace['steps'][1]['status'])->toBe('completed');
-    expect($fullTrace['steps'][1]['documents'][0]['href'])->toBe('/inventory/movements');
+    expect($fullTrace['steps'][1]['documents'][0]['href'])->toBe('/inventory/movements/delivery-orders/'.$do->id);
     expect($fullTrace['steps'][2]['status'])->toBe('completed');
     expect($fullTrace['steps'][3]['status'])->toBe('partial');
     expect($fullTrace['steps'][3]['documents'][0]['number'])->toBe('CN-2026-001');
     expect($fullTrace['steps'][3]['documents'][0]['href'])->toBe('/sales/credit-notes/'.$cn->id);
+
+    $do->setRelation('salesOrder', $fullSo);
+    $doTrace = $service->forDeliveryOrder($do);
+    expect($doTrace['flow_key'])->toBe('sales_o2c');
+    expect($doTrace['current_stage_key'])->toBe('delivery');
+    expect($doTrace['current_document_id'])->toBe($do->id);
+    expect($doTrace['steps'][1]['key'])->toBe('delivery');
+    expect($doTrace['steps'][1]['is_current_stage'])->toBeTrue();
+    expect($doTrace['steps'][1]['documents'][0]['is_current'])->toBeTrue();
+    expect($doTrace['steps'][1]['documents'][0]['href'])->toBe('/inventory/movements/delivery-orders/'.$do->id);
 });
 
 it('builds standalone sales invoice trace', function (): void {
@@ -258,4 +269,118 @@ it('builds 4-step physical return credit note trace keyed off return_received_at
     expect(array_column($trace3['steps'], 'key'))->toBe(['source_invoice', 'cn_approval', 'cn_posting']);
     expect($trace3['current_stage_key'])->toBe('cn_posting');
     expect($trace3['steps'][2]['status'])->toBe('active');
+});
+
+it('renders terminal summaries and cancelled downstream steps for SQ, SO, and CN (B-03, B-06, B-14)', function (): void {
+    $service = new SalesDocumentTraceService;
+
+    // B-03: Terminal Quotations
+    foreach (['CANCELLED' => 'Cancelled', 'REJECTED' => 'Rejected', 'EXPIRED' => 'Expired'] as $status => $label) {
+        $sq = makeSalesTraceQuotation($status);
+        $sqTrace = $service->forQuotation($sq);
+
+        expect($sqTrace['summary_text'])->toBe("SQ-2026-001 ({$label}) · Closed.");
+        expect($sqTrace['steps'][0]['status'])->toBe('cancelled');
+        expect($sqTrace['steps'][1]['status'])->toBe('cancelled');
+        expect($sqTrace['steps'][1]['status_label'])->toBe('Closed');
+        expect($sqTrace['steps'][2]['status'])->toBe('cancelled');
+        expect($sqTrace['steps'][3]['status'])->toBe('cancelled');
+        expect($sqTrace['steps'][4]['status'])->toBe('cancelled');
+    }
+
+    // B-06: Cancelled Sales Order
+    $cancelledSo = makeSalesTraceOrder('CANCELLED', 3000000.0, 4.0, 0.0);
+    $soTrace = $service->forSalesOrder($cancelledSo);
+    expect($soTrace['summary_text'])->toBe('SO-2026-001 cancelled · Closed without fulfillment');
+    expect($soTrace['steps'][0]['status'])->toBe('cancelled');
+    expect($soTrace['steps'][1]['status'])->toBe('cancelled');
+    expect($soTrace['steps'][1]['status_label'])->toBe('Cancelled');
+    expect($soTrace['steps'][1]['explainer_text'])->toContain('was cancelled along with SO-2026-001');
+    expect($soTrace['steps'][2]['status'])->toBe('cancelled');
+    expect($soTrace['steps'][2]['status_label'])->toBe('Cancelled');
+    expect($soTrace['steps'][2]['metric_text'])->toBe('Not invoiced');
+    expect($soTrace['steps'][3]['status'])->toBe('cancelled');
+    expect($soTrace['steps'][3]['status_label'])->toBe('Cancelled');
+
+    // B-14: Cancelled Credit Note (both physical return and price adjustment)
+    $inv = makeSalesTraceInvoice(null, 'INV-2026-011', 'ISSUED', 2000000.0);
+    $cancelledPhysCn = makeSalesTraceCreditNote($inv, 'CANCELLED', 'AVAILABLE', false);
+    $cnPhysTrace = $service->forCreditNote($cancelledPhysCn);
+    expect($cnPhysTrace['current_stage_key'])->toBe('cn_approval');
+    expect($cnPhysTrace['steps'][1]['status'])->toBe('cancelled');
+    expect($cnPhysTrace['steps'][2]['status'])->toBe('cancelled');
+    expect($cnPhysTrace['steps'][2]['status_label'])->toBe('Cancelled');
+    expect($cnPhysTrace['steps'][3]['status'])->toBe('cancelled');
+    expect($cnPhysTrace['steps'][3]['status_label'])->toBe('Cancelled');
+    expect($cnPhysTrace['steps'][3]['explainer_text'])->toContain('was cancelled along with CN-2026-001');
+
+    $rejectedAdjCn = makeSalesTraceCreditNote($inv, 'REJECTED', 'PRICE_ADJUSTMENT', false);
+    $cnAdjTrace = $service->forCreditNote($rejectedAdjCn);
+    expect($cnAdjTrace['current_stage_key'])->toBe('cn_approval');
+    expect($cnAdjTrace['steps'][1]['status'])->toBe('cancelled');
+    expect($cnAdjTrace['steps'][2]['status'])->toBe('cancelled');
+    expect($cnAdjTrace['steps'][2]['status_label'])->toBe('Rejected');
+});
+
+it('gates sales invoice deep links in trace steps for Sales Staff SoD (B-01)', function (): void {
+    $service = new SalesDocumentTraceService;
+
+    $salesActor = makeSalesTraceUser('Siti Sales', 'SALES_STAFF');
+    $accountantActor = makeSalesTraceUser('Budi Accountant', 'ACCOUNTANT');
+    $bmActor = makeSalesTraceUser('Citra BM', 'BRANCH_MANAGER');
+    $taActor = makeSalesTraceUser('Admin TA', 'TENANT_ADMIN');
+
+    $so = makeSalesTraceOrder('INVOICED');
+    $inv = makeSalesTraceInvoice($so->id, 'INV-SOD-001', 'ISSUED', 5000000.0, 0.0);
+    $so->setRelation('salesInvoices', new Collection([$inv]));
+    $cn = makeSalesTraceCreditNote($inv, 'APPROVED', 'PRICE_ADJUSTMENT', false);
+
+    // SALES_STAFF gets null href on SO invoice pill and CN source invoice pill
+    $salesSoTrace = $service->forSalesOrder($so, $salesActor);
+    expect($salesSoTrace['steps'][2]['documents'][0]['number'])->toBe('INV-SOD-001');
+    expect($salesSoTrace['steps'][2]['documents'][0]['href'])->toBeNull();
+    expect($salesSoTrace['steps'][3]['next_action'])->toBeNull();
+
+    $salesCnTrace = $service->forCreditNote($cn, $salesActor);
+    expect($salesCnTrace['steps'][0]['documents'][0]['number'])->toBe('INV-SOD-001');
+    expect($salesCnTrace['steps'][0]['documents'][0]['href'])->toBeNull();
+
+    // Accountant, Branch Manager, and Tenant Admin retain clickable /sales/invoices/[id] links
+    foreach ([$accountantActor, $bmActor, $taActor] as $privilegedActor) {
+        $soTrace = $service->forSalesOrder($so, $privilegedActor);
+        $cnTrace = $service->forCreditNote($cn, $privilegedActor);
+        expect($soTrace['steps'][2]['documents'][0]['href'])->toBe('/sales/invoices/'.$inv->id);
+        expect($cnTrace['steps'][0]['documents'][0]['href'])->toBe('/sales/invoices/'.$inv->id);
+    }
+});
+
+it('keeps partially paid sales orders dispatchable until all quantities are delivered', function (): void {
+    $service = new SalesDocumentTraceService;
+    $warehouseActor = makeSalesTraceUser('Andi Warehouse', 'WAREHOUSE_STAFF');
+
+    // PARTIALLY_PAID SO with 0/3 dispatched and no DOs
+    $soPendingDelivery = makeSalesTraceOrder('PARTIALLY_PAID', 732600.0, 3.0, 0.0);
+    $inv = makeSalesTraceInvoice($soPendingDelivery->id, 'INV-202612-0003', 'ISSUED', 732600.0, 0.0, 222000.0);
+    $soPendingDelivery->setRelation('salesInvoices', new Collection([$inv]));
+
+    $tracePending = $service->forSalesOrder($soPendingDelivery, $warehouseActor);
+    expect($tracePending['steps'][1]['key'])->toBe('delivery');
+    expect($tracePending['steps'][1]['status'])->toBe('pending');
+    expect($tracePending['steps'][1]['explainer_text'])->toBe('Sales Order is confirmed and ready for Warehouse outbound dispatch.');
+    expect($tracePending['steps'][1]['next_action'])->toBe([
+        'label' => 'Dispatch DO',
+        'href' => '/inventory/movements/delivery-orders/create?so_id='.$soPendingDelivery->id,
+    ]);
+
+    // PARTIALLY_PAID SO with 1/3 dispatched and 1 DO -> stays partial, not falsely completed
+    $partialDo = makeSalesTraceDo($soPendingDelivery->id, 'DO-202612-0001');
+    $soPartialDelivery = makeSalesTraceOrder('PARTIALLY_PAID', 732600.0, 3.0, 1.0, [$partialDo], [$inv]);
+
+    $tracePartial = $service->forSalesOrder($soPartialDelivery, $warehouseActor);
+    expect($tracePartial['steps'][1]['key'])->toBe('delivery');
+    expect($tracePartial['steps'][1]['status'])->toBe('partial');
+    expect($tracePartial['steps'][1]['next_action'])->toBe([
+        'label' => 'Dispatch Remaining',
+        'href' => '/inventory/movements/delivery-orders/create?so_id='.$soPartialDelivery->id,
+    ]);
 });

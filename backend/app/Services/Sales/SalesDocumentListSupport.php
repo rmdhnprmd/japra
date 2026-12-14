@@ -48,6 +48,14 @@ final class SalesDocumentListSupport
     }
 
     /**
+     * Escapes SQL LIKE/ILIKE wildcards (`\`, `%`, `_`) and wraps the trimmed keyword in `%...%`.
+     */
+    public static function likePattern(string $keyword): string
+    {
+        return '%'.addcslashes(trim($keyword), '%_\\').'%';
+    }
+
+    /**
      * Appends common relation search predicates (creator, optional customer, optional branch,
      * and line products) inside an outer `where(...)` group.
      *
@@ -60,7 +68,7 @@ final class SalesDocumentListSupport
         bool $searchBranch = true,
         bool $searchLineProducts = true,
     ): void {
-        $like = '%'.$q.'%';
+        $like = self::likePattern($q);
 
         if ($searchCustomer) {
             $sub->orWhereHas('customer', static fn ($cq) => $cq->matchingSearch($q));
@@ -137,6 +145,8 @@ final class SalesDocumentListSupport
      * @param  Builder<TModel>  $baseQuery
      * @param  Builder<TModel>  $query
      * @param  callable(TModel): array<string, mixed>  $serializer
+     * @param  array<string, int>|null  $statusCountsOverride
+     * @param  array<string, int|float>|null  $summary
      */
     public function respondList(
         Request $request,
@@ -144,16 +154,24 @@ final class SalesDocumentListSupport
         Builder $query,
         callable $serializer,
         int $fallbackLimit = 150,
+        ?array $statusCountsOverride = null,
+        ?array $summary = null,
     ): JsonResponse {
         if ($request->query->has('page') || $request->query->has('per_page')) {
-            $statusCounts = $this->paginator->countByStatus($baseQuery);
+            $statusCounts = $statusCountsOverride ?? $this->paginator->countByStatus($baseQuery);
             $page = $this->paginator->paginate($query, PageRequest::fromRequest($request));
 
-            return response()->json([
+            $payload = [
                 'data' => collect($page->items())->map($serializer)->values()->all(),
                 'pagination' => $this->paginator->formatMeta($page),
                 'status_counts' => $statusCounts,
-            ]);
+            ];
+
+            if ($summary !== null) {
+                $payload['summary'] = $summary;
+            }
+
+            return response()->json($payload);
         }
 
         $items = $query->limit($fallbackLimit)->get();

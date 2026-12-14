@@ -1,6 +1,7 @@
 "use client";
 
 import type { CustomerDto } from "@japra/api-contract";
+import { useWorkspaceContext } from "@/components/erp/WorkspaceContextProvider";
 import { SalesCustomerField } from "@/components/erp/sales/shared/SalesCustomerField";
 import {
   ERP_SPLIT_INPUT_CLASS,
@@ -15,6 +16,8 @@ import type {
   ActiveModuleBranch,
   EffectiveBranchInfo,
 } from "@/components/erp/shared/utils/moduleBranchScope";
+import { formatIsoDateInTimezone } from "@/lib/workspace/formatters";
+import { resolveScopeMeta } from "@/lib/workspace/nav/scopeMeta";
 
 interface QuotationDetailsSectionProps {
   idPrefix: string;
@@ -45,6 +48,12 @@ export function QuotationDetailsSection({
   validUntil,
   onValidUntilChange,
 }: QuotationDetailsSectionProps) {
+  const { context } = useWorkspaceContext();
+  const scopeMeta = context ? resolveScopeMeta(context, effectiveBranchId) : null;
+  const minValidUntil = formatIsoDateInTimezone(new Date(), scopeMeta?.timezone);
+  const timezoneAbbr = scopeMeta?.timezoneAbbr ?? "WIB";
+  const isPastValidUntil = Boolean(validUntil && validUntil < minValidUntil);
+
   return (
     <ErpSplitFormSection
       title="Customer & Validity"
@@ -65,11 +74,18 @@ export function QuotationDetailsSection({
           htmlFor={`${idPrefix}-valid-until`}
           label="Valid Until"
           required
+          error={
+            isPastValidUntil
+              ? `Validity date must be on or after ${minValidUntil} (${timezoneAbbr}).`
+              : undefined
+          }
+          hint={`Must be today or later (${minValidUntil} ${timezoneAbbr}).`}
         >
           <ErpInput
             id={`${idPrefix}-valid-until`}
             name="valid_until"
             type="date"
+            min={minValidUntil}
             required
             noMargin
             value={validUntil}

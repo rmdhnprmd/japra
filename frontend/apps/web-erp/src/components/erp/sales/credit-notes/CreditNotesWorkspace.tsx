@@ -21,6 +21,9 @@ function CreditNotesWorkspaceContent() {
     redirectBanner,
     notes,
     loading,
+    reload,
+    exportingCsv,
+    handleExportCsv,
     submitting,
     canCreatePage,
     canCreate,
@@ -55,6 +58,17 @@ function CreditNotesWorkspaceContent() {
         href: "/sales/credit-notes/create",
         label: "Credit Note",
         visible: canCreatePage,
+      }}
+      refreshAction={{
+        refreshing: loading,
+        disabled: loading || submitting,
+        onClick: () => void reload(),
+        ariaLabel: "Refresh credit notes",
+      }}
+      exportAction={{
+        exporting: exportingCsv,
+        disabled: loading || exportingCsv,
+        onClick: () => void handleExportCsv(),
       }}
       actionsPlacement="sheet"
       subNav={<SalesSubNav />}

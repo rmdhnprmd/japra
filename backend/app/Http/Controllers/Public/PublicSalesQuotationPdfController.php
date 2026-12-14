@@ -8,6 +8,7 @@ use App\Actions\Sales\ManageSalesQuotationAction;
 use App\Http\Controllers\Controller;
 use App\Models\SalesQuotation;
 use App\Models\Tenant;
+use App\Services\Pdf\A4PdfHelper;
 use App\Services\Sales\SalesQuotationPdfGenerator;
 use App\Services\TenantContext;
 use Illuminate\Http\JsonResponse;
@@ -89,7 +90,7 @@ final class PublicSalesQuotationPdfController extends Controller
 
                 return [
                     'ok' => true,
-                    'filename' => $sq->quotation_number.'.pdf',
+                    'filename' => A4PdfHelper::sanitizePdfFilename((string) $sq->quotation_number, 'sales-quotation'),
                     'bytes' => $this->pdfGenerator->generate($tenant, $sq),
                 ];
             } finally {

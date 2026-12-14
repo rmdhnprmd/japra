@@ -52,6 +52,7 @@ final class SalesOrderPdfGenerator
 
         $brand = $this->brandResolver->resolve($tenant, $order->branch?->businessUnit, $order->branch);
         $branchLabel = $this->pdf->formatBranchLabel($brand);
+        $timezone = A4PdfHelper::resolveWorkspaceTimezone($order->branch?->timezone, $tenant->default_timezone);
 
         $pages = [];
         $stream = '';
@@ -92,7 +93,7 @@ final class SalesOrderPdfGenerator
         $paymentTermsLabel = $order->payment_terms_type === 'CREDIT' ? 'Credit (Net '.$termsDays.'d)' : 'Cash';
         $strip = $this->pdf->drawMetadataStrip($y, [
             ['label' => 'ORDER NO', 'value' => $order->so_number, 'mono' => true],
-            ['label' => 'ORDER DATE', 'value' => $this->pdf->formatJakartaTimestamp($order->created_at)],
+            ['label' => 'ORDER DATE', 'value' => $this->pdf->formatWorkspaceTimestamp($order->created_at, $timezone)],
             ['label' => 'PAYMENT TERMS', 'value' => $paymentTermsLabel],
             ['label' => 'SOURCE QUOTE', 'value' => $order->salesQuotation?->quotation_number ?: 'Direct Order', 'mono' => $order->salesQuotation !== null],
         ]);
@@ -189,17 +190,17 @@ final class SalesOrderPdfGenerator
         $stream .= $midCards['stream'];
 
         // 6. Framed 3-Column Signature Cards
-        $creatorImage = $this->pdf->encodeImageAsJpeg(
+        $creatorImage = $this->pdf->encodeSignatureAsJpeg(
             DigitalSignaturePolicy::resolveCreatorSignature($order->creator_signature, $order->status, $order->creator),
         );
         $approverImage = $isAutoConfirmed
             ? null
-            : $this->pdf->encodeImageAsJpeg(
+            : $this->pdf->encodeSignatureAsJpeg(
                 DigitalSignaturePolicy::resolveApproverSignature($order->approver_signature, $order->status, $order->approver),
             );
 
         $creatorMeta = $order->creator_signed_at
-            ? 'Signed | '.$this->pdf->formatJakartaTimestamp($order->creator_signed_at, '')
+            ? 'Signed | '.$this->pdf->formatWorkspaceTimestamp($order->creator_signed_at, $timezone, '')
             : 'Sales Representative';
         $approverTimestamp = $order->approved_at ?? $order->confirmed_at;
         if ($isAutoConfirmed) {
@@ -207,13 +208,13 @@ final class SalesOrderPdfGenerator
             $approverCardSigner = 'Auto-Confirmed';
             $policyLabel = $order->payment_terms_type === 'CASH' ? 'Cash Policy' : 'System Policy';
             $approverMeta = $approverTimestamp
-                ? $policyLabel.' | '.$this->pdf->formatJakartaTimestamp($approverTimestamp, '')
+                ? $policyLabel.' | '.$this->pdf->formatWorkspaceTimestamp($approverTimestamp, $timezone, '')
                 : $policyLabel;
         } else {
             $approverCardTitle = 'APPROVED BY';
             $approverCardSigner = $approverLabel;
             $approverMeta = $approverTimestamp
-                ? 'Approved | '.$this->pdf->formatJakartaTimestamp($approverTimestamp, '')
+                ? 'Approved | '.$this->pdf->formatWorkspaceTimestamp($approverTimestamp, $timezone, '')
                 : 'Management Approval';
         }
 

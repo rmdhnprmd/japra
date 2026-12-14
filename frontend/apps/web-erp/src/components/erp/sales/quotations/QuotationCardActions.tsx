@@ -15,6 +15,7 @@ interface QuotationCardActionsProps {
   canMutate: boolean;
   submitting: boolean;
   onEditQuotation: (quotation: SalesQuotationDto) => void;
+  onRejectQuotation?: (quotation: SalesQuotationDto) => void;
   onPrintQuotation: (quotation: SalesQuotationDto) => void;
   onWhatsappQuotation: (quotation: SalesQuotationDto) => void;
   onEmailQuotation: (quotation: SalesQuotationDto) => void;
@@ -28,6 +29,7 @@ export function QuotationCardActions({
   canMutate,
   submitting,
   onEditQuotation,
+  onRejectQuotation,
   onPrintQuotation,
   onWhatsappQuotation,
   onEmailQuotation,
@@ -109,13 +111,25 @@ export function QuotationCardActions({
               </>
             ) : null}
             {showMarkAccepted ? (
-              <ErpButton
-                size="sm"
-                disabled={submitting}
-                onClick={() => void onStatusTransition(sq.id, "ACCEPTED")}
-              >
-                Mark Accepted
-              </ErpButton>
+              <>
+                <ErpButton
+                  size="sm"
+                  disabled={submitting}
+                  onClick={() => void onStatusTransition(sq.id, "ACCEPTED")}
+                >
+                  Mark Accepted
+                </ErpButton>
+                {onRejectQuotation ? (
+                  <ErpButton
+                    variant="danger"
+                    size="sm"
+                    disabled={submitting}
+                    onClick={() => onRejectQuotation(sq)}
+                  >
+                    Mark Rejected
+                  </ErpButton>
+                ) : null}
+              </>
             ) : null}
             {showConvert ? (
               <ErpButton

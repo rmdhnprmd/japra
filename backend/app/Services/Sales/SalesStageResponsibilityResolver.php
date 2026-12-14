@@ -36,6 +36,8 @@ final class SalesStageResponsibilityResolver
         private readonly BranchRoleDirectoryService $roleDirectory,
         private readonly ApprovalWorkflowService $approvalWorkflow,
         private readonly ?ActiveApprovalLoader $activeApprovalLoader = null,
+        private readonly ?SalesArStageResponsibilityResolver $arStageResolver = null,
+        private readonly ?SalesCreditNoteStageResponsibilityResolver $cnStageResolver = null,
     ) {}
 
     /**
@@ -61,11 +63,7 @@ final class SalesStageResponsibilityResolver
         SalesQuotation $sq,
         ?User $viewer,
     ): ?DocumentResponsibilityResult {
-        if ($sq->converted_sales_order_id !== null) {
-            return null;
-        }
-
-        if (! in_array($sq->status, ['DRAFT', 'SENT', 'ACCEPTED'], true)) {
+        if ($sq->converted_sales_order_id !== null || ! in_array($sq->status, ['DRAFT', 'SENT', 'ACCEPTED'], true)) {
             return null;
         }
 
@@ -89,35 +87,23 @@ final class SalesStageResponsibilityResolver
         ?User $viewer,
         array $activeApprovals = [],
     ): ?DocumentResponsibilityResult {
-        if ($so->status === 'DRAFT') {
-            return $this->responsibilityResolver->resolve(
-                tenant: $tenant,
-                branchId: $so->branch_id,
-                actionLabel: 'Submit Sales Order',
-                requiredPermissions: ['sales.create_order'],
-                viewer: $viewer,
-                isMutation: true,
-                fallbackRoleLabels: ['Sales'],
-            );
+        if ($so->status !== 'PENDING_APPROVAL') {
+            return null;
         }
 
-        if ($so->status === 'PENDING_APPROVAL') {
-            $approval = $activeApprovals['SO:'.$so->id] ?? null;
-            $tier = max(1, (int) ($approval?->tier_level ?? 1));
+        $approval = $activeApprovals['SO:'.$so->id] ?? null;
+        $tier = max(1, (int) ($approval?->tier_level ?? 1));
 
-            return $this->responsibilityResolver->resolve(
-                tenant: $tenant,
-                branchId: $so->branch_id,
-                actionLabel: sprintf('Tier %d SO Approval', $tier),
-                approvalTier: $tier,
-                excludedUserIds: array_values(array_filter([$so->created_by])),
-                viewer: $viewer,
-                isMutation: true,
-                fallbackRoleLabels: [$tier <= 1 ? 'Branch Manager' : 'Tenant Admin'],
-            );
-        }
-
-        return null;
+        return $this->responsibilityResolver->resolve(
+            tenant: $tenant,
+            branchId: $so->branch_id,
+            actionLabel: sprintf('Tier %d SO Approval', $tier),
+            approvalTier: $tier,
+            excludedUserIds: array_values(array_filter([$so->created_by])),
+            viewer: $viewer,
+            isMutation: true,
+            fallbackRoleLabels: [$tier <= 1 ? 'Branch Manager' : 'Tenant Admin'],
+        );
     }
 
     public function resolveDeliveryStage(
@@ -126,7 +112,7 @@ final class SalesStageResponsibilityResolver
         string $deliveryStageStatus,
         ?User $viewer,
     ): ?DocumentResponsibilityResult {
-        $dispatchable = in_array($so->status, ['CONFIRMED', 'PARTIALLY_DELIVERED'], true);
+        $dispatchable = in_array($so->status, ['CONFIRMED', 'PARTIALLY_DELIVERED', 'INVOICED', 'PARTIALLY_PAID', 'PAID'], true);
         if (! $dispatchable || ! in_array($deliveryStageStatus, ['pending', 'partial'], true)) {
             return null;
         }
@@ -188,126 +174,12 @@ final class SalesStageResponsibilityResolver
         ?User $viewer,
         array $activeApprovals = [],
     ): ?array {
-        if (! $invoice instanceof SalesInvoice) {
-            return null;
-        }
-
-        if (! in_array($invoice->status, ['ISSUED', 'PARTIALLY_PAID'], true)) {
-            return null;
-        }
-
-        $openBalance = max(0.0, round((float) $invoice->total_amount - (float) $invoice->paid_amount - (float) $invoice->credited_amount, 2));
-        if ($openBalance <= 0.01) {
-            return null;
-        }
-
-        $escalation = $activeApprovals['AR_VERIFICATION:'.$invoice->id] ?? null;
-        if ($escalation instanceof ApprovalItem) {
-            $tier = max(2, (int) $escalation->tier_level);
-            $responsibility = $this->responsibilityResolver->resolve(
-                tenant: $tenant,
-                branchId: $invoice->branch_id,
-                actionLabel: sprintf('Tier %d AR Verification Approval', $tier),
-                approvalTier: $tier,
-                excludedUserIds: array_values(array_filter([$invoice->created_by])),
-                viewer: $viewer,
-                isMutation: true,
-                fallbackRoleLabels: ['Tenant Admin'],
-            );
-        } else {
-            $invoice->loadMissing('salesOrder:id,approved_by');
-            $isStrict = strtoupper((string) $tenant->sod_profile) === 'STRICT';
-            $parentSoApprover = $invoice->salesOrder?->approved_by;
-
-            $excluded = array_values(array_filter([$invoice->created_by]));
-            if ($isStrict && $parentSoApprover !== null && $parentSoApprover !== '') {
-                $excluded[] = $parentSoApprover;
-                $excluded = array_values(array_unique($excluded));
-            }
-
-            $hasActiveAccountant = $this->roleDirectory->hasActiveAccountant($tenant->id, $invoice->branch_id);
-            $rule = $this->approvalWorkflow->resolveRule($tenant->id, 'SALES_INVOICE');
-            $managerLimit = $rule !== null ? (float) $rule->manager_limit : ApprovalWorkflowService::DEFAULT_MANAGER_LIMIT;
-            $exceedsBmLimit = $openBalance > $managerLimit;
-
-            if ($hasActiveAccountant && ($isStrict || $exceedsBmLimit)) {
-                // Case 1 (Strict + Accountant) & Case 2 (Accountant + > BM limit in any profile): Accountant only
-                $responsibility = $this->responsibilityResolver->resolve(
-                    tenant: $tenant,
-                    branchId: $invoice->branch_id,
-                    actionLabel: 'Verify AR Settlement',
-                    requiredPermissions: ['sales.verify_ar'],
-                    excludedUserIds: $excluded,
-                    viewer: $viewer,
-                    isMutation: true,
-                    fallbackRoleLabels: ['Accountant'],
-                );
-            } elseif (! $hasActiveAccountant && $exceedsBmLimit) {
-                // Case 3a (No Accountant + > BM limit): escalate directly to Tier 2 Tenant Admin
-                $responsibility = $this->responsibilityResolver->resolve(
-                    tenant: $tenant,
-                    branchId: $invoice->branch_id,
-                    actionLabel: 'Tier 2 AR Verification Approval',
-                    approvalTier: 2,
-                    excludedUserIds: array_values(array_filter([$invoice->created_by])),
-                    viewer: $viewer,
-                    isMutation: true,
-                    fallbackRoleLabels: ['Tenant Admin'],
-                );
-            } else {
-                // Case 3b / Case 4: Branch-level Accountant or Branch Manager
-                $branchResponsibility = $this->responsibilityResolver->resolve(
-                    tenant: $tenant,
-                    branchId: $invoice->branch_id,
-                    actionLabel: 'Verify AR Settlement',
-                    requiredPermissions: ['sales.verify_ar', 'approvals.approve_level1'],
-                    excludedUserIds: $excluded,
-                    viewer: $viewer,
-                    isMutation: true,
-                    fallbackRoleLabels: ['Accountant', 'Branch Manager'],
-                );
-
-                // In Strict SoD without an Accountant, if the BM who approved parent SO was excluded
-                // leaving 0 eligible branch-level verifiers, escalate to Tier 2 Tenant Admin.
-                if (
-                    ! $hasActiveAccountant
-                    && $isStrict
-                    && $parentSoApprover !== null
-                    && $parentSoApprover !== ''
-                    && $branchResponsibility->eligibleUsers === []
-                ) {
-                    $responsibility = $this->responsibilityResolver->resolve(
-                        tenant: $tenant,
-                        branchId: $invoice->branch_id,
-                        actionLabel: 'Tier 2 AR Verification Approval',
-                        approvalTier: 2,
-                        excludedUserIds: array_values(array_filter([$invoice->created_by])),
-                        viewer: $viewer,
-                        isMutation: true,
-                        fallbackRoleLabels: ['Tenant Admin'],
-                    );
-                } else {
-                    $responsibility = $branchResponsibility;
-                }
-            }
-        }
-
-        return [
-            'responsibility' => $responsibility,
-            'document_type' => 'SALES_INVOICE',
-            'document_id' => $invoice->id,
-            'document_number' => $invoice->invoice_number,
-            'action_url' => '/sales/invoices/'.$invoice->id,
-        ];
+        return $this->arResolver()->resolve($tenant, $invoice, $viewer, $activeApprovals);
     }
 
     public function needsPhysicalReceipt(CreditNote $cn): bool
     {
-        $cn->loadMissing('lines:id,credit_note_id,return_condition');
-
-        return $cn->lines->contains(
-            static fn ($line): bool => in_array((string) $line->return_condition, ['AVAILABLE', 'DAMAGED_QUARANTINE'], true),
-        );
+        return $this->cnResolver()->needsPhysicalReceipt($cn);
     }
 
     /**
@@ -319,35 +191,7 @@ final class SalesStageResponsibilityResolver
         ?User $viewer,
         array $activeApprovals = [],
     ): ?DocumentResponsibilityResult {
-        if ($cn->status === 'DRAFT') {
-            return $this->responsibilityResolver->resolve(
-                tenant: $tenant,
-                branchId: $cn->branch_id,
-                actionLabel: 'Submit Credit Note',
-                requiredPermissions: ['sales.create_order'],
-                viewer: $viewer,
-                isMutation: true,
-                fallbackRoleLabels: ['Sales'],
-            );
-        }
-
-        if ($cn->status === 'PENDING_APPROVAL') {
-            $approval = $activeApprovals['CREDIT_NOTE:'.$cn->id] ?? null;
-            $tier = max(1, (int) ($approval?->tier_level ?? 1));
-
-            return $this->responsibilityResolver->resolve(
-                tenant: $tenant,
-                branchId: $cn->branch_id,
-                actionLabel: sprintf('Tier %d Credit Note Approval', $tier),
-                approvalTier: $tier,
-                excludedUserIds: array_values(array_filter([$cn->created_by])),
-                viewer: $viewer,
-                isMutation: true,
-                fallbackRoleLabels: [$tier <= 1 ? 'Branch Manager' : 'Tenant Admin'],
-            );
-        }
-
-        return null;
+        return $this->cnResolver()->resolveApprovalStage($tenant, $cn, $viewer, $activeApprovals);
     }
 
     public function resolveCnReturnReceiptStage(
@@ -355,20 +199,7 @@ final class SalesStageResponsibilityResolver
         CreditNote $cn,
         ?User $viewer,
     ): ?DocumentResponsibilityResult {
-        if ($cn->status !== 'APPROVED' || ! $this->needsPhysicalReceipt($cn) || $cn->return_received_at !== null) {
-            return null;
-        }
-
-        return $this->responsibilityResolver->resolve(
-            tenant: $tenant,
-            branchId: $cn->branch_id,
-            actionLabel: 'Receive Returned Goods',
-            requiredPermissions: ['inventory.receive_stock'],
-            excludedUserIds: array_values(array_filter([$cn->created_by])),
-            viewer: $viewer,
-            isMutation: true,
-            fallbackRoleLabels: ['Warehouse'],
-        );
+        return $this->cnResolver()->resolveReturnReceiptStage($tenant, $cn, $viewer);
     }
 
     public function resolveCnPostingStage(
@@ -376,29 +207,7 @@ final class SalesStageResponsibilityResolver
         CreditNote $cn,
         ?User $viewer,
     ): ?DocumentResponsibilityResult {
-        if ($cn->status !== 'APPROVED') {
-            return null;
-        }
-
-        if ($this->needsPhysicalReceipt($cn) && $cn->return_received_at === null) {
-            return null;
-        }
-
-        $hasActiveAccountant = $this->roleDirectory->hasActiveAccountant($tenant->id, $cn->branch_id);
-        $requiredPermissions = $hasActiveAccountant
-            ? ['sales.verify_ar', 'finance.journal_create']
-            : ['sales.verify_ar', 'finance.journal_create', 'approvals.approve_level1'];
-
-        return $this->responsibilityResolver->resolve(
-            tenant: $tenant,
-            branchId: $cn->branch_id,
-            actionLabel: 'Post Credit Note Reversal',
-            requiredPermissions: $requiredPermissions,
-            excludedUserIds: array_values(array_filter([$cn->created_by])),
-            viewer: $viewer,
-            isMutation: true,
-            fallbackRoleLabels: ['Accountant', 'Finance'],
-        );
+        return $this->cnResolver()->resolvePostingStage($tenant, $cn, $viewer);
     }
 
     /**
@@ -420,5 +229,22 @@ final class SalesStageResponsibilityResolver
         }
 
         return $candidates->sortBy('created_at')->first();
+    }
+
+    private function arResolver(): SalesArStageResponsibilityResolver
+    {
+        return $this->arStageResolver ?? new SalesArStageResponsibilityResolver(
+            $this->responsibilityResolver,
+            $this->roleDirectory,
+            $this->approvalWorkflow,
+        );
+    }
+
+    private function cnResolver(): SalesCreditNoteStageResponsibilityResolver
+    {
+        return $this->cnStageResolver ?? new SalesCreditNoteStageResponsibilityResolver(
+            $this->responsibilityResolver,
+            $this->roleDirectory,
+        );
     }
 }

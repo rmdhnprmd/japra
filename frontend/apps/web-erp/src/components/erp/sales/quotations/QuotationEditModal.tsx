@@ -2,18 +2,11 @@
 
 import type { SalesQuotationDto } from "@japra/api-contract";
 import { Check } from "lucide-react";
-import { useState } from "react";
+import type { RefObject } from "react";
 import {
-  formatSalesDraftItemsSummary,
   SalesDraftCustomerBranchStrip,
   SalesDraftLineItemsSection,
 } from "@/components/erp/sales/shared/SalesDraftEditBlocks";
-import {
-  areDraftSalesLinesEqual,
-  serializeDraftQuotationLines,
-  type DraftSalesLineState,
-} from "@/components/erp/sales/shared/salesLineUtils";
-import { useDraftSalesEdit } from "@/components/erp/sales/shared/useDraftSalesEdit";
 import {
   ERP_SPLIT_INPUT_CLASS,
   ErpSplitFormCanvas,
@@ -30,12 +23,12 @@ import {
   ErpSheetModal,
   ErpSheetTotalsSummary,
 } from "@/components/erp/shared/overlays/ErpSheetModal";
+import {
+  useQuotationEditModalState,
+  type UpdateDraftQuotationPayload,
+} from "./useQuotationEditModalState";
 
-export interface UpdateDraftQuotationPayload {
-  valid_until: string;
-  notes: string | null;
-  lines: ReturnType<typeof serializeDraftQuotationLines>;
-}
+export type { UpdateDraftQuotationPayload };
 
 interface QuotationEditModalProps {
   open: boolean;
@@ -44,23 +37,11 @@ interface QuotationEditModalProps {
   errorMessage: string | null;
   onClose: () => void;
   onExited?: () => void;
+  returnFocusRef?: RefObject<HTMLElement | null>;
   onSave: (
     quotationId: string,
     payload: UpdateDraftQuotationPayload,
   ) => Promise<boolean>;
-}
-
-function hasDraftQuotationChanges(
-  quotation: SalesQuotationDto,
-  validUntil: string,
-  notes: string,
-  lines: DraftSalesLineState[],
-): boolean {
-  const initialValidUntil = quotation.valid_until?.slice(0, 10) ?? "";
-  const initialNotes = quotation.notes?.trim() ?? "";
-  if (validUntil !== initialValidUntil) return true;
-  if (notes.trim() !== initialNotes) return true;
-  return !areDraftSalesLinesEqual(lines, quotation.lines ?? []);
 }
 
 export function QuotationEditModal({
@@ -70,79 +51,38 @@ export function QuotationEditModal({
   errorMessage,
   onClose,
   onExited,
+  returnFocusRef,
   onSave,
 }: QuotationEditModalProps) {
   const isOpen = open && Boolean(quotation);
-  const [validUntil, setValidUntil] = useState("");
-  const [notes, setNotes] = useState("");
-  const [localError, setLocalError] = useState<string | null>(null);
-
-  const edit = useDraftSalesEdit(
-    isOpen ? (quotation?.id ?? null) : null,
-    quotation?.branch_id,
-    quotation?.lines ?? null,
-  );
-
-  const [prevQuotation, setPrevQuotation] = useState<SalesQuotationDto | null>(
-    null,
-  );
-  const [prevOpen, setPrevOpen] = useState(false);
-
-  if (quotation !== prevQuotation || isOpen !== prevOpen) {
-    setPrevQuotation(quotation);
-    setPrevOpen(isOpen);
-    if (isOpen && quotation) {
-      setValidUntil(quotation.valid_until?.slice(0, 10) ?? "");
-      setNotes(quotation.notes ?? "");
-      setLocalError(null);
-    }
-  }
-
-  const canSubmit =
-    Boolean(validUntil) &&
-    edit.lines.length > 0 &&
-    edit.lines.every((l) => Boolean(l.product_id) && Number(l.qty) > 0);
-
-  const isDirty = quotation
-    ? hasDraftQuotationChanges(quotation, validUntil, notes, edit.lines)
-    : false;
-
-  const itemsSummary = formatSalesDraftItemsSummary(
-    edit.lines,
-    edit.totals.totalQty,
-  );
-
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!quotation || !isDirty) return;
-    if (!validUntil) {
-      setLocalError("Specify a validity date.");
-      return;
-    }
-    const lineError = edit.validateLines();
-    if (lineError) {
-      setLocalError(lineError);
-      return;
-    }
-    setLocalError(null);
-
-    const ok = await onSave(quotation.id, {
-      valid_until: validUntil,
-      notes: notes.trim() || null,
-      lines: serializeDraftQuotationLines(edit.lines),
-    });
-    if (ok) {
-      onClose();
-    }
-  }
-
-  const displayError = localError ?? errorMessage;
+  const {
+    edit,
+    validUntil,
+    minValidUntil,
+    timezoneAbbr,
+    validUntilError,
+    notes,
+    setNotes,
+    canSubmit,
+    isDirty,
+    itemsSummary,
+    displayError,
+    handleValidUntilChange,
+    handleSubmit,
+  } = useQuotationEditModalState({
+    isOpen,
+    quotation,
+    errorMessage,
+    onClose,
+    onSave,
+  });
 
   return (
     <ErpSheetModal
       open={isOpen}
       onClose={onClose}
       onExited={onExited}
+      returnFocusRef={returnFocusRef}
       title="Edit Draft Quotation"
       titleId="edit-quotation-modal-title"
       titleBadge={
@@ -188,18 +128,18 @@ export function QuotationEditModal({
                 htmlFor="edit-quotation-valid-until"
                 label="Valid Until"
                 required
+                error={validUntilError}
+                hint={`Must be today or later (${minValidUntil} ${timezoneAbbr}).`}
               >
                 <ErpInput
                   id="edit-quotation-valid-until"
                   type="date"
+                  min={minValidUntil}
                   required
                   noMargin
                   disabled={submitting}
                   value={validUntil}
-                  onChange={(e) => {
-                    setValidUntil(e.target.value);
-                    if (localError) setLocalError(null);
-                  }}
+                  onChange={(e) => handleValidUntilChange(e.target.value)}
                   className={ERP_SPLIT_INPUT_CLASS}
                 />
               </ErpFormField>

@@ -1,6 +1,6 @@
 "use client";
 
-import type { CustomerDto, ProductDto, SalesOrderDto } from "@japra/api-contract";
+import type { SalesOrderDto } from "@japra/api-contract";
 import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useState, type FormEvent } from "react";
 import {
@@ -8,21 +8,16 @@ import {
   calculateSalesOrderPreviewTotals,
   createEmptyDraftSalesInvoiceLine,
   getDefaultDueDate,
-  INVOICABLE_SALES_ORDER_STATUSES,
   validateAndBuildSalesInvoicePayload,
   type DraftSalesInvoiceLineState,
 } from "@/components/erp/sales/invoices/salesInvoiceLineUtils";
-import { useErpAsyncLoad } from "@/components/erp/shared/hooks/useErpAsyncLoad";
+import { useCreateSalesInvoiceMasterData } from "@/components/erp/sales/invoices/useCreateSalesInvoiceMasterData";
 import { useErpDraftLines } from "@/components/erp/shared/hooks/useErpDraftLines";
 import { useErpFeedback } from "@/components/erp/shared/hooks/useErpFeedback";
 import { useErpMutation } from "@/components/erp/shared/hooks/useErpMutation";
 import { useModuleBranchScope } from "@/components/erp/shared/utils/moduleBranchScope";
-import {
-  createSalesInvoice,
-  fetchCustomers,
-  fetchInventoryProducts,
-  fetchSalesOrders,
-} from "@/lib/workspace/workspaceClient";
+import { resolveScopeMeta } from "@/lib/workspace/nav/scopeMeta";
+import { createSalesInvoice } from "@/lib/workspace/workspaceClient";
 
 /**
  * Coordinates master-data loading, Sales Order / Manual Invoice mode state,
@@ -34,14 +29,24 @@ export function useCreateSalesInvoiceForm() {
   const feedback = useErpFeedback();
   const { handleApiError } = feedback;
   const { effectiveBranchId } = branchScope;
+  const workspaceTimezone = branchScope.context
+    ? resolveScopeMeta(
+        branchScope.context,
+        effectiveBranchId || branchScope.selectedScope,
+      ).timezone
+    : "Asia/Jakarta";
 
-  const [orders, setOrders] = useState<SalesOrderDto[]>([]);
-  const [customers, setCustomers] = useState<CustomerDto[]>([]);
-  const [products, setProducts] = useState<ProductDto[]>([]);
-
-  const [salesOrderId, setSalesOrderId] = useState("");
-  const [customerId, setCustomerId] = useState("");
-  const [dueDate, setDueDate] = useState(() => getDefaultDueDate(30));
+  const [salesOrderId, setSalesOrderId] = useState(() =>
+    typeof window !== "undefined"
+      ? (new URLSearchParams(window.location.search).get("so_id") ?? "")
+      : "",
+  );
+  const [customerId, setCustomerId] = useState(() =>
+    typeof window !== "undefined"
+      ? (new URLSearchParams(window.location.search).get("customer_id") ?? "")
+      : "",
+  );
+  const [dueDate, setDueDate] = useState(() => getDefaultDueDate(30, workspaceTimezone));
   const [dueDateTouched, setDueDateTouched] = useState(false);
   const [taxInvoiceNo, setTaxInvoiceNo] = useState("");
   const [notes, setNotes] = useState("");
@@ -54,43 +59,17 @@ export function useCreateSalesInvoiceForm() {
       keyPrefix: "inv-line",
     });
 
-  const loadMasterData = useCallback(
-    async (isCurrent: () => boolean) => {
-      const [soRes, custRes, prodRes] = await Promise.all([
-        fetchSalesOrders({ branch_id: effectiveBranchId || undefined }),
-        fetchCustomers(),
-        fetchInventoryProducts({ branch_id: effectiveBranchId || undefined }),
-      ]);
-      if (!isCurrent()) return;
+  const handleInvoicableOrdersLoaded = useCallback((invoicable: SalesOrderDto[]) => {
+    setSalesOrderId((prev) =>
+      invoicable.some((so) => so.id === prev) ? prev : "",
+    );
+  }, []);
 
-      if (soRes.ok && soRes.data) {
-        const invoicable = soRes.data.data.filter((so) =>
-          (INVOICABLE_SALES_ORDER_STATUSES as readonly string[]).includes(so.status),
-        );
-        setOrders(invoicable);
-        setSalesOrderId((prev) =>
-          invoicable.some((so) => so.id === prev) ? prev : "",
-        );
-      } else {
-        handleApiError(soRes.data, "Failed to load invoicable Sales Orders.");
-      }
-
-      if (custRes.ok && custRes.data) {
-        setCustomers(custRes.data.data);
-      } else {
-        handleApiError(custRes.data, "Failed to load customers.");
-      }
-
-      if (prodRes.ok && prodRes.data) {
-        setProducts(prodRes.data.data);
-      } else {
-        handleApiError(prodRes.data, "Failed to load product catalog.");
-      }
-    },
-    [effectiveBranchId, handleApiError],
-  );
-
-  const { loading: loadingMaster } = useErpAsyncLoad(loadMasterData);
+  const { orders, customers, products, loadingMaster } = useCreateSalesInvoiceMasterData({
+    effectiveBranchId,
+    handleApiError,
+    onInvoicableOrdersLoaded: handleInvoicableOrdersLoaded,
+  });
 
   const selectedOrder = useMemo(
     () => orders.find((so) => so.id === salesOrderId) ?? null,
@@ -109,10 +88,10 @@ export function useCreateSalesInvoiceForm() {
       if (dueDateTouched) return;
       const matched = customers.find((c) => c.id === nextCustomerId);
       if (matched) {
-        setDueDate(getDefaultDueDate(matched.payment_terms_days));
+        setDueDate(getDefaultDueDate(matched.payment_terms_days, workspaceTimezone));
       }
     },
-    [customers, dueDateTouched],
+    [customers, dueDateTouched, workspaceTimezone],
   );
 
   function handleSalesOrderChange(nextSalesOrderId: string) {
@@ -183,11 +162,7 @@ export function useCreateSalesInvoiceForm() {
             feedback.handleApiError(res.data, fallbackError);
             return;
           }
-          const invoiceNumber = res.data.data.invoice_number;
-          const modeQuery = saveAsDraft ? "&mode=draft" : "";
-          router.push(
-            `/sales/invoices?created=${encodeURIComponent(invoiceNumber)}${modeQuery}`,
-          );
+          router.push(`/sales/invoices/${res.data.data.id}`);
         },
       },
     );

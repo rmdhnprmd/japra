@@ -1,15 +1,18 @@
 import type { SalesQuotationDto } from "@japra/api-contract";
+import { formatIdr } from "@japra/shared";
 import type { PrintStatusTone } from "@/components/erp/shared/print/ErpPrintDocumentPrimitives";
 import {
   buildDocumentMailtoUrl,
   buildDocumentShareSummaryText,
 } from "@/components/erp/shared/documents/documentShareUtils";
-import { formatDateId, formatEnumLabel, formatIdr } from "@/lib/workspace/formatters";
+import { formatDateId, formatEnumLabel } from "@/lib/workspace/formatters";
+import { resolveQuotationDisplayStatus } from "./quotationsWorkspaceUtils";
 
 const SHAREABLE_QUOTATION_STATUSES = new Set(["DRAFT", "SENT", "ACCEPTED"]);
 
 const QUOTATION_STATUS_TONES: Record<string, PrintStatusTone> = {
   ACCEPTED: "emerald",
+  CONVERTED: "emerald",
   SENT: "indigo",
   EXPIRED: "amber",
   REJECTED: "rose",
@@ -47,7 +50,7 @@ export function buildQuotationSummaryText(
     introLine: `Please find the official Sales Quotation from ${sender}:`,
     metadataLines: [
       `Quotation No: ${quotation.quotation_number}`,
-      `Status: ${formatEnumLabel(quotation.status)}`,
+      `Status: ${formatEnumLabel(resolveQuotationDisplayStatus(quotation))}`,
       quotation.valid_until ? `Valid Until: ${formatDateId(quotation.valid_until)}` : null,
     ],
     lineSummaries: quotation.lines.map(

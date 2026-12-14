@@ -1,6 +1,7 @@
 "use client";
 
 import type { SalesInvoiceDto } from "@japra/api-contract";
+import type { RefObject } from "react";
 import {
   ErpDocumentPrintModal,
   ErpWatermarkPrintWarning,
@@ -15,6 +16,7 @@ interface SalesInvoicePrintModalProps {
   invoice: SalesInvoiceDto | null;
   onClose: () => void;
   onExited?: () => void;
+  returnFocusRef?: RefObject<HTMLElement | null>;
 }
 
 export function SalesInvoicePrintModal({
@@ -22,6 +24,7 @@ export function SalesInvoicePrintModal({
   invoice,
   onClose,
   onExited,
+  returnFocusRef,
 }: SalesInvoicePrintModalProps) {
   const showWatermarkWarning =
     invoice?.status === "DRAFT" ||
@@ -38,7 +41,6 @@ export function SalesInvoicePrintModal({
       getDocumentKey={(doc) =>
         `inv:${doc.id}:${doc.status}:${doc.total_amount}:${doc.paid_amount}:${doc.credited_amount}`
       }
-      printButtonLabel="Print / Save A4"
       warningBanner={
         invoice && showWatermarkWarning ? (
           <ErpWatermarkPrintWarning
@@ -52,6 +54,7 @@ export function SalesInvoicePrintModal({
       downloadPdfById={downloadSalesInvoicePdf}
       onClose={onClose}
       onExited={onExited}
+      returnFocusRef={returnFocusRef}
     />
   );
 }

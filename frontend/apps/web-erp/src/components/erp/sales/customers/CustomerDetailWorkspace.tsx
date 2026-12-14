@@ -1,14 +1,17 @@
 "use client";
 
-import { CreditCard, Pencil, Trash2 } from "lucide-react";
+import { CreditCard, Pencil, RotateCcw, Trash2 } from "lucide-react";
 import {
+  CustomerCreditSection,
   CustomerDetailHistoryCard,
   CustomerDetailProfileCard,
   CustomerDetailSidebar,
 } from "@/components/erp/sales/customers/CustomerDetailContent";
+import { CustomerApplyCreditModal } from "@/components/erp/sales/customers/CustomerApplyCreditModal";
 import { CustomerDeleteModal } from "@/components/erp/sales/customers/CustomerDeleteModal";
 import { CustomerEditModal } from "@/components/erp/sales/customers/CustomerEditModal";
 import { CustomerProposeLimitModal } from "@/components/erp/sales/customers/CustomerProposeLimitModal";
+import { CustomerRefundModal } from "@/components/erp/sales/customers/CustomerRefundModal";
 import { useCustomerDetail } from "@/components/erp/sales/customers/useCustomerDetail";
 import { CustomerLocationBadge } from "@/components/erp/sales/shared/SalesCustomerPartyMeta";
 import { ErpSplitFormCanvas } from "@/components/erp/shared/documents/ErpSplitCreateShell";
@@ -23,6 +26,7 @@ export function CustomerDetailWorkspace({
 }) {
   const vm = useCustomerDetail(customerId);
   const { customer, feedback } = vm;
+  const isDeleted = Boolean(customer?.deleted_at);
 
   return (
     <>
@@ -40,6 +44,9 @@ export function CustomerDetailWorkspace({
                 tone="sky"
                 shape="pill"
               />
+              {isDeleted ? (
+                <ErpStatusBadge tone="danger">Deleted</ErpStatusBadge>
+              ) : null}
               {customer.credit_limit_change_status === "PENDING_APPROVAL" ? (
                 <ErpStatusBadge tone="warning">Limit Pending Approval</ErpStatusBadge>
               ) : null}
@@ -61,38 +68,7 @@ export function CustomerDetailWorkspace({
         onRetry={() => void vm.reload()}
         headerActions={
           customer && vm.canMutate ? (
-            <>
-              <ErpButton
-                type="button"
-                variant="danger"
-                size="sm"
-                rounded="lg"
-                disabled={vm.submitting}
-                className="gap-1.5"
-                onClick={() => {
-                  feedback.clearFeedback();
-                  vm.setModalError(null);
-                  vm.deleteTarget.openWith(customer);
-                }}
-              >
-                <Trash2 className="size-3.5" aria-hidden />
-                <span>Delete</span>
-              </ErpButton>
-              <ErpButton
-                type="button"
-                variant="secondary"
-                size="sm"
-                rounded="lg"
-                disabled={vm.submitting}
-                className="gap-1.5"
-                onClick={() => {
-                  vm.setModalError(null);
-                  vm.limitTarget.openWith(customer);
-                }}
-              >
-                <CreditCard className="size-3.5" aria-hidden />
-                <span>Propose Limit</span>
-              </ErpButton>
+            isDeleted ? (
               <ErpButton
                 type="button"
                 variant="primary"
@@ -101,27 +77,91 @@ export function CustomerDetailWorkspace({
                 disabled={vm.submitting}
                 className="gap-1.5"
                 onClick={() => {
+                  feedback.clearFeedback();
                   vm.setModalError(null);
-                  vm.editTarget.openWith(customer);
+                  void vm.handleRestoreCustomer(customer.id);
                 }}
               >
-                <Pencil className="size-3.5" aria-hidden />
-                <span>Edit Customer</span>
+                <RotateCcw className="size-3.5" aria-hidden />
+                <span>Restore Customer</span>
               </ErpButton>
-            </>
+            ) : (
+              <>
+                <ErpButton
+                  type="button"
+                  variant="danger"
+                  size="sm"
+                  rounded="lg"
+                  disabled={vm.submitting}
+                  className="gap-1.5"
+                  onClick={() => {
+                    feedback.clearFeedback();
+                    vm.setModalError(null);
+                    vm.deleteTarget.openWith(customer);
+                  }}
+                >
+                  <Trash2 className="size-3.5" aria-hidden />
+                  <span>Delete</span>
+                </ErpButton>
+                <ErpButton
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  rounded="lg"
+                  disabled={vm.submitting}
+                  className="gap-1.5"
+                  onClick={() => {
+                    vm.setModalError(null);
+                    vm.limitTarget.openWith(customer);
+                  }}
+                >
+                  <CreditCard className="size-3.5" aria-hidden />
+                  <span>Propose Limit</span>
+                </ErpButton>
+                <ErpButton
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  rounded="lg"
+                  disabled={vm.submitting}
+                  className="gap-1.5"
+                  onClick={() => {
+                    vm.setModalError(null);
+                    vm.editTarget.openWith(customer);
+                  }}
+                >
+                  <Pencil className="size-3.5" aria-hidden />
+                  <span>Edit Customer</span>
+                </ErpButton>
+              </>
+            )
           ) : null
         }
         mainCanvas={
           customer ? (
             <ErpSplitFormCanvas>
               <CustomerDetailProfileCard customer={customer} />
+              <CustomerCreditSection
+                customer={customer}
+                canManageCredit={vm.canManageCredit && !isDeleted}
+                submitting={vm.submitting}
+                onCancelRefund={vm.handleCancelRefund}
+                onDownloadError={(msg) => feedback.setErrorMessage(msg)}
+              />
               <CustomerDetailHistoryCard customer={customer} />
             </ErpSplitFormCanvas>
           ) : null
         }
         dossierRail={
           customer ? (
-            <CustomerDetailSidebar customer={customer} canMutate={vm.canMutate} />
+            <CustomerDetailSidebar
+              customer={customer}
+              canMutate={vm.canMutate && !isDeleted}
+              canCreateInvoice={vm.canCreateInvoice && !isDeleted}
+              canManageCredit={vm.canManageCredit && !isDeleted}
+              onOpenApplyCredit={() => vm.setApplyCreditOpen(true)}
+              onOpenRequestRefund={() => vm.setRefundOpen(true)}
+            />
           ) : null
         }
       />
@@ -153,6 +193,41 @@ export function CustomerDetailWorkspace({
         onExited={vm.deleteTarget.clear}
         onConfirm={vm.handleDeleteCustomer}
       />
+
+      {customer ? (
+        <>
+          <CustomerApplyCreditModal
+            open={vm.applyCreditOpen}
+            customerName={customer.name}
+            availableCredit={
+              customer.credit_ledger?.available_credit_balance ??
+              customer.customer_credit_balance ??
+              0
+            }
+            sources={customer.credit_ledger?.sources}
+            openInvoices={customer.credit_ledger?.open_invoices ?? []}
+            submitting={vm.submitting}
+            onClose={() => vm.setApplyCreditOpen(false)}
+            onApply={vm.handleApplyCredit}
+          />
+
+          <CustomerRefundModal
+            open={vm.refundOpen}
+            customerId={customer.id}
+            customerName={customer.name}
+            branchScopeId={vm.branchParam}
+            availableCredit={
+              customer.credit_ledger?.available_credit_balance ??
+              customer.customer_credit_balance ??
+              0
+            }
+            sources={customer.credit_ledger?.sources ?? []}
+            submitting={vm.submitting}
+            onClose={() => vm.setRefundOpen(false)}
+            onSubmit={vm.handleRequestRefund}
+          />
+        </>
+      ) : null}
     </>
   );
 }

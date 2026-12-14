@@ -1,6 +1,7 @@
 "use client";
 
 import type { CreditNoteDto } from "@japra/api-contract";
+import type { RefObject } from "react";
 import {
   ErpDocumentPrintModal,
   ErpWatermarkPrintWarning,
@@ -15,6 +16,7 @@ interface CreditNotePrintModalProps {
   creditNote: CreditNoteDto | null;
   onClose: () => void;
   onExited?: () => void;
+  returnFocusRef?: RefObject<HTMLElement | null>;
 }
 
 export function CreditNotePrintModal({
@@ -22,11 +24,13 @@ export function CreditNotePrintModal({
   creditNote,
   onClose,
   onExited,
+  returnFocusRef,
 }: CreditNotePrintModalProps) {
   const showWatermarkWarning =
     creditNote?.status === "DRAFT" ||
     creditNote?.status === "PENDING_APPROVAL" ||
-    creditNote?.status === "REJECTED";
+    creditNote?.status === "REJECTED" ||
+    creditNote?.status === "CANCELLED";
 
   return (
     <ErpDocumentPrintModal
@@ -36,7 +40,6 @@ export function CreditNotePrintModal({
       defaultFilename="credit-note.pdf"
       getDocumentNumber={(doc) => doc.cn_number}
       getDocumentKey={(doc) => `cn:${doc.id}:${doc.status}:${doc.total_amount}`}
-      printButtonLabel="Print / Save A4"
       warningBanner={
         creditNote && showWatermarkWarning ? (
           <ErpWatermarkPrintWarning
@@ -50,6 +53,7 @@ export function CreditNotePrintModal({
       downloadPdfById={downloadCreditNotePdf}
       onClose={onClose}
       onExited={onExited}
+      returnFocusRef={returnFocusRef}
     />
   );
 }

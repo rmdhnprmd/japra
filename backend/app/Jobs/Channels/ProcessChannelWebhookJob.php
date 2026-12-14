@@ -14,6 +14,7 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Symfony\Component\Uid\Uuid;
 use Throwable;
 
@@ -26,11 +27,36 @@ final class ProcessChannelWebhookJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
+    public int $tries = 5;
+
+    /** @var list<int> */
+    public array $backoff = [10, 30, 60, 180, 600];
+
+    public int $timeout = 60;
+
     public function __construct(
         public readonly string $webhookEventId,
     ) {
         $this->afterCommit();
         $this->onQueue('webhooks');
+    }
+
+    public function failed(?Throwable $exception): void
+    {
+        DB::connection('pgsql_write')
+            ->table('channel_webhook_events')
+            ->where('id', $this->webhookEventId)
+            ->where('status', '!=', 'PROCESSED')
+            ->update([
+                'status' => 'FAILED',
+                'failure_reason' => mb_substr($exception?->getMessage() ?? 'Webhook job exhausted retries.', 0, 500),
+                'processed_at' => now(),
+            ]);
+
+        Log::error('ProcessChannelWebhookJob exhausted retries (dead-letter)', [
+            'webhook_event_id' => $this->webhookEventId,
+            'exception' => $exception?->getMessage(),
+        ]);
     }
 
     public function handle(
@@ -134,6 +160,7 @@ final class ProcessChannelWebhookJob implements ShouldQueue
             ->where('tenant_id', $tenantId)
             ->where('connection_id', $connectionId)
             ->where('external_order_id', $externalOrderId)
+            ->lockForUpdate()
             ->first();
 
         if ($existing !== null && in_array($existing->status, ['ORDER_SYNCED', 'SHIPPED', 'PAYOUT_SETTLED'], true)) {
@@ -159,6 +186,7 @@ final class ProcessChannelWebhookJob implements ShouldQueue
 
             if ($mapping === null) {
                 $unmappedSkus[] = $item['external_sku_id'];
+
                 continue;
             }
 
@@ -274,6 +302,7 @@ final class ProcessChannelWebhookJob implements ShouldQueue
             /** @var array<string, mixed> $decoded */
             $decoded = json_decode((string) $order->payload, true) ?: [];
             $reserved = is_array($decoded['reserved_products'] ?? null) ? $decoded['reserved_products'] : [];
+            ksort($reserved);
 
             foreach ($reserved as $productId => $qty) {
                 $stock = DB::table('branch_product_stocks')
@@ -330,11 +359,34 @@ final class ProcessChannelWebhookJob implements ShouldQueue
                 ->where('settlement_id', $settlementId)
                 ->where('status', 'PAYOUT_SETTLED')
                 ->whereNotNull('journal_entry_id')
+                ->lockForUpdate()
                 ->exists();
 
             if ($alreadySettled) {
                 return;
             }
+        }
+
+        $existingOrder = DB::table('sales_channel_orders')
+            ->where('tenant_id', $tenantId)
+            ->where('connection_id', $connectionId)
+            ->where('external_order_id', $externalOrderId)
+            ->lockForUpdate()
+            ->first();
+
+        if ($existingOrder !== null && $existingOrder->status === 'PAYOUT_SETTLED' && $existingOrder->journal_entry_id !== null) {
+            return;
+        }
+
+        /** @var array<string, mixed> $existingPayload */
+        $existingPayload = $existingOrder !== null
+            ? (json_decode((string) $existingOrder->payload, true) ?: [])
+            : [];
+        $mergedPayload = array_merge($existingPayload, [
+            'settlement_raw' => $rawPayload,
+        ]);
+        if (! array_key_exists('raw', $mergedPayload)) {
+            $mergedPayload['raw'] = $rawPayload;
         }
 
         $gross = round((float) $normalized['gross_amount'], 4);
@@ -354,7 +406,7 @@ final class ProcessChannelWebhookJob implements ShouldQueue
             'marketplace_fee_amount' => number_format($fee, 4, '.', ''),
             'net_settlement_amount' => number_format($net, 4, '.', ''),
             'settlement_id' => $settlementId !== '' ? $settlementId : null,
-            'payload' => json_encode(['raw' => $rawPayload], JSON_THROW_ON_ERROR),
+            'payload' => json_encode($mergedPayload, JSON_THROW_ON_ERROR),
         ]);
 
         $journalEntryId = null;
@@ -419,6 +471,7 @@ final class ProcessChannelWebhookJob implements ShouldQueue
             ->where('tenant_id', $tenantId)
             ->where('connection_id', $connectionId)
             ->where('external_order_id', $externalOrderId)
+            ->lockForUpdate()
             ->first(['id']);
 
         if ($existing !== null) {

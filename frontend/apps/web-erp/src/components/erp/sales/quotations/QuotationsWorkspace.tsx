@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { QuotationEditModal } from "@/components/erp/sales/quotations/QuotationEditModal";
 import { QuotationEmailModal } from "@/components/erp/sales/quotations/QuotationEmailModal";
 import { QuotationPrintModal } from "@/components/erp/sales/quotations/QuotationPrintModal";
+import { QuotationRejectModal } from "@/components/erp/sales/quotations/QuotationRejectModal";
 import { QuotationWhatsappModal } from "@/components/erp/sales/quotations/QuotationWhatsappModal";
 import { QuotationsList } from "@/components/erp/sales/quotations/QuotationsList";
 import {
@@ -39,6 +40,17 @@ function QuotationsWorkspaceContent() {
         href: "/sales/quotations/create",
         label: "Quotation",
         visible: ws.canMutate,
+      }}
+      refreshAction={{
+        refreshing: ws.loading,
+        disabled: ws.loading || ws.submitting,
+        onClick: () => void ws.reload(),
+        ariaLabel: "Refresh sales quotations",
+      }}
+      exportAction={{
+        exporting: ws.exportingCsv,
+        disabled: ws.loading || ws.exportingCsv,
+        onClick: () => void ws.handleExportCsv(),
       }}
       actionsPlacement="sheet"
       subNav={<SalesSubNav />}
@@ -84,6 +96,19 @@ function QuotationsWorkspaceContent() {
             }}
             onExited={ws.cancelTarget.clear}
             onConfirm={ws.handleCancelDraft}
+          />
+
+          <QuotationRejectModal
+            open={ws.rejectTarget.open}
+            quotation={ws.rejectTarget.target}
+            submitting={ws.submitting}
+            errorMessage={ws.modalError}
+            onClose={() => {
+              ws.setModalError(null);
+              ws.rejectTarget.close();
+            }}
+            onExited={ws.rejectTarget.clear}
+            onConfirm={ws.handleRejectQuotation}
           />
 
           <QuotationPrintModal
@@ -133,6 +158,7 @@ function QuotationsWorkspaceContent() {
         }}
         canMutate={ws.canMutate}
         submitting={ws.submitting}
+        downloadingId={ws.downloadingId}
         onEditQuotation={(sq) => {
           ws.setModalError(null);
           ws.editTarget.openWith(sq);
@@ -141,7 +167,12 @@ function QuotationsWorkspaceContent() {
           ws.setModalError(null);
           ws.cancelTarget.openWith(sq);
         }}
+        onRejectQuotation={(sq) => {
+          ws.setModalError(null);
+          ws.rejectTarget.openWith(sq);
+        }}
         onPrintQuotation={(sq) => ws.printTarget.openWith(sq)}
+        onDownloadPdf={(sq) => void ws.handleDownloadPdf(sq)}
         onWhatsappQuotation={(sq) => {
           ws.setModalError(null);
           ws.whatsappTarget.openWith(sq);

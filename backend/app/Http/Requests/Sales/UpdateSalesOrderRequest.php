@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Sales;
 
+use App\Services\Sales\SalesDocumentSupportService;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Validator;
 
 class UpdateSalesOrderRequest extends FormRequest
 {
@@ -29,5 +31,14 @@ class UpdateSalesOrderRequest extends FormRequest
             'lines.*.tax_rate' => ['nullable', 'numeric', 'min:0', 'max:1'],
         ];
     }
-}
 
+    /** @return array<int, callable(Validator): void> */
+    public function after(): array
+    {
+        return [
+            function (Validator $validator): void {
+                SalesDocumentSupportService::validateLineDiscounts($validator, $this->input('lines'), 'ordered_qty');
+            },
+        ];
+    }
+}

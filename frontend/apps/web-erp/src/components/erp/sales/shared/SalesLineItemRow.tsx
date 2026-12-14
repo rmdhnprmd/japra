@@ -1,8 +1,10 @@
 "use client";
 
 import type { ProductDto } from "@japra/api-contract";
+import { formatIdr } from "@japra/shared";
 import {
   computeDraftSalesLineAmounts,
+  isLineDiscountExceedingSubtotal,
   type DraftSalesLineState,
 } from "@/components/erp/sales/shared/salesLineUtils";
 import { ErpFormField, ErpInput } from "@/components/erp/shared/forms/ErpFormPrimitives";
@@ -17,7 +19,6 @@ import {
   resolveProductUomOptions,
 } from "@/components/erp/shared/line-items/lineItemUtils";
 import { cn } from "@/lib/utils";
-import { formatIdr } from "@/lib/workspace/formatters";
 
 interface SalesLineItemRowProps {
   line: DraftSalesLineState;
@@ -50,8 +51,9 @@ export function SalesLineItemRow({
   const product = products.find((p) => p.id === line.product_id);
   const branchStock = resolveBranchStock(product, branchId);
   const uomOptions = resolveProductUomOptions(product, line.uom_name);
-  const { taxRate, netSubtotal, taxAmount, lineTotal } =
+  const { taxRate, grossSubtotal, netSubtotal, taxAmount, lineTotal } =
     computeDraftSalesLineAmounts(line);
+  const discountExceedsSubtotal = isLineDiscountExceedingSubtotal(line);
 
   const productMeta = product ? (
     <span className="font-mono text-[10.5px] text-muted tabular-nums">
@@ -118,14 +120,17 @@ export function SalesLineItemRow({
             name={`${idPrefix}_discount_${line.key}`}
             type="number"
             min="0"
+            max={grossSubtotal > 0 ? grossSubtotal : 0}
             step="100"
             sizeVariant={isSheet ? "default" : "compact"}
             mono
+            aria-invalid={discountExceedsSubtotal || undefined}
             value={line.discount_amount}
             onChange={(e) => onUpdate(line.key, { discount_amount: e.target.value })}
-            className={
-              isSheet ? cn(ERP_SHEET_LINE_CONTROL_CLASS, "tabular-nums") : undefined
-            }
+            className={cn(
+              isSheet ? cn(ERP_SHEET_LINE_CONTROL_CLASS, "tabular-nums") : undefined,
+              discountExceedsSubtotal ? "border-danger focus:border-danger" : undefined,
+            )}
           />
         </ErpFormField>
 
@@ -153,6 +158,12 @@ export function SalesLineItemRow({
           </div>
         ) : null}
       </div>
+
+      {discountExceedsSubtotal ? (
+        <p role="alert" className="mt-1.5 text-[11px] font-medium text-danger">
+          Discount cannot exceed line subtotal ({formatIdr(grossSubtotal)}).
+        </p>
+      ) : null}
     </ErpLineItemRowShell>
   );
 }

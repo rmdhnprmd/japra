@@ -9,19 +9,14 @@ import {
   type SalesBaseSortKey,
 } from "@/components/erp/sales/shared/salesDocumentUtils";
 import { useErpAsyncLoad } from "@/components/erp/shared/hooks/useErpAsyncLoad";
+import { useErpCsvExport } from "@/components/erp/shared/hooks/useErpCsvExport";
 import { useErpServerListFilter } from "@/components/erp/shared/hooks/useErpServerListFilter";
 import type { ErpSortDir } from "@/components/erp/shared/hooks/useErpSort";
 import { useErpWorkspaceWithRedirect } from "@/components/erp/shared/hooks/useErpWorkspaceBootstrap";
 import {
-  cancelSalesQuotation,
-  convertQuotationToSalesOrder,
-  createSalesQuotationWhatsappLink,
+  downloadSalesQuotationsCsv,
+  downloadSalesQuotationPdf,
   fetchSalesQuotations,
-  sendSalesQuotationEmail,
-  updateSalesQuotation,
-  type CreateSalesQuotationWhatsappLinkPayload,
-  type SalesQuotationWhatsappLinkResult,
-  type SendSalesQuotationEmailPayload,
 } from "@/lib/workspace/workspaceClient";
 import {
   buildQuotationRedirectBanner,
@@ -30,6 +25,7 @@ import {
   resolveQuotationCleanHref,
   type QuotationStatusFilter,
 } from "./quotationsWorkspaceUtils";
+import { useQuotationWorkspaceMutations } from "./useQuotationWorkspaceMutations";
 
 export { QUOTATION_STATUS_LABELS, type QuotationStatusFilter };
 
@@ -66,10 +62,12 @@ export function useQuotationsWorkspace() {
   const printTarget = useOverlayTarget<SalesQuotationDto>();
   const editTarget = useOverlayTarget<SalesQuotationDto>();
   const cancelTarget = useOverlayTarget<SalesQuotationDto>();
+  const rejectTarget = useOverlayTarget<SalesQuotationDto>();
   const emailTarget = useOverlayTarget<SalesQuotationDto>();
   const whatsappTarget = useOverlayTarget<SalesQuotationDto>();
 
   const [quotations, setQuotations] = useState<SalesQuotationDto[]>([]);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
 
   const filter = useErpServerListFilter(QUOTATION_STATUS_LABELS, {
     branchKey: branchParam,
@@ -117,110 +115,52 @@ export function useQuotationsWorkspace() {
 
   const { loading, reload } = useErpAsyncLoad(loadData);
 
-  async function handleUpdateDraft(
-    quotationId: string,
-    payload: {
-      valid_until: string;
-      notes: string | null;
-      lines: Array<{
-        product_id: string;
-        uom_name?: string;
-        qty: number;
-        unit_price: number;
-        discount_amount?: number;
-        tax_rate?: number;
-      }>;
-    },
-  ): Promise<boolean> {
-    return runMutation(() => updateSalesQuotation(quotationId, payload), {
-      errorFallback: "Failed to update draft quotation.",
-      onSuccess: async (res) => {
-        editTarget.close();
-        feedback.setNotice(
-          `Draft Quotation ${res.data?.data.quotation_number ?? ""} updated.`,
-        );
-        await reload();
-      },
-    });
-  }
+  const exportCsv = useCallback(
+    () =>
+      downloadSalesQuotationsCsv({
+        branch_id: branchParam,
+        status: filter.statusFilter,
+        q: filter.debouncedSearch,
+        sort: filter.sortKey,
+        dir: filter.sortDir,
+      }),
+    [
+      branchParam,
+      filter.statusFilter,
+      filter.debouncedSearch,
+      filter.sortKey,
+      filter.sortDir,
+    ],
+  );
 
-  async function handleCancelDraft(quotationId: string): Promise<boolean> {
-    return runMutation(() => cancelSalesQuotation(quotationId), {
-      errorFallback: "Failed to cancel draft quotation.",
-      onSuccess: async (res) => {
-        cancelTarget.close();
-        feedback.setNotice(
-          `Draft Quotation ${res.data?.data.quotation_number ?? ""} cancelled.`,
-        );
-        await reload();
-      },
-    });
-  }
+  const { exportingCsv, handleExportCsv } = useErpCsvExport({
+    exporter: exportCsv,
+    onError: (msg) => feedback.setErrorMessage(msg),
+    fallbackError: "Failed to export Sales Quotations CSV.",
+  });
 
-  async function handleStatusTransition(
-    quotationId: string,
-    status: "SENT" | "ACCEPTED" | "REJECTED",
-  ) {
-    await runMutation(() => updateSalesQuotation(quotationId, { status }), {
-      errorFallback: "Failed to update quotation status.",
-      errorTarget: "feedback",
-      successNotice: `Quotation updated to ${status}.`,
-      onSuccess: async () => {
-        await reload();
-      },
-    });
-  }
+  const mutations = useQuotationWorkspaceMutations({
+    runMutation,
+    executeMutation,
+    setNotice: feedback.setNotice,
+    closeEdit: () => editTarget.close(),
+    closeCancel: () => cancelTarget.close(),
+    closeReject: () => rejectTarget.close(),
+    closeEmail: () => emailTarget.close(),
+    reload,
+  });
 
-  async function handleConvert(quotationId: string) {
-    await runMutation(
-      () => convertQuotationToSalesOrder(quotationId, { payment_terms_type: "CREDIT" }),
-      {
-        errorFallback: "Failed to convert quotation to Sales Order.",
-        errorTarget: "feedback",
-        onSuccess: async (res) => {
-          feedback.setNotice(
-            `Converted to Sales Order ${res.data?.sales_order.so_number ?? ""}.`,
-          );
-          await reload();
-        },
-      },
-    );
-  }
-
-  async function handleSendEmail(
-    quotationId: string,
-    payload: SendSalesQuotationEmailPayload,
-  ): Promise<boolean> {
-    return runMutation(() => sendSalesQuotationEmail(quotationId, payload), {
-      errorFallback: "Failed to send Sales Quotation email.",
-      onSuccess: async (res) => {
-        const recipient = res.data?.recipient_email ?? payload.recipient_email ?? "customer";
-        emailTarget.close();
-        feedback.setNotice(`Sales Quotation PDF sent to ${recipient}.`);
-        await reload();
-      },
-    });
-  }
-
-  async function handleCreateWhatsappLink(
-    quotationId: string,
-    payload: CreateSalesQuotationWhatsappLinkPayload,
-  ): Promise<SalesQuotationWhatsappLinkResult | null> {
-    const res = await executeMutation(
-      () => createSalesQuotationWhatsappLink(quotationId, payload),
-      {
-        errorFallback: "Failed to generate the WhatsApp PDF link.",
-        onSuccess: async (okRes) => {
-          feedback.setNotice(
-            okRes.data?.recipient_phone
-              ? `Signed PDF link ready to share on WhatsApp (${okRes.data.recipient_phone}).`
-              : "Signed Quotation PDF link created and ready to share.",
-          );
-          await reload();
-        },
-      },
-    );
-    return res?.data ?? null;
+  async function handleDownloadPdf(sq: SalesQuotationDto) {
+    feedback.setErrorMessage(null);
+    setDownloadingId(sq.id);
+    try {
+      const res = await downloadSalesQuotationPdf(sq.id, `${sq.quotation_number}.pdf`);
+      if (!res.ok) {
+        feedback.setErrorMessage(res.error ?? "Failed to download Sales Quotation PDF.");
+      }
+    } finally {
+      setDownloadingId(null);
+    }
   }
 
   return {
@@ -229,21 +169,22 @@ export function useQuotationsWorkspace() {
     quotations,
     filter,
     loading,
+    reload,
+    exportingCsv,
+    handleExportCsv,
     submitting,
     canMutate,
     tenantName,
     modalError,
     setModalError,
+    downloadingId,
+    handleDownloadPdf,
     printTarget,
     editTarget,
     cancelTarget,
+    rejectTarget,
     emailTarget,
     whatsappTarget,
-    handleUpdateDraft,
-    handleCancelDraft,
-    handleStatusTransition,
-    handleConvert,
-    handleSendEmail,
-    handleCreateWhatsappLink,
+    ...mutations,
   };
 }

@@ -1,8 +1,8 @@
-import type { SalesInvoiceDto, SalesInvoiceStatus } from "@japra/api-contract";
+import type { SalesInvoiceDbStatus, SalesInvoiceDto } from "@japra/api-contract";
 import { matchesSalesDocumentSearch } from "@/components/erp/sales/shared/salesDocumentUtils";
 import type { StatusLabelOption } from "@/components/erp/shared/hooks/useErpListFilter";
 
-export type InvoiceStatusFilter = "ALL" | SalesInvoiceStatus;
+export type InvoiceStatusFilter = "ALL" | SalesInvoiceDbStatus;
 
 export const INVOICE_STATUS_LABELS: ReadonlyArray<StatusLabelOption<InvoiceStatusFilter>> = [
   { key: "ALL", label: "All" },
@@ -10,7 +10,6 @@ export const INVOICE_STATUS_LABELS: ReadonlyArray<StatusLabelOption<InvoiceStatu
   { key: "ISSUED", label: "Issued" },
   { key: "PARTIALLY_PAID", label: "Partially Paid" },
   { key: "PAID", label: "Paid" },
-  { key: "OVERDUE", label: "Overdue" },
   { key: "VOIDED", label: "Voided" },
 ];
 

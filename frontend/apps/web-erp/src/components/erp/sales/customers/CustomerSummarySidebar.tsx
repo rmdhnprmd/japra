@@ -1,5 +1,6 @@
 "use client";
 
+import { formatIdr } from "@japra/shared";
 import { FileCheck2, ShieldCheck, UserPlus } from "lucide-react";
 import {
   parseCreditLimit,
@@ -11,7 +12,6 @@ import {
   ErpFormAsideNotice,
 } from "@/components/erp/shared/documents/ErpDocumentSummary";
 import { ErpButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
-import { formatIdr } from "@/lib/workspace/formatters";
 
 interface CustomerSummarySidebarProps {
   values: CustomerFormValues;

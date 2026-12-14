@@ -81,10 +81,9 @@ export function SalesOrderSummarySidebar({
         title: "Stock Reservation",
         description: (
           <>
-            Drafts leave stock unreserved. Submitting reserves{" "}
-            <span className="font-mono text-ink">committed_qty</span> at the selected branch:
-            undiscounted Cash orders confirm right away, Credit or discounted orders wait in the
-            Approval Inbox.
+            Drafts leave stock unreserved. Submitting reserves committed branch stock at the
+            selected branch: undiscounted Cash orders confirm right away, Credit or discounted
+            orders wait in the Approval Inbox.
           </>
         ),
       }}

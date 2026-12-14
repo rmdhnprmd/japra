@@ -1,16 +1,19 @@
 "use client";
 
 import type { CustomerDto } from "@japra/api-contract";
+import { formatIdr } from "@japra/shared";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { buildCustomerRowActions } from "@/components/erp/sales/customers/buildCustomerRowActions";
+import { CustomerMobileCards } from "@/components/erp/sales/customers/CustomerMobileCards";
 import { CustomerLocationBadge } from "@/components/erp/sales/shared/SalesCustomerPartyMeta";
 import type { ErpSortDir } from "@/components/erp/shared/hooks/useErpSort";
 import { ErpRowActionMenu } from "@/components/erp/shared/ui/ErpRowActionMenu";
 import { ErpSortableTableHeader } from "@/components/erp/shared/ui/ErpSortableTableHeader";
+import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
+import { ErpStatusBox } from "@/components/erp/shared/ui/ErpStatusBox";
 import { ErpTableShell } from "@/components/erp/shared/ui/ErpTableShell";
 import { ErpUserCell } from "@/components/erp/shared/ui/ErpUserAvatar";
-import { formatIdr } from "@/lib/workspace/formatters";
 
 export type CustomerSortKey = "code" | "name" | "email" | "credit_limit";
 
@@ -24,11 +27,13 @@ export const CUSTOMER_SORT_DEFAULT_DIRS: Partial<Record<CustomerSortKey, ErpSort
 interface CustomersTableProps {
   customers: CustomerDto[];
   canMutate: boolean;
+  isDeletedView?: boolean;
   isFiltered?: boolean;
   submitting: boolean;
   onProposeLimit: (customer: CustomerDto) => void;
   onEditCustomer: (customer: CustomerDto) => void;
   onDeleteCustomer: (customer: CustomerDto) => void;
+  onRestoreCustomer?: (customer: CustomerDto) => void;
   sortKey?: CustomerSortKey | null;
   sortDir?: ErpSortDir;
   onToggleSort?: (column: CustomerSortKey) => void;
@@ -37,11 +42,13 @@ interface CustomersTableProps {
 export function CustomersTable({
   customers,
   canMutate,
+  isDeletedView = false,
   isFiltered = false,
   submitting,
   onProposeLimit,
   onEditCustomer,
   onDeleteCustomer,
+  onRestoreCustomer,
   sortKey = null,
   sortDir = "asc",
   onToggleSort,
@@ -67,23 +74,42 @@ export function CustomersTable({
       <th className={align === "right" ? "px-4 py-3 text-right" : "px-4 py-3"}>{label}</th>
     );
 
+  const emptyMessage = isDeletedView
+    ? isFiltered
+      ? "No deleted customers match your search filter."
+      : "No deleted customers."
+    : isFiltered
+      ? "No B2B customers match your search filter."
+      : "No B2B customers found.";
+
+  if (customers.length === 0) {
+    return <ErpStatusBox message={emptyMessage} />;
+  }
+
   return (
-    <ErpTableShell
-      isEmpty={customers.length === 0}
-      emptyMessage={
-        isFiltered ? "No B2B customers match your search filter." : "No B2B customers found."
-      }
-      head={
-        <tr>
-          {renderHeader("Code", "code")}
-          {renderHeader("Customer", "name")}
-          {renderHeader("Email", "email")}
-          {renderHeader("Credit Limit", "credit_limit", "right")}
-          <th className="px-4 py-3 text-right">Available</th>
-          <th className="px-4 py-3 text-right">Action</th>
-        </tr>
-      }
-    >
+    <div className="space-y-3">
+      <CustomerMobileCards
+        customers={customers}
+        canMutate={canMutate}
+        submitting={submitting}
+        onProposeLimit={onProposeLimit}
+        onEditCustomer={onEditCustomer}
+        onDeleteCustomer={onDeleteCustomer}
+        onRestoreCustomer={onRestoreCustomer}
+      />
+      <ErpTableShell
+        className="hidden lg:block"
+        head={
+          <tr>
+            {renderHeader("Code", "code")}
+            {renderHeader("Customer", "name")}
+            {renderHeader("Email", "email")}
+            {renderHeader("Credit Limit", "credit_limit", "right")}
+            <th className="px-4 py-3 text-right">Available</th>
+            <th className="px-4 py-3 text-right">Action</th>
+          </tr>
+        }
+      >
       {customers.map((c) => {
         const detailHref = `/sales/customers/${c.id}`;
         const rowActions = buildCustomerRowActions({
@@ -94,6 +120,7 @@ export function CustomersTable({
           onEditCustomer,
           onProposeLimit,
           onDeleteCustomer,
+          onRestoreCustomer,
         });
 
         return (
@@ -115,8 +142,15 @@ export function CustomersTable({
                   src={c.avatar_data_url}
                   name={c.name}
                   nameBadge={
-                    c.location_name?.trim() ? (
-                      <CustomerLocationBadge locationName={c.location_name} />
+                    c.deleted_at || c.location_name?.trim() ? (
+                      <span className="inline-flex flex-wrap items-center gap-1.5">
+                        {c.deleted_at ? (
+                          <ErpStatusBadge tone="danger">Deleted</ErpStatusBadge>
+                        ) : null}
+                        {c.location_name?.trim() ? (
+                          <CustomerLocationBadge locationName={c.location_name} />
+                        ) : null}
+                      </span>
                     ) : undefined
                   }
                   nameClassName="group-hover:underline"
@@ -156,6 +190,7 @@ export function CustomersTable({
           </tr>
         );
       })}
-    </ErpTableShell>
+      </ErpTableShell>
+    </div>
   );
 }

@@ -1,25 +1,12 @@
 "use client";
 
-import { Ban, ShieldAlert } from "lucide-react";
+import type { RefObject } from "react";
 import {
-  ErpSheetConfirmModal,
-  ErpSheetSummaryStrip,
-} from "@/components/erp/shared/overlays/ErpSheetModal";
-import { ErpGovernanceNote } from "@/components/erp/shared/ui/ErpGovernanceNote";
-import { formatIdr } from "@/lib/workspace/formatters";
+  ErpDraftCancelModal,
+  type ErpDraftCancelSummary,
+} from "@/components/erp/shared/documents/ErpDraftCancelModal";
 
-export interface SalesDraftCancelSummary {
-  id: string;
-  documentNumber: string;
-  documentLabel: string;
-  shortLabel: string;
-  partyName: string;
-  branchName: string;
-  lineCount: number;
-  totalAmount: number;
-  lockDescription: string;
-  targetStatusLabel?: string;
-}
+export type SalesDraftCancelSummary = ErpDraftCancelSummary;
 
 interface CancelableSalesBase {
   id: string;
@@ -115,6 +102,7 @@ interface SalesDraftCancelModalProps {
   errorMessage?: string | null;
   onClose: () => void;
   onExited?: () => void;
+  returnFocusRef?: RefObject<HTMLElement | null>;
   onConfirm: (id: string) => Promise<boolean>;
 }
 
@@ -125,85 +113,20 @@ export function SalesDraftCancelModal({
   errorMessage,
   onClose,
   onExited,
+  returnFocusRef,
   onConfirm,
 }: SalesDraftCancelModalProps) {
-  const targetStatus = summary?.targetStatusLabel ?? "CANCELLED";
-
   return (
-    <ErpSheetConfirmModal
-      open={open && Boolean(summary)}
+    <ErpDraftCancelModal
+      open={open}
+      summary={summary}
+      titleId="sales-draft-cancel-modal-title"
+      submitting={submitting}
+      errorMessage={errorMessage}
       onClose={onClose}
       onExited={onExited}
-      title={
-        summary
-          ? `Cancel Draft ${summary.documentLabel}`
-          : "Cancel Draft Document"
-      }
-      titleId="sales-draft-cancel-modal-title"
-      code={summary?.documentNumber}
-      codeTitle={summary ? `${summary.documentLabel} number` : undefined}
-      subtitle={
-        summary ? `${summary.partyName} · ${summary.branchName}` : undefined
-      }
-      panelClassName="w-full max-w-lg"
-      submitting={submitting}
-      cancelLabel="Keep Draft"
-      confirmLabel={
-        submitting
-          ? "Cancelling..."
-          : `Cancel Draft ${summary?.shortLabel ?? ""}`.trim()
-      }
-      confirmIcon={<Ban className="size-3.5" aria-hidden />}
-      confirmVariant="danger"
-      footerNote={summary ? `Irreversible · Status ${targetStatus}` : undefined}
-      errorTitle="Unable to Cancel Draft"
-      errorMessage={errorMessage}
-      onConfirm={() => {
-        if (summary) return onConfirm(summary.id);
-      }}
-    >
-      {summary ? (
-        <>
-          <section className="pb-5">
-            <ErpSheetSummaryStrip
-              items={[
-                {
-                  label: "Draft Total",
-                  value: formatIdr(summary.totalAmount),
-                  mono: true,
-                },
-                {
-                  label: "Line Items",
-                  value: `${summary.lineCount} ${summary.lineCount === 1 ? "item" : "items"}`,
-                  mono: true,
-                  tone: "muted",
-                },
-              ]}
-            />
-          </section>
-
-          <section className="py-5">
-            <p className="text-[13px] leading-relaxed text-muted">
-              This draft {summary.shortLabel} will be marked{" "}
-              <span className="font-mono text-[12px] font-semibold text-danger-ink">
-                {targetStatus}
-              </span>{" "}
-              and {summary.lockDescription}.
-            </p>
-          </section>
-
-          <section className="pt-5">
-            <ErpGovernanceNote
-              icon={ShieldAlert}
-              tone="warning"
-              title="Audit Trail Preserved"
-            >
-              Cancellation cannot be undone. Its document number stays archived
-              in the audit trail and will not be reused.
-            </ErpGovernanceNote>
-          </section>
-        </>
-      ) : null}
-    </ErpSheetConfirmModal>
+      returnFocusRef={returnFocusRef}
+      onConfirm={onConfirm}
+    />
   );
 }

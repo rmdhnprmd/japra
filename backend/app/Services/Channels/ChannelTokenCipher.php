@@ -68,7 +68,10 @@ final class ChannelTokenCipher
 
     private function deriveKey(): string
     {
-        $appKey = (string) config('app.key', 'japra-default-channel-key');
+        $appKey = trim((string) config('app.key', ''));
+        if ($appKey === '') {
+            throw new RuntimeException('Application encryption key (APP_KEY) is not configured for sales channel tokens.');
+        }
 
         return hash('sha256', 'japra-sales-channel-kms-v1:'.$appKey, true);
     }

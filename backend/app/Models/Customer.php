@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToTenant;
+use App\Services\Sales\SalesDocumentListSupport;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
@@ -56,7 +57,7 @@ class Customer extends Model
             return $query;
         }
 
-        $like = '%'.$trimmed.'%';
+        $like = SalesDocumentListSupport::likePattern($trimmed);
 
         return $query->where(static function (Builder $sub) use ($like, $includeEmail): void {
             $sub->where('name', 'ilike', $like)
@@ -79,4 +80,3 @@ class Customer extends Model
         ];
     }
 }
-

@@ -1,15 +1,15 @@
 "use client";
 
 import type { SalesQuotationDto } from "@japra/api-contract";
+import { formatIdr } from "@japra/shared";
 import {
   ErpDocumentTableList,
   type ErpDocumentTableListRow,
   type ErpDocumentTableSortConfig,
 } from "@/components/erp/shared/documents/ErpDocumentTableList";
 import type { QuotationSortKey } from "./useQuotationsWorkspace";
-import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
 import { resolveErpStatusTone } from "@/components/erp/shared/utils/erpStatusTone";
-import { formatDateTimeId, formatEnumLabel, formatIdr } from "@/lib/workspace/formatters";
+import { formatDateTimeId, formatEnumLabel } from "@/lib/workspace/formatters";
 import {
   buildSalesDocumentPartyFields,
   buildSalesTableSortConfig,
@@ -18,6 +18,7 @@ import {
   summarizeSalesLines,
 } from "../shared/salesDocumentUtils";
 import { buildQuotationRowActions } from "./buildQuotationRowActions";
+import { resolveQuotationDisplayStatus } from "./quotationsWorkspaceUtils";
 import { formatSalesCustomerCardTitle } from "../shared/SalesCustomerPartyMeta";
 
 interface QuotationsListProps {
@@ -25,9 +26,12 @@ interface QuotationsListProps {
   isFiltered?: boolean;
   canMutate: boolean;
   submitting: boolean;
+  downloadingId: string | null;
   onEditQuotation: (quotation: SalesQuotationDto) => void;
   onCancelQuotation: (quotation: SalesQuotationDto) => void;
+  onRejectQuotation: (quotation: SalesQuotationDto) => void;
   onPrintQuotation: (quotation: SalesQuotationDto) => void;
+  onDownloadPdf: (quotation: SalesQuotationDto) => void;
   onWhatsappQuotation: (quotation: SalesQuotationDto) => void;
   onEmailQuotation: (quotation: SalesQuotationDto) => void;
   onStatusTransition: (quotationId: string, status: "SENT" | "ACCEPTED" | "REJECTED") => Promise<void>;
@@ -38,6 +42,7 @@ interface QuotationsListProps {
 
 const QUOTATION_TONE_OVERRIDES = {
   ACCEPTED: "mint",
+  CONVERTED: "mint",
   DRAFT: "neutral",
   EXPIRED: "neutral",
 } as const;
@@ -47,9 +52,12 @@ export function QuotationsList({
   isFiltered = false,
   canMutate,
   submitting,
+  downloadingId,
   onEditQuotation,
   onCancelQuotation,
+  onRejectQuotation,
   onPrintQuotation,
+  onDownloadPdf,
   onWhatsappQuotation,
   onEmailQuotation,
   onStatusTransition,
@@ -62,33 +70,28 @@ export function QuotationsList({
     const discountTotal = sq.lines.reduce((sum, line) => sum + line.discount_amount, 0);
     const { taxAmount } = computeSalesCardAmounts(sq.total_amount, grossSubtotal, discountTotal);
     const { itemLabel, totalQty } = summarizeSalesLines(sq.lines, (line) => line.qty);
+    const displayStatus = resolveQuotationDisplayStatus(sq);
 
     return {
       id: sq.id,
       detailHref: `/sales/quotations/${sq.id}`,
       documentNumber: sq.quotation_number,
-      documentBadge: sq.converted_sales_order_id ? (
-        <ErpStatusBadge
-          tone="surface"
-          shape="rounded"
-          className="border-transparent px-1.5 text-[10px] font-normal text-muted"
-        >
-          Converted
-        </ErpStatusBadge>
-      ) : null,
       documentSubtext: sq.branch_name,
       middleCell: <span className="font-mono text-muted">{sq.valid_until ?? "—"}</span>,
       ...buildSalesDocumentPartyFields(sq),
       totalAmount: formatIdr(sq.total_amount),
-      statusLabel: formatEnumLabel(sq.status),
-      statusTone: resolveErpStatusTone(sq.status, QUOTATION_TONE_OVERRIDES),
+      statusLabel: formatEnumLabel(displayStatus),
+      statusTone: resolveErpStatusTone(displayStatus, QUOTATION_TONE_OVERRIDES),
       actions: buildQuotationRowActions({
         quotation: sq,
         canMutate,
         submitting,
+        isDownloading: downloadingId === sq.id,
         onEditQuotation,
         onCancelQuotation,
+        onRejectQuotation,
         onPrintQuotation,
+        onDownloadPdf,
         onWhatsappQuotation,
         onEmailQuotation,
         onStatusTransition,

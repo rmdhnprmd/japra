@@ -40,6 +40,7 @@ final class SalesQuotationPdfGenerator
 
         $brand = $this->brandResolver->resolve($tenant, $quotation->branch?->businessUnit, $quotation->branch);
         $branchLabel = $this->pdf->formatBranchLabel($brand);
+        $timezone = A4PdfHelper::resolveWorkspaceTimezone($quotation->branch?->timezone, $tenant->default_timezone);
 
         $pages = [];
         $stream = '';
@@ -80,7 +81,7 @@ final class SalesQuotationPdfGenerator
         $termsDays = $quotation->customer?->payment_terms_days ?? 30;
         $strip = $this->pdf->drawMetadataStrip($y, [
             ['label' => 'QUOTATION NO', 'value' => $quotation->quotation_number, 'mono' => true],
-            ['label' => 'ISSUE DATE', 'value' => $this->pdf->formatJakartaTimestamp($quotation->created_at)],
+            ['label' => 'ISSUE DATE', 'value' => $this->pdf->formatWorkspaceTimestamp($quotation->created_at, $timezone)],
             ['label' => 'VALID UNTIL', 'value' => $validUntilLabel],
             ['label' => 'PAYMENT TERMS', 'value' => 'Net '.$termsDays.' Days'],
         ]);
@@ -105,7 +106,7 @@ final class SalesQuotationPdfGenerator
         );
 
         $preparedByDisplay = PermissionCatalog::formatUserDisplayWithRole($quotation->creator, 'Sales Staff');
-        $sentLabel = $this->pdf->formatJakartaTimestamp($quotation->sent_at, fallback: 'Not sent yet');
+        $sentLabel = $this->pdf->formatWorkspaceTimestamp($quotation->sent_at, $timezone, fallback: 'Not sent yet');
 
         $quoteInfoLines = [];
         $this->pdf->appendWrappedInfoLine($quoteInfoLines, 'Issued From: '.$branchLabel, $innerMaxWidth, A4PdfHelper::FONT_SANS_BOLD, 9.2, '0.07 0.09 0.15', 14.5);
@@ -166,11 +167,11 @@ final class SalesQuotationPdfGenerator
         $stream .= $midCards['stream'];
 
         // 6. Framed Signature Cards (Prepared By & Customer Acceptance)
-        $creatorImage = $this->pdf->encodeImageAsJpeg(
+        $creatorImage = $this->pdf->encodeSignatureAsJpeg(
             DigitalSignaturePolicy::resolveCreatorSignature($quotation->creator_signature, $quotation->status, $quotation->creator),
         );
         $creatorMeta = $quotation->creator_signed_at
-            ? 'Digitally Signed | '.$this->pdf->formatJakartaTimestamp($quotation->creator_signed_at)
+            ? 'Digitally Signed | '.$this->pdf->formatWorkspaceTimestamp($quotation->creator_signed_at, $timezone)
             : 'Sales Quotation Representative';
 
         $sigRow = $this->pdf->drawSignatureCardsRow(
@@ -192,7 +193,6 @@ final class SalesQuotationPdfGenerator
                 $startPage();
             },
             pageImages: $pageImages,
-            cardHeight: 104.0,
         );
         $stream .= $sigRow['stream'];
 
@@ -208,6 +208,7 @@ final class SalesQuotationPdfGenerator
             'DRAFT' => 'DRAFT',
             'REJECTED' => 'REJECTED',
             'EXPIRED' => 'EXPIRED',
+            'CANCELLED' => 'CANCELLED',
             default => null,
         };
     }

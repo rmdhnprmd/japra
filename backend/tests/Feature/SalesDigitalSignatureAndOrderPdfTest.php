@@ -307,7 +307,7 @@ describe('PostgreSQL RLS integration', function (): void {
             ->and($pendingSoPdf)->toContain('/ImCreator')
             ->and($pendingSoPdf)->not->toContain('/ImApprover');
 
-        // 4. CASH un-discounted Sales Order self-confirms with both creator & approver signatures
+        // 4. CASH un-discounted Sales Order self-confirms with creator signature & null approver (AUTO-CONFIRMED)
         $cashSoRes = $this->withHeaders(['Host' => 'app.japra.com', 'Idempotency-Key' => Uuid::v7()->toRfc4122()])
             ->postJson('https://app.japra.com/api/sales/orders', [
                 'customer_id' => $customerId,
@@ -322,7 +322,18 @@ describe('PostgreSQL RLS integration', function (): void {
             ->assertStatus(200)
             ->assertJsonPath('data.status', 'CONFIRMED');
         expect($cashSubRes->json('data.creator_signature'))->toStartWith('data:image/png;base64,');
-        expect($cashSubRes->json('data.approver_signature'))->toStartWith('data:image/png;base64,');
+        expect($cashSubRes->json('data.approved_by'))->toBeNull();
+        expect($cashSubRes->json('data.approver_signature'))->toBeNull();
+
+        $cashSoPdf = (string) $this->withHeaders(['Host' => 'app.japra.com'])
+            ->get("https://app.japra.com/api/sales/orders/{$cashSoId}/pdf")
+            ->assertStatus(200)
+            ->assertHeader('Content-Type', 'application/pdf')
+            ->getContent();
+        expect($cashSoPdf)->toStartWith('%PDF-1.4')
+            ->and($cashSoPdf)->toContain('AUTO-CONFIRMED')
+            ->and($cashSoPdf)->toContain('/ImCreator')
+            ->and($cashSoPdf)->not->toContain('/ImApprover');
 
         // 5. Branch Manager saves signature & approves CREDIT SO -> both signatures embedded on PDF
         $loginAs($this, $bmEmail);
@@ -358,10 +369,11 @@ describe('PostgreSQL RLS integration', function (): void {
             ->and($approvedSoPdf)->toContain('(APPROVED BY) Tj')
             ->and($approvedSoPdf)->toContain('(CUSTOMER ACCEPTANCE) Tj');
 
-        // 6. Cross-branch Sales Staff is blocked (403) from downloading Branch A SO PDF
+        // 6. Cross-branch Sales Staff receives 404 SO_NOT_FOUND (S-02 scoped lookup prevents UUID existence oracle)
         $loginAs($this, $salesBEmail);
         $this->withHeaders(['Host' => 'app.japra.com'])
             ->getJson("https://app.japra.com/api/sales/orders/{$creditSoId}/pdf")
-            ->assertStatus(403);
+            ->assertNotFound()
+            ->assertJsonPath('error', 'SO_NOT_FOUND');
     });
 });

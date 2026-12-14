@@ -1,6 +1,7 @@
 "use client";
 
 import type { SalesInvoiceDto } from "@japra/api-contract";
+import { formatIdr } from "@japra/shared";
 import { useWorkspaceContext } from "@/components/erp/WorkspaceContextProvider";
 import { DocumentBrandHeader } from "@/components/erp/shared/print/DocumentBrandHeader";
 import {
@@ -21,7 +22,7 @@ import {
   createPrintQtyColumn,
   createPrintTaxColumn,
 } from "@/components/erp/shared/print/erpPrintColumns";
-import { formatDateId, formatDateTimeId, formatIdr } from "@/lib/workspace/formatters";
+import { formatDateId, formatDateTimeId } from "@/lib/workspace/formatters";
 import { computeSalesCardAmounts } from "../shared/salesDocumentUtils";
 
 function resolveInvoiceWatermark(status: string): string | null {

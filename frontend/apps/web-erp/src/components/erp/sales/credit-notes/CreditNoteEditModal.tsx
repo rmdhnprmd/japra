@@ -2,15 +2,12 @@
 
 import type { CreditNoteDto } from "@japra/api-contract";
 import { Check } from "lucide-react";
-import { useState } from "react";
+import type { RefObject } from "react";
 import { CreditNoteLineItemsEditor } from "@/components/erp/sales/credit-notes/CreditNoteLineItemsEditor";
 import {
-  areDraftCreditNoteLinesEqual,
-  formatCreditNoteItemsSummary,
-  serializeDraftCreditNoteLines,
-  type DraftCreditNoteLineState,
-} from "@/components/erp/sales/credit-notes/creditNoteLineUtils";
-import { useDraftCreditNoteEdit } from "@/components/erp/sales/credit-notes/useDraftCreditNoteEdit";
+  useCreditNoteEditModalState,
+  type UpdateDraftCreditNotePayload,
+} from "@/components/erp/sales/credit-notes/useCreditNoteEditModalState";
 import { SalesDraftCustomerBranchStrip } from "@/components/erp/sales/shared/SalesDraftEditBlocks";
 import {
   ErpSplitFormCanvas,
@@ -29,11 +26,7 @@ import {
 } from "@/components/erp/shared/overlays/ErpSheetModal";
 import { ErpStatusBox } from "@/components/erp/shared/ui/ErpStatusBox";
 
-export interface UpdateDraftCreditNotePayload {
-  reason: string;
-  notes: string | null;
-  lines: ReturnType<typeof serializeDraftCreditNoteLines>;
-}
+export type { UpdateDraftCreditNotePayload };
 
 interface CreditNoteEditModalProps {
   open: boolean;
@@ -42,23 +35,14 @@ interface CreditNoteEditModalProps {
   errorMessage: string | null;
   onClose: () => void;
   onExited?: () => void;
+  returnFocusRef?: RefObject<HTMLElement | null>;
   onSave: (
     cnId: string,
     payload: UpdateDraftCreditNotePayload,
   ) => Promise<boolean>;
 }
 
-function hasDraftCreditNoteChanges(
-  creditNote: CreditNoteDto,
-  reason: string,
-  notes: string,
-  lines: ReadonlyArray<DraftCreditNoteLineState>,
-): boolean {
-  if (reason.trim() !== (creditNote.reason?.trim() ?? "")) return true;
-  if (notes.trim() !== (creditNote.notes?.trim() ?? "")) return true;
-  return !areDraftCreditNoteLinesEqual(lines, creditNote.lines ?? []);
-}
-
+/** Sheet modal for editing draft Credit Note reason, line items, and internal notes. */
 export function CreditNoteEditModal({
   open,
   creditNote,
@@ -66,92 +50,35 @@ export function CreditNoteEditModal({
   errorMessage,
   onClose,
   onExited,
+  returnFocusRef,
   onSave,
 }: CreditNoteEditModalProps) {
-  const isOpen = open && Boolean(creditNote);
-  const [reason, setReason] = useState("");
-  const [notes, setNotes] = useState("");
-  const [localError, setLocalError] = useState<string | null>(null);
-
-  const edit = useDraftCreditNoteEdit(
-    isOpen ? (creditNote?.id ?? null) : null,
-    creditNote?.branch_id,
-    creditNote?.lines ?? null,
-  );
-
-  const [prevCreditNote, setPrevCreditNote] = useState<CreditNoteDto | null>(
-    null,
-  );
-  const [prevOpen, setPrevOpen] = useState(false);
-
-  if (creditNote !== prevCreditNote || isOpen !== prevOpen) {
-    setPrevCreditNote(creditNote);
-    setPrevOpen(isOpen);
-    if (isOpen && creditNote) {
-      setReason(creditNote.reason ?? "");
-      setNotes(creditNote.notes ?? "");
-      setLocalError(null);
-    }
-  }
-
-  const canSubmit =
-    Boolean(reason.trim()) &&
-    edit.lines.length > 0 &&
-    edit.lines.every((line) => {
-      const qty = Number(line.qty);
-      const unitPrice = Number(line.unit_price);
-      return (
-        !Number.isNaN(qty) &&
-        qty > 0 &&
-        !Number.isNaN(unitPrice) &&
-        unitPrice >= 0
-      );
-    });
-
-  const isDirty = creditNote
-    ? hasDraftCreditNoteChanges(creditNote, reason, notes, edit.lines)
-    : false;
-
-  const itemsSummary = formatCreditNoteItemsSummary(
-    edit.lines,
-    edit.totals.totalQty,
-  );
-
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!creditNote || !isDirty) return;
-
-    if (!reason.trim()) {
-      setLocalError("Enter a return or adjustment reason.");
-      return;
-    }
-
-    const lineError = edit.validateLines();
-    if (lineError) {
-      setLocalError(lineError);
-      return;
-    }
-
-    setLocalError(null);
-
-    const ok = await onSave(creditNote.id, {
-      reason: reason.trim(),
-      notes: notes.trim() || null,
-      lines: serializeDraftCreditNoteLines(edit.lines),
-    });
-
-    if (ok) {
-      onClose();
-    }
-  }
-
-  const displayError = localError ?? errorMessage;
+  const {
+    isOpen,
+    reason,
+    notes,
+    setNotes,
+    handleReasonChange,
+    edit,
+    canSubmit,
+    isDirty,
+    itemsSummary,
+    displayError,
+    handleSubmit,
+  } = useCreditNoteEditModalState({
+    open,
+    creditNote,
+    errorMessage,
+    onClose,
+    onSave,
+  });
 
   return (
     <ErpSheetModal
       open={isOpen}
       onClose={onClose}
       onExited={onExited}
+      returnFocusRef={returnFocusRef}
       title="Edit Draft Credit Note"
       titleId="edit-credit-note-modal-title"
       titleBadge={
@@ -210,10 +137,7 @@ export function CreditNoteEditModal({
                 disabled={submitting}
                 placeholder="e.g., Damaged carton during transit — returning 2 units"
                 value={reason}
-                onChange={(e) => {
-                  setReason(e.target.value);
-                  if (localError) setLocalError(null);
-                }}
+                onChange={(e) => handleReasonChange(e.target.value)}
               />
             </ErpFormField>
           </div>
@@ -229,7 +153,6 @@ export function CreditNoteEditModal({
           </ErpSplitFormSection>
         ) : (
           <CreditNoteLineItemsEditor
-            variant="sheet"
             idPrefix="edit-cn"
             title="Credit Note Lines"
             description="Update return conditions, optional SKUs, quantities, unit credit amounts, and PPN rates."

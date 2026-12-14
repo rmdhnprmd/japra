@@ -16,6 +16,15 @@ export const QUOTATION_STATUS_LABELS: ReadonlyArray<StatusLabelOption<QuotationS
   { key: "CANCELLED", label: "Cancelled" },
 ];
 
+export function resolveQuotationDisplayStatus(
+  quotation: Pick<SalesQuotationDto, "status" | "converted_sales_order_id">,
+): SalesQuotationStatus {
+  if (quotation.status === "CONVERTED" || Boolean(quotation.converted_sales_order_id)) {
+    return "CONVERTED";
+  }
+  return quotation.status;
+}
+
 export const QUOTATION_REDIRECT_KEYS = ["created", "mode"] as const;
 
 export const resolveQuotationCleanHref = () => "/sales/quotations";

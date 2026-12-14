@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { SalesOrderEditModal } from "@/components/erp/sales/orders/SalesOrderEditModal";
 import { SalesOrderPrintModal } from "@/components/erp/sales/orders/SalesOrderPrintModal";
 import { SalesOrdersList } from "@/components/erp/sales/orders/SalesOrdersList";
@@ -16,6 +17,7 @@ import { ErpListWorkspaceShell } from "@/components/erp/shared/ui/ErpListWorkspa
 import { ErpSuspenseBoundary } from "@/components/erp/shared/ui/ErpSuspenseBoundary";
 
 function SalesOrdersWorkspaceContent() {
+  const router = useRouter();
   const ws = useSalesOrdersWorkspace();
   const { feedback, filter } = ws;
 
@@ -29,12 +31,24 @@ function SalesOrdersWorkspaceContent() {
         ariaLabel: "Filter sales orders by SO number, customer, PIC, location, branch, creator, or SKU",
         value: filter.search,
         onChange: filter.setSearch,
-        placeholder: "Filter SO / customer / PIC / SKU...",
+        placeholder: "Filter SO / customer / SKU...",
+        containerClassName: "sm:w-48",
       }}
       createAction={{
         href: "/sales/orders/create",
-        label: "Sales Order",
+        label: "SO",
         visible: ws.canMutate,
+      }}
+      refreshAction={{
+        refreshing: ws.loading,
+        disabled: ws.loading || ws.submitting,
+        onClick: () => void ws.reload(),
+        ariaLabel: "Refresh sales orders",
+      }}
+      exportAction={{
+        exporting: ws.exportingCsv,
+        disabled: ws.loading || ws.exportingCsv,
+        onClick: () => void ws.handleExportCsv(),
       }}
       actionsPlacement="sheet"
       subNav={<SalesSubNav />}
@@ -100,7 +114,11 @@ function SalesOrdersWorkspaceContent() {
           onToggleSort: filter.toggleSort,
         }}
         canMutate={ws.canMutate}
+        canDispatch={ws.canDispatch}
+        canCreateInvoice={ws.canCreateInvoice}
+        canVerifyAr={ws.canVerifyAr}
         submitting={ws.submitting}
+        downloadingId={ws.downloadingId}
         overridePendingSoId={ws.overridePendingSoId}
         onEditOrder={(so) => {
           ws.setModalError(null);
@@ -111,7 +129,19 @@ function SalesOrdersWorkspaceContent() {
           ws.cancelTarget.openWith(so);
         }}
         onPrintOrder={(so) => ws.printTarget.openWith(so)}
+        onDownloadPdf={(so) => void ws.handleDownloadPdf(so)}
         onSubmitOrder={ws.handleSubmitOrder}
+        onDispatchDo={(so) =>
+          router.push(`/inventory/movements/delivery-orders/create?so_id=${so.id}`)
+        }
+        onCreateInvoice={(so) =>
+          router.push(`/sales/invoices/create?so_id=${so.id}`)
+        }
+        onRecordDeposit={(so) =>
+          router.push(
+            `/sales/receipts/create?customer_id=${so.customer_id}&so_id=${so.id}&mode=deposit`,
+          )
+        }
       />
     </ErpListWorkspaceShell>
   );

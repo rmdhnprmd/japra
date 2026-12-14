@@ -1,5 +1,6 @@
 "use client";
 
+import type { RefObject } from "react";
 import type { SalesQuotationDto } from "@japra/api-contract";
 import {
   ErpDocumentPrintModal,
@@ -17,6 +18,7 @@ interface QuotationPrintModalProps {
   tenantName?: string;
   onClose: () => void;
   onExited?: () => void;
+  returnFocusRef?: RefObject<HTMLElement | null>;
 }
 
 export function QuotationPrintModal({
@@ -24,6 +26,7 @@ export function QuotationPrintModal({
   quotation,
   onClose,
   onExited,
+  returnFocusRef,
 }: QuotationPrintModalProps) {
   const watermark = quotation ? resolveQuotationWatermark(quotation.status) : null;
 
@@ -56,6 +59,7 @@ export function QuotationPrintModal({
       downloadPdfById={downloadSalesQuotationPdf}
       onClose={onClose}
       onExited={onExited}
+      returnFocusRef={returnFocusRef}
     />
   );
 }

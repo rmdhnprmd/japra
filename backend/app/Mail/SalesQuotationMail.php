@@ -6,6 +6,7 @@ namespace App\Mail;
 
 use App\Models\SalesQuotation;
 use App\Models\Tenant;
+use App\Services\Pdf\A4PdfHelper;
 use Illuminate\Bus\Queueable;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Attachment;
@@ -46,7 +47,10 @@ final class SalesQuotationMail extends Mailable
     public function attachments(): array
     {
         return [
-            Attachment::fromData(fn (): string => $this->pdfBytes, $this->quotation->quotation_number.'.pdf')
+            Attachment::fromData(
+                fn (): string => $this->pdfBytes,
+                A4PdfHelper::sanitizePdfFilename((string) $this->quotation->quotation_number, 'sales-quotation'),
+            )
                 ->withMime('application/pdf'),
         ];
     }

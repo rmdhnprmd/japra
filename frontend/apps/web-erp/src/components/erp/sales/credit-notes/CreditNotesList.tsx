@@ -1,6 +1,7 @@
 "use client";
 
 import type { CreditNoteDto } from "@japra/api-contract";
+import { formatIdr } from "@japra/shared";
 import {
   ErpDocumentTableList,
   type ErpDocumentTableListRow,
@@ -8,7 +9,7 @@ import {
 } from "@/components/erp/shared/documents/ErpDocumentTableList";
 import type { CreditNoteSortKey } from "./useCreditNotesWorkspace";
 import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
-import { formatEnumLabel, formatIdr } from "@/lib/workspace/formatters";
+import { formatEnumLabel } from "@/lib/workspace/formatters";
 import { resolveCreditNoteBadgeTone } from "./creditNoteUtils";
 import {
   buildSalesDocumentPartyFields,
@@ -55,6 +56,21 @@ export function CreditNotesList({
     const subtotal = cn.lines.reduce((sum, line) => sum + line.qty * line.unit_price, 0);
     const { taxAmount } = computeSalesCardAmounts(cn.total_amount, subtotal);
     const { itemLabel, totalQty } = summarizeSalesLines(cn.lines, (line) => line.qty);
+    const needsPhysicalReceipt = cn.lines.some(
+      (line) =>
+        line.return_condition === "AVAILABLE" ||
+        line.return_condition === "DAMAGED_QUARANTINE",
+    );
+    const isTerminalWithoutReturn =
+      !cn.return_received_at &&
+      (cn.status === "CANCELLED" || cn.status === "REJECTED");
+    const returnCardSuffix = cn.return_received_at
+      ? " · Return Received"
+      : isTerminalWithoutReturn
+        ? ""
+        : !needsPhysicalReceipt
+          ? " · Return Not Required"
+          : " · Return Pending";
 
     return {
       id: cn.id,
@@ -63,11 +79,21 @@ export function CreditNotesList({
       documentSubtext: cn.invoice_number ? `Invoice: ${cn.invoice_number}` : undefined,
       documentSubtextMono: true,
       ...buildSalesDocumentPartyFields(cn),
-      middleCell: (
+      middleCell: isTerminalWithoutReturn ? (
+        <span className="font-mono text-xs text-muted">—</span>
+      ) : !needsPhysicalReceipt && !cn.return_received_at ? (
+        <ErpStatusBadge
+          tone="neutral"
+          shape="rounded"
+          className="whitespace-nowrap border-transparent px-1.5 font-normal text-muted"
+        >
+          Not Required
+        </ErpStatusBadge>
+      ) : (
         <ErpStatusBadge
           tone={cn.return_received_at ? "mint" : "neutral"}
           shape="rounded"
-          className="border-transparent px-1.5 font-normal"
+          className="whitespace-nowrap border-transparent px-1.5 font-normal"
         >
           {cn.return_received_at ? "Received" : "Pending"}
         </ErpStatusBadge>
@@ -108,7 +134,8 @@ export function CreditNotesList({
       cardBreakdown: formatSalesBreakdownLabel(subtotal, taxAmount),
       cardSummarySlot: (
         <span className="font-mono text-[11px]">
-          {itemLabel} · Qty {totalQty} · Return {cn.return_received_at ? "Received" : "Pending"}
+          {itemLabel} · Qty {totalQty}
+          {returnCardSuffix}
         </span>
       ),
     };

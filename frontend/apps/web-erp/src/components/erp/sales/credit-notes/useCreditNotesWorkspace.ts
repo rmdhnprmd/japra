@@ -6,25 +6,19 @@ import {
   SALES_BASE_SORT_DEFAULT_DIRS,
   type SalesBaseSortKey,
 } from "@/components/erp/sales/shared/salesDocumentUtils";
-import {
-  canOperationalMutate,
-  hasWorkspacePermission,
-} from "@/components/erp/shared/utils/erpPermissions";
+import { canOperationalMutate } from "@/components/erp/shared/utils/erpPermissions";
 import { useErpAsyncLoad } from "@/components/erp/shared/hooks/useErpAsyncLoad";
+import { useErpCsvExport } from "@/components/erp/shared/hooks/useErpCsvExport";
 import type { StatusLabelOption } from "@/components/erp/shared/hooks/useErpListFilter";
 import { useErpServerListFilter } from "@/components/erp/shared/hooks/useErpServerListFilter";
 import type { ErpSortDir } from "@/components/erp/shared/hooks/useErpSort";
 import { createModeRedirectBannerBuilder } from "@/components/erp/shared/hooks/useErpRedirectBanner";
 import { useErpWorkspaceWithRedirect } from "@/components/erp/shared/hooks/useErpWorkspaceBootstrap";
 import { useOverlayTarget } from "@/components/erp/shared/overlays/ErpOverlay";
-import type { UpdateDraftCreditNotePayload } from "@/components/erp/sales/credit-notes/CreditNoteEditModal";
+import { useCreditNoteWorkspaceMutations } from "@/components/erp/sales/credit-notes/useCreditNoteWorkspaceMutations";
 import {
-  cancelCreditNote,
-  downloadCreditNotePdf,
+  downloadCreditNotesCsv,
   fetchCreditNotes,
-  postCreditNoteReversal,
-  submitCreditNote,
-  updateCreditNote,
 } from "@/lib/workspace/workspaceClient";
 
 export type CreditNoteStatusFilter = "ALL" | CreditNoteStatus;
@@ -93,7 +87,6 @@ export function useCreditNotesWorkspace() {
   const editTarget = useOverlayTarget<CreditNoteDto>();
   const printTarget = useOverlayTarget<CreditNoteDto>();
   const cancelTarget = useOverlayTarget<CreditNoteDto>();
-  const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const filter = useErpServerListFilter(CREDIT_NOTE_STATUS_LABELS, {
     branchKey: branchParam,
     defaultSortDirs: CREDIT_NOTE_SORT_DEFAULT_DIRS,
@@ -106,10 +99,10 @@ export function useCreditNotesWorkspace() {
     "sales.create_order",
     "sales.create_invoice",
   );
-  const canPost = hasWorkspacePermission(
+  const canPost = canOperationalMutate(
     context,
     "sales.verify_ar",
-    "sales.create_invoice",
+    "finance.journal_create",
   );
 
   const loadData = useCallback(
@@ -148,75 +141,52 @@ export function useCreditNotesWorkspace() {
 
   const { loading, reload } = useErpAsyncLoad(loadData);
 
-  async function handleUpdateDraft(
-    cnId: string,
-    payload: UpdateDraftCreditNotePayload,
-  ): Promise<boolean> {
-    return runMutation(() => updateCreditNote(cnId, payload), {
-      errorFallback: "Failed to update draft Credit Note.",
-      onSuccess: async (res) => {
-        feedback.setNotice(
-          `Draft Credit Note ${res.data?.data.cn_number ?? ""} updated.`,
-        );
-        await reload();
-      },
-    });
-  }
+  const exportCsv = useCallback(
+    () =>
+      downloadCreditNotesCsv({
+        branch_id: branchParam,
+        status: filter.statusFilter,
+        q: filter.debouncedSearch,
+        sort: filter.sortKey,
+        dir: filter.sortDir,
+      }),
+    [
+      branchParam,
+      filter.statusFilter,
+      filter.debouncedSearch,
+      filter.sortKey,
+      filter.sortDir,
+    ],
+  );
 
-  async function handleSubmitCn(cnId: string) {
-    await runMutation(() => submitCreditNote(cnId), {
-      errorFallback: "Failed to submit Credit Note.",
-      errorTarget: "feedback",
-      successNotice: "Credit Note submitted to Approval Inbox.",
-      onSuccess: async () => {
-        await reload();
-      },
-    });
-  }
+  const { exportingCsv, handleExportCsv } = useErpCsvExport({
+    exporter: exportCsv,
+    onError: (msg) => feedback.setErrorMessage(msg),
+    fallbackError: "Failed to export Credit Notes CSV.",
+  });
 
-  async function handleCancelDraft(cnId: string): Promise<boolean> {
-    return runMutation(() => cancelCreditNote(cnId), {
-      errorFallback: "Failed to cancel draft Credit Note.",
-      onSuccess: async (res) => {
-        cancelTarget.close();
-        feedback.setNotice(
-          `Draft Credit Note ${res.data?.data.cn_number ?? ""} cancelled.`,
-        );
-        await reload();
-      },
-    });
-  }
-
-  async function handlePostReversal(cnId: string) {
-    await runMutation(() => postCreditNoteReversal(cnId), {
-      errorFallback: "Failed to post Credit Note AR reversal.",
-      errorTarget: "feedback",
-      successNotice:
-        "Credit Note AR reversal posted (Debit 4102 Sales Returns, Credit 1120 AR).",
-      onSuccess: async () => {
-        await reload();
-      },
-    });
-  }
-
-  async function handleDownloadPdf(cn: CreditNoteDto) {
-    feedback.setErrorMessage(null);
-    setDownloadingId(cn.id);
-    try {
-      const res = await downloadCreditNotePdf(cn.id, `${cn.cn_number}.pdf`);
-      if (!res.ok) {
-        feedback.setErrorMessage(res.error ?? "Failed to download the Credit Note PDF.");
-      }
-    } finally {
-      setDownloadingId(null);
-    }
-  }
+  const {
+    downloadingId,
+    handleUpdateDraft,
+    handleSubmitCn,
+    handleCancelDraft,
+    handlePostReversal,
+    handleDownloadPdf,
+  } = useCreditNoteWorkspaceMutations({
+    runMutation,
+    feedback,
+    reload,
+    closeCancelTarget: cancelTarget.close,
+  });
 
   return {
     feedback,
     redirectBanner,
     notes,
     loading,
+    reload,
+    exportingCsv,
+    handleExportCsv,
     submitting,
     canCreatePage,
     canCreate,

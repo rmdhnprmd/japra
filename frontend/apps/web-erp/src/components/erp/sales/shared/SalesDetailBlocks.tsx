@@ -6,10 +6,11 @@ import {
   CustomerLocationBadge,
 } from "@/components/erp/sales/shared/SalesCustomerPartyMeta";
 import {
+  ErpDetailDocumentNumberPill,
   ErpDetailField,
   ErpDetailIdentityHeader,
+  ErpDetailNotesBlock,
 } from "@/components/erp/shared/documents/ErpSplitDetailShell";
-import { ErpCopyButton } from "@/components/erp/shared/ui/ErpCopyButton";
 
 interface SalesDetailCustomerIdentityHeaderProps {
   customerId?: string | null;
@@ -53,18 +54,10 @@ export function SalesDetailCustomerIdentityHeader({
       }
       aside={
         resolvedCode ? (
-          <div className="flex items-center gap-1.5 rounded-lg border border-line bg-bg/60 px-2.5 py-1">
-            <span className="font-mono text-xs font-medium tracking-tight text-ink">
-              {documentNumber}
-            </span>
-            <ErpCopyButton
-              value={documentNumber}
-              ariaLabel={`Copy ${documentNumberLabel}`}
-              title={`Copy ${documentNumber}`}
-              className="cursor-pointer p-0.5 text-muted/80 hover:text-ink"
-              iconClassName="size-3"
-            />
-          </div>
+          <ErpDetailDocumentNumberPill
+            value={documentNumber}
+            label={documentNumberLabel}
+          />
         ) : undefined
       }
     />
@@ -162,15 +155,5 @@ export function SalesDetailNotesBlock({
   title: string;
   notes?: string | null;
 }) {
-  const trimmed = notes?.trim();
-  if (!trimmed) return null;
-
-  return (
-    <div className="mt-6 border-t border-line/80 pt-5">
-      <h4 className="text-xs font-semibold tracking-tight text-ink">{title}</h4>
-      <p className="mt-1.5 max-w-[70ch] whitespace-pre-wrap text-[13px] leading-relaxed text-muted">
-        {trimmed}
-      </p>
-    </div>
-  );
+  return <ErpDetailNotesBlock title={title} notes={notes} />;
 }

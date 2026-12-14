@@ -4,11 +4,11 @@ import type { SalesOrderDto, SalesOrderStatus } from "@japra/api-contract";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useState } from "react";
 import {
-  extractApiErrorCode,
   SALES_BASE_SORT_DEFAULT_DIRS,
   type SalesBaseSortKey,
 } from "@/components/erp/sales/shared/salesDocumentUtils";
 import { useErpAsyncLoad } from "@/components/erp/shared/hooks/useErpAsyncLoad";
+import { useErpCsvExport } from "@/components/erp/shared/hooks/useErpCsvExport";
 import type { StatusLabelOption } from "@/components/erp/shared/hooks/useErpListFilter";
 import { useErpServerListFilter } from "@/components/erp/shared/hooks/useErpServerListFilter";
 import { createModeRedirectBannerBuilder } from "@/components/erp/shared/hooks/useErpRedirectBanner";
@@ -16,11 +16,11 @@ import { useErpWorkspaceWithRedirect } from "@/components/erp/shared/hooks/useEr
 import { useOverlayTarget } from "@/components/erp/shared/overlays/ErpOverlay";
 import { canOperationalMutate } from "@/components/erp/shared/utils/erpPermissions";
 import {
-  cancelSalesOrder,
+  downloadSalesOrderPdf,
+  downloadSalesOrdersCsv,
   fetchSalesOrders,
-  submitSalesOrder,
-  updateSalesOrder,
 } from "@/lib/workspace/workspaceClient";
+import { useSalesOrderWorkspaceMutations } from "./useSalesOrderWorkspaceMutations";
 
 export type SalesOrderStatusFilter = "ALL" | SalesOrderStatus;
 
@@ -31,6 +31,7 @@ const SALES_ORDER_STATUS_LABELS: ReadonlyArray<StatusLabelOption<SalesOrderStatu
   { key: "CONFIRMED", label: "Confirmed" },
   { key: "PARTIALLY_DELIVERED", label: "Partially Delivered" },
   { key: "DELIVERED", label: "Delivered" },
+  { key: "INVOICED", label: "Invoiced" },
   { key: "PARTIALLY_PAID", label: "Partially Paid" },
   { key: "PAID", label: "Paid" },
   { key: "CANCELLED", label: "Cancelled" },
@@ -94,6 +95,7 @@ export function useSalesOrdersWorkspace() {
   const cancelTarget = useOverlayTarget<SalesOrderDto>();
   const printTarget = useOverlayTarget<SalesOrderDto>();
   const [orders, setOrders] = useState<SalesOrderDto[]>([]);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [overridePendingSoId, setOverridePendingSoId] = useState<string | null>(
     () => searchParams.get("so_id"),
   );
@@ -141,76 +143,61 @@ export function useSalesOrdersWorkspace() {
 
   const { loading, reload } = useErpAsyncLoad(loadData);
 
-  async function handleUpdateDraft(
-    soId: string,
-    payload: {
-      payment_terms_type: "CASH" | "CREDIT";
-      has_special_discount: boolean;
-      notes: string | null;
-      lines: Array<{
-        product_id: string;
-        uom_name?: string;
-        ordered_qty: number;
-        unit_price: number;
-        discount_amount?: number;
-        tax_rate?: number;
-      }>;
-    },
-  ): Promise<boolean> {
-    clearRedirectBanner();
-    return runMutation(() => updateSalesOrder(soId, payload), {
-      errorFallback: "Failed to update draft Sales Order.",
-      onSuccess: async (res) => {
-        editTarget.close();
-        feedback.setNotice(
-          `Draft Sales Order ${res.data?.data.so_number ?? ""} updated.`,
-        );
-        await reload();
-      },
-    });
+  const exportCsv = useCallback(
+    () =>
+      downloadSalesOrdersCsv({
+        branch_id: branchParam,
+        status: filter.statusFilter,
+        q: filter.debouncedSearch,
+        sort: filter.sortKey,
+        dir: filter.sortDir,
+      }),
+    [
+      branchParam,
+      filter.statusFilter,
+      filter.debouncedSearch,
+      filter.sortKey,
+      filter.sortDir,
+    ],
+  );
+
+  const { exportingCsv, handleExportCsv } = useErpCsvExport({
+    exporter: exportCsv,
+    onError: (msg) => feedback.setErrorMessage(msg),
+    fallbackError: "Failed to export Sales Orders CSV.",
+  });
+
+  async function handleDownloadPdf(so: SalesOrderDto) {
+    feedback.setErrorMessage(null);
+    setDownloadingId(so.id);
+    try {
+      const res = await downloadSalesOrderPdf(so.id, `${so.so_number}.pdf`);
+      if (!res.ok) {
+        feedback.setErrorMessage(res.error ?? "Failed to download Sales Order PDF.");
+      }
+    } finally {
+      setDownloadingId(null);
+    }
   }
 
-  async function handleCancelDraft(soId: string): Promise<boolean> {
-    clearRedirectBanner();
-    return runMutation(() => cancelSalesOrder(soId), {
-      errorFallback: "Failed to cancel draft Sales Order.",
-      onSuccess: async (res) => {
-        cancelTarget.close();
-        if (overridePendingSoId === soId) {
-          setOverridePendingSoId(null);
-        }
-        feedback.setNotice(
-          `Draft Sales Order ${res.data?.data.so_number ?? ""} cancelled.`,
-        );
-        await reload();
-      },
-    });
-  }
+  const canDispatch = canOperationalMutate(context, "inventory.dispatch_outbound");
+  const canCreateInvoice = canOperationalMutate(context, "sales.create_invoice");
+  const canVerifyAr = canOperationalMutate(context, "sales.verify_ar");
 
-  async function handleSubmitOrder(soId: string, escalateOverride = false) {
-    clearRedirectBanner();
-    await runMutation(
-      () => submitSalesOrder(soId, { escalate_credit_override: escalateOverride }),
-      {
-        errorFallback: "Failed to submit Sales Order.",
-        errorTarget: "feedback",
-        onError: (res) => {
-          if (extractApiErrorCode(res.data) === "CREDIT_LIMIT_EXCEEDED") {
-            setOverridePendingSoId(soId);
-          }
-        },
-        onSuccess: async (res) => {
-          setOverridePendingSoId(null);
-          feedback.setNotice(
-            res.data?.approval_item_id
-              ? "Sales Order submitted to Approval Inbox and committed stock reserved."
-              : "Cash Sales Order confirmed immediately and stock committed.",
-          );
-          await reload();
-        },
-      },
-    );
-  }
+  const {
+    handleUpdateDraft,
+    handleCancelDraft,
+    handleSubmitOrder,
+  } = useSalesOrderWorkspaceMutations({
+    feedback,
+    runMutation,
+    clearRedirectBanner,
+    reload,
+    closeEditTarget: editTarget.close,
+    closeCancelTarget: cancelTarget.close,
+    overridePendingSoId,
+    setOverridePendingSoId,
+  });
 
   return {
     feedback,
@@ -218,8 +205,16 @@ export function useSalesOrdersWorkspace() {
     orders,
     filter,
     loading,
+    reload,
+    exportingCsv,
+    handleExportCsv,
+    downloadingId,
+    handleDownloadPdf,
     submitting,
     canMutate,
+    canDispatch,
+    canCreateInvoice,
+    canVerifyAr,
     modalError,
     setModalError,
     editTarget,

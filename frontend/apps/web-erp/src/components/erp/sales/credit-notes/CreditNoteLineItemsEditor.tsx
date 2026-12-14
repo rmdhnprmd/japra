@@ -13,7 +13,6 @@ interface CreditNoteLineItemsEditorProps {
   idPrefix?: string;
   title?: string;
   description?: string;
-  variant?: "card" | "sheet";
   onAddLine: () => void;
   onUpdateLine: (key: string, patch: Partial<DraftCreditNoteLineState>) => void;
   onRemoveLine: (key: string) => void;
@@ -27,7 +26,6 @@ export function CreditNoteLineItemsEditor({
   idPrefix = "create-cn",
   title = "Credit Note Lines",
   description = "Add 1–100 return or price-adjustment lines with return condition, optional SKU, credit amount, and PPN rate.",
-  variant = "card",
   onAddLine,
   onUpdateLine,
   onRemoveLine,
@@ -48,7 +46,7 @@ export function CreditNoteLineItemsEditor({
 
   return (
     <ErpLineItemsEditorShell
-      variant={variant}
+      variant="sheet"
       title={`${title} (${lines.length})`}
       description={description}
       addLabel="Add Line"
@@ -58,7 +56,6 @@ export function CreditNoteLineItemsEditor({
       {lines.map((line, index) => (
         <CreditNoteLineItemRow
           key={line.key}
-          variant={variant}
           idPrefix={idPrefix}
           line={line}
           index={index}

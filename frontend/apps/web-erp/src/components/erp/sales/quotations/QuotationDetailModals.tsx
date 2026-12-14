@@ -1,12 +1,13 @@
 "use client";
 
+import type { RefObject } from "react";
+import { formatIdr } from "@japra/shared";
 import { ArrowRightLeft, FileCheck2 } from "lucide-react";
 import {
   ErpSheetConfirmModal,
   ErpSheetSummaryStrip,
 } from "@/components/erp/shared/overlays/ErpSheetModal";
 import { ErpGovernanceNote } from "@/components/erp/shared/ui/ErpGovernanceNote";
-import { formatIdr } from "@/lib/workspace/formatters";
 import {
   buildQuotationCancelSummary,
   SalesDraftCancelModal,
@@ -14,12 +15,19 @@ import {
 import { QuotationEditModal } from "./QuotationEditModal";
 import { QuotationEmailModal } from "./QuotationEmailModal";
 import { QuotationPrintModal } from "./QuotationPrintModal";
+import { QuotationRejectModal } from "./QuotationRejectModal";
 import { QuotationWhatsappModal } from "./QuotationWhatsappModal";
 import type { useQuotationDetail } from "./useQuotationDetail";
 
 type QuotationDetailState = ReturnType<typeof useQuotationDetail>;
 
-export function QuotationDetailModals({ vm }: { vm: QuotationDetailState }) {
+export function QuotationDetailModals({
+  vm,
+  actionsTriggerRef,
+}: {
+  vm: QuotationDetailState;
+  actionsTriggerRef?: RefObject<HTMLElement | null>;
+}) {
   const convertDoc = vm.convertTarget.target;
 
   return (
@@ -31,6 +39,7 @@ export function QuotationDetailModals({ vm }: { vm: QuotationDetailState }) {
         errorMessage={vm.modalError}
         onClose={vm.editTarget.close}
         onExited={vm.editTarget.clear}
+        returnFocusRef={actionsTriggerRef}
         onSave={vm.handleUpdateDraft}
       />
 
@@ -44,7 +53,22 @@ export function QuotationDetailModals({ vm }: { vm: QuotationDetailState }) {
           vm.cancelTarget.close();
         }}
         onExited={vm.cancelTarget.clear}
+        returnFocusRef={actionsTriggerRef}
         onConfirm={vm.handleCancelDraft}
+      />
+
+      <QuotationRejectModal
+        open={vm.rejectTarget.open}
+        quotation={vm.rejectTarget.target}
+        submitting={vm.submitting}
+        errorMessage={vm.modalError}
+        onClose={() => {
+          vm.setModalError(null);
+          vm.rejectTarget.close();
+        }}
+        onExited={vm.rejectTarget.clear}
+        returnFocusRef={actionsTriggerRef}
+        onConfirm={vm.handleRejectQuotation}
       />
 
       <ErpSheetConfirmModal
@@ -103,6 +127,7 @@ export function QuotationDetailModals({ vm }: { vm: QuotationDetailState }) {
         tenantName={vm.tenantName}
         onClose={vm.printTarget.close}
         onExited={vm.printTarget.clear}
+        returnFocusRef={actionsTriggerRef}
       />
 
       <QuotationEmailModal
@@ -113,6 +138,7 @@ export function QuotationDetailModals({ vm }: { vm: QuotationDetailState }) {
         errorMessage={vm.modalError}
         onClose={vm.emailTarget.close}
         onExited={vm.emailTarget.clear}
+        returnFocusRef={actionsTriggerRef}
         onSend={vm.handleSendEmail}
       />
 
@@ -123,6 +149,7 @@ export function QuotationDetailModals({ vm }: { vm: QuotationDetailState }) {
         errorMessage={vm.modalError}
         onClose={vm.whatsappTarget.close}
         onExited={vm.whatsappTarget.clear}
+        returnFocusRef={actionsTriggerRef}
         onGenerateLink={vm.handleCreateWhatsappLink}
       />
     </>

@@ -1,71 +1,94 @@
 "use client";
 
-import { Ban, CheckCircle2, FileCheck2, Printer, RotateCcw } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { Wallet } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { formatSalesDocumentSubtitle } from "@/components/erp/sales/shared/SalesCustomerPartyMeta";
-import {
-  buildSalesInvoiceCancelSummary,
-  SalesDraftCancelModal,
-} from "@/components/erp/sales/shared/SalesDraftCancelModal";
-import { ErpDocumentDetailShell } from "@/components/erp/shared/documents/ErpDocumentDetailShell";
 import { ErpDocumentTraceWidget } from "@/components/erp/shared/documents/ErpDocumentTraceWidget";
+import { ErpSplitFormCanvas } from "@/components/erp/shared/documents/ErpSplitCreateShell";
+import { ErpSplitDetailShell } from "@/components/erp/shared/documents/ErpSplitDetailShell";
 import { ErpButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
-import { ErpRowActionMenu, type ErpRowActionItem } from "@/components/erp/shared/ui/ErpRowActionMenu";
+import { ErpCallout } from "@/components/erp/shared/ui/ErpCallout";
 import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
-import { formatEnumLabel } from "@/lib/workspace/formatters";
+import { canOperationalMutate } from "@/components/erp/shared/utils/erpPermissions";
+import { formatEnumLabel, formatIdr } from "@/lib/workspace/formatters";
 import {
-  buildSalesInvoiceMetaItems,
-  SalesInvoiceDetailLinesCard,
+  SalesInvoiceCreditApplicationsSection,
+  SalesInvoiceDetailLinesSection,
+  SalesInvoiceDetailOverviewSection,
   SalesInvoiceDetailSidebar,
-  SalesInvoiceVerifyPanel,
+  SalesInvoiceReceiptsSection,
+  SalesInvoiceVerifySection,
 } from "./SalesInvoiceDetailContent";
-import { SalesInvoicePrintModal } from "./SalesInvoicePrintModal";
+import { SalesInvoiceDetailHeaderActions } from "./SalesInvoiceDetailHeaderActions";
+import { SalesInvoiceDetailModals } from "./SalesInvoiceDetailModals";
+import { resolveSalesInvoiceBadgeTone } from "./salesInvoiceUtils";
 import { useSalesInvoiceDetail } from "./useSalesInvoiceDetail";
 
-export function SalesInvoiceDetailWorkspace({ invoiceId }: { invoiceId: string }) {
-  const router = useRouter();
+export function SalesInvoiceDetailWorkspace({
+  invoiceId,
+}: {
+  invoiceId: string;
+}) {
   const vm = useSalesInvoiceDetail(invoiceId);
   const { invoice, feedback } = vm;
+  const verifySectionRef = useRef<HTMLElement | null>(null);
+  const actionsTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const [escalateModalOpen, setEscalateModalOpen] = useState(false);
+  const [escalateFromMenu, setEscalateFromMenu] = useState(false);
 
-  const overflowActions: ErpRowActionItem[] = [];
-  if (invoice) {
-    overflowActions.push({
-      id: "print",
-      label: "Print / PDF",
-      icon: Printer,
-      disabled: vm.submitting,
-      onSelect: () => vm.printTarget.openWith(invoice),
-    });
-    if (vm.canCreateInvoice && vm.isDraft) {
-      overflowActions.push({
-        id: "cancel-draft",
-        label: "Cancel Draft",
-        icon: Ban,
-        tone: "danger",
-        disabled: vm.submitting,
-        onSelect: vm.openCancelModal,
-      });
+  const canEscalateAr =
+    vm.canCreateInvoice ||
+    vm.canVerifyAr ||
+    canOperationalMutate(
+      vm.context,
+      "sales.create_invoice",
+      "sales.verify_ar",
+      "approvals.approve_level1",
+    );
+
+  function openEscalateModal(fromMenu = false) {
+    if (!invoice) return;
+    if (!vm.cashBankAccountId && vm.accounts[0]) {
+      vm.setCashBankAccountId(vm.accounts[0].id);
     }
-    if (vm.canCreateCreditNote && invoice.status !== "VOIDED" && invoice.status !== "DRAFT") {
-      overflowActions.push({
-        id: "create-cn",
-        label: "Create Credit Note",
-        icon: RotateCcw,
-        onSelect: () => router.push(`/sales/credit-notes/create?invoice_id=${invoice.id}`),
-      });
+    if (!vm.transferRef.trim()) {
+      vm.setTransferRef(`AR-REQ-${invoice.invoice_number}`);
     }
+    setEscalateFromMenu(fromMenu);
+    setEscalateModalOpen(true);
   }
+
+  async function handleConfirmEscalation(allowOverpayment = false) {
+    await vm.handleRequestEscalation(allowOverpayment);
+    setEscalateModalOpen(false);
+  }
+
+  useEffect(() => {
+    if (!vm.showVerifyPanel || !vm.isVerifiable) return;
+    const frameId = window.requestAnimationFrame(() => {
+      const target = verifySectionRef.current;
+      if (!target) return;
+      const prefersReducedMotion = window.matchMedia(
+        "(prefers-reduced-motion: reduce)",
+      ).matches;
+      target.scrollIntoView({
+        behavior: prefersReducedMotion ? "auto" : "smooth",
+        block: "start",
+      });
+    });
+    return () => window.cancelAnimationFrame(frameId);
+  }, [vm.showVerifyPanel, vm.isVerifiable]);
 
   return (
     <>
-      <ErpDocumentDetailShell
+      <ErpSplitDetailShell
         backHref="/sales/invoices"
         backLabel="Back to Sales Invoices"
         icon="sales"
         title={invoice ? invoice.invoice_number : "Sales Invoice Details"}
         statusBadge={
           invoice ? (
-            <ErpStatusBadge tone={invoice.status === "VOIDED" ? "danger" : "neutral"}>
+            <ErpStatusBadge tone={resolveSalesInvoiceBadgeTone(invoice.status)}>
               {formatEnumLabel(invoice.status)}
             </ErpStatusBadge>
           ) : undefined
@@ -73,55 +96,98 @@ export function SalesInvoiceDetailWorkspace({ invoiceId }: { invoiceId: string }
         subtitle={invoice ? formatSalesDocumentSubtitle(invoice) : undefined}
         loading={vm.loading}
         notFound={vm.notFound}
+        notFoundMessage="The requested Sales Invoice could not be found or is outside your current branch scope."
         notice={feedback.notice}
+        onDismissNotice={() => feedback.setNotice(null)}
         errorMessage={feedback.errorMessage}
+        onDismissError={() => feedback.setErrorMessage(null)}
         blockPayload={feedback.blockPayload}
         onDismissBlock={() => feedback.setBlockPayload(null)}
         onRetry={() => void vm.reload()}
         headerActions={
-          invoice ? (
-            <>
-              {vm.canCreateInvoice && vm.isDraft ? (
-                <ErpButton
-                  type="button"
-                  variant="primary"
-                  size="sm"
-                  rounded="lg"
-                  disabled={vm.submitting}
-                  className="gap-1.5"
-                  onClick={() => void vm.handleIssueInvoice()}
-                >
-                  <FileCheck2 className="size-3.5" aria-hidden />
-                  <span>{vm.submitting ? "Issuing..." : "Issue Invoice"}</span>
-                </ErpButton>
-              ) : null}
-              {vm.canVerifyAr && vm.isVerifiable ? (
-                <ErpButton
-                  type="button"
-                  variant="primary"
-                  size="sm"
-                  rounded="lg"
-                  disabled={vm.submitting}
-                  className="gap-1.5"
-                  onClick={() => vm.setShowVerifyPanel((prev) => !prev)}
-                >
-                  <CheckCircle2 className="size-3.5" aria-hidden />
-                  <span>{vm.showVerifyPanel ? "Hide AR Form" : "Verify AR"}</span>
-                </ErpButton>
-              ) : null}
-              {overflowActions.length > 0 ? (
-                <ErpRowActionMenu
-                  ariaLabel={`Actions for invoice ${invoice.invoice_number}`}
-                  items={overflowActions}
-                  disabled={vm.submitting}
-                />
-              ) : null}
-            </>
+          <SalesInvoiceDetailHeaderActions
+            vm={vm}
+            canEscalateAr={canEscalateAr}
+            actionsTriggerRef={actionsTriggerRef}
+            onOpenEscalateModal={openEscalateModal}
+          />
+        }
+        topBand={
+          invoice?.trace ? (
+            <ErpDocumentTraceWidget trace={invoice.trace} variant="sheet" />
           ) : null
         }
-        traceSlot={invoice?.trace ? <ErpDocumentTraceWidget trace={invoice.trace} /> : null}
-        metadataItems={buildSalesInvoiceMetaItems(invoice)}
-        sidebar={
+        mainCanvas={
+          invoice ? (
+            <ErpSplitFormCanvas>
+              <SalesInvoiceDetailOverviewSection invoice={invoice} />
+              {vm.isVerifiable &&
+              vm.canVerifyAr &&
+              (invoice.customer_available_credit ?? 0) > 0 ? (
+                <ErpCallout
+                  tone="success"
+                  icon={<Wallet className="mt-0.5 size-4 shrink-0" aria-hidden />}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <p className="font-semibold">
+                        Customer Credit Available (2115):{" "}
+                        <span className="font-mono tabular-nums">
+                          {formatIdr(invoice.customer_available_credit ?? 0)}
+                        </span>
+                      </p>
+                      <p className="mt-0.5 text-muted">
+                        This customer has unused credit in this branch that can offset{" "}
+                        {invoice.invoice_number} without cash transfer.
+                      </p>
+                    </div>
+                    <ErpButton
+                      type="button"
+                      variant="primary"
+                      size="sm"
+                      rounded="lg"
+                      disabled={vm.submitting}
+                      onClick={() => vm.setApplyCreditModalOpen(true)}
+                    >
+                      Apply Customer Credit
+                    </ErpButton>
+                  </div>
+                </ErpCallout>
+              ) : null}
+              {vm.isVerifiable ? (
+                <SalesInvoiceVerifySection
+                  invoiceId={invoice.id}
+                  open={vm.showVerifyPanel}
+                  sectionRef={verifySectionRef}
+                  accounts={vm.accounts}
+                  cashBankAccountId={vm.cashBankAccountId}
+                  payAmount={vm.payAmount}
+                  transferRef={vm.transferRef}
+                  maxAmount={invoice.remaining_balance}
+                  pendingCreditNotesAmount={invoice.pending_credit_notes_amount}
+                  pendingCreditNotesCount={invoice.pending_credit_notes_count}
+                  isSelfMaker={vm.isSelfMaker}
+                  submitting={vm.submitting}
+                  onAccountChange={vm.setCashBankAccountId}
+                  onAmountChange={vm.setPayAmount}
+                  onTransferRefChange={vm.setTransferRef}
+                  paymentProofFile={vm.paymentProofFile}
+                  onPaymentProofChange={vm.setPaymentProofFile}
+                  onConfirm={(allowOverpayment) => void vm.handleVerifyAr(Boolean(allowOverpayment))}
+                  onRequestEscalation={() => openEscalateModal()}
+                  onClose={() => vm.setShowVerifyPanel(false)}
+                />
+              ) : null}
+              <SalesInvoiceDetailLinesSection invoice={invoice} />
+              <SalesInvoiceReceiptsSection
+                invoice={invoice}
+                onDownloadError={(msg) => feedback.setErrorMessage(msg)}
+              />
+              <SalesInvoiceCreditApplicationsSection invoice={invoice} />
+            </ErpSplitFormCanvas>
+          ) : null
+        }
+        dossierRail={
           invoice ? (
             <SalesInvoiceDetailSidebar
               invoice={invoice}
@@ -130,42 +196,15 @@ export function SalesInvoiceDetailWorkspace({ invoiceId }: { invoiceId: string }
             />
           ) : null
         }
-      >
-        {invoice ? (
-          <>
-            {vm.showVerifyPanel && vm.isVerifiable ? (
-              <SalesInvoiceVerifyPanel
-                accounts={vm.accounts}
-                cashBankAccountId={vm.cashBankAccountId}
-                payAmount={vm.payAmount}
-                transferRef={vm.transferRef}
-                submitting={vm.submitting}
-                onAccountChange={vm.setCashBankAccountId}
-                onAmountChange={vm.setPayAmount}
-                onTransferRefChange={vm.setTransferRef}
-                onConfirm={() => void vm.handleVerifyAr()}
-                onRequestEscalation={() => void vm.handleRequestEscalation()}
-              />
-            ) : null}
-            <SalesInvoiceDetailLinesCard invoice={invoice} />
-          </>
-        ) : null}
-      </ErpDocumentDetailShell>
-
-      <SalesInvoicePrintModal
-        open={vm.printTarget.open}
-        invoice={vm.printTarget.target}
-        onClose={vm.printTarget.close}
-        onExited={vm.printTarget.clear}
       />
 
-      <SalesDraftCancelModal
-        open={vm.cancelModalOpen}
-        summary={buildSalesInvoiceCancelSummary(invoice)}
-        submitting={vm.submitting}
-        errorMessage={vm.cancelError}
-        onClose={vm.closeCancelModal}
-        onConfirm={vm.handleCancelInvoice}
+      <SalesInvoiceDetailModals
+        vm={vm}
+        actionsTriggerRef={actionsTriggerRef}
+        escalateModalOpen={escalateModalOpen}
+        escalateFromMenu={escalateFromMenu}
+        onCloseEscalateModal={() => setEscalateModalOpen(false)}
+        onConfirmEscalation={(allowOverpayment) => void handleConfirmEscalation(allowOverpayment)}
       />
     </>
   );

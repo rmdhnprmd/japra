@@ -1,5 +1,6 @@
 "use client";
 
+import type { RefObject } from "react";
 import type { SalesQuotationDto } from "@japra/api-contract";
 import { ErpDocumentEmailModal } from "@/components/erp/shared/documents/ErpDocumentEmailModal";
 import type { SendSalesQuotationEmailPayload } from "@/lib/workspace/workspaceClient";
@@ -13,6 +14,7 @@ interface QuotationEmailModalProps {
   errorMessage: string | null;
   onClose: () => void;
   onExited?: () => void;
+  returnFocusRef?: RefObject<HTMLElement | null>;
   onSend: (
     quotationId: string,
     payload: SendSalesQuotationEmailPayload,
@@ -27,6 +29,7 @@ export function QuotationEmailModal({
   errorMessage,
   onClose,
   onExited,
+  returnFocusRef,
   onSend,
 }: QuotationEmailModalProps) {
   return (
@@ -66,6 +69,7 @@ export function QuotationEmailModal({
       }
       onClose={onClose}
       onExited={onExited}
+      returnFocusRef={returnFocusRef}
       onSend={(payload) =>
         quotation ? onSend(quotation.id, payload) : Promise.resolve(false)
       }

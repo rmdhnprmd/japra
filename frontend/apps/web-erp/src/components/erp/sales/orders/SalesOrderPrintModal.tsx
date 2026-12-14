@@ -1,6 +1,7 @@
 "use client";
 
 import type { SalesOrderDto } from "@japra/api-contract";
+import type { RefObject } from "react";
 import {
   ErpDocumentPrintModal,
   ErpWatermarkPrintWarning,
@@ -16,6 +17,7 @@ interface SalesOrderPrintModalProps {
   order: SalesOrderDto | null;
   onClose: () => void;
   onExited?: () => void;
+  returnFocusRef?: RefObject<HTMLElement | null>;
 }
 
 export function SalesOrderPrintModal({
@@ -23,6 +25,7 @@ export function SalesOrderPrintModal({
   order,
   onClose,
   onExited,
+  returnFocusRef,
 }: SalesOrderPrintModalProps) {
   const watermark = order ? resolveSalesOrderWatermark(order.status) : null;
 
@@ -53,6 +56,7 @@ export function SalesOrderPrintModal({
       downloadPdfById={downloadSalesOrderPdf}
       onClose={onClose}
       onExited={onExited}
+      returnFocusRef={returnFocusRef}
     />
   );
 }

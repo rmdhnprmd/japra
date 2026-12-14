@@ -1,4 +1,5 @@
 import type { SalesQuotationDto } from "@japra/api-contract";
+import { formatIdr } from "@japra/shared";
 import type { PrintTableColumn, PrintTotalRow } from "@/components/erp/shared/print/ErpPrintDocumentPrimitives";
 import {
   createPrintCurrencyColumn,
@@ -7,7 +8,6 @@ import {
   createPrintSkuDescriptionColumn,
   createPrintTaxColumn,
 } from "@/components/erp/shared/print/erpPrintColumns";
-import { formatIdr } from "@/lib/workspace/formatters";
 
 type QuotationLine = SalesQuotationDto["lines"][number];
 

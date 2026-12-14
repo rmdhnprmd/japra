@@ -45,6 +45,7 @@ final class SalesInvoicePdfGenerator
 
         $brand = $this->brandResolver->resolve($tenant, $invoice->branch?->businessUnit, $invoice->branch);
         $branchLabel = $this->pdf->formatBranchLabel($brand);
+        $timezone = A4PdfHelper::resolveWorkspaceTimezone($invoice->branch?->timezone, $tenant->default_timezone);
 
         $pages = [];
         $stream = '';
@@ -88,7 +89,7 @@ final class SalesInvoicePdfGenerator
 
         $strip = $this->pdf->drawMetadataStrip($y, [
             ['label' => 'INVOICE NUMBER', 'value' => $invoice->invoice_number, 'mono' => true],
-            ['label' => 'ISSUE DATE', 'value' => $this->pdf->formatJakartaTimestamp($invoice->created_at)],
+            ['label' => 'ISSUE DATE', 'value' => $this->pdf->formatWorkspaceTimestamp($invoice->created_at, $timezone)],
             ['label' => 'DUE DATE', 'value' => $dueDateLabel],
             ['label' => 'TAX INVOICE / SO', 'value' => $taxInvoiceLabel, 'mono' => true],
         ]);

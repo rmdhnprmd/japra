@@ -2,22 +2,22 @@
 
 import type { CashBankAccountDto, SalesInvoiceDto } from "@japra/api-contract";
 import { useCallback, useState } from "react";
+import { useInvoicesArActions } from "@/components/erp/sales/invoices/useInvoicesArActions";
 import { INVOICE_STATUS_LABELS } from "@/components/erp/sales/invoices/salesInvoiceFilters";
 import {
   SALES_BASE_SORT_DEFAULT_DIRS,
   type SalesBaseSortKey,
 } from "@/components/erp/sales/shared/salesDocumentUtils";
 import { useErpAsyncLoad } from "@/components/erp/shared/hooks/useErpAsyncLoad";
+import { useErpCsvExport } from "@/components/erp/shared/hooks/useErpCsvExport";
 import { useErpServerListFilter } from "@/components/erp/shared/hooks/useErpServerListFilter";
 import type { ErpSortDir } from "@/components/erp/shared/hooks/useErpSort";
 import { createModeRedirectBannerBuilder } from "@/components/erp/shared/hooks/useErpRedirectBanner";
 import { useErpWorkspaceWithRedirect } from "@/components/erp/shared/hooks/useErpWorkspaceBootstrap";
 import { useOverlayTarget } from "@/components/erp/shared/overlays/ErpOverlay";
-import {
-  canOperationalMutate,
-  hasWorkspacePermission,
-} from "@/components/erp/shared/utils/erpPermissions";
+import { canOperationalMutate } from "@/components/erp/shared/utils/erpPermissions";
 import * as workspaceClient from "@/lib/workspace/workspaceClient";
+import type { SalesInvoicesSummaryDto } from "@/lib/workspace/client/salesInvoicesClient";
 
 const REDIRECT_PARAM_KEYS = ["created", "mode"] as const;
 
@@ -56,11 +56,9 @@ export function useInvoicesArWorkspace() {
   const { handleApiError } = feedback;
 
   const [invoices, setInvoices] = useState<SalesInvoiceDto[]>([]);
+  const [summary, setSummary] = useState<SalesInvoicesSummaryDto | null>(null);
   const [accounts, setAccounts] = useState<CashBankAccountDto[]>([]);
   const printTarget = useOverlayTarget<SalesInvoiceDto>();
-  const cancelTarget = useOverlayTarget<SalesInvoiceDto>();
-  const [cancelError, setCancelError] = useState<string | null>(null);
-  const [downloadingId, setDownloadingId] = useState<string | null>(null);
 
   const filter = useErpServerListFilter(INVOICE_STATUS_LABELS, {
     branchKey: branchParam,
@@ -69,7 +67,7 @@ export function useInvoicesArWorkspace() {
   const { setPaginationMeta, setStatusCounts } = filter;
 
   const canCreateInvoice = canOperationalMutate(context, "sales.create_invoice");
-  const canVerifyAr = hasWorkspacePermission(context, "sales.verify_ar");
+  const canVerifyAr = canOperationalMutate(context, "sales.verify_ar");
 
   const loadData = useCallback(
     async (isCurrent: () => boolean) => {
@@ -88,6 +86,7 @@ export function useInvoicesArWorkspace() {
       if (!isCurrent()) return;
       if (invRes.ok && invRes.data) {
         setInvoices(invRes.data.data);
+        setSummary(invRes.data.summary ?? null);
         setPaginationMeta(invRes.data.pagination ?? null);
         setStatusCounts(invRes.data.status_counts ?? null);
       } else {
@@ -113,107 +112,52 @@ export function useInvoicesArWorkspace() {
 
   const { loading, reload } = useErpAsyncLoad(loadData);
 
-  async function handleIssueInvoice(inv: SalesInvoiceDto) {
-    await runMutation(() => workspaceClient.issueSalesInvoice(inv.id), {
-      errorFallback: "Failed to issue draft Sales Invoice.",
-      successNotice: `Sales Invoice ${inv.invoice_number} issued and Accounts Receivable (1120) posted.`,
-      onSuccess: async () => {
-        await reload();
-      },
-    });
-  }
+  const exportCsv = useCallback(
+    () =>
+      workspaceClient.downloadSalesInvoicesCsv({
+        branch_id: branchParam,
+        status: filter.statusFilter,
+        q: filter.debouncedSearch,
+        sort: filter.sortKey,
+        dir: filter.sortDir,
+      }),
+    [
+      branchParam,
+      filter.statusFilter,
+      filter.debouncedSearch,
+      filter.sortKey,
+      filter.sortDir,
+    ],
+  );
 
-  function openCancelModal(inv: SalesInvoiceDto) {
-    setCancelError(null);
-    cancelTarget.openWith(inv);
-  }
+  const { exportingCsv, handleExportCsv } = useErpCsvExport({
+    exporter: exportCsv,
+    onError: (msg) => feedback.setErrorMessage(msg),
+    fallbackError: "Failed to export Sales Invoices CSV.",
+  });
 
-  function closeCancelModal() {
-    setCancelError(null);
-    cancelTarget.close();
-  }
-
-  async function handleCancelInvoice(invoiceId: string): Promise<boolean> {
-    const targetNumber = cancelTarget.target?.invoice_number ?? "Sales Invoice";
-    setCancelError(null);
-    return runMutation(() => workspaceClient.cancelSalesInvoice(invoiceId), {
-      errorFallback: "Failed to cancel draft Sales Invoice.",
-      successNotice: `Draft ${targetNumber} cancelled (VOIDED).`,
-      onError: (data) => {
-        setCancelError(
-          workspaceClient.extractApiErrorMessage(data, "Failed to cancel draft Sales Invoice."),
-        );
-      },
-      onSuccess: async () => {
-        cancelTarget.close();
-        await reload();
-      },
-    });
-  }
-
-  async function handleVerifyAr(
-    invoiceId: string,
-    payload: { amount?: number; cash_bank_account_id: string; transfer_reference: string },
-  ) {
-    return runMutation(() => workspaceClient.verifyInvoiceAr(invoiceId, payload), {
-      errorFallback: "Failed to verify AR settlement.",
-      successNotice: "AR settlement verified and Cash/Bank journal posted.",
-      onSuccess: async () => {
-        await reload();
-      },
-    });
-  }
-
-  async function handleRequestFallback(
-    inv: SalesInvoiceDto,
-    fallbackPayload: { cash_bank_account_id?: string; transfer_reference: string },
-  ) {
-    await runMutation(
-      () => workspaceClient.requestArVerification(inv.id, { amount: inv.remaining_balance, ...fallbackPayload }),
-      {
-        errorFallback: "Failed to escalate AR verification.",
-        successNotice: "AR Verification escalated to Tenant Admin Approval Inbox.",
-        onSuccess: async () => {
-          await reload();
-        },
-      },
-    );
-  }
-
-  async function handleDownloadPdf(inv: SalesInvoiceDto) {
-    feedback.setErrorMessage(null);
-    setDownloadingId(inv.id);
-    try {
-      const res = await workspaceClient.downloadSalesInvoicePdf(inv.id, `${inv.invoice_number}.pdf`);
-      if (!res.ok) {
-        feedback.setErrorMessage(res.error ?? "Failed to download the Sales Invoice PDF.");
-      }
-    } finally {
-      setDownloadingId(null);
-    }
-  }
+  const actions = useInvoicesArActions({
+    feedback,
+    runMutation,
+    reload,
+  });
 
   return {
     currentUserId: context?.user.id,
     feedback,
     redirectBanner,
     invoices,
+    summary,
     loading,
+    reload,
+    exportingCsv,
+    handleExportCsv,
     submitting,
     accounts,
     canCreateInvoice,
     canVerifyAr,
     printTarget,
-    cancelTarget,
-    cancelError,
-    downloadingId,
     filter,
-    handleIssueInvoice,
-    openCancelModal,
-    closeCancelModal,
-    handleCancelInvoice,
-    handleVerifyAr,
-    handleRequestFallback,
-    handleDownloadPdf,
+    ...actions,
   };
 }

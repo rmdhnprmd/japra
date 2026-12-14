@@ -208,6 +208,8 @@ it('embeds brand header, branch address, and logo in PO and Sales Invoice PDFs w
         ->postJson('https://app.japra.com/api/purchasing/suppliers', [
             'code' => 'SUP-PDF-01',
             'name' => 'PT Kopi Nusantara',
+            'pic_name' => 'Budi Santoso',
+            'address' => 'Jl. Sudirman No. 1, Jakarta',
         ])
         ->assertStatus(201);
     $supplierId = (string) $supRes->json('data.id');
@@ -341,9 +343,10 @@ it('embeds brand header, branch address, and logo in PO and Sales Invoice PDFs w
         ->and($invPdf)->not->toContain('[CUST-PDF-01]')
         ->and($invPdf)->not->toContain('(Status:');
 
-    // 4. Unauthorized cross-branch staff is blocked (403)
+    // 4. Cross-branch staff receives 404 INVOICE_NOT_FOUND (S-02 scoped lookup prevents UUID existence oracle)
     pdfTestLoginAs($this, $accBEmail);
     $this->withHeaders(['Host' => 'app.japra.com'])
         ->getJson("https://app.japra.com/api/sales/invoices/{$invoiceId}/pdf")
-        ->assertStatus(403);
+        ->assertNotFound()
+        ->assertJsonPath('error', 'INVOICE_NOT_FOUND');
 });
