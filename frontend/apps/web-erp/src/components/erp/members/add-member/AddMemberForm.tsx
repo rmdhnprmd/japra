@@ -41,7 +41,7 @@ export function AddMemberForm({
       >
 
       {/* Step 1 */}
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-3">
         <ErpFormField
           htmlFor="add-member-full-name"
           label="1. Full Name"
@@ -68,6 +68,22 @@ export function AddMemberForm({
             branches={branches}
             value={form.effectiveBranchId}
             onChange={form.setBranchId}
+          />
+        </ErpFormField>
+        <ErpFormField
+          htmlFor="add-member-phone"
+          label="1. Phone / WhatsApp (Optional)"
+          size="compact"
+          labelTone="muted"
+        >
+          <ErpInput
+            id="add-member-phone"
+            type="tel"
+            maxLength={40}
+            mono
+            value={form.phoneNumber}
+            onChange={(e) => form.setPhoneNumber(e.target.value)}
+            placeholder="0812-3456-7890"
           />
         </ErpFormField>
       </div>

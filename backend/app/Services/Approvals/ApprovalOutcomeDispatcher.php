@@ -19,11 +19,13 @@ use App\Models\ApprovalItem;
 use App\Models\BranchTransfer;
 use App\Models\CreditNote;
 use App\Models\Customer;
+use App\Models\DebitNote;
 use App\Models\Project;
 use App\Models\ProjectMilestone;
 use App\Models\ProjectTimesheet;
 use App\Models\ProjectTimesheetEntry;
 use App\Models\PurchaseOrder;
+use App\Models\PurchaseRequisition;
 use App\Models\SalesOrder;
 use App\Models\StockOpname;
 use App\Models\Supplier;
@@ -76,6 +78,8 @@ final class ApprovalOutcomeDispatcher
             'SO', 'SALES_ORDER' => $this->handleSalesOrder($item, $outcome, $actor),
             'CUSTOMER_CREDIT_LIMIT' => $this->handleCustomerCreditLimit($item, $outcome),
             'CREDIT_NOTE' => $this->handleCreditNote($item, $outcome, $actor),
+            'DEBIT_NOTE' => $this->handleDebitNote($item, $outcome, $actor),
+            'PURCHASE_REQUISITION' => $this->handlePurchaseRequisition($item, $outcome, $actor),
             'PAYROLL_FINAL' => $this->container->make(PayrollApprovalOutcomeHandler::class)->handle($item, $outcome, $actor, $input, $ipAddress),
             'POS_REFUND' => $this->container->make(PosVoidAndRefundAction::class)->applyApprovedRefund($item, $outcome, $actor),
             'POS_COVER_SHIFT_VARIANCE' => $outcome === 'APPROVED' ? $this->container->make(ManagePosShiftAction::class)->applyApprovedCoverShiftVariance($item, $actor) : null,
@@ -251,6 +255,52 @@ final class ApprovalOutcomeDispatcher
             $cn->forceFill(['status' => 'REJECTED'])->save();
         } elseif ($outcome === 'REQUEST_CHANGES') {
             $cn->forceFill(['status' => 'DRAFT'])->save();
+        }
+    }
+
+    private function handleDebitNote(ApprovalItem $item, string $outcome, User $actor): void
+    {
+        $dn = DebitNote::query()
+            ->where('tenant_id', $item->tenant_id)
+            ->lockForUpdate()
+            ->find($item->subject_id);
+
+        if (! $dn instanceof DebitNote || $dn->status !== 'PENDING_APPROVAL') {
+            return;
+        }
+
+        if ($outcome === 'APPROVED') {
+            $dn->forceFill(['status' => 'APPROVED', 'approved_by' => $actor->id, 'approved_at' => now()])->save();
+        } elseif ($outcome === 'REJECTED') {
+            $dn->forceFill(['status' => 'CANCELLED', 'cancelled_by' => $actor->id, 'cancelled_at' => now()])->save();
+        } elseif ($outcome === 'REQUEST_CHANGES') {
+            $dn->forceFill(['status' => 'DRAFT', 'approved_by' => null, 'approved_at' => null])->save();
+        }
+    }
+
+    private function handlePurchaseRequisition(ApprovalItem $item, string $outcome, User $actor): void
+    {
+        $pr = PurchaseRequisition::query()
+            ->where('tenant_id', $item->tenant_id)
+            ->lockForUpdate()
+            ->find($item->subject_id);
+
+        if (! $pr instanceof PurchaseRequisition || $pr->status !== 'PENDING_APPROVAL') {
+            return;
+        }
+
+        if ($outcome === 'APPROVED') {
+            $pr->forceFill([
+                'status' => 'APPROVED',
+                ...DigitalSignaturePolicy::approvedSignatureAttributes($actor),
+            ])->save();
+        } elseif ($outcome === 'REJECTED') {
+            $pr->forceFill(['status' => 'CANCELLED'])->save();
+        } elseif ($outcome === 'REQUEST_CHANGES') {
+            $pr->forceFill([
+                'status' => 'DRAFT',
+                ...DigitalSignaturePolicy::clearedApproverAttributes(),
+            ])->save();
         }
     }
 

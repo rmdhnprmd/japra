@@ -157,14 +157,30 @@ function MembersAndDeputiesContent() {
           onExited={ws.emailModal.clear}
           onBeforeSubmit={feedback.clearFeedback}
           onError={feedback.handleApiError}
-          onUpdated={async (member, newEmail) => {
+          onUpdated={async (member, result) => {
             const isSelf = member.id === context?.user.id;
             ws.emailModal.close();
-            feedback.setNotice(
-              isSelf
-                ? `Updated your account email to ${newEmail}.`
-                : `Updated ${member.full_name}'s email to ${newEmail} and revoked active sessions.`,
-            );
+
+            if (result.emailChanged && result.phoneChanged) {
+              feedback.setNotice(
+                isSelf
+                  ? `Updated your email to ${result.email} and phone number.`
+                  : `Updated ${member.full_name}'s email to ${result.email}, updated phone number, and revoked active sessions.`,
+              );
+            } else if (result.emailChanged) {
+              feedback.setNotice(
+                isSelf
+                  ? `Updated your account email to ${result.email}.`
+                  : `Updated ${member.full_name}'s email to ${result.email} and revoked active sessions.`,
+              );
+            } else {
+              feedback.setNotice(
+                isSelf
+                  ? "Updated your account phone number."
+                  : `Updated ${member.full_name}'s phone number.`,
+              );
+            }
+
             await (isSelf ? Promise.all([ws.loadAll(), ws.refreshContext()]) : ws.loadAll());
           }}
         />

@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Services\Approvals;
 
 use App\Models\ApprovalItem;
+use App\Models\DebitNote;
 use App\Models\PurchaseOrder;
+use App\Models\PurchaseRequisition;
 use App\Models\Supplier;
 use App\Models\SupplierBill;
 use App\Services\Accounting\ApSodRoutingService;
@@ -48,8 +50,7 @@ final class ApprovalProcurementSubjectFormatter
 
         return [
             'kind' => 'SUPPLIER_BANK_CHANGE',
-            'supplier_code' => $supplier?->code ?? $item->subject_reference,
-            'supplier_name' => $supplier?->name,
+            ...$this->serializeSupplierSummary($supplier, $item->subject_reference),
             'previous_bank' => $previousNormalized,
             'proposed_bank' => $proposedNormalized,
             'proposed_bank_missing' => $this->isEmptyBankSnapshot($proposedNormalized),
@@ -68,8 +69,7 @@ final class ApprovalProcurementSubjectFormatter
         return [
             'kind' => 'PO',
             'po_number' => $po->po_number,
-            'supplier_code' => $po->supplier?->code,
-            'supplier_name' => $po->supplier?->name,
+            ...$this->serializeSupplierSummary($po->supplier),
             'expected_delivery_date' => $po->expected_delivery_date?->toDateString(),
             'notes' => $po->notes,
             'lines' => $po->lines->map(static fn ($line): array => [
@@ -101,8 +101,7 @@ final class ApprovalProcurementSubjectFormatter
         return [
             'kind' => 'SUPPLIER_BILL',
             'bill_number' => $bill->bill_number,
-            'supplier_code' => $bill->supplier?->code,
-            'supplier_name' => $bill->supplier?->name,
+            ...$this->serializeSupplierSummary($bill->supplier),
             'po_number' => $bill->purchaseOrder?->po_number,
             'vendor_invoice_no' => $bill->vendor_invoice_no,
             'tax_invoice_no' => $bill->tax_invoice_no,
@@ -131,8 +130,7 @@ final class ApprovalProcurementSubjectFormatter
         return [
             'kind' => 'AP_SETTLEMENT',
             'bill_number' => $bill->bill_number,
-            'supplier_code' => $bill->supplier?->code,
-            'supplier_name' => $bill->supplier?->name,
+            ...$this->serializeSupplierSummary($bill->supplier),
             'po_number' => $bill->purchaseOrder?->po_number,
             'vendor_invoice_no' => $bill->vendor_invoice_no,
             'due_date' => $bill->due_date?->toDateString(),
@@ -143,6 +141,50 @@ final class ApprovalProcurementSubjectFormatter
             'remaining_after_settlement' => max(0.0, round($billTotal - $alreadyPaid - $requested, 4)),
             'notes' => $bill->notes,
             'lines' => $this->mapBillLines($bill),
+        ];
+    }
+
+    /** @return ?array<string, mixed> */
+    public function formatDebitNote(?DebitNote $dn): ?array
+    {
+        if (! $dn instanceof DebitNote) {
+            return null;
+        }
+
+        return [
+            'kind' => 'DEBIT_NOTE',
+            'dn_number' => $dn->dn_number,
+            'return_type' => $dn->return_type,
+            'bill_number' => $dn->supplierBill?->bill_number,
+            'reason' => $dn->reason,
+            ...$this->serializeSupplierSummary($dn->supplier),
+        ];
+    }
+
+    /** @return ?array<string, mixed> */
+    public function formatPurchaseRequisition(?PurchaseRequisition $pr): ?array
+    {
+        if (! $pr instanceof PurchaseRequisition) {
+            return null;
+        }
+
+        return [
+            'kind' => 'PURCHASE_REQUISITION',
+            'pr_number' => $pr->pr_number,
+            'priority' => $pr->priority,
+            'needed_by_date' => $pr->needed_by_date?->toDateString(),
+            'department_or_cost_center' => $pr->department_or_cost_center,
+            'justification' => $pr->justification,
+            'estimated_total' => (float) $pr->estimated_total,
+            'requester_name' => $pr->requester?->full_name,
+            'lines' => $pr->lines->map(static fn ($line): array => [
+                'sku' => $line->product?->sku,
+                'product_name' => $line->product?->name,
+                'base_uom' => $line->product?->base_uom,
+                'qty_requested' => (float) $line->qty_requested,
+                'estimated_unit_price' => (float) $line->estimated_unit_price,
+                'estimated_line_total' => (float) $line->estimated_line_total,
+            ])->values()->all(),
         ];
     }
 
@@ -174,6 +216,24 @@ final class ApprovalProcurementSubjectFormatter
             'bank_code' => isset($snapshot['bank_code']) ? (string) $snapshot['bank_code'] : null,
             'bank_account_number' => isset($snapshot['bank_account_number']) ? (string) $snapshot['bank_account_number'] : null,
             'bank_account_holder' => isset($snapshot['bank_account_holder']) ? (string) $snapshot['bank_account_holder'] : null,
+        ];
+    }
+
+    /**
+     * @return array{
+     *     supplier_code: ?string,
+     *     supplier_name: ?string,
+     *     supplier_pic_name: ?string,
+     *     supplier_avatar_data_url: ?string,
+     * }
+     */
+    private function serializeSupplierSummary(?Supplier $supplier, ?string $fallbackCode = null): array
+    {
+        return [
+            'supplier_code' => $supplier?->code ?? $fallbackCode,
+            'supplier_name' => $supplier?->name,
+            'supplier_pic_name' => $supplier?->pic_name,
+            'supplier_avatar_data_url' => $supplier?->avatar_data_url,
         ];
     }
 

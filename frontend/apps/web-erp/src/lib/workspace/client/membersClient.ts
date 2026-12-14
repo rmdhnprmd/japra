@@ -11,6 +11,7 @@ import { patchJson, postJson } from "./helpers";
 export interface UpdateMemberPayload {
   full_name?: string;
   email?: string;
+  phone_number?: string | null;
   has_export_permission?: boolean;
   role_ids?: string[];
   role_codes?: string[];

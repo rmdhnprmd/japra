@@ -57,7 +57,7 @@ final class DocumentReminderController extends Controller
             ], $targetResult->status);
         }
 
-        $sendResult = $this->reminderService->sendReminder($tenant, $actor, $targetResult->target);
+        $sendResult = $this->reminderService->sendReminder($tenant, $actor, $targetResult->target, $request->ip());
         if (! $sendResult['ok']) {
             $payload = [
                 'error' => $sendResult['error'],

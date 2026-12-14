@@ -14,15 +14,18 @@ import { useErpMutation } from "@/components/erp/shared/hooks/useErpMutation";
 import { formatEnumLabel } from "@/lib/workspace/formatters";
 import { createBranch } from "@/lib/workspace/workspaceClient";
 import {
+  BranchAddonModulesField,
   BranchAddressField,
   BranchNameField,
   BranchPhoneField,
   BranchTaxSchemeField,
   BranchTimezoneField,
 } from "./BranchFormFields";
+import { getUnitCatalogDefaults, mergeBranchModules } from "./branchOptions";
 
 interface CreateBranchFormProps {
   activeUnits: BusinessUnitSummaryDto[];
+  allowedAddons?: readonly string[];
   onBeforeSubmit: () => void;
   onError: (data: unknown, fallback: string) => void;
   onCreated: () => Promise<void> | void;
@@ -30,6 +33,7 @@ interface CreateBranchFormProps {
 
 export function CreateBranchForm({
   activeUnits,
+  allowedAddons,
   onBeforeSubmit,
   onError,
   onCreated,
@@ -44,8 +48,28 @@ export function CreateBranchForm({
   const [branchTaxScheme, setBranchTaxScheme] = useState("PPN");
   const [branchAddress, setBranchAddress] = useState("");
   const [branchPhone, setBranchPhone] = useState("");
+  const [customAddons, setCustomAddons] = useState<string[] | null>(null);
 
   const effectiveUnitId = branchUnitId || activeUnits[0]?.id || "";
+  const selectedUnit = activeUnits.find((u) => u.id === effectiveUnitId);
+  const catalogDefaults = getUnitCatalogDefaults(selectedUnit?.unit_type ?? "RETAIL");
+  const allowedAddonSet = allowedAddons
+    ? new Set(allowedAddons.map((code) => code.toUpperCase()))
+    : null;
+  const defaultAddons = catalogDefaults.defaultAddons.filter(
+    (code) => !allowedAddonSet || allowedAddonSet.has(code),
+  );
+  const selectedAddons = customAddons ?? defaultAddons;
+
+  function handleToggleAddon(code: string) {
+    const normalized = code.toUpperCase();
+    const base = customAddons ?? defaultAddons;
+    setCustomAddons(
+      base.includes(normalized)
+        ? base.filter((item) => item !== normalized)
+        : [...base, normalized],
+    );
+  }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -59,6 +83,7 @@ export function CreateBranchForm({
           tax_scheme: branchTaxScheme,
           address: branchAddress.trim() || undefined,
           phone_number: branchPhone.trim() || undefined,
+          active_modules: mergeBranchModules(catalogDefaults.coreModules, selectedAddons),
         }),
       {
         errorFallback: "Failed to add branch.",
@@ -68,6 +93,7 @@ export function CreateBranchForm({
           setBranchName("");
           setBranchAddress("");
           setBranchPhone("");
+          setCustomAddons(null);
           await onCreated();
         },
       },
@@ -146,6 +172,15 @@ export function CreateBranchForm({
           onChange={setBranchPhone}
         />
       </div>
+
+      <BranchAddonModulesField
+        idPrefix="create-branch-addon"
+        selectedAddons={selectedAddons}
+        allowedAddons={allowedAddons}
+        onToggle={handleToggleAddon}
+        disabled={isPending}
+      />
+
       <ErpButton type="submit" variant="cta" disabled={isPending || !effectiveUnitId}>
         <Plus className="size-3.5" aria-hidden />
         <span>Save Branch</span>

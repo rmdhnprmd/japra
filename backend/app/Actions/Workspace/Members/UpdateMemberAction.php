@@ -35,6 +35,9 @@ final class UpdateMemberAction
         $newEmail = null;
         $emailChanged = false;
         $previousEmail = $member->email !== null ? strtolower(trim((string) $member->email)) : null;
+        $phoneChanged = false;
+        $previousPhone = $member->phone_number;
+        $newPhone = null;
 
         if (array_key_exists('email', $validated)) {
             if ($member->status === 'DEACTIVATED') {
@@ -80,6 +83,40 @@ final class UpdateMemberAction
                 }
 
                 $emailChanged = true;
+            }
+        }
+
+        if (array_key_exists('phone_number', $validated)) {
+            if ($member->status === 'DEACTIVATED') {
+                return [
+                    'ok' => false,
+                    'http_status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                    'body' => [
+                        'status' => 'error',
+                        'code' => 'MEMBER_DEACTIVATED',
+                        'message' => 'Cannot update contact details of a deactivated account.',
+                    ],
+                ];
+            }
+
+            if ($member->hasRole('TENANT_ADMIN') && ! $actor->hasRole('TENANT_ADMIN')) {
+                return [
+                    'ok' => false,
+                    'http_status' => Response::HTTP_FORBIDDEN,
+                    'body' => [
+                        'status' => 'error',
+                        'code' => 'TENANT_ADMIN_REQUIRED',
+                        'message' => "Only the primary Tenant Admin can update a Tenant Admin's contact details.",
+                    ],
+                ];
+            }
+
+            $newPhone = is_string($validated['phone_number']) ? trim($validated['phone_number']) : null;
+            if ($newPhone === '') {
+                $newPhone = null;
+            }
+            if ($newPhone !== $previousPhone) {
+                $phoneChanged = true;
             }
         }
 
@@ -142,7 +179,7 @@ final class UpdateMemberAction
             }
         }
 
-        DB::transaction(function () use ($tenant, $actor, $member, $validated, $roles, $emailChanged, $newEmail, $previousEmail, $ipAddress, $assignBranch): void {
+        DB::transaction(function () use ($tenant, $actor, $member, $validated, $roles, $emailChanged, $newEmail, $previousEmail, $phoneChanged, $newPhone, $previousPhone, $ipAddress, $assignBranch): void {
             if ($roles !== null) {
                 $this->guards->syncMemberRoles($tenant->id, $member->id, $roles);
                 $member->context_version = (int) $member->context_version + 1;
@@ -158,6 +195,9 @@ final class UpdateMemberAction
                 $member->email = $newEmail;
                 $member->email_verified_at = null;
                 $member->context_version = (int) $member->context_version + 1;
+            }
+            if ($phoneChanged) {
+                $member->phone_number = $newPhone;
             }
             if (array_key_exists('has_export_permission', $validated)) {
                 $member->has_export_permission = (bool) $validated['has_export_permission'];
@@ -183,6 +223,8 @@ final class UpdateMemberAction
                     'context_version' => $member->context_version,
                     'previous_email' => $emailChanged ? $previousEmail : null,
                     'email' => $emailChanged ? $member->email : null,
+                    'previous_phone_number' => $phoneChanged ? $previousPhone : null,
+                    'phone_number' => $phoneChanged ? $member->phone_number : null,
                     'sessions_revoked' => $emailChanged && $member->id !== $actor->id,
                 ],
                 ipAddress: $ipAddress,
@@ -196,6 +238,7 @@ final class UpdateMemberAction
                     'id' => $member->id,
                     'full_name' => $member->full_name,
                     'email' => $member->email,
+                    'phone_number' => $member->phone_number,
                     'roles' => $member->roleCodes(),
                     'has_export_permission' => $member->has_export_permission,
                     'context_version' => $member->context_version,

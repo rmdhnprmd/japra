@@ -9,6 +9,7 @@ import { MfaTotpCard } from "@/components/erp/security/MfaTotpCard";
 import { OnlinePinCard } from "@/components/erp/security/OnlinePinCard";
 import { PosPinRotationCard } from "@/components/erp/security/PosPinRotationCard";
 import { ProfileAvatarCard } from "@/components/erp/security/ProfileAvatarCard";
+import { ProfileContactCard } from "@/components/erp/security/ProfileContactCard";
 import { ProfileNameCard } from "@/components/erp/security/ProfileNameCard";
 import { QuickNavSettingsCard } from "@/components/erp/security/QuickNavSettingsCard";
 
@@ -52,6 +53,15 @@ export function SecurityTabPanels({
           fullName={user.full_name}
           currentAvatarUrl={user.avatar_data_url}
           updatedAt={user.avatar_updated_at}
+          onBeforeSubmit={onBeforeSubmit}
+          onError={onError}
+          onSuccess={onSuccess}
+        />
+
+        <ProfileContactCard
+          key={`${user.email ?? ""}|${user.phone_number ?? ""}`}
+          currentEmail={user.email}
+          currentPhoneNumber={user.phone_number ?? null}
           onBeforeSubmit={onBeforeSubmit}
           onError={onError}
           onSuccess={onSuccess}

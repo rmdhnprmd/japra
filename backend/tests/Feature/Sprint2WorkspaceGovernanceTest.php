@@ -574,9 +574,18 @@ it('enforces 5-step Member Registration, SoD conflicts, global email uniqueness,
     $this->withHeaders(['Host' => 'app.japra.com'])
         ->patchJson("https://app.japra.com/api/workspace/members/{$bmId}", [
             'email' => '  Budi.Manager@members-test.co.id  ',
+            'phone_number' => '  081299887766  ',
         ])
         ->assertStatus(200)
-        ->assertJsonPath('member.email', 'budi.manager@members-test.co.id');
+        ->assertJsonPath('member.email', 'budi.manager@members-test.co.id')
+        ->assertJsonPath('member.phone_number', '081299887766');
+
+    $membersAfterUpdate = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/workspace/members')
+        ->assertStatus(200)
+        ->json('members');
+    $updatedBm = collect($membersAfterUpdate)->firstWhere('id', $bmId);
+    expect($updatedBm['phone_number'] ?? null)->toBe('081299887766');
 
     // Log out TA and sign in as Deputy Branch Manager using the updated email
     $this->withHeaders(['Host' => 'app.japra.com'])

@@ -41,6 +41,20 @@ export function useApprovalDecisionForm({
   const [settlementAccount, setSettlementAccount] = useState("");
   const [settlementDate, setSettlementDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [settlementRef, setSettlementRef] = useState("");
+  const [confirmedOverpaymentKey, setConfirmedOverpaymentKey] = useState<string | null>(null);
+
+  const arOverpaymentDetails =
+    item.subject_details?.kind === "AR_VERIFICATION" &&
+    item.subject_details.requires_overpayment_confirmation
+      ? item.subject_details
+      : null;
+  const overpaymentConfirmKey = arOverpaymentDetails
+    ? `${item.id}:${item.version}:${arOverpaymentDetails.requested_amount}:${arOverpaymentDetails.current_open_balance}`
+    : null;
+  const confirmOverpayment = Boolean(
+    overpaymentConfirmKey && confirmedOverpaymentKey === overpaymentConfirmKey,
+  );
+  const needsOverpaymentConfirmation = Boolean(arOverpaymentDetails) && !confirmOverpayment;
 
   const isDecisionBlocked = !item.can_approve;
   const isMakerBlocked = item.is_maker && isDecisionBlocked;
@@ -62,7 +76,7 @@ export function useApprovalDecisionForm({
   const subjectLabel = item.subject_reference ?? formatEnumLabel(item.subject_type);
 
   function handleApprove() {
-    if (isDecisionBlocked) return;
+    if (isDecisionBlocked || needsOverpaymentConfirmation) return;
 
     const requiresOnlinePin = Boolean(
       item.requires_single_owner_override || item.is_period_reopen || requiresSoloPayrollPin,
@@ -75,6 +89,7 @@ export function useApprovalDecisionForm({
           decision_notes: decisionNotes.trim() || undefined,
           online_pin: requiresOnlinePin ? onlinePin.trim() || undefined : undefined,
           override_reason: item.requires_single_owner_override ? decisionNotes.trim() : undefined,
+          confirm_overpayment: arOverpaymentDetails ? true : undefined,
           settlement:
             supportsEmergencySettlement && includeSettlement
               ? {
@@ -150,6 +165,11 @@ export function useApprovalDecisionForm({
     decisionBlockReason,
     supportsEmergencySettlement,
     requiresSoloPayrollPin,
+    arOverpaymentDetails,
+    confirmOverpayment,
+    setConfirmOverpayment: (checked: boolean) =>
+      setConfirmedOverpaymentKey(checked ? overpaymentConfirmKey : null),
+    needsOverpaymentConfirmation,
     handleApprove,
     handleRejectOrChanges,
   };

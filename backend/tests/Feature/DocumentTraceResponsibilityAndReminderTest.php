@@ -2,17 +2,15 @@
 
 declare(strict_types=1);
 
-use App\Models\ApprovalItem;
-use App\Models\PurchaseOrder;
 use App\Models\SupplierBill;
 use App\Models\Tenant;
 use App\Models\TenantNotification;
 use App\Models\User;
+use App\Services\Purchasing\PurchasingStageResponsibilityResolver;
 use App\Services\Shared\Documents\DocumentResponsibilityResolver;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 use Laravel\Sanctum\Sanctum;
 use Symfony\Component\Uid\Uuid;
 use Tests\Support\RlsAndSodTestHarness;
@@ -97,7 +95,7 @@ function bootstrapDocumentReminderFixture(mixed $test): array
     $test->withHeaders(['Host' => 'app.japra.com'])
         ->putJson('https://app.japra.com/api/onboarding/step-4', [
             'active_modules' => ['POS'],
-            'active_roles' => ['BRANCH_MANAGER', 'PURCHASING', 'WAREHOUSE_STAFF', 'ACCOUNTANT'],
+            'active_roles' => ['BRANCH_MANAGER', 'PURCHASING', 'WAREHOUSE_STAFF', 'ACCOUNTANT', 'HR_PAYROLL'],
         ])
         ->assertStatus(200);
 
@@ -166,6 +164,7 @@ function bootstrapDocumentReminderFixture(mixed $test): array
     $accountantAId = $createUser('Dewi Accountant JKT', 'acc.jkt@example.test', $branchAId, 'ACCOUNTANT');
     $bmBId = $createUser('Rudi Manager BDG', 'bm.bdg@example.test', $branchBId, 'BRANCH_MANAGER');
     $purchasingBId = $createUser('Rina Purchasing BDG', 'pur.bdg@example.test', $branchBId, 'PURCHASING');
+    $hrAId = $createUser('Sari HR JKT', 'hr.jkt@example.test', $branchAId, 'HR_PAYROLL');
 
     /** @var Tenant $tenant */
     $tenant = Tenant::on('pgsql_super_admin')->findOrFail($tenantId);
@@ -178,6 +177,7 @@ function bootstrapDocumentReminderFixture(mixed $test): array
         'accountant_a' => User::on('pgsql_super_admin')->findOrFail($accountantAId),
         'bm_b' => User::on('pgsql_super_admin')->findOrFail($bmBId),
         'purchasing_b' => User::on('pgsql_super_admin')->findOrFail($purchasingBId),
+        'hr_a' => User::on('pgsql_super_admin')->findOrFail($hrAId),
     ];
 
     auth('web')->logout();
@@ -193,6 +193,7 @@ function bootstrapDocumentReminderFixture(mixed $test): array
         'accountant_a' => $users['accountant_a'],
         'bm_b' => $users['bm_b'],
         'purchasing_b' => $users['purchasing_b'],
+        'hr_a' => $users['hr_a'],
         'supplier_id' => $supplierId,
     ];
 }
@@ -251,6 +252,7 @@ it('resolves purchasing trace responsibility with SoD parity, sends reminders, a
     expect(collect($billStep['next_responsibility']['eligible_users'])->pluck('id')->all())
         ->toBe([$fx['accountant_a']->id]);
 
+    expect($billStep['next_action'])->toBeNull();
     expect($billStep['reminder']['can_remind'])->toBeTrue();
     expect($billStep['reminder']['document_type'])->toBe('SUPPLIER_BILL');
     expect($billStep['reminder']['document_id'])->toBe($billId);
@@ -258,7 +260,7 @@ it('resolves purchasing trace responsibility with SoD parity, sends reminders, a
     expect($billStep['reminder']['cooldown_minutes'])->toBe(240);
     expect($billStep['reminder']['next_available_at'])->toBeNull();
 
-    // 2. Accountant A views the same bill -> sees "Your action required" and cannot remind themselves
+    // 2. Accountant A views the same bill -> sees "Your action required", Finance AP handoff CTA, and cannot remind themselves
     Sanctum::actingAs($fx['accountant_a']);
     $accRes = $this->withHeaders(['Host' => 'app.japra.com'])
         ->getJson("https://app.japra.com/api/purchasing/bills/{$billId}");
@@ -266,6 +268,10 @@ it('resolves purchasing trace responsibility with SoD parity, sends reminders, a
     $accBillStep = collect($accRes->json('data.trace.steps'))->keyBy('key')->get('bill');
 
     expect($accBillStep['next_responsibility']['is_viewer_eligible'])->toBeTrue();
+    expect($accBillStep['next_action'])->toBe([
+        'label' => 'Verify 3-Way Match',
+        'href' => "/finance/ap/{$billId}",
+    ]);
     expect($accBillStep['reminder']['can_remind'])->toBeFalse();
 
     // Sole eligible user attempting to remind themselves -> 422
@@ -279,15 +285,43 @@ it('resolves purchasing trace responsibility with SoD parity, sends reminders, a
     $selfRemind->assertStatus(422)
         ->assertJsonPath('error', 'NO_ELIGIBLE_RECIPIENTS');
 
-    // 3. Cross-branch user (Purchasing B) attempting to remind -> 403
-    Sanctum::actingAs($fx['purchasing_b']);
-    $crossBranch = $this->withHeaders(['Host' => 'app.japra.com'])
-        ->postJson('https://app.japra.com/api/documents/reminders', [
-            'document_type' => 'SUPPLIER_BILL',
-            'document_id' => $billId,
-            'stage_key' => 'bill',
-        ]);
-    $crossBranch->assertStatus(403);
+    // 3. S-02 Anti-Existence-Oracle: cross-branch user (Purchasing B) receives 404 (not 403)
+    // identically for valid Branch A UUIDs and random non-existent UUIDs; unauthorized HR role
+    // receives 403 before DB lookup identically for valid and non-existent UUIDs.
+    $missingId = Uuid::v7()->toRfc4122();
+    foreach ([
+        ['SUPPLIER_BILL', $billId, 'bill'],
+        ['SUPPLIER_BILL', $missingId, 'bill'],
+        ['PURCHASE_ORDER', $poId, 'po'],
+        ['PURCHASE_ORDER', $missingId, 'po'],
+    ] as [$docType, $docId, $stageKey]) {
+        Sanctum::actingAs($fx['purchasing_b']);
+        $this->withHeaders(['Host' => 'app.japra.com'])
+            ->postJson('https://app.japra.com/api/documents/reminders', [
+                'document_type' => $docType,
+                'document_id' => $docId,
+                'stage_key' => $stageKey,
+            ])
+            ->assertStatus(404)
+            ->assertJsonPath('error', 'DOCUMENT_NOT_FOUND');
+    }
+
+    foreach ([
+        ['SUPPLIER_BILL', $billId, 'bill'],
+        ['SUPPLIER_BILL', $missingId, 'bill'],
+        ['PURCHASE_ORDER', $poId, 'po'],
+        ['PURCHASE_ORDER', $missingId, 'po'],
+    ] as [$docType, $docId, $stageKey]) {
+        Sanctum::actingAs($fx['hr_a']);
+        $this->withHeaders(['Host' => 'app.japra.com'])
+            ->postJson('https://app.japra.com/api/documents/reminders', [
+                'document_type' => $docType,
+                'document_id' => $docId,
+                'stage_key' => $stageKey,
+            ])
+            ->assertStatus(403)
+            ->assertJsonPath('error', 'INSUFFICIENT_PERMISSION');
+    }
 
     // 4. Tenant Admin in STRICT View-Only mode CAN send reminder (oversight, isMutation: false)
     Sanctum::actingAs($fx['ta']);
@@ -316,8 +350,23 @@ it('resolves purchasing trace responsibility with SoD parity, sends reminders, a
 
     expect($notif)->not->toBeNull();
     expect($notif?->category)->toBe('APPROVAL');
+    expect($notif?->action_url)->toBe("/finance/ap/{$billId}");
     expect($notif?->metadata['kind'] ?? null)->toBe('document_reminder');
     expect($notif?->metadata['stage_key'] ?? null)->toBe('bill');
+
+    /** @var PurchasingStageResponsibilityResolver $stageResolver */
+    $stageResolver = app(PurchasingStageResponsibilityResolver::class);
+    $draftBill = new SupplierBill;
+    $draftBill->id = Uuid::v7()->toRfc4122();
+    $draftBill->tenant_id = $tenantId;
+    $draftBill->branch_id = $fx['branch_a_id'];
+    $draftBill->bill_number = 'BILL-DRAFT-URL';
+    $draftBill->status = 'DRAFT';
+
+    $resolvedDraftStage = RlsAndSodTestHarness::runAsRole('pgsql_write', $tenantId, static function () use ($stageResolver, $fx, $draftBill): ?array {
+        return $stageResolver->resolveBillStage($fx['tenant'], null, $draftBill, 'active', $fx['purchasing_a']);
+    });
+    expect($resolvedDraftStage['action_url'] ?? null)->toBe("/purchasing/bills/{$draftBill->id}");
 
     // 5. Immediate duplicate reminder by Purchasing A -> 429 cooldown active
     Sanctum::actingAs($fx['purchasing_a']);

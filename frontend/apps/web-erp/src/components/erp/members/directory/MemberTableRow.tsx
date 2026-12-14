@@ -41,7 +41,7 @@ export function MemberTableRow({
   if (canEditEmail) {
     actionItems.push({
       id: "edit-email",
-      label: "Edit Email",
+      label: "Edit Email & Phone",
       icon: Mail,
       onSelect: () => onRequestEditEmail(member),
     });
@@ -80,7 +80,16 @@ export function MemberTableRow({
           name={member.full_name}
           showFallback={false}
           nameClassName="font-semibold"
-          subtitle={member.email ?? `Staff ID: ${member.staff_id ?? member.username}`}
+          subtitle={
+            <>
+              <span className="block">
+                {member.email ?? `Staff ID: ${member.staff_id ?? member.username}`}
+              </span>
+              {member.phone_number ? (
+                <span className="block text-[10px] text-muted/85">{member.phone_number}</span>
+              ) : null}
+            </>
+          }
         />
       </td>
       <td className="px-4 py-3">

@@ -1226,12 +1226,15 @@ it('resolves subject_details for AP_SETTLEMENT, SALES_ORDER, MANUAL_JOURNAL, ad-
     $tenantId = $ctx['tenant_id'];
     $userId = $ctx['user_id'];
 
+    $supplierAvatar = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=';
     $supplierId = Uuid::v7()->toRfc4122();
     DB::connection('pgsql_super_admin')->table('suppliers')->insert([
         'id' => $supplierId,
         'tenant_id' => $tenantId,
         'code' => 'SUP-ZETA-01',
         'name' => 'PT Pemasok Zeta',
+        'pic_name' => 'Budi Pemasok',
+        'avatar_data_url' => $supplierAvatar,
         'payment_terms_days' => 30,
         'bank_code' => 'MANDIRI',
         'bank_account_number' => '8880077777',
@@ -1348,6 +1351,8 @@ it('resolves subject_details for AP_SETTLEMENT, SALES_ORDER, MANUAL_JOURNAL, ad-
 
     $pendingById = collect($pendingRes->json('items'))->keyBy('id');
     expect($pendingById[$settleItemId]['subject_details']['kind'])->toBe('AP_SETTLEMENT');
+    expect($pendingById[$settleItemId]['subject_details']['supplier_pic_name'])->toBe('Budi Pemasok');
+    expect($pendingById[$settleItemId]['subject_details']['supplier_avatar_data_url'])->toBe($supplierAvatar);
     expect((float) $pendingById[$settleItemId]['subject_details']['bill_total_amount'])->toBe(1500000.0);
     expect((float) $pendingById[$settleItemId]['subject_details']['requested_settlement_amount'])->toBe(1250000.0);
     expect((float) $pendingById[$settleItemId]['subject_details']['remaining_after_settlement'])->toBe(0.0);
@@ -1377,6 +1382,8 @@ it('resolves subject_details for AP_SETTLEMENT, SALES_ORDER, MANUAL_JOURNAL, ad-
     $legacyBank = collect($historyRes->json('items'))->firstWhere('id', $legacyBankItemId);
     expect($legacyBank)->not->toBeNull();
     expect($legacyBank['subject_details']['kind'])->toBe('SUPPLIER_BANK_CHANGE');
+    expect($legacyBank['subject_details']['supplier_pic_name'])->toBe('Budi Pemasok');
+    expect($legacyBank['subject_details']['supplier_avatar_data_url'])->toBe($supplierAvatar);
     expect($legacyBank['subject_details']['proposed_bank'])->toBeNull();
     expect($legacyBank['subject_details']['proposed_bank_missing'])->toBeTrue();
     expect($legacyBank['subject_details']['previous_bank']['bank_code'])->toBe('MANDIRI');

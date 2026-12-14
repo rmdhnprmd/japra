@@ -117,10 +117,11 @@ function ActivityLogContent() {
               type="button"
               onClick={() => setAppliedFilterKey((k) => k + 1)}
               disabled={loading || isPending}
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-xs font-medium text-ink hover:bg-surface-2"
+              aria-label="Refresh"
+              title="Refresh"
+              className="inline-flex size-9 items-center justify-center rounded-lg border border-line bg-surface text-ink hover:bg-surface-2 disabled:opacity-50"
             >
-              <RefreshCw className="size-3.5" aria-hidden />
-              <span>Refresh</span>
+              <RefreshCw className={loading || isPending ? "size-3.5 animate-spin" : "size-3.5"} aria-hidden />
             </button>
 
             {canExportAudit ? (

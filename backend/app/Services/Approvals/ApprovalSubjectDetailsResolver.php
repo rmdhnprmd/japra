@@ -52,8 +52,24 @@ final class ApprovalSubjectDetailsResolver
                     $item,
                     $loaded['bills']->get($subjectId),
                 ),
+                $type === 'DEBIT_NOTE' => $this->procurementFormatter->formatDebitNote(
+                    $loaded['debit_notes']->get($subjectId),
+                ),
+                $type === 'PURCHASE_REQUISITION' => $this->procurementFormatter->formatPurchaseRequisition(
+                    $loaded['purchase_requisitions']->get($subjectId),
+                ),
                 in_array($type, ['SO', 'SALES_ORDER'], true) => $this->salesFinanceFormatter->formatSalesOrder(
                     $loaded['sales_orders']->get($subjectId),
+                ),
+                $type === 'AR_VERIFICATION' => $this->salesFinanceFormatter->formatArVerification(
+                    $item,
+                    $loaded['sales_invoices']->get($subjectId),
+                    $loaded['cash_bank_accounts'],
+                ),
+                $type === 'CUSTOMER_REFUND' => $this->salesFinanceFormatter->formatCustomerRefund(
+                    $item,
+                    $loaded['customer_refunds']->get($subjectId),
+                    $loaded['refund_credit_balances'][$subjectId] ?? null,
                 ),
                 $type === 'MANUAL_JOURNAL' => $this->salesFinanceFormatter->formatManualJournal(
                     $item,
@@ -65,6 +81,7 @@ final class ApprovalSubjectDetailsResolver
             $genericCustomer = match ($type) {
                 'CREDIT_NOTE' => $loaded['credit_notes']->get($subjectId)?->salesInvoice?->customer,
                 'AR_VERIFICATION' => $loaded['sales_invoices']->get($subjectId)?->customer,
+                'CUSTOMER_REFUND' => $loaded['customer_refunds']->get($subjectId)?->customer,
                 'CUSTOMER_CREDIT_LIMIT' => $loaded['customers']->get($subjectId),
                 'PROJECT_MILESTONE_BILLING' => $loaded['project_milestones']->get($subjectId)?->project?->customer,
                 'PROJECT_TIMESHEET' => $loaded['project_timesheets']->get($subjectId)?->project?->customer,

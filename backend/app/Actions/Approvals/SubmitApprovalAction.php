@@ -109,6 +109,14 @@ final class SubmitApprovalAction
             isPeriodReopen: $isPeriodReopen,
         );
 
+        if (! $isPublicManual && isset($input['force_tier_level']) && (int) $input['force_tier_level'] === 2) {
+            $tierLevel = 2;
+            $status = 'ESCALATED';
+            if (isset($input['force_rule_code']) && trim((string) $input['force_rule_code']) !== '') {
+                $ruleCode = (string) $input['force_rule_code'];
+            }
+        }
+
         $now = now();
         $slaDueAt = $tierLevel === 2
             ? $this->slaCalculator->addBusinessDays($tenant, $taSlaDays, $tenant->default_timezone ?: 'Asia/Jakarta', $now)

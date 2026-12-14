@@ -139,6 +139,10 @@ final class ApprovalWorkflowService
             return ['eligible' => false, 'reason' => 'Single-owner override items require individual PIN confirmation.'];
         }
 
+        if (strtoupper((string) $item->subject_type) === 'CUSTOMER_REFUND') {
+            return ['eligible' => false, 'reason' => 'Customer credit refunds require individual review.'];
+        }
+
         return ['eligible' => true];
     }
 

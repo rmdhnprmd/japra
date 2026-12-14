@@ -40,6 +40,7 @@ export interface ApproveApprovalItemPayload {
   decision_notes?: string;
   online_pin?: string;
   override_reason?: string;
+  confirm_overpayment?: boolean;
   settlement?: {
     cash_bank_account_id?: string;
     cash_bank_account_name: string;

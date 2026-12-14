@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Approvals;
 
 use App\Models\ApprovalItem;
+use App\Models\CustomerRefund;
 use App\Models\JournalEntry;
 
 final class ApprovalTraceCopyResolver
@@ -185,12 +186,25 @@ final class ApprovalTraceCopyResolver
             return $journal instanceof JournalEntry ? '/finance/journals/'.$journal->id : null;
         }
 
+        if ($type === 'CUSTOMER_REFUND') {
+            $payloadCustomerId = is_array($item->action_payload) ? ($item->action_payload['customer_id'] ?? null) : null;
+            if (is_string($payloadCustomerId) && $payloadCustomerId !== '') {
+                return '/sales/customers/'.$payloadCustomerId;
+            }
+            $customerId = $item->subject_id
+                ? CustomerRefund::query()->where('tenant_id', $item->tenant_id)->whereKey($item->subject_id)->value('customer_id')
+                : null;
+
+            return is_string($customerId) && $customerId !== '' ? '/sales/customers/'.$customerId : null;
+        }
+
         if (! $item->subject_id) {
             return null;
         }
 
         return match ($type) {
             'SO', 'SALES_ORDER' => '/sales/orders/'.$item->subject_id,
+            'AR_VERIFICATION' => '/sales/invoices/'.$item->subject_id,
             'PO', 'PURCHASE_ORDER' => '/purchasing/orders/'.$item->subject_id,
             'SUPPLIER_BILL' => '/purchasing/bills/'.$item->subject_id,
             'AP_SETTLEMENT', 'SUPPLIER_BILL_VERIFY' => '/finance/ap/'.$item->subject_id,
@@ -198,6 +212,8 @@ final class ApprovalTraceCopyResolver
             'PERIOD_LOCK', 'PERIOD_REOPEN' => '/finance/periods/'.$item->subject_id,
             'SHORTAGE_CLAIM_WRITE_OFF' => '/finance/periods/shortage-claims/'.$item->subject_id,
             'CREDIT_NOTE' => '/sales/credit-notes/'.$item->subject_id,
+            'DEBIT_NOTE' => '/purchasing/debit-notes/'.$item->subject_id,
+            'PURCHASE_REQUISITION' => '/purchasing/requisitions/'.$item->subject_id,
             'PROJECT_MILESTONE_BILLING' => '/projects',
             'PROJECT_TIMESHEET' => '/projects/timesheets',
             'ASSET_MAINTENANCE', 'ASSET_DEPRECIATION', 'ASSET_DISPOSAL' => '/assets',

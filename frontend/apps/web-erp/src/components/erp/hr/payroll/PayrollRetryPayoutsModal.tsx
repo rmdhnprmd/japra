@@ -1,14 +1,21 @@
 "use client";
 
 import type { PayrollBatchDto } from "@japra/api-contract";
+import { RefreshCw } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { ErpModalFooter, ErpModalFrame } from "@/components/erp/shared/overlays/ErpModalFrame";
-import { ErpModal } from "@/components/erp/shared/overlays/ErpOverlay";
+import {
+  ErpCodeBadge,
+  ErpSheetModal,
+  ErpSheetSummaryStrip,
+} from "@/components/erp/shared/overlays/ErpSheetModal";
+import { ErpLedgerPanel } from "@/components/erp/shared/ui/ErpLedgerPanel";
+import { formatIdr } from "@/lib/workspace/formatters";
 import {
   buildDefaultPayoutEdit,
   FailedPayoutItemCard,
   type FailedPayoutEdit,
 } from "./FailedPayoutItemCard";
+import { pluralize } from "./payrollUtils";
 
 interface PayrollRetryPayoutsModalProps {
   open: boolean;
@@ -34,39 +41,49 @@ export function PayrollRetryPayoutsModal({
   onExited,
   onConfirm,
 }: PayrollRetryPayoutsModalProps) {
+  if (!batch) {
+    return (
+      <ErpSheetModal
+        open={false}
+        onClose={onClose}
+        onExited={onExited}
+        titleId="payroll-retry-modal-title"
+        title="Retry Failed Payouts"
+      >
+        {null}
+      </ErpSheetModal>
+    );
+  }
+
   return (
-    <ErpModal
-      open={open && Boolean(batch)}
+    <PayrollRetryPayoutsModalContent
+      key={batch.id}
+      open={open}
+      batch={batch}
+      submitting={submitting}
       onClose={onClose}
       onExited={onExited}
-      panelClassName="w-full max-w-lg"
-      ariaLabel={batch ? `Retry Failed Payouts ${batch.batch_number}` : "Retry Failed Payouts"}
-    >
-      {batch ? (
-        <PayrollRetryPayoutsModalContent
-          key={batch.id}
-          batch={batch}
-          submitting={submitting}
-          onClose={onClose}
-          onConfirm={onConfirm}
-        />
-      ) : null}
-    </ErpModal>
+      onConfirm={onConfirm}
+    />
   );
 }
 
 function PayrollRetryPayoutsModalContent({
+  open,
   batch,
   submitting,
   onClose,
+  onExited,
   onConfirm,
-}: Omit<PayrollRetryPayoutsModalProps, "open" | "onExited" | "batch"> & { batch: PayrollBatchDto }) {
+}: Omit<PayrollRetryPayoutsModalProps, "batch"> & { batch: PayrollBatchDto }) {
   const failedItems = (batch.payout_batch?.items ?? []).filter((pi) => pi.status === "FAILED");
+  const totalRetryAmount = failedItems.reduce((sum, item) => sum + item.amount, 0);
+
   const [edits, setEdits] = useState<Record<string, FailedPayoutEdit>>(() =>
     Object.fromEntries(failedItems.map((pi) => [pi.id, buildDefaultPayoutEdit(pi)])),
   );
 
-  async function handleSubmit(e: FormEvent) {
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     await onConfirm({
       updates: failedItems.map((pi) => ({
@@ -77,43 +94,63 @@ function PayrollRetryPayoutsModalContent({
   }
 
   return (
-    <ErpModalFrame
-      eyebrow={batch.batch_number}
-      title="Retry Failed Payouts"
-      subtitle="Only FAILED items resend (COMPLETED recipients are never double-paid). Fix bank account details before retrying."
+    <ErpSheetModal
+      open={open}
       onClose={onClose}
-      closeDisabled={submitting}
+      onExited={onExited}
+      titleId="payroll-retry-modal-title"
+      title="Retry Failed Payouts"
+      titleBadge={<ErpCodeBadge code={batch.batch_number} />}
+      subtitle="Only FAILED items resend (COMPLETED recipients are never double-paid). Fix bank details before retrying."
+      panelClassName="w-full max-w-2xl"
+      onSubmit={handleSubmit}
+      submitting={submitting}
+      submitDisabled={failedItems.length === 0}
+      submitVariant="warning"
+      submitIcon={<RefreshCw className="size-3.5" aria-hidden />}
+      submitLabel={
+        submitting
+          ? "Retrying..."
+          : `Retry ${pluralize(failedItems.length, "Failed Payout")}`
+      }
     >
-      <form onSubmit={handleSubmit} className="mt-4 space-y-3 text-xs">
-        {failedItems.map((pi) => {
-          const val = edits[pi.id] ?? buildDefaultPayoutEdit(pi);
-          return (
-            <FailedPayoutItemCard
-              key={pi.id}
-              item={pi}
-              value={val}
-              onChange={(patch) =>
-                setEdits((prev) => ({
-                  ...prev,
-                  [pi.id]: { ...val, ...patch },
-                }))
-              }
-            />
-          );
-        })}
-
-        <ErpModalFooter
-          onCancel={onClose}
-          submitting={submitting}
-          submitDisabled={failedItems.length === 0}
-          submitTone="warning"
-          submitLabel={
-            submitting
-              ? "Retrying..."
-              : `Retry ${failedItems.length} Failed ${failedItems.length === 1 ? "Payout" : "Payouts"}`
-          }
+      <div className="space-y-6 p-5 sm:p-7">
+        <ErpSheetSummaryStrip
+          items={[
+            {
+              label: "Failed Transfers",
+              value: pluralize(failedItems.length, "item"),
+            },
+            {
+              label: "Total Retry Amount",
+              value: formatIdr(totalRetryAmount),
+              mono: true,
+              tone: "danger",
+            },
+          ]}
         />
-      </form>
-    </ErpModalFrame>
+
+        <ErpLedgerPanel className="bg-bg/40">
+          <ul className="divide-y divide-line">
+            {failedItems.map((pi) => {
+              const val = edits[pi.id] ?? buildDefaultPayoutEdit(pi);
+              return (
+                <FailedPayoutItemCard
+                  key={pi.id}
+                  item={pi}
+                  value={val}
+                  onChange={(patch) =>
+                    setEdits((prev) => ({
+                      ...prev,
+                      [pi.id]: { ...val, ...patch },
+                    }))
+                  }
+                />
+              );
+            })}
+          </ul>
+        </ErpLedgerPanel>
+      </div>
+    </ErpSheetModal>
   );
 }

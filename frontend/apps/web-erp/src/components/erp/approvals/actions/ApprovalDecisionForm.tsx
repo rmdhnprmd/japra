@@ -20,6 +20,7 @@ import {
   ErpTextarea,
 } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { cn } from "@/lib/utils";
+import { formatIdr } from "@/lib/workspace/formatters";
 
 interface ApprovalDecisionFormProps {
   item: ApprovalItemDto;
@@ -182,11 +183,41 @@ export function ApprovalDecisionForm(props: ApprovalDecisionFormProps) {
         />
       ) : null}
 
+      {form.arOverpaymentDetails && !form.isDecisionBlocked ? (
+        <ErpCallout tone="caution" size="sm" className="rounded-xl p-3">
+          <p className="font-semibold text-ink">Overpayment Confirmation Required</p>
+          <p className="mt-0.5 text-muted">
+            If the amount changed due to a posted Credit Note or typo, reject or request changes instead of confirming.
+          </p>
+          <label className="mt-2.5 flex cursor-pointer items-start gap-2 text-xs text-ink">
+            <input
+              type="checkbox"
+              className="mt-0.5 size-4 shrink-0 accent-[var(--accent)]"
+              checked={form.confirmOverpayment}
+              onChange={(e) => form.setConfirmOverpayment(e.target.checked)}
+            />
+            <span>
+              Confirm overpayment: Customer transferred{" "}
+              <strong className="font-mono">{formatIdr(form.arOverpaymentDetails.requested_amount)}</strong> against{" "}
+              <strong className="font-mono">{formatIdr(form.arOverpaymentDetails.current_open_balance)}</strong> open AR.
+              Record{" "}
+              <strong className="font-mono">{formatIdr(form.arOverpaymentDetails.overpayment_amount)}</strong> as
+              Customer Overpayment Liability (2115).
+            </span>
+          </label>
+        </ErpCallout>
+      ) : null}
+
       <div className="flex flex-wrap items-center gap-2 pt-1">
         <ErpButton
           rounded={isSheet ? "xl" : "lg"}
-          disabled={isPending || form.isDecisionBlocked}
-          title={form.decisionBlockReason}
+          disabled={isPending || form.isDecisionBlocked || form.needsOverpaymentConfirmation}
+          title={
+            form.decisionBlockReason ??
+            (form.needsOverpaymentConfirmation
+              ? "Confirm overpayment liability split before approving"
+              : undefined)
+          }
           onClick={() => {
             setNotesError(null);
             form.handleApprove();

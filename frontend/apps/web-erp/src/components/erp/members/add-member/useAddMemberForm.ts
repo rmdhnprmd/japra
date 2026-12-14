@@ -29,6 +29,7 @@ export function useAddMemberForm({
     useMemberRoleSelection();
   const [fullName, setFullName] = useState("");
   const [branchId, setBranchId] = useState("");
+  const [phoneNumber, setPhoneNumber] = useState("");
   const [hasExportPerm, setHasExportPerm] = useState(false);
   const [credentialMethod, setCredentialMethod] = useState<CredentialMethod>("EMAIL");
   const [email, setEmail] = useState("");
@@ -57,6 +58,7 @@ export function useAddMemberForm({
           credential_method: effectiveCredentialMethod,
           email: effectiveCredentialMethod === "EMAIL" ? email : undefined,
           staff_id: effectiveCredentialMethod === "DIRECT_STAFF_ID" ? staffId : undefined,
+          phone_number: phoneNumber.trim() || undefined,
           password,
           pos_pin: posPin || undefined,
         }),
@@ -65,6 +67,7 @@ export function useAddMemberForm({
         onError: (res) => onError(res.data, "Failed to register new member."),
         onSuccess: async (res) => {
           setFullName("");
+          setPhoneNumber("");
           setEmail("");
           setStaffId("");
           setPassword("");
@@ -82,6 +85,8 @@ export function useAddMemberForm({
     setFullName,
     effectiveBranchId,
     setBranchId,
+    phoneNumber,
+    setPhoneNumber,
     selectedRoleIds,
     toggleRoleSelection: toggleRole,
     hasExportPerm,

@@ -24,6 +24,7 @@ class ApprovalDecisionRequest extends FormRequest
             'decision_notes' => ['nullable', 'string', 'max:1000'],
             'online_pin' => ['nullable', 'string'],
             'override_reason' => ['nullable', 'string', 'max:500'],
+            'confirm_overpayment' => ['nullable', 'boolean'],
             'settlement' => ['nullable', 'array'],
             'settlement.cash_bank_account_id' => ['nullable', 'uuid'],
             'settlement.cash_bank_account_name' => [

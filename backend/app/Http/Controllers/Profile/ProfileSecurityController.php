@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Profile;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Profile\EnableMfaRequest;
 use App\Http\Requests\Profile\UpdateAvatarRequest;
+use App\Http\Requests\Profile\UpdateContactRequest;
 use App\Http\Requests\Profile\UpdateNameRequest;
 use App\Http\Requests\Profile\UpdateOnlinePinRequest;
 use App\Http\Requests\Profile\UpdatePasswordRequest;
@@ -20,8 +21,10 @@ use App\Services\Security\PasswordPolicy;
 use App\Services\Security\PinSecurityService;
 use App\Services\Security\ProfileAvatarService;
 use App\Services\SecurityAuditLogger;
+use App\Services\Sod\SodRuleEngine;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -38,6 +41,7 @@ class ProfileSecurityController extends Controller
         private readonly SecurityAuditLogger $auditLogger,
         private readonly DigitalSignaturePolicy $signaturePolicy,
         private readonly ProfileAvatarService $avatarService,
+        private readonly SodRuleEngine $sodEngine,
     ) {}
 
     public function updateName(UpdateNameRequest $request): JsonResponse
@@ -68,6 +72,89 @@ class ProfileSecurityController extends Controller
         return response()->json([
             'status' => 'profile_name_updated',
             'full_name' => $user->full_name,
+        ]);
+    }
+
+    public function updateContact(UpdateContactRequest $request): JsonResponse
+    {
+        $user = $this->actor($request);
+        $validated = $request->validated();
+
+        $previousEmail = $user->email !== null ? strtolower(trim((string) $user->email)) : null;
+        $previousPhone = $user->phone_number !== null ? trim((string) $user->phone_number) : null;
+
+        $emailChanged = false;
+        $phoneChanged = false;
+
+        if (array_key_exists('email', $validated)) {
+            $newEmail = $validated['email'];
+
+            if ($newEmail === null && $previousEmail !== null) {
+                return response()->json([
+                    'status' => 'error',
+                    'code' => 'EMAIL_REQUIRED',
+                    'message' => 'Work email cannot be cleared once set.',
+                ], Response::HTTP_UNPROCESSABLE_ENTITY);
+            }
+
+            if ($newEmail !== null && $newEmail !== $previousEmail) {
+                $emailExists = DB::connection('pgsql_auth_lookup')
+                    ->table('users')
+                    ->select(['id'])
+                    ->whereRaw('LOWER(email) = ?', [$newEmail])
+                    ->where('id', '!=', $user->id)
+                    ->exists();
+
+                if ($emailExists) {
+                    return $this->sodEngine->blockResponse(
+                        payload: $this->sodEngine->emailGloballyTaken(),
+                        httpStatus: Response::HTTP_CONFLICT,
+                        actor: $user,
+                        targetType: 'user',
+                        targetId: $user->id,
+                        ipAddress: $request->ip(),
+                    );
+                }
+
+                $user->email = $newEmail;
+                $user->email_verified_at = null;
+                $user->context_version = (int) $user->context_version + 1;
+                $emailChanged = true;
+            }
+        }
+
+        if (array_key_exists('phone_number', $validated)) {
+            $newPhone = $validated['phone_number'];
+            if ($newPhone !== $previousPhone) {
+                $user->phone_number = $newPhone;
+                $phoneChanged = true;
+            }
+        }
+
+        if ($emailChanged || $phoneChanged) {
+            $user->save();
+
+            $this->auditLogger->logTenantEvent(
+                tenantId: $user->tenant_id,
+                branchId: $user->branch_id,
+                actorId: $user->id,
+                eventType: 'PROFILE_CONTACT_UPDATED',
+                targetType: 'user',
+                targetId: $user->id,
+                auditMetadata: [
+                    'previous_email' => $emailChanged ? $previousEmail : null,
+                    'email' => $emailChanged ? $user->email : null,
+                    'previous_phone_number' => $phoneChanged ? $previousPhone : null,
+                    'phone_number' => $phoneChanged ? $user->phone_number : null,
+                ],
+                ipAddress: $request->ip(),
+            );
+        }
+
+        return response()->json([
+            'status' => 'profile_contact_updated',
+            'email' => $user->email,
+            'phone_number' => $user->phone_number,
         ]);
     }
 

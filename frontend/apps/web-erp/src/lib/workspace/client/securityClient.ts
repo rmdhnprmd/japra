@@ -11,6 +11,17 @@ export interface UpdateProfileNameResponse {
   full_name: string;
 }
 
+export interface UpdateProfileContactPayload {
+  email?: string | null;
+  phone_number?: string | null;
+}
+
+export interface UpdateProfileContactResponse {
+  status: string;
+  email: string | null;
+  phone_number: string | null;
+}
+
 export interface ProfileAvatarResponse {
   status: string;
   has_avatar: boolean;
@@ -39,6 +50,12 @@ export async function updateProfileName(
   payload: UpdateProfileNamePayload,
 ): Promise<ApiResponse<UpdateProfileNameResponse>> {
   return patchJson<UpdateProfileNameResponse>("/api/profile/security/name", payload);
+}
+
+export async function updateProfileContact(
+  payload: UpdateProfileContactPayload,
+): Promise<ApiResponse<UpdateProfileContactResponse>> {
+  return patchJson<UpdateProfileContactResponse>("/api/profile/security/contact", payload);
 }
 
 export async function updateProfileAvatar(

@@ -1,10 +1,12 @@
 "use client";
 
 import type { PayrollBatchDto } from "@japra/api-contract";
-import { ErpStatCard } from "@/components/erp/shared/ui/ErpStatCard";
+import { cn } from "@/lib/utils";
 import { formatIdr } from "@/lib/workspace/formatters";
 
 export function PayrollBatchTotalsStrip({ batch }: { batch: PayrollBatchDto }) {
+  const shortageDeduction = batch.total_shortage_deduction ?? 0;
+
   const stats = [
     {
       label: "Total Gross",
@@ -22,9 +24,9 @@ export function PayrollBatchTotalsStrip({ batch }: { batch: PayrollBatchDto }) {
       toneClass: "text-ink",
     },
     {
-      label: "Claim Deduction (PP 36/2021)",
-      value: formatIdr(batch.total_shortage_deduction ?? 0),
-      toneClass: "text-warning",
+      label: "Claim Deduction",
+      value: formatIdr(shortageDeduction),
+      toneClass: shortageDeduction > 0 ? "text-warning" : "text-muted",
     },
     {
       label: "Net Take-Home",
@@ -34,17 +36,20 @@ export function PayrollBatchTotalsStrip({ batch }: { batch: PayrollBatchDto }) {
   ];
 
   return (
-    <div className="mt-4 grid gap-3 sm:grid-cols-5">
+    <dl className="grid grid-cols-2 gap-y-4 border-b border-line pb-4 sm:grid-cols-3 lg:grid-cols-5 lg:gap-x-0 lg:divide-x lg:divide-line">
       {stats.map((stat) => (
-        <ErpStatCard
-          key={stat.label}
-          label={stat.label}
-          className="rounded-xl bg-surface-2/50 p-3"
-          value={
-            <p className={`font-mono text-xs font-semibold ${stat.toneClass}`}>{stat.value}</p>
-          }
-        />
+        <div key={stat.label} className="min-w-0 lg:px-5 lg:first:pl-0 lg:last:pr-0">
+          <dt className="text-[11.5px] font-medium text-muted">{stat.label}</dt>
+          <dd
+            className={cn(
+              "mt-1 truncate font-mono text-sm font-semibold tracking-tight tabular-nums",
+              stat.toneClass,
+            )}
+          >
+            {stat.value}
+          </dd>
+        </div>
       ))}
-    </div>
+    </dl>
   );
 }

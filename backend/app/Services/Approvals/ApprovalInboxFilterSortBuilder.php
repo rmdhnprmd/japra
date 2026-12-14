@@ -93,6 +93,7 @@ final class ApprovalInboxFilterSortBuilder
             'is_period_reopen = false',
             'has_anomaly_flag = false',
             'requires_single_owner_override = false',
+            "subject_type <> 'CUSTOMER_REFUND'",
             'maker_user_id <> ?',
         ];
         $bindings = [$actor->id];
@@ -114,7 +115,7 @@ final class ApprovalInboxFilterSortBuilder
             }
 
             if (! $deputy->grant_bank_settlement) {
-                $clauses[] = "subject_type <> 'AP_SETTLEMENT'";
+                $clauses[] = "subject_type NOT IN ('AP_SETTLEMENT', 'CUSTOMER_REFUND')";
             }
         }
 
@@ -249,6 +250,7 @@ final class ApprovalInboxFilterSortBuilder
                 WHEN approval_items.subject_type IN ('SUPPLIER_BILL', 'SUPPLIER_BILL_VERIFY', 'AP_SETTLEMENT') THEN (SELECT s.name FROM supplier_bills sb JOIN suppliers s ON s.id = sb.supplier_id WHERE sb.id = approval_items.subject_id LIMIT 1)
                 WHEN approval_items.subject_type IN ('SO', 'SALES_ORDER') THEN (SELECT c.name FROM sales_orders so JOIN customers c ON c.id = so.customer_id WHERE so.id = approval_items.subject_id LIMIT 1)
                 WHEN approval_items.subject_type = 'AR_VERIFICATION' THEN (SELECT c.name FROM sales_invoices si JOIN customers c ON c.id = si.customer_id WHERE si.id = approval_items.subject_id LIMIT 1)
+                WHEN approval_items.subject_type = 'CUSTOMER_REFUND' THEN (SELECT c.name FROM customer_refunds cr JOIN customers c ON c.id = cr.customer_id WHERE cr.id = approval_items.subject_id LIMIT 1)
                 WHEN approval_items.subject_type = 'CUSTOMER_CREDIT_LIMIT' THEN (SELECT c.name FROM customers c WHERE c.id = approval_items.subject_id LIMIT 1)
                 WHEN approval_items.subject_type = 'CREDIT_NOTE' THEN (SELECT c.name FROM credit_notes cn JOIN sales_invoices si ON si.id = cn.sales_invoice_id JOIN customers c ON c.id = si.customer_id WHERE cn.id = approval_items.subject_id LIMIT 1)
                 WHEN approval_items.subject_type = 'PROJECT_MILESTONE_BILLING' THEN (SELECT c.name FROM project_milestones pm JOIN projects p ON p.id = pm.project_id JOIN customers c ON c.id = p.customer_id WHERE pm.id = approval_items.subject_id LIMIT 1)

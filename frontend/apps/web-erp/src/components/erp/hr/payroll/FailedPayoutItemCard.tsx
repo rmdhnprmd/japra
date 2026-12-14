@@ -30,12 +30,20 @@ export function FailedPayoutItemCard({
   onChange: (patch: Partial<FailedPayoutEdit>) => void;
 }) {
   return (
-    <div className="space-y-2 rounded-xl border border-line bg-surface-2/60 p-3">
-      <div className="flex items-center justify-between">
-        <span className="font-semibold text-ink">{item.account_holder_name}</span>
-        <span className="font-mono font-semibold text-danger">{formatIdr(item.amount)}</span>
+    <li className="space-y-3 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="min-w-0">
+          <p className="font-semibold text-ink">{item.account_holder_name}</p>
+          {item.failure_code ? (
+            <p className="mt-0.5 font-mono text-[10.5px] text-danger">{item.failure_code}</p>
+          ) : null}
+        </div>
+        <span className="font-mono font-semibold tabular-nums text-danger">
+          {formatIdr(item.amount)}
+        </span>
       </div>
-      <div className="grid gap-2 sm:grid-cols-3">
+
+      <div className="grid gap-3 sm:grid-cols-3">
         <ErpFormField htmlFor={`retry-bank-${item.id}`} label="Bank Code" size="compact">
           <ErpInput
             id={`retry-bank-${item.id}`}
@@ -71,6 +79,6 @@ export function FailedPayoutItemCard({
           />
         </ErpFormField>
       </div>
-    </div>
+    </li>
   );
 }

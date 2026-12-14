@@ -11,7 +11,14 @@ import {
 } from "@/components/erp/shared/overlays/ErpModalFrame";
 import { ErpModal } from "@/components/erp/shared/overlays/ErpOverlay";
 import { useErpMutation } from "@/components/erp/shared/hooks/useErpMutation";
-import { updateMember } from "@/lib/workspace/workspaceClient";
+import { updateMember, type UpdateMemberPayload } from "@/lib/workspace/workspaceClient";
+
+export interface MemberContactUpdateResult {
+  emailChanged: boolean;
+  email: string | null;
+  phoneChanged: boolean;
+  phoneNumber: string | null;
+}
 
 interface EditMemberEmailModalProps {
   member: MemberSummaryDto;
@@ -21,7 +28,7 @@ interface EditMemberEmailModalProps {
   onExited: () => void;
   onBeforeSubmit: () => void;
   onError: (data: unknown, fallback: string) => void;
-  onUpdated: (member: MemberSummaryDto, newEmail: string) => Promise<void> | void;
+  onUpdated: (member: MemberSummaryDto, result: MemberContactUpdateResult) => Promise<void> | void;
 }
 
 export function EditMemberEmailModal({
@@ -43,26 +50,52 @@ export function EditMemberEmailModal({
     onBefore: onBeforeSubmit,
   });
   const [email, setEmail] = useState(member.email ?? "");
+  const [phoneNumber, setPhoneNumber] = useState(member.phone_number ?? "");
 
-  const normalized = email.trim().toLowerCase();
-  const previousNormalized = (member.email ?? "").trim().toLowerCase();
-  const isUnchanged = normalized === previousNormalized;
+  const normalizedEmail = email.trim().toLowerCase();
+  const previousEmail = (member.email ?? "").trim().toLowerCase();
+  const emailChanged = normalizedEmail !== previousEmail;
+
+  const normalizedPhone = phoneNumber.trim();
+  const previousPhone = (member.phone_number ?? "").trim();
+  const phoneChanged = normalizedPhone !== previousPhone;
+
+  const isEmailClearedWhenRequired = Boolean(previousEmail) && !normalizedEmail;
+  const hasChanges = emailChanged || phoneChanged;
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setLocalError(null);
-    if (!normalized) {
-      setLocalError("Work email address is required.");
+
+    if (isEmailClearedWhenRequired) {
+      setLocalError("Work email address cannot be cleared once set.");
+      return;
+    }
+    if (!hasChanges) {
       return;
     }
 
-    await runMutation(() => updateMember(member.id, { email: normalized }), {
-      errorFallback: "Failed to update member email.",
+    const payload: UpdateMemberPayload = {};
+    if (emailChanged && normalizedEmail) {
+      payload.email = normalizedEmail;
+    }
+    if (phoneChanged) {
+      payload.phone_number = normalizedPhone || null;
+    }
+
+    await runMutation(() => updateMember(member.id, payload), {
+      errorFallback: "Failed to update member contact details.",
       onError: (res) => {
-        onError(res.data, "Failed to update member email.");
+        onError(res.data, "Failed to update member contact details.");
         onClose();
       },
-      onSuccess: () => onUpdated(member, normalized),
+      onSuccess: () =>
+        onUpdated(member, {
+          emailChanged,
+          email: normalizedEmail || member.email,
+          phoneChanged,
+          phoneNumber: normalizedPhone || null,
+        }),
     });
   }
 
@@ -79,7 +112,7 @@ export function EditMemberEmailModal({
         title={
           <span className="flex items-center gap-2">
             <Mail className="size-4 text-accent" aria-hidden />
-            <span>Edit Member Work Email</span>
+            <span>Edit Member Contact</span>
           </span>
         }
         subtitle={`${member.full_name} · ${member.roles.map((r) => r.name).join(", ")}`}
@@ -96,24 +129,30 @@ export function EditMemberEmailModal({
                 {member.email ?? "Not set (Direct Staff ID account)"}
               </span>
             </p>
+            <p className="mt-0.5">
+              Current phone:{" "}
+              <span className="font-mono font-medium text-ink">
+                {member.phone_number?.trim() || "Not set"}
+              </span>
+            </p>
             <p className="mt-1">
               {isSelf
-                ? "This verifies global uniqueness (1 Email = 1 Tenant) and records the change in the audit log."
-                : "Updating the email revokes this member's active sessions, requires sign-in with the new email, and verifies global uniqueness (1 Email = 1 Tenant)."}
+                ? "Email updates verify global uniqueness (1 Email = 1 Tenant); phone updates are logged without signing you out."
+                : "Updating the email verifies global uniqueness (1 Email = 1 Tenant) and revokes this member's active sessions. Updating only the phone number keeps active sessions intact."}
             </p>
           </div>
 
           <ErpFormField
             htmlFor="member-email-input"
-            label="New Work Email"
+            label={previousEmail ? "Work Email" : "Work Email (Optional for Staff ID)"}
             size="compact"
             labelTone="muted"
-            required
+            required={Boolean(previousEmail)}
           >
             <ErpInput
               id="member-email-input"
               type="email"
-              required
+              required={Boolean(previousEmail)}
               maxLength={255}
               mono
               value={email}
@@ -125,14 +164,34 @@ export function EditMemberEmailModal({
             />
           </ErpFormField>
 
+          <ErpFormField
+            htmlFor="member-phone-input"
+            label="Phone / WhatsApp (Optional)"
+            size="compact"
+            labelTone="muted"
+          >
+            <ErpInput
+              id="member-phone-input"
+              type="tel"
+              maxLength={40}
+              mono
+              value={phoneNumber}
+              onChange={(e) => {
+                setPhoneNumber(e.target.value);
+                setLocalError(null);
+              }}
+              placeholder="0812-3456-7890"
+            />
+          </ErpFormField>
+
           <ErpModalError message={localError} />
 
           <ErpModalFooter
             onCancel={onClose}
             submitting={isPending}
-            submitDisabled={!normalized || isUnchanged}
+            submitDisabled={!hasChanges || isEmailClearedWhenRequired}
             submitTone="cta"
-            submitLabel={isPending ? "Saving..." : "Save Email"}
+            submitLabel={isPending ? "Saving..." : "Save Contact"}
           />
         </form>
       </ErpModalFrame>

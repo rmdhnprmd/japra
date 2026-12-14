@@ -48,7 +48,7 @@ export function ApprovalsTableRow({
     showDecided,
   } = resolveApprovalRowMeta(item, activeTab);
   const workspace = useOptionalWorkspaceContext();
-  const isCustomerParty = counterparty.kind === "CUSTOMER";
+  const isExternalParty = counterparty.kind === "CUSTOMER" || counterparty.kind === "SUPPLIER";
   const isInternalParty = counterparty.kind === "INTERNAL";
   const internalAvatar = isInternalParty
     ? resolveApprovalCompanyAvatar(item.branch_id, counterparty.primary, workspace?.context)
@@ -94,13 +94,13 @@ export function ApprovalsTableRow({
       <td className="px-3 py-3">
         <ErpUserCell
           src={
-            isCustomerParty
+            isExternalParty
               ? counterparty.avatarDataUrl
               : isInternalParty
                 ? internalAvatarSrc
                 : null
           }
-          showAvatar={isCustomerParty || isInternalParty}
+          showAvatar={isExternalParty || isInternalParty}
           name={counterparty.primary}
           avatarName={isInternalParty ? internalAvatarName : undefined}
           title={partyPicName ? `${counterparty.primary} · ${partyPicName}` : counterparty.primary}

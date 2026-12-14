@@ -11,6 +11,8 @@ import {
 } from "./ApprovalSubjectLayout";
 import {
   ApSettlementSubjectDetails,
+  ArVerificationSubjectDetails,
+  CustomerRefundSubjectDetails,
   mapProductLines,
   PoSubjectDetails,
   SubjectMetaGrid,
@@ -199,6 +201,12 @@ export function ApprovalSubjectDetailsCard({
   }
   if (details.kind === "AP_SETTLEMENT") {
     return <ApSettlementSubjectDetails details={details} variant={variant} />;
+  }
+  if (details.kind === "AR_VERIFICATION") {
+    return <ArVerificationSubjectDetails details={details} variant={variant} />;
+  }
+  if (details.kind === "CUSTOMER_REFUND") {
+    return <CustomerRefundSubjectDetails details={details} variant={variant} />;
   }
   if (details.kind === "SALES_ORDER") {
     return <SalesOrderSubjectDetails details={details} variant={variant} />;

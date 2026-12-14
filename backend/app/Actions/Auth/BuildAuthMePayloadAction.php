@@ -98,6 +98,7 @@ final class BuildAuthMePayloadAction
                 'branch_id' => $user->branch_id,
                 'full_name' => $user->full_name,
                 'email' => $user->email,
+                'phone_number' => $user->phone_number,
                 'staff_id' => $user->staff_id,
                 'username' => $user->username,
                 'is_mfa_enabled' => $user->is_mfa_enabled,

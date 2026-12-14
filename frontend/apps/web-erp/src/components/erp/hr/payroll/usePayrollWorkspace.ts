@@ -1,8 +1,9 @@
 "use client";
 
 import type { CashBankAccountDto, HrEmployeeDto, PayrollBatchDto } from "@japra/api-contract";
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useOverlayTarget } from "@/components/erp/shared/overlays/ErpOverlay";
+import type { ErpButtonTabItem } from "@/components/erp/shared/navigation/ErpTabBar";
 import { hasWorkspacePermission } from "@/components/erp/shared/utils/erpPermissions";
 import { useErpAsyncLoad } from "@/components/erp/shared/hooks/useErpAsyncLoad";
 import { useErpWorkspaceBootstrap } from "@/components/erp/shared/hooks/useErpWorkspaceBootstrap";
@@ -16,6 +17,12 @@ import {
   submitPayrollBatch,
   verifyPayrollBatch,
 } from "@/lib/workspace/workspaceClient";
+import {
+  filterPayrollBatches,
+  groupBatchesByPeriod,
+  summarizePayrollBatches,
+  type PayrollFilterTab,
+} from "./payrollUtils";
 
 export function usePayrollWorkspace() {
   const { context, branchParam, feedback, submitting, runMutation } = useErpWorkspaceBootstrap();
@@ -31,6 +38,12 @@ export function usePayrollWorkspace() {
     can_verify: false,
     can_disburse: false,
   });
+
+  const [runModalOpen, setRunModalOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<PayrollFilterTab>("ALL");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
+
   const disburseModal = useOverlayTarget<PayrollBatchDto>();
   const retryModal = useOverlayTarget<PayrollBatchDto>();
 
@@ -70,6 +83,60 @@ export function usePayrollWorkspace() {
 
   const { loading, reload } = useErpAsyncLoad(loadData);
 
+  const openRunModal = useCallback(() => setRunModalOpen(true), []);
+  const closeRunModal = useCallback(() => setRunModalOpen(false), []);
+
+  const toggleExpanded = useCallback((batchId: string) => {
+    setExpandedIds((prev) => ({
+      ...prev,
+      [batchId]: !(prev[batchId] ?? false),
+    }));
+  }, []);
+
+  const isBatchExpanded = useCallback(
+    (batchId: string) => {
+      if (batchId in expandedIds) {
+        return expandedIds[batchId];
+      }
+      return batches.length === 1 && batches[0]?.id === batchId;
+    },
+    [batches, expandedIds],
+  );
+
+  const clearFilters = useCallback(() => {
+    setActiveTab("ALL");
+    setSearchQuery("");
+  }, []);
+
+  const summary = useMemo(() => summarizePayrollBatches(batches, meta), [batches, meta]);
+
+  const filteredBatches = useMemo(
+    () =>
+      filterPayrollBatches(batches, {
+        tab: activeTab,
+        query: searchQuery,
+        meta,
+      }),
+    [batches, activeTab, searchQuery, meta],
+  );
+
+  const periodGroups = useMemo(() => groupBatchesByPeriod(filteredBatches), [filteredBatches]);
+
+  const activeStaffCount = useMemo(
+    () => employees.filter((employee) => employee.status === "ACTIVE").length,
+    [employees],
+  );
+
+  const tabItems = useMemo<ReadonlyArray<ErpButtonTabItem<PayrollFilterTab>>>(
+    () => [
+      { key: "ALL", label: "All", count: summary.totalBatches },
+      { key: "ACTION_REQUIRED", label: "Action Needed", count: summary.actionRequiredCount },
+      { key: "IN_REVIEW", label: "In Review", count: summary.inReviewCount },
+      { key: "DISBURSED", label: "Disbursed", count: summary.disbursedCount },
+    ],
+    [summary],
+  );
+
   async function handleGenerateRun(payload: {
     branch_id?: string;
     period_year_month: string;
@@ -84,6 +151,7 @@ export function usePayrollWorkspace() {
     return runMutation(() => createPayrollRun(payload, idem), {
       errorFallback: "Failed to create payroll run draft.",
       onSuccess: async (res) => {
+        setRunModalOpen(false);
         feedback.setNotice(`Created ${res.data?.data.length ?? 0} payroll sub-batches.`);
         await reload();
       },
@@ -161,11 +229,26 @@ export function usePayrollWorkspace() {
     submitting,
     loading,
     batches,
+    filteredBatches,
+    periodGroups,
     employees,
+    activeStaffCount,
     accounts,
     meta,
+    summary,
+    tabItems,
+    activeTab,
+    setActiveTab,
+    searchQuery,
+    setSearchQuery,
+    clearFilters,
     branchParam,
     isTa,
+    runModalOpen,
+    openRunModal,
+    closeRunModal,
+    isBatchExpanded,
+    toggleExpanded,
     disburseModal,
     retryModal,
     handleGenerateRun,

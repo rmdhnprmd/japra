@@ -42,9 +42,8 @@ export function AccountIdentityCard({ user, tenant }: AccountIdentityCardProps) 
       className="space-y-3 lg:col-span-2"
     >
       <p className="text-xs text-muted">
-        Review your login identity, workspace slug for staff sign-in, active roles, and branch
-        assignment. To update a staff work email, contact your Tenant Admin via Workspace &gt;
-        Members.
+        Review your login identity, contact details, workspace slug for staff sign-in, active
+        roles, and branch assignment.
       </p>
       <dl className="grid gap-2.5 text-xs md:grid-cols-2 md:gap-x-8">
         <div className="flex items-center justify-between gap-4 border-b border-line/70 pb-2">
@@ -56,6 +55,13 @@ export function AccountIdentityCard({ user, tenant }: AccountIdentityCardProps) 
           <dt className="shrink-0 text-muted">Login Credential</dt>
           <dd className="min-w-0 truncate text-right font-mono text-ink">
             {user.email ?? user.staff_id ?? user.username ?? "-"}
+          </dd>
+        </div>
+
+        <div className="flex items-center justify-between gap-4 border-b border-line/70 pb-2">
+          <dt className="shrink-0 text-muted">Phone / WA</dt>
+          <dd className="min-w-0 truncate text-right font-mono text-ink">
+            {user.phone_number?.trim() || "-"}
           </dd>
         </div>
 

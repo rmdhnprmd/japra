@@ -123,6 +123,7 @@ function UnitsAndBranchesContent() {
           />
           <CreateBranchForm
             activeUnits={activeUnits}
+            allowedAddons={data?.quotas.allowed_addons}
             onBeforeSubmit={feedback.clearFeedback}
             onError={feedback.handleApiError}
             onCreated={() => handleSavedFeedback("Added branch.")}
@@ -157,6 +158,7 @@ function UnitsAndBranchesContent() {
         <EditBranchModal
           key={branchModal.target.id}
           branch={branchModal.target}
+          allowedAddons={data?.quotas.allowed_addons}
           open={branchModal.open}
           onClose={branchModal.close}
           onExited={branchModal.clear}

@@ -1,41 +1,94 @@
 "use client";
 
+import { Plus, Wallet } from "lucide-react";
 import { HrSubNav } from "@/components/erp/hr/HrSubNav";
-import { PayrollBatchDetailCard } from "@/components/erp/hr/payroll/PayrollBatchDetailCard";
+import { PayrollBatchesList } from "@/components/erp/hr/payroll/PayrollBatchesList";
 import { PayrollDisburseModal } from "@/components/erp/hr/payroll/PayrollDisburseModal";
 import { PayrollRetryPayoutsModal } from "@/components/erp/hr/payroll/PayrollRetryPayoutsModal";
-import { PayrollRunWizard } from "@/components/erp/hr/payroll/PayrollRunWizard";
+import { PayrollRunModal } from "@/components/erp/hr/payroll/PayrollRunModal";
+import { PayrollSummaryStrip } from "@/components/erp/hr/payroll/PayrollSummaryStrip";
 import { usePayrollWorkspace } from "@/components/erp/hr/payroll/usePayrollWorkspace";
+import {
+  ErpButton,
+  ErpCtaPillButton,
+} from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { ErpCallout } from "@/components/erp/shared/ui/ErpCallout";
+import { ErpEmptyState } from "@/components/erp/shared/ui/ErpEmptyState";
 import { ErpListWorkspaceShell } from "@/components/erp/shared/ui/ErpListWorkspaceShell";
-import { ErpStatusBox } from "@/components/erp/shared/ui/ErpStatusBox";
 
 export function PayrollWorkspace() {
   const ws = usePayrollWorkspace();
   const { feedback, meta } = ws;
+  const hasBatches = ws.batches.length > 0;
+  const hasBlockedOrError = Boolean(feedback.errorMessage || feedback.blockPayload);
 
   return (
     <ErpListWorkspaceShell
-      title="Payroll Runs, PPh 21 / BPJS & XenPayouts"
-      description="Auto-split Regular Staff, Executive Officer, and Owner payroll with PP 36/2021 shortage claim caps (≤ 50%), two-level SoD, and External Auditor sign-off."
+      title="Payroll"
+      description="Monthly payroll runs, PPh 21 & BPJS calculations, SoD verification, and bank disbursements."
+      headerActions={
+        meta.can_draft ? (
+          <ErpCtaPillButton onClick={ws.openRunModal}>
+            <span>New Payroll Run</span>
+          </ErpCtaPillButton>
+        ) : undefined
+      }
       subNav={<HrSubNav />}
+      actionsPlacement="sheet"
+      tabs={
+        hasBatches
+          ? {
+              ariaLabel: "Filter payroll batches by workflow stage",
+              activeKey: ws.activeTab,
+              onChange: ws.setActiveTab,
+              items: ws.tabItems,
+            }
+          : undefined
+      }
+      search={
+        hasBatches
+          ? {
+              id: "payroll-search",
+              name: "payroll-search",
+              ariaLabel: "Search payroll batches or employees",
+              value: ws.searchQuery,
+              onChange: ws.setSearchQuery,
+              placeholder: "Search batch, period, branch, or employee...",
+              containerClassName: "sm:w-72",
+            }
+          : undefined
+      }
       feedback={feedback}
       beforeContent={
-        meta.can_draft ? (
-          <PayrollRunWizard
-            employees={ws.employees}
-            branchId={ws.branchParam}
-            isTa={ws.isTa}
-            isBmFallback={meta.bm_fallback_active}
-            submitting={ws.submitting}
-            onGenerate={ws.handleGenerateRun}
-          />
+        !ws.loading ? (
+          <div className="space-y-5">
+            {meta.bm_fallback_active ? (
+              <ErpCallout tone="caution" className="p-3.5">
+                Branch Manager fallback mode is active (no HR or Accountant in this branch).
+                Drafts cover regular non-manager staff only; Executive and Owner compensation stays
+                isolated.
+              </ErpCallout>
+            ) : null}
+
+            {hasBatches ? <PayrollSummaryStrip summary={ws.summary} /> : null}
+          </div>
         ) : null
       }
       loading={ws.loading}
       loadingMessage="Loading payroll sub-batches..."
-      className="space-y-6"
       overlays={
         <>
+          <PayrollRunModal
+            open={ws.runModalOpen}
+            activeStaffCount={ws.activeStaffCount}
+            branchId={ws.branchParam}
+            isTa={ws.isTa}
+            isBmFallback={meta.bm_fallback_active}
+            submitting={ws.submitting}
+            onClose={ws.closeRunModal}
+            onGenerate={ws.handleGenerateRun}
+          />
+
           <PayrollDisburseModal
             open={ws.disburseModal.open}
             batch={ws.disburseModal.target}
@@ -57,27 +110,45 @@ export function PayrollWorkspace() {
         </>
       }
     >
-      {ws.batches.length === 0 ? (
-        feedback.errorMessage || feedback.blockPayload ? null : (
-          <ErpStatusBox message="No payroll sub-batches available for your role scope yet." />
+      {ws.periodGroups.length === 0 ? (
+        hasBlockedOrError ? null : hasBatches ? (
+          <ErpEmptyState
+            icon={Wallet}
+            title="No matching payroll batches"
+            description="No sub-batches match your active stage filter or search query."
+            actions={
+              <ErpButton variant="secondary" size="sm" onClick={ws.clearFilters}>
+                Clear filters
+              </ErpButton>
+            }
+          />
+        ) : (
+          <ErpEmptyState
+            icon={Wallet}
+            title="No payroll runs yet"
+            description="Start a monthly payroll run to auto-split Regular Staff, Executive Officer, and Owner sub-batches with PPh 21, BPJS, and PP 36/2021 shortage claim caps."
+            actions={
+              meta.can_draft ? (
+                <ErpButton variant="cta" size="md" onClick={ws.openRunModal}>
+                  <Plus className="size-3.5" aria-hidden />
+                  <span>New Payroll Run</span>
+                </ErpButton>
+              ) : undefined
+            }
+          />
         )
       ) : (
-        <div className="space-y-4">
-          {ws.batches.map((batch) => (
-            <PayrollBatchDetailCard
-              key={batch.id}
-              batch={batch}
-              canDraft={meta.can_draft}
-              canVerify={meta.can_verify}
-              canDisburse={meta.can_disburse}
-              submitting={ws.submitting}
-              onSubmitForVerify={ws.handleSubmitBatch}
-              onVerify={ws.handleVerifyBatch}
-              onOpenDisburse={ws.disburseModal.openWith}
-              onOpenRetry={ws.retryModal.openWith}
-            />
-          ))}
-        </div>
+        <PayrollBatchesList
+          groups={ws.periodGroups}
+          capabilities={meta}
+          submitting={ws.submitting}
+          isExpanded={ws.isBatchExpanded}
+          onToggleExpand={ws.toggleExpanded}
+          onSubmitForVerify={ws.handleSubmitBatch}
+          onVerify={ws.handleVerifyBatch}
+          onOpenDisburse={ws.disburseModal.openWith}
+          onOpenRetry={ws.retryModal.openWith}
+        />
       )}
     </ErpListWorkspaceShell>
   );

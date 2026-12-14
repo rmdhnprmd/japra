@@ -93,11 +93,18 @@ export function resolveApprovalCounterparty(item: ApprovalItemDto): ApprovalCoun
           label: "Supplier",
           primary: details.supplier_name,
           secondary: details.supplier_code ?? null,
+          picName: details.supplier_pic_name ?? null,
+          avatarDataUrl: details.supplier_avatar_data_url ?? null,
         };
       }
     }
 
-    if (details.kind === "SALES_ORDER" || details.kind === "GENERIC") {
+    if (
+      details.kind === "SALES_ORDER" ||
+      details.kind === "AR_VERIFICATION" ||
+      details.kind === "CUSTOMER_REFUND" ||
+      details.kind === "GENERIC"
+    ) {
       if (details.customer_name) {
         return {
           kind: "CUSTOMER",
@@ -167,6 +174,10 @@ export function resolveApprovalSourceHref(item: ApprovalItemDto): string | null 
     return `/finance/periods/shortage-claims/${item.subject_id}`;
   }
   if (type === "CREDIT_NOTE") return `/sales/credit-notes/${item.subject_id}`;
+  if (type === "AR_VERIFICATION") return `/sales/invoices/${item.subject_id}`;
+  if (type === "CUSTOMER_REFUND" && item.subject_details.kind === "CUSTOMER_REFUND") {
+    return `/sales/customers/${item.subject_details.customer_id}`;
+  }
   if (type === "PROJECT_MILESTONE_BILLING") return "/projects";
   if (type === "PROJECT_TIMESHEET") return "/projects/timesheets";
   if (type === "ASSET_MAINTENANCE" || type === "ASSET_DEPRECIATION" || type === "ASSET_DISPOSAL") {

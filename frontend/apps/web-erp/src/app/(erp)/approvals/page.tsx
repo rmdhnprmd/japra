@@ -126,7 +126,9 @@ function ApprovalsInboxContent() {
           blockPayload={feedback.blockPayload}
           onDismissBlock={() => feedback.setBlockPayload(null)}
           errorMessage={feedback.errorMessage}
+          onDismissError={() => feedback.setErrorMessage(null)}
           notice={feedback.notice}
+          onDismissNotice={() => feedback.setNotice(null)}
           devAuditorToken={inbox.devAuditorToken}
           bulkSummary={inbox.bulkSummary}
           subscriptionReadOnly={Boolean(data?.subscription_read_only)}

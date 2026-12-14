@@ -1,9 +1,9 @@
 "use client";
 
 import type { BulkApproveResultDto, StructuredBlockPayload } from "@japra/api-contract";
-import { ExternalLink } from "lucide-react";
+import { ExternalLink, ShieldCheck } from "lucide-react";
 import { BulkApproveSummary } from "@/components/erp/approvals/actions/BulkApproveSummary";
-import { ErpCallout } from "@/components/erp/shared/ui/ErpCallout";
+import { ErpBanner } from "@/components/erp/shared/ui/ErpBanner";
 import { ErpFeedbackAlerts } from "@/components/erp/shared/ui/ErpFeedbackAlerts";
 import { ErpLinkButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
 
@@ -11,7 +11,9 @@ interface ApprovalsBannersProps {
   blockPayload: StructuredBlockPayload | null;
   onDismissBlock: () => void;
   errorMessage: string | null;
+  onDismissError?: () => void;
   notice: string | null;
+  onDismissNotice?: () => void;
   devAuditorToken: string | null;
   bulkSummary: BulkApproveResultDto | null;
   subscriptionReadOnly: boolean;
@@ -21,7 +23,9 @@ export function ApprovalsBanners({
   blockPayload,
   onDismissBlock,
   errorMessage,
+  onDismissError,
   notice,
+  onDismissNotice,
   devAuditorToken,
   bulkSummary,
   subscriptionReadOnly,
@@ -32,44 +36,46 @@ export function ApprovalsBanners({
         blockPayload={blockPayload}
         onDismissBlock={onDismissBlock}
         errorMessage={errorMessage}
+        onDismissError={onDismissError}
         notice={notice}
+        onDismissNotice={onDismissNotice}
       />
 
       {devAuditorToken ? (
-        <ErpCallout
+        <ErpBanner
           tone="accent"
-          className="flex flex-wrap items-center justify-between gap-2"
+          animate={false}
+          icon={<ShieldCheck className="size-3.5" aria-hidden />}
+          title="Owner Payroll Awaiting External Auditor Authorization"
+          meta="One-Time 256-bit Link"
+          actions={
+            <ErpLinkButton
+              href={`/auditor-oversight/${devAuditorToken}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              variant="primary"
+              size="sm"
+              rounded="lg"
+              className="min-h-0"
+            >
+              <span>Open Auditor Link</span>
+              <ExternalLink className="size-3.5" aria-hidden />
+            </ErpLinkButton>
+          }
         >
-          <div>
-            <p className="font-semibold">
-              Owner Payroll Awaiting External Auditor Authorization (One-Time 256-bit Link)
-            </p>
-            <p className="mt-0.5 font-mono text-[11px] text-muted">
-              /auditor-oversight/{devAuditorToken}
-            </p>
-          </div>
-          <ErpLinkButton
-            href={`/auditor-oversight/${devAuditorToken}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            variant="primary"
-            size="sm"
-            rounded="lg"
-            className="min-h-0"
-          >
-            <span>Open Auditor Link</span>
-            <ExternalLink className="size-3.5" aria-hidden />
-          </ErpLinkButton>
-        </ErpCallout>
+          <span className="font-mono text-[11px] text-muted">
+            /auditor-oversight/{devAuditorToken}
+          </span>
+        </ErpBanner>
       ) : null}
 
       {bulkSummary ? <BulkApproveSummary summary={bulkSummary} /> : null}
 
       {subscriptionReadOnly ? (
-        <ErpCallout tone="warning">
-          <strong>Suspended (Read-Only):</strong> Approval is disabled and SLA timers are paused. Reject and
-          Request Changes remain available to clear the queue.
-        </ErpCallout>
+        <ErpBanner tone="warning" animate={false} title="Suspended (Read-Only)">
+          Approval is disabled and SLA timers are paused. Reject and Request Changes remain
+          available to clear the queue.
+        </ErpBanner>
       ) : null}
     </>
   );

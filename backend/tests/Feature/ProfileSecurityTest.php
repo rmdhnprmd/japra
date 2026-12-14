@@ -316,3 +316,80 @@ it('supports saving, validating, reading via /api/auth/me, and resetting custom 
         'PROFILE_QUICK_NAV_RESET',
     );
 });
+
+it('supports self-service profile email and phone updates via /api/profile/security/contact', function (): void {
+    $firstSignup = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/auth/signup', [
+            'full_name' => 'Existing Owner',
+            'email' => 'taken.owner@japratest.co.id',
+            'password' => 'StrongPass#2026',
+            'company_name' => 'PT Taken Owner',
+        ]);
+    $firstSignup->assertStatus(201);
+
+    $signup = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/auth/signup', [
+            'full_name' => 'Contact Admin',
+            'email' => 'contact.admin@japratest.co.id',
+            'password' => 'StrongPass#2026',
+            'company_name' => 'PT Contact Test',
+        ]);
+    $signup->assertStatus(201);
+    $tenantId = (string) $signup->json('tenant.id');
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/auth/exchange-handoff', [
+            'handoff_code' => $signup->json('handoff_code'),
+        ])
+        ->assertStatus(200);
+
+    // Reject clearing an existing email address
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->patchJson('https://app.japra.com/api/profile/security/contact', [
+            'email' => '',
+        ])
+        ->assertStatus(422)
+        ->assertJsonPath('code', 'EMAIL_REQUIRED');
+
+    // Reject email already registered globally
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->patchJson('https://app.japra.com/api/profile/security/contact', [
+            'email' => 'taken.owner@japratest.co.id',
+        ])
+        ->assertStatus(409)
+        ->assertJsonPath('rule_code', 'EMAIL_ALREADY_REGISTERED_GLOBALLY');
+
+    // Update email and phone number
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->patchJson('https://app.japra.com/api/profile/security/contact', [
+            'email' => '  Contact.Updated@japratest.co.id  ',
+            'phone_number' => '  081234567890  ',
+        ])
+        ->assertStatus(200)
+        ->assertJsonPath('status', 'profile_contact_updated')
+        ->assertJsonPath('email', 'contact.updated@japratest.co.id')
+        ->assertJsonPath('phone_number', '081234567890');
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/auth/me')
+        ->assertStatus(200)
+        ->assertJsonPath('user.email', 'contact.updated@japratest.co.id')
+        ->assertJsonPath('user.phone_number', '081234567890');
+
+    // Allow clearing optional phone_number back to null while keeping email intact
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->patchJson('https://app.japra.com/api/profile/security/contact', [
+            'phone_number' => '   ',
+        ])
+        ->assertStatus(200)
+        ->assertJsonPath('email', 'contact.updated@japratest.co.id')
+        ->assertJsonPath('phone_number', null);
+
+    $events = DB::connection('pgsql_super_admin')
+        ->table('activity_logs')
+        ->where('tenant_id', $tenantId)
+        ->pluck('event_type')
+        ->all();
+
+    expect($events)->toContain('PROFILE_CONTACT_UPDATED');
+});
