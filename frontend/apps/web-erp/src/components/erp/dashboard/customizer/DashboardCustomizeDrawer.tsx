@@ -6,11 +6,11 @@ import type {
   DashboardRowSpan,
   DashboardWidgetLayoutItemDto,
 } from "@japra/api-contract";
-import { Check, LayoutGrid, RotateCcw, Sparkles } from "lucide-react";
 import { useMemo, useState } from "react";
-import { ErpButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { ErpDrawerFrame } from "@/components/erp/shared/overlays/ErpDrawerFrame";
 import { ErpDrawer } from "@/components/erp/shared/overlays/ErpOverlay";
+import { cn } from "@/lib/utils";
+import { CustomizeDrawerFooter } from "./CustomizeDrawerFooter";
 import {
   getDefaultQuickAccessHrefs,
   type QuickAccessCatalogItem,
@@ -58,6 +58,9 @@ const QUICK_ACCESS_CATEGORY_ORDER: QuickAccessCategory[] = [
   "Account",
 ];
 
+/**
+ * Slide-over preference drawer for choosing visible dashboard widgets, bento spans, and Quick Access shortcuts.
+ */
 export function DashboardCustomizeDrawer({
   open,
   onClose,
@@ -149,14 +152,12 @@ export function DashboardCustomizeDrawer({
     {
       key: "widgets" as const,
       label: "Widgets",
-      Icon: LayoutGrid,
-      badge: `${visibleCount}/${availableEntries.length}`,
+      count: `${visibleCount}/${availableEntries.length}`,
     },
     {
       key: "quick_access" as const,
       label: "Quick Access",
-      Icon: Sparkles,
-      badge: quickAccessPref.enabled ? String(activeQuickAccessSet.size) : "Off",
+      count: quickAccessPref.enabled ? String(activeQuickAccessSet.size) : "Off",
     },
   ];
 
@@ -166,104 +167,82 @@ export function DashboardCustomizeDrawer({
       onClose={onClose}
       side="right"
       ariaLabel="Customize Dashboard"
-      panelClassName="w-full max-w-[440px]"
+      panelClassName="w-full max-w-[460px]"
     >
       <ErpDrawerFrame
-        eyebrow="PERSONAL WORKSPACE"
         title="Customize Dashboard"
-        subtitle="Choose which widgets and Quick Access shortcuts appear on your dashboard. Hover any card on desktop to drag or resize."
+        titleClassName="text-[17px] tracking-[-0.02em]"
+        subtitle="Manage visible widgets, layout size, and shortcuts."
         onClose={onClose}
-        bodyClassName="space-y-4 p-5"
+        headerClassName="border-b-0 pb-3 pt-5"
+        bodyClassName="flex min-h-0 flex-col overflow-hidden p-0"
         footer={
-          <div className="flex items-center justify-between gap-3 border-t border-line bg-surface px-5 py-3.5">
-            <ErpButton
-              type="button"
-              variant="surface"
-              size="sm"
-              rounded="full"
-              disabled={isResetting}
-              onClick={onResetToDefault}
-              className="gap-1.5"
-            >
-              <RotateCcw className="size-3.5" aria-hidden />
-              <span>{isResetting ? "Resetting..." : "Reset to Default"}</span>
-            </ErpButton>
-
-            <div className="flex items-center gap-2">
-              {saveStatus === "saving" ? (
-                <span className="font-mono text-[11px] text-muted">Saving...</span>
-              ) : saveStatus === "saved" ? (
-                <span className="inline-flex items-center gap-1 font-mono text-[11px] text-success">
-                  <Check className="size-3.5" aria-hidden />
-                  Saved
-                </span>
-              ) : saveStatus === "error" ? (
-                <span className="font-mono text-[11px] text-danger">Save failed</span>
-              ) : null}
-
-              <ErpButton
-                type="button"
-                variant="primary"
-                size="sm"
-                rounded="full"
-                onClick={onClose}
-              >
-                Done
-              </ErpButton>
-            </div>
-          </div>
+          <CustomizeDrawerFooter
+            saveStatus={saveStatus}
+            isResetting={isResetting}
+            onResetToDefault={onResetToDefault}
+            onClose={onClose}
+          />
         }
       >
-        <div
-          className="grid grid-cols-2 gap-1.5 rounded-full border border-line bg-bg p-1"
-          role="tablist"
-          aria-label="Dashboard customization sections"
-        >
-          {modeTabs.map(({ key, label, Icon, badge }) => {
-            const active = activeTab === key;
-            return (
-              <ErpButton
-                key={key}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                variant="ghost"
-                size="sm"
-                rounded="full"
-                onClick={() => setActiveTab(key)}
-                className={`justify-center font-semibold ${
-                  active ? "bg-surface text-ink shadow-xs hover:bg-surface" : ""
-                }`}
-              >
-                <Icon className="size-3.5" aria-hidden />
-                <span>{label}</span>
-                <span className="rounded-full bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] text-muted">
-                  {badge}
-                </span>
-              </ErpButton>
-            );
-          })}
+        <div className="shrink-0 border-b border-line/80 bg-surface px-6 pb-3.5">
+          <div
+            className="grid grid-cols-2 gap-1 rounded-xl bg-surface-2/75 p-1 ring-1 ring-line/60"
+            role="tablist"
+            aria-label="Dashboard customization sections"
+          >
+            {modeTabs.map(({ key, label, count }) => {
+              const active = activeTab === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setActiveTab(key)}
+                  className={cn(
+                    "inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg px-3 py-1.5 text-xs transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+                    active
+                      ? "bg-surface font-semibold text-ink shadow-2xs ring-1 ring-line/70"
+                      : "font-medium text-muted hover:text-ink",
+                  )}
+                >
+                  <span>{label}</span>
+                  <span
+                    className={cn(
+                      "text-[11px] tabular-nums",
+                      active ? "text-muted" : "text-muted/80",
+                    )}
+                  >
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
-        {activeTab === "widgets" ? (
-          <WidgetCustomizeTab
-            searchQuery={searchQuery}
-            groupedWidgets={groupedWidgets}
-            onSearchChange={setSearchQuery}
-            onToggleWidget={onToggleWidget}
-            onResizeWidget={onResizeWidget}
-          />
-        ) : (
-          <QuickAccessCustomizeTab
-            quickAccessPref={quickAccessPref}
-            catalogCount={quickAccessCatalog.length}
-            activeQuickAccessSet={activeQuickAccessSet}
-            groupedQuickAccess={groupedQuickAccess}
-            onSetQuickAccessEnabled={onSetQuickAccessEnabled}
-            onSetQuickAccessItems={onSetQuickAccessItems}
-            onToggleItem={handleToggleQuickAccessItem}
-          />
-        )}
+        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+          {activeTab === "widgets" ? (
+            <WidgetCustomizeTab
+              searchQuery={searchQuery}
+              groupedWidgets={groupedWidgets}
+              onSearchChange={setSearchQuery}
+              onToggleWidget={onToggleWidget}
+              onResizeWidget={onResizeWidget}
+            />
+          ) : (
+            <QuickAccessCustomizeTab
+              quickAccessPref={quickAccessPref}
+              catalogCount={quickAccessCatalog.length}
+              activeQuickAccessSet={activeQuickAccessSet}
+              groupedQuickAccess={groupedQuickAccess}
+              onSetQuickAccessEnabled={onSetQuickAccessEnabled}
+              onSetQuickAccessItems={onSetQuickAccessItems}
+              onToggleItem={handleToggleQuickAccessItem}
+            />
+          )}
+        </div>
       </ErpDrawerFrame>
     </ErpDrawer>
   );

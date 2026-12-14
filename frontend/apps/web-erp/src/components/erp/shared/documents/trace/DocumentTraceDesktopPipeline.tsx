@@ -126,7 +126,7 @@ export function DocumentTraceDesktopPipeline({
               >
                 {/* VIEWING badge on current document's stage */}
                 {step.is_current_stage ? (
-                  <span className="pointer-events-none absolute top-3 right-3 z-20 rounded-full bg-accent px-2 py-[3px] font-mono text-[9px] font-semibold uppercase tracking-[0.14em] text-[var(--accent-ink)]">
+                  <span className="pointer-events-none absolute top-2 right-2 z-30 rounded-full bg-accent px-2 py-[3px] font-mono text-[9px] font-semibold uppercase tracking-[0.14em] text-[var(--accent-ink)] ring-2 ring-surface lg:top-3 lg:right-3">
                     Viewing
                   </span>
                 ) : null}
@@ -208,13 +208,23 @@ export function DocumentTraceDesktopPipeline({
                   <div className="relative z-10 mt-3.5 flex flex-wrap items-center justify-center gap-1.5">
                     {step.documents.map((doc) => {
                       const isAccentChip = doc.is_current || isSelected;
-                      if (doc.is_current) {
+                      if (doc.is_current || !doc.href) {
                         return (
                           <span
                             key={doc.id}
-                            className="inline-flex items-center gap-1 rounded-lg border border-accent/35 bg-accent/10 px-2.5 py-1 font-mono text-[11px] font-medium tracking-[0.03em] text-accent"
+                            className={cn(
+                              "inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 font-mono text-[11px] tracking-[0.03em]",
+                              doc.is_current
+                                ? "border-accent/35 bg-accent/10 font-medium text-accent"
+                                : "border-line bg-surface-2 text-muted",
+                            )}
                           >
-                            {doc.number}
+                            <span>{doc.number}</span>
+                            {doc.status === "REVERSED" ? (
+                              <span className="text-[9px] text-amber-600 dark:text-amber-400">
+                                (Rev)
+                              </span>
+                            ) : null}
                           </span>
                         );
                       }
@@ -239,7 +249,7 @@ export function DocumentTraceDesktopPipeline({
                       );
                     })}
                   </div>
-                ) : step.next_action ? (
+                ) : step.next_action?.href ? (
                   <div className="relative z-10 mt-3.5">
                     <Link
                       href={step.next_action.href}

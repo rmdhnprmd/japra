@@ -10,6 +10,8 @@ import {
 } from "./ErpTablePagination";
 
 const DEFAULT_SCROLL_MAX_HEIGHT_CLASS = "max-h-[min(64vh,36rem)]";
+const DESKTOP_MEDIA_QUERY = "(min-width: 1024px)";
+const MIN_VIEWPORT_FIT_HEIGHT_PX = 260;
 
 interface ErpTableShellProps {
   isEmpty?: boolean;
@@ -35,6 +37,12 @@ interface ErpTableShellProps {
   scrollable?: boolean;
   /** Tailwind max-height class for the internal scroll viewport (e.g. `max-h-[520px]`). */
   maxHeightClassName?: string;
+  /**
+   * Automatically fit the desktop scroll viewport height to the remaining space inside
+   * `ErpAppShell` so outer page scrolling is avoided. Defaults to `true` when
+   * `scrollable` is enabled and `maxHeightClassName` is omitted.
+   */
+  fitViewport?: boolean;
   children: ReactNode;
 }
 
@@ -55,6 +63,7 @@ export function ErpTableShell({
   pagination,
   scrollable,
   maxHeightClassName,
+  fitViewport,
   children,
 }: ErpTableShellProps) {
   const attachedPagination = useErpAttachedPagination();
@@ -64,9 +73,13 @@ export function ErpTableShell({
   );
   const isScrollable = scrollable ?? (Boolean(maxHeightClassName) || hasVisiblePagination);
   const resolvedMaxHeightClass = maxHeightClassName ?? DEFAULT_SCROLL_MAX_HEIGHT_CLASS;
+  const shouldFitViewport = isScrollable && !isEmpty && (fitViewport ?? !maxHeightClassName);
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const paginationWrapperRef = useRef<HTMLDivElement | null>(null);
   const [canScrollDown, setCanScrollDown] = useState(false);
+  const [viewportMaxHeightPx, setViewportMaxHeightPx] = useState<number | null>(null);
+  const effectiveViewportMaxHeight = shouldFitViewport ? viewportMaxHeightPx : null;
 
   const updateScrollCue = useCallback(() => {
     const el = scrollRef.current;
@@ -80,13 +93,12 @@ export function ErpTableShell({
 
   useEffect(() => {
     if (!isScrollable || isEmpty) {
-      setCanScrollDown(false);
       return;
     }
     const el = scrollRef.current;
     if (!el) return;
 
-    updateScrollCue();
+    const frameId = window.requestAnimationFrame(updateScrollCue);
     el.addEventListener("scroll", updateScrollCue, { passive: true });
 
     let observer: ResizeObserver | null = null;
@@ -100,10 +112,92 @@ export function ErpTableShell({
     }
 
     return () => {
+      window.cancelAnimationFrame(frameId);
       el.removeEventListener("scroll", updateScrollCue);
       observer?.disconnect();
     };
-  }, [isScrollable, isEmpty, updateScrollCue, children]);
+  }, [isScrollable, isEmpty, updateScrollCue, children, effectiveViewportMaxHeight]);
+
+  useEffect(() => {
+    if (!shouldFitViewport) {
+      return;
+    }
+
+    const scrollEl = scrollRef.current;
+    if (!scrollEl) return;
+
+    const mql = window.matchMedia(DESKTOP_MEDIA_QUERY);
+    let rafId = 0;
+
+    const measure = () => {
+      rafId = 0;
+      if (!mql.matches) {
+        setViewportMaxHeightPx(null);
+        return;
+      }
+      if (scrollEl.getClientRects().length === 0) {
+        return;
+      }
+
+      const containerEl = scrollEl.closest<HTMLElement>("[data-erp-scroll-container]");
+      const sheetEl = scrollEl.closest<HTMLElement>(".erp-page-sheet-main");
+      const mainEl = scrollEl.closest<HTMLElement>("main");
+
+      const containerTop = containerEl ? containerEl.getBoundingClientRect().top : 0;
+      const containerClientHeight = containerEl ? containerEl.clientHeight : window.innerHeight;
+      const containerScrollTop = containerEl ? containerEl.scrollTop : window.scrollY;
+      const tableTopInContainer =
+        scrollEl.getBoundingClientRect().top - containerTop + containerScrollTop;
+
+      const paginationHeight =
+        paginationWrapperRef.current?.getBoundingClientRect().height ?? 0;
+      const sheetPaddingBottom = sheetEl
+        ? Number.parseFloat(window.getComputedStyle(sheetEl).paddingBottom) || 0
+        : 0;
+      const mainPaddingBottom = mainEl
+        ? Number.parseFloat(window.getComputedStyle(mainEl).paddingBottom) || 0
+        : 0;
+      const bottomPadding = sheetPaddingBottom + mainPaddingBottom;
+      const cardBorderAllowance = 2;
+
+      const available =
+        containerClientHeight -
+        tableTopInContainer -
+        paginationHeight -
+        bottomPadding -
+        cardBorderAllowance;
+      const nextHeight = Math.max(MIN_VIEWPORT_FIT_HEIGHT_PX, Math.floor(available));
+      setViewportMaxHeightPx((prev) => (prev === nextHeight ? prev : nextHeight));
+    };
+
+    const scheduleMeasure = () => {
+      if (rafId !== 0) return;
+      rafId = window.requestAnimationFrame(measure);
+    };
+
+    scheduleMeasure();
+    window.addEventListener("resize", scheduleMeasure, { passive: true });
+    mql.addEventListener("change", scheduleMeasure);
+
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      observer = new ResizeObserver(scheduleMeasure);
+      const containerEl = scrollEl.closest<HTMLElement>("[data-erp-scroll-container]");
+      const sheetEl = scrollEl.closest<HTMLElement>(".erp-page-sheet-main");
+      const mainEl = scrollEl.closest<HTMLElement>("main");
+      if (containerEl) observer.observe(containerEl);
+      if (sheetEl) observer.observe(sheetEl);
+      if (mainEl) observer.observe(mainEl);
+      if (paginationWrapperRef.current) observer.observe(paginationWrapperRef.current);
+    }
+
+    return () => {
+      if (rafId !== 0) window.cancelAnimationFrame(rafId);
+      window.removeEventListener("resize", scheduleMeasure);
+      mql.removeEventListener("change", scheduleMeasure);
+      observer?.disconnect();
+    };
+  }, [shouldFitViewport, hasVisiblePagination]);
 
   if (isEmpty) {
     return <ErpStatusBox message={emptyMessage} />;
@@ -119,11 +213,16 @@ export function ErpTableShell({
       <div className="relative">
         <div
           ref={scrollRef}
+          style={
+            effectiveViewportMaxHeight !== null
+              ? { maxHeight: `${effectiveViewportMaxHeight}px` }
+              : undefined
+          }
           className={cn(
             isScrollable
               ? cn(
                   "overflow-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
-                  resolvedMaxHeightClass,
+                  effectiveViewportMaxHeight === null && resolvedMaxHeightClass,
                 )
               : "overflow-x-auto",
           )}
@@ -155,7 +254,9 @@ export function ErpTableShell({
       </div>
 
       {hasVisiblePagination && resolvedPagination ? (
-        <ErpTablePagination {...resolvedPagination} variant="embedded" />
+        <div ref={paginationWrapperRef}>
+          <ErpTablePagination {...resolvedPagination} variant="embedded" />
+        </div>
       ) : null}
     </div>
   );

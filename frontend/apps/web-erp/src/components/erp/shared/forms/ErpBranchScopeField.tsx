@@ -18,6 +18,7 @@ interface ErpBranchScopeFieldProps {
   onChange: (branchId: string) => void;
   showUnitName?: boolean;
   required?: boolean;
+  disabled?: boolean;
   variant?: "default" | "sheet";
   className?: string;
 }
@@ -39,6 +40,7 @@ export function ErpBranchScopeField({
   onChange,
   showUnitName = false,
   required = true,
+  disabled = false,
   variant = "default",
   className,
 }: ErpBranchScopeFieldProps) {
@@ -59,6 +61,7 @@ export function ErpBranchScopeField({
           id={id}
           name={name}
           required={required}
+          disabled={disabled}
           value={effectiveBranchId}
           onChange={(e) => onChange(e.target.value)}
           noMargin

@@ -57,4 +57,9 @@ return [
         ],
     ],
 
+    'bi_jisdor' => [
+        'endpoint' => env('BI_JISDOR_ENDPOINT', 'https://www.bi.go.id/biwebservice/wskursbi.asmx/getSubKursJisdor1'),
+        'timeout_seconds' => (int) env('BI_JISDOR_TIMEOUT_SECONDS', 10),
+    ],
+
 ];

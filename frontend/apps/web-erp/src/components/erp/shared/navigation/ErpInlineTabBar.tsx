@@ -7,9 +7,9 @@ import type { ErpButtonTabItem, ErpLinkTabItem } from "./ErpTabBar.types";
 import { measureActiveTab, queueLinkTabSlide, useSlidingTabIndicator } from "../hooks/useSlidingTabIndicator";
 
 const PILL_TRACK_CLASS =
-  "flex w-fit max-w-full rounded-full border border-line/80 bg-surface p-1 shadow-[0_1px_2px_rgba(17,18,21,0.04)]";
+  "flex w-fit min-w-0 max-w-full rounded-full border border-line/80 bg-surface p-[3px] shadow-[0_1px_2px_rgba(17,18,21,0.04)]";
 const PILL_TRACK_SM_CLASS =
-  "inline-flex max-w-full rounded-full border border-line bg-surface-2/60 p-0.5";
+  "inline-flex min-w-0 max-w-full rounded-full border border-line bg-surface-2/60 p-0.5";
 const INLINE_NAV_CLASS =
   "group/tabbar relative flex min-w-0 items-center gap-0.5 overflow-x-auto rounded-full [scrollbar-width:none] [&::-webkit-scrollbar]:hidden";
 
@@ -27,7 +27,7 @@ function inlineTabClass(
 ): string {
   return cn(
     "relative z-10 inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full font-sans font-medium transition-colors duration-200",
-    size === "sm" ? "h-6 px-2.5 text-[11px]" : "h-9 px-4 text-[13.5px]",
+    size === "sm" ? "h-6 px-2.5 text-[11px]" : "h-[30px] px-3.5 text-[12.5px]",
     active
       ? cn(
           tone === "surface"
@@ -191,9 +191,14 @@ export function InlineButtonTabBar<T extends string>({
   if (!actions) return tabBar;
 
   return (
-    <div className={cn("flex min-w-0 flex-wrap items-center justify-between gap-3", className)}>
+    <div
+      className={cn(
+        "flex min-w-0 flex-wrap items-center justify-between gap-3 lg:flex-nowrap",
+        className,
+      )}
+    >
       {tabBar}
-      <div className="ml-auto max-w-full min-w-0 shrink-0">{actions}</div>
+      <div className="w-full max-w-full min-w-0 sm:ml-auto sm:w-auto sm:shrink-0">{actions}</div>
     </div>
   );
 }

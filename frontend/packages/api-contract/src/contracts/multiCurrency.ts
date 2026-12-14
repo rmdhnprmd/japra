@@ -32,6 +32,15 @@ export interface ExchangeRateRecord {
   notes: string | null;
 }
 
+export interface SyncBiJisdorResultDto {
+  synced_count: number;
+  provider: "BI_JISDOR";
+  currency_code: string;
+  effective_date: string;
+  rate: number;
+  record: ExchangeRateRecord;
+}
+
 export interface FxTransactionRecord {
   id: string;
   branch_id: string;

@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 import { ErpPrintPreviewModal } from "@/components/erp/shared/print/ErpPrintPreviewModal";
 import { formatEnumLabel } from "@/lib/workspace/formatters";
 import type { PdfBlobResult } from "@/lib/workspace/workspaceClient";
@@ -10,10 +10,14 @@ export interface ErpDocumentPrintModalProps<TDoc extends { id: string }> {
   document: TDoc | null;
   documentLabel: string;
   defaultFilename: string;
+  filename?: string;
+  subtitle?: string;
   getDocumentNumber: (doc: TDoc) => string;
   getDocumentKey: (doc: TDoc) => string;
+  toolbar?: ReactNode;
   warningBanner?: ReactNode;
   printButtonLabel?: string;
+  loadingLabel?: string;
   fetchPdfBlobById: (id: string, signal?: AbortSignal) => Promise<PdfBlobResult>;
   downloadPdfById: (
     id: string,
@@ -21,6 +25,7 @@ export interface ErpDocumentPrintModalProps<TDoc extends { id: string }> {
   ) => Promise<{ ok: boolean; error?: string | null }>;
   onClose: () => void;
   onExited?: () => void;
+  returnFocusRef?: RefObject<HTMLElement | null>;
 }
 
 /**
@@ -51,17 +56,22 @@ export function ErpDocumentPrintModal<TDoc extends { id: string }>({
   document,
   documentLabel,
   defaultFilename,
+  filename: filenameOverride,
+  subtitle = "Exact A4 PDF preview — print directly or download the identical file.",
   getDocumentNumber,
   getDocumentKey,
+  toolbar,
   warningBanner,
   printButtonLabel = "Print / Save as PDF",
+  loadingLabel,
   fetchPdfBlobById,
   downloadPdfById,
   onClose,
   onExited,
+  returnFocusRef,
 }: ErpDocumentPrintModalProps<TDoc>) {
   const docNumber = document ? getDocumentNumber(document) : "";
-  const filename = document ? `${docNumber}.pdf` : defaultFilename;
+  const filename = filenameOverride ?? (document ? `${docNumber}.pdf` : defaultFilename);
 
   return (
     <ErpPrintPreviewModal
@@ -74,8 +84,10 @@ export function ErpDocumentPrintModal<TDoc extends { id: string }>({
       }
       documentNumber={docNumber}
       title={`Print Preview ${documentLabel}`}
-      subtitle="Exact A4 PDF preview — print directly or download the identical file."
+      subtitle={subtitle}
       printButtonLabel={printButtonLabel}
+      loadingLabel={loadingLabel}
+      toolbar={toolbar}
       warningBanner={warningBanner}
       fetchPdfBlob={(signal) =>
         document
@@ -88,6 +100,7 @@ export function ErpDocumentPrintModal<TDoc extends { id: string }>({
       downloadFallbackError={`Failed to download the ${documentLabel} PDF.`}
       onClose={onClose}
       onExited={onExited}
+      returnFocusRef={returnFocusRef}
     />
   );
 }

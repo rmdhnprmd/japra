@@ -5,17 +5,11 @@ import type {
   DashboardRowSpan,
   DashboardWidgetLayoutItemDto,
 } from "@japra/api-contract";
-import { ErpButton, ErpSwitch } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { useState } from "react";
 import { ErpSearchInput } from "@/components/erp/shared/forms/ErpSearchInput";
 import { ErpStatusBox } from "@/components/erp/shared/ui/ErpStatusBox";
-import {
-  ALLOWED_ROW_SPANS,
-  COL_SPAN_LABELS,
-  getAllowedSpansForWidget,
-  ROW_SPAN_LABELS,
-  type DashboardWidgetCategory,
-  type DashboardWidgetDefinition,
-} from "./types";
+import type { DashboardWidgetCategory, DashboardWidgetDefinition } from "./types";
+import { WidgetCustomizeRow } from "./WidgetCustomizeRow";
 
 interface WidgetGroup {
   category: DashboardWidgetCategory;
@@ -46,19 +40,25 @@ export function WidgetCustomizeTab({
   onToggleWidget,
   onResizeWidget,
 }: WidgetCustomizeTabProps) {
+  const [expandedWidgetId, setExpandedWidgetId] = useState<string | null>(null);
+
+  function handleToggleWidget(widgetId: string, visible: boolean) {
+    if (!visible && expandedWidgetId === widgetId) {
+      setExpandedWidgetId(null);
+    }
+    onToggleWidget(widgetId, visible);
+  }
+
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <ErpSearchInput
         id="dashboard-customize-widget-search"
         name="widget_search"
-        variant="bare"
-        aria-label="Search dashboard widgets"
+        variant="underline"
+        aria-label="Filter dashboard widgets"
         value={searchQuery}
         onChange={(e) => onSearchChange(e.target.value)}
-        placeholder="Search widgets..."
-        containerClassName="gap-2 rounded-xl border border-line bg-bg px-3 py-2 text-xs transition hover:border-line-strong focus-within:border-accent"
-        className="text-xs"
-        iconClassName="size-3.5"
+        placeholder="Filter widgets..."
       />
 
       {groupedWidgets.length === 0 ? (
@@ -67,97 +67,36 @@ export function WidgetCustomizeTab({
           message={`No widgets match "${searchQuery}".`}
         />
       ) : (
-        groupedWidgets.map((group) => (
-          <div key={group.category} className="space-y-2">
-            <h3 className="font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-muted">
-              {group.category}
-            </h3>
-            <div className="space-y-2">
-              {group.items.map(({ definition, layout }) => {
-                const allowedSpans = getAllowedSpansForWidget(definition);
-                return (
-                  <div
+        <div className="space-y-6">
+          {groupedWidgets.map((group) => (
+            <section key={group.category} className="space-y-2">
+              <h3 className="text-[11px] font-medium uppercase tracking-[0.05em] text-muted/85">
+                {group.category}
+              </h3>
+              <div className="divide-y divide-line/60 border-t border-line/60">
+                {group.items.map(({ definition, layout }) => (
+                  <WidgetCustomizeRow
                     key={definition.id}
-                    className={`rounded-2xl border p-3 transition ${
-                      layout.visible
-                        ? "border-line bg-surface"
-                        : "border-line/70 bg-bg/60 opacity-80"
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="text-xs font-semibold text-ink">{definition.title}</p>
-                        {definition.description ? (
-                          <p className="mt-0.5 text-[11px] leading-snug text-muted">
-                            {definition.description}
-                          </p>
-                        ) : null}
-                      </div>
+                    definition={definition}
+                    layout={layout}
+                    expanded={expandedWidgetId === definition.id}
+                    onToggleExpand={() =>
+                      setExpandedWidgetId((prev) =>
+                        prev === definition.id ? null : definition.id,
+                      )
+                    }
+                    onToggleWidget={handleToggleWidget}
+                    onResizeWidget={onResizeWidget}
+                  />
+                ))}
+              </div>
+            </section>
+          ))}
 
-                      <ErpSwitch
-                        checked={layout.visible}
-                        onCheckedChange={(visible) => onToggleWidget(definition.id, visible)}
-                        ariaLabel={`Toggle ${definition.title}`}
-                      />
-                    </div>
-
-                    {layout.visible ? (
-                      <div className="mt-2.5 space-y-1.5 border-t border-line/70 pt-2">
-                        {allowedSpans.length > 1 ? (
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-mono text-[10px] text-muted">Width</span>
-                            <div className="flex flex-wrap items-center gap-1">
-                              {allowedSpans.map((span) => {
-                                const selected = layout.col_span === span;
-                                return (
-                                  <ErpButton
-                                    key={span}
-                                    type="button"
-                                    variant={selected ? "cta" : "surface"}
-                                    size="xs"
-                                    rounded="full"
-                                    aria-pressed={selected}
-                                    onClick={() => onResizeWidget(definition.id, { colSpan: span })}
-                                    className="px-2 py-0.5 font-mono text-[10px]"
-                                  >
-                                    {COL_SPAN_LABELS[span]}
-                                  </ErpButton>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        ) : null}
-
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono text-[10px] text-muted">Height</span>
-                          <div className="flex flex-wrap items-center gap-1">
-                            {ALLOWED_ROW_SPANS.map((span) => {
-                              const selected = layout.row_span === span;
-                              return (
-                                <ErpButton
-                                  key={span}
-                                  type="button"
-                                  variant={selected ? "cta" : "surface"}
-                                  size="xs"
-                                  rounded="full"
-                                  aria-pressed={selected}
-                                  onClick={() => onResizeWidget(definition.id, { rowSpan: span })}
-                                  className="px-2 py-0.5 font-mono text-[10px]"
-                                >
-                                  {ROW_SPAN_LABELS[span]}
-                                </ErpButton>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      </div>
-                    ) : null}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        ))
+          <p className="pt-1 text-[11px] leading-relaxed text-muted/80">
+            Tip: Hover any card on desktop to drag or resize directly.
+          </p>
+        </div>
       )}
     </div>
   );

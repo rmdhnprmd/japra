@@ -16,6 +16,7 @@ export type SalesOrderStatus =
   | "CONFIRMED"
   | "PARTIALLY_DELIVERED"
   | "DELIVERED"
+  | "INVOICED"
   | "PARTIALLY_PAID"
   | "PAID"
   | "CANCELLED";
@@ -34,10 +35,13 @@ export interface CustomerDto {
   credit_limit: number;
   open_ar_balance: number;
   available_credit: number;
+  customer_credit_balance?: number;
+  reserved_credit_balance?: number;
   address: string | null;
   pending_credit_limit: number | null;
   credit_limit_change_status: string;
   is_sample_data: boolean;
+  deleted_at?: string | null;
 }
 
 export interface CustomerDetailSummaryDto {
@@ -79,6 +83,188 @@ export interface CustomerRecentQuotationDto {
   created_at: string | null;
 }
 
+export type CustomerReceiptType =
+  | "INVOICE_PAYMENT"
+  | "MULTI_INVOICE"
+  | "CUSTOMER_DEPOSIT";
+
+export interface CustomerCreditSourceDto {
+  source_type: "AR_RECEIPT" | "CREDIT_NOTE";
+  source_id: string;
+  source_number: string;
+  receipt_type?: CustomerReceiptType | null;
+  sales_order_id?: string | null;
+  so_number?: string | null;
+  branch_id: string;
+  branch_name: string | null;
+  date: string | null;
+  original_credit_amount: number;
+  remaining_amount: number;
+}
+
+export interface CustomerCreditApplicationDto {
+  id: string;
+  application_number: string;
+  sales_invoice_id: string;
+  invoice_number: string;
+  branch_id: string;
+  branch_name: string | null;
+  source_type: "AR_RECEIPT" | "CREDIT_NOTE";
+  source_id: string;
+  source_number: string;
+  applied_amount: number;
+  application_date: string | null;
+  applied_by_name: string | null;
+  applied_at: string | null;
+  journal_entry_id: string | null;
+  notes: string | null;
+}
+
+export interface CustomerRefundDto {
+  id: string;
+  refund_number: string;
+  branch_id: string;
+  branch_name: string | null;
+  cash_bank_account_id: string;
+  cash_bank_account_name: string | null;
+  amount: number;
+  refund_date: string | null;
+  transfer_reference: string | null;
+  has_payment_proof?: boolean;
+  reason: string;
+  notes: string | null;
+  status: "PENDING_APPROVAL" | "POSTED" | "REJECTED" | "CANCELLED" | string;
+  approval_item_id: string | null;
+  journal_entry_id: string | null;
+  requested_by_name: string | null;
+  approved_by_name: string | null;
+  approved_at: string | null;
+  posted_at: string | null;
+  rejection_reason: string | null;
+  created_at: string | null;
+}
+
+export interface CustomerOpenInvoiceForCreditDto {
+  id: string;
+  invoice_number: string;
+  so_number?: string | null;
+  status: string;
+  branch_id: string;
+  branch_name: string | null;
+  total_amount: number;
+  remaining_balance: number;
+  due_date: string | null;
+}
+
+export interface CustomerReceiptAllocationDto {
+  id: string;
+  sales_invoice_id: string;
+  invoice_number: string;
+  invoice_status: string | null;
+  invoice_total: number | null;
+  invoice_remaining_balance: number | null;
+  due_date: string | null;
+  allocated_amount: number;
+  allocated_at: string | null;
+}
+
+export interface CustomerReceiptCreditApplicationDto {
+  id: string;
+  application_number: string;
+  sales_invoice_id: string;
+  invoice_number: string;
+  applied_amount: number;
+  application_date: string | null;
+  applied_by_name: string | null;
+  applied_at: string | null;
+  journal_entry_id: string | null;
+  notes: string | null;
+}
+
+export interface CustomerReceiptDto {
+  id: string;
+  branch_id: string;
+  branch_code?: string | null;
+  branch_name: string | null;
+  customer_id: string;
+  customer_code: string | null;
+  customer_name: string | null;
+  customer_pic_name?: string | null;
+  customer_location_name?: string | null;
+  customer_avatar_data_url?: string | null;
+  sales_order_id: string | null;
+  so_number: string | null;
+  receipt_number: string;
+  receipt_type: CustomerReceiptType;
+  status: string;
+  cash_bank_account_id: string | null;
+  cash_bank_account_name: string | null;
+  payment_date: string | null;
+  transfer_reference: string;
+  has_payment_proof?: boolean;
+  received_amount: number;
+  allocated_amount: number;
+  refunded_amount: number;
+  unallocated_amount: number;
+  journal_entry_id: string | null;
+  approval_item_id: string | null;
+  verified_by_name: string | null;
+  verified_at: string | null;
+  notes: string | null;
+  created_at: string | null;
+  allocations_count?: number;
+  invoice_numbers?: string[];
+}
+
+export interface CustomerReceiptDetailDto extends CustomerReceiptDto {
+  journal_number?: string | null;
+  sales_order_status?: string | null;
+  sales_order_total?: number | null;
+  allocations: CustomerReceiptAllocationDto[];
+  credit_applications: CustomerReceiptCreditApplicationDto[];
+}
+
+export interface CustomerReceiptContextOpenInvoiceDto {
+  id: string;
+  invoice_number: string;
+  so_number: string | null;
+  status: string;
+  branch_id: string;
+  total_amount: number;
+  paid_amount: number;
+  credited_amount: number;
+  remaining_balance: number;
+  due_date: string | null;
+  created_by: string | null;
+}
+
+export interface CustomerReceiptContextOrderDto {
+  id: string;
+  so_number: string;
+  status: SalesOrderStatus;
+  payment_terms_type: "CASH" | "CREDIT";
+  total_amount: number;
+  created_at: string | null;
+}
+
+export interface CustomerReceiptContextDto {
+  branch_id: string;
+  customer_id: string;
+  available_credit_balance: number;
+  open_invoices: CustomerReceiptContextOpenInvoiceDto[];
+  active_sales_orders: CustomerReceiptContextOrderDto[];
+}
+
+export interface CustomerCreditLedgerDto {
+  gross_credit_balance: number;
+  reserved_refund_balance: number;
+  available_credit_balance: number;
+  sources: CustomerCreditSourceDto[];
+  applications: CustomerCreditApplicationDto[];
+  refunds: CustomerRefundDto[];
+  open_invoices: CustomerOpenInvoiceForCreditDto[];
+}
+
 export interface CustomerDetailDto extends CustomerDto {
   created_at: string | null;
   updated_at: string | null;
@@ -86,6 +272,7 @@ export interface CustomerDetailDto extends CustomerDto {
   recent_orders: CustomerRecentOrderDto[];
   recent_invoices: CustomerRecentInvoiceDto[];
   recent_quotations: CustomerRecentQuotationDto[];
+  credit_ledger?: CustomerCreditLedgerDto;
 }
 
 export interface SalesQuotationLineDto {

@@ -1,10 +1,6 @@
-export function formatIdr(value: number): string {
-  return new Intl.NumberFormat("id-ID", {
-    style: "currency",
-    currency: "IDR",
-    maximumFractionDigits: 0,
-  }).format(value);
-}
+import { formatIdr } from "@japra/shared";
+
+export { formatIdr };
 
 export function formatCompactIdr(value: number): string {
   const abs = Math.abs(value);
@@ -55,6 +51,29 @@ export function formatDateId(value: string | null | undefined, fallback = "—")
     month: "short",
     year: "numeric",
   });
+}
+
+/**
+ * Formats a Date into `YYYY-MM-DD` inside the active workspace/branch IANA timezone
+ * (defaults to `Asia/Jakarta` / WIB) so HTML date inputs never drift to UTC day boundaries.
+ */
+export function formatIsoDateInTimezone(date: Date, timezone?: string | null): string {
+  const tz = timezone?.trim() || "Asia/Jakarta";
+  try {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: tz,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(date);
+  } catch {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Jakarta",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(date);
+  }
 }
 
 const SOD_PATH_LABELS: Record<string, string> = {
@@ -155,7 +174,10 @@ export function extractInitials(
   options: { pairStrategy?: "first-second" | "first-last"; fallback?: string } = {},
 ): string {
   const { pairStrategy = "first-last", fallback = "JE" } = options;
-  const words = name.trim().split(/\s+/).filter(Boolean);
+  const trimmed = name.trim();
+  const withoutLeadingTags = trimmed.replace(/^(?:\[[^\]]*\]\s*)+/, "");
+  const source = withoutLeadingTags || trimmed;
+  const words = source.split(/\s+/).filter(Boolean);
   if (words.length === 0) return fallback;
   if (words.length === 1) {
     return words[0].slice(0, 2).toUpperCase();

@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { ErpButton, ErpLinkButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { ErpPageHeader } from "@/components/erp/shared/navigation/ErpPageHeader";
 import { ErpAlertScene } from "@/components/erp/shared/ui/ErpAlertScene";
-import { ErpCallout } from "@/components/erp/shared/ui/ErpCallout";
+import { ErpBanner } from "@/components/erp/shared/ui/ErpBanner";
 import { ErpFeedbackAlerts } from "@/components/erp/shared/ui/ErpFeedbackAlerts";
 import { ErpPageSheet } from "@/components/erp/shared/ui/ErpPageSheet";
 import type { ErpIconKey } from "@/components/erp/shared/ui/ErpSolidIcon";
@@ -31,7 +31,9 @@ interface ErpDocumentDetailShellProps {
   notFound?: boolean;
   notFoundMessage?: string;
   errorMessage?: string | null;
+  onDismissError?: () => void;
   notice?: string | null;
+  onDismissNotice?: () => void;
   blockPayload?: StructuredBlockPayload | null;
   onDismissBlock?: () => void;
   onRetry?: () => void;
@@ -57,7 +59,9 @@ export function ErpDocumentDetailShell({
   notFound = false,
   notFoundMessage = "The requested document could not be found or is outside your current branch scope.",
   errorMessage = null,
+  onDismissError,
   notice = null,
+  onDismissNotice,
   blockPayload = null,
   onDismissBlock,
   onRetry,
@@ -99,7 +103,9 @@ export function ErpDocumentDetailShell({
           blockPayload={blockPayload}
           onDismissBlock={onDismissBlock ?? (() => {})}
           errorMessage={errorMessage}
+          onDismissError={onDismissError}
           notice={notice}
+          onDismissNotice={onDismissNotice}
         />
 
         {loading ? (
@@ -185,19 +191,18 @@ export function ErpDocumentDetailShell({
             )}
 
             {errorMessage && onRetry ? (
-              <ErpCallout
+              <ErpBanner
                 tone="warning"
-                size="sm"
-                align="center"
-                icon={<RefreshCw className="size-4 shrink-0" aria-hidden />}
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span>Could not refresh the latest document data.</span>
+                animate={false}
+                icon={<RefreshCw className="size-3.5" aria-hidden />}
+                actions={
                   <ErpButton type="button" variant="secondary" size="sm" rounded="lg" onClick={onRetry}>
                     Retry
                   </ErpButton>
-                </div>
-              </ErpCallout>
+                }
+              >
+                Could not refresh the latest document data.
+              </ErpBanner>
             ) : null}
           </>
         )}

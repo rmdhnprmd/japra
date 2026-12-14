@@ -1,10 +1,15 @@
 "use client";
 
 import { AlertCircle, Lock, X } from "lucide-react";
-import type { FormEvent, ReactNode } from "react";
-import { ErpSplitFormCanvas } from "@/components/erp/shared/documents/ErpSplitCreateShell";
+import type { FormEvent, ReactNode, RefObject } from "react";
+import {
+  ERP_SPLIT_TEXTAREA_CLASS,
+  ErpSplitFormCanvas,
+} from "@/components/erp/shared/documents/ErpSplitCreateShell";
 import {
   ErpButton,
+  ErpFormField,
+  ErpTextarea,
   type ErpButtonVariant,
 } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { ErpModal } from "@/components/erp/shared/overlays/ErpOverlay";
@@ -32,6 +37,7 @@ interface ErpSheetModalProps {
   submitVariant?: ErpButtonVariant;
   submitting?: boolean;
   submitDisabled?: boolean;
+  returnFocusRef?: RefObject<HTMLElement | null>;
   children: ReactNode;
 }
 
@@ -60,6 +66,7 @@ export function ErpSheetModal({
   submitVariant = "primary",
   submitting = false,
   submitDisabled = false,
+  returnFocusRef,
   children,
 }: ErpSheetModalProps) {
   const header = (
@@ -153,6 +160,7 @@ export function ErpSheetModal({
       onExited={onExited}
       ariaLabelledBy={titleId}
       panelClassName={panelClassName}
+      returnFocusRef={returnFocusRef}
     >
       {onSubmit ? (
         <form onSubmit={onSubmit} className={shellClassName}>
@@ -177,6 +185,31 @@ interface ErpLockedCodeBadgeProps {
   code?: string | null;
   title?: string;
   className?: string;
+}
+
+/**
+ * Compact monospace badge for displaying an editable or unlocked master-record
+ * code in a sheet modal header (e.g. an unused COA account code).
+ */
+export function ErpCodeBadge({
+  code,
+  title,
+  className,
+}: ErpLockedCodeBadgeProps) {
+  const normalized = (code ?? "").trim().toUpperCase();
+  if (!normalized) return null;
+
+  return (
+    <span
+      title={title}
+      className={cn(
+        "inline-flex items-center rounded-md border border-line bg-surface px-2 py-0.5 font-mono text-[11px] font-medium text-muted",
+        className,
+      )}
+    >
+      {normalized}
+    </span>
+  );
 }
 
 /**
@@ -258,18 +291,27 @@ export function ErpSheetSummaryStrip({
   items: ReadonlyArray<ErpSheetSummaryItem>;
   className?: string;
 }) {
+  const isFourCol = items.length === 4;
+
   return (
     <dl
       className={cn(
-        "grid gap-y-4 sm:divide-x sm:divide-line",
-        items.length === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2",
+        "grid gap-y-4",
+        isFourCol
+          ? "grid-cols-2 gap-x-6 lg:grid-cols-4 lg:gap-x-0 lg:divide-x lg:divide-line"
+          : cn("sm:divide-x sm:divide-line", items.length === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2"),
         className,
       )}
     >
       {items.map((item) => (
         <div
           key={item.label}
-          className="min-w-0 sm:px-5 sm:first:pl-0 sm:last:pr-0"
+          className={cn(
+            "min-w-0",
+            isFourCol
+              ? "lg:px-5 lg:first:pl-0 lg:last:pr-0"
+              : "sm:px-5 sm:first:pl-0 sm:last:pr-0",
+          )}
         >
           <dt className="text-[11.5px] font-medium text-muted">{item.label}</dt>
           <dd
@@ -297,8 +339,10 @@ export interface ErpSheetConfirmModalProps {
   open: boolean;
   onClose: () => void;
   onExited?: () => void;
+  returnFocusRef?: RefObject<HTMLElement | null>;
   title: ReactNode;
   titleId: string;
+  titleBadge?: ReactNode;
   code?: string | null;
   codeTitle?: string;
   subtitle?: ReactNode;
@@ -324,8 +368,10 @@ export function ErpSheetConfirmModal({
   open,
   onClose,
   onExited,
+  returnFocusRef,
   title,
   titleId,
+  titleBadge,
   code,
   codeTitle,
   subtitle,
@@ -353,10 +399,12 @@ export function ErpSheetConfirmModal({
       open={open}
       onClose={onClose}
       onExited={onExited}
+      returnFocusRef={returnFocusRef}
       title={title}
       titleId={titleId}
       titleBadge={
-        code ? <ErpLockedCodeBadge code={code} title={codeTitle} /> : undefined
+        titleBadge ??
+        (code ? <ErpLockedCodeBadge code={code} title={codeTitle} /> : undefined)
       }
       subtitle={subtitle}
       panelClassName={panelClassName}
@@ -458,5 +506,69 @@ export function ErpSheetTotalsSummary({
         </div>
       </div>
     </section>
+  );
+}
+
+export interface ErpSheetReasonFieldProps {
+  id: string;
+  name?: string;
+  label?: string;
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  minLength?: number;
+  maxLength?: number;
+  rows?: number;
+  disabled?: boolean;
+  required?: boolean;
+}
+
+/**
+ * Reusable reason-gated textarea field for confirmation modals (e.g., GRN
+ * reversal, voiding, or rejection workflows) styled with Quiet Luxury split controls.
+ */
+export function ErpSheetReasonField({
+  id,
+  name = "reason",
+  label = "Reason",
+  value,
+  onChange,
+  placeholder,
+  minLength = 3,
+  maxLength = 500,
+  rows = 3,
+  disabled = false,
+  required = true,
+}: ErpSheetReasonFieldProps) {
+  const trimmedLength = value.trim().length;
+
+  return (
+    <ErpFormField
+      htmlFor={id}
+      label={label}
+      required={required}
+      labelAction={
+        <span className="font-mono text-[11px] tabular-nums text-muted">
+          {trimmedLength < minLength
+            ? `Min. ${minLength} chars`
+            : `${value.length}/${maxLength}`}
+        </span>
+      }
+    >
+      <ErpTextarea
+        id={id}
+        name={name}
+        rows={rows}
+        required={required}
+        maxLength={maxLength}
+        rounded="xl"
+        noMargin
+        value={value}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        className={ERP_SPLIT_TEXTAREA_CLASS}
+      />
+    </ErpFormField>
   );
 }

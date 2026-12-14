@@ -14,6 +14,7 @@ export interface ErpSegmentedControlProps<T extends string | number> {
   options: ReadonlyArray<ErpSegmentedOption<T>>;
   value: T;
   onChange: (value: T) => void;
+  size?: "md" | "sm";
   disabled?: boolean;
   className?: string;
 }
@@ -29,9 +30,12 @@ export function ErpSegmentedControl<T extends string | number>({
   options,
   value,
   onChange,
+  size = "md",
   disabled = false,
   className,
 }: ErpSegmentedControlProps<T>) {
+  const isCompact = size === "sm";
+
   return (
     <div
       id={id}
@@ -39,7 +43,8 @@ export function ErpSegmentedControl<T extends string | number>({
       aria-label={ariaLabel}
       aria-labelledby={ariaLabelledBy}
       className={cn(
-        "mt-1.5 grid h-10 w-full auto-cols-fr grid-flow-col items-center gap-1 rounded-xl border border-line bg-bg/70 p-1",
+        "grid w-full auto-cols-fr grid-flow-col items-center border border-line bg-bg/70",
+        isCompact ? "h-8 gap-0.5 rounded-lg p-0.5" : "mt-1.5 h-10 gap-1 rounded-xl p-1",
         disabled && "opacity-60",
         className,
       )}
@@ -55,7 +60,8 @@ export function ErpSegmentedControl<T extends string | number>({
             disabled={disabled}
             onClick={() => onChange(option.value)}
             className={cn(
-              "inline-flex h-full cursor-pointer items-center justify-center rounded-lg px-2.5 text-xs transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed",
+              "inline-flex h-full cursor-pointer items-center justify-center transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed",
+              isCompact ? "rounded-md px-1.5 text-[11px] tabular-nums" : "rounded-lg px-2.5 text-xs",
               selected
                 ? "bg-surface font-semibold text-ink shadow-2xs ring-1 ring-line/80"
                 : "font-medium text-muted hover:text-ink",

@@ -161,6 +161,6 @@ class User extends Authenticatable
             return $query;
         }
 
-        return $query->where('full_name', 'ilike', '%'.$trimmed.'%');
+        return $query->where('full_name', 'ilike', '%'.addcslashes($trimmed, '%_\\').'%');
     }
 }

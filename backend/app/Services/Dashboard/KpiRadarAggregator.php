@@ -150,7 +150,7 @@ final class KpiRadarAggregator
             ->where('created_at', '>=', $since30d)
             ->selectRaw("
                 COALESCE(SUM(total_amount), 0) as total_billed,
-                COALESCE(SUM(paid_amount + credited_amount), 0) as total_settled,
+                COALESCE(SUM(LEAST(total_amount, paid_amount + credited_amount)), 0) as total_settled,
                 COUNT(*) FILTER (WHERE status IN ('ISSUED', 'PARTIALLY_PAID')) as open_count
             ")
             ->first();

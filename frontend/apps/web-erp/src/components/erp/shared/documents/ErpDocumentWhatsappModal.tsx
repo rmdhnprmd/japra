@@ -1,7 +1,7 @@
 "use client";
 
 import { Copy, MessageCircle } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type RefObject } from "react";
 import { useClipboardCopy } from "@/components/shared/useClipboardCopy";
 import { ErpDocumentWhatsappForm } from "./ErpDocumentWhatsappForm";
 import type { WhatsappLinkSharePayload } from "./ErpWhatsappLinkResultBox";
@@ -39,6 +39,7 @@ export interface ErpDocumentWhatsappModalProps<
   errorMessage: string | null;
   onClose: () => void;
   onExited?: () => void;
+  returnFocusRef?: RefObject<HTMLElement | null>;
   onGenerateLink: (payload: {
     recipient_phone?: string;
     custom_message?: string;
@@ -77,6 +78,7 @@ export function ErpDocumentWhatsappModal<
   errorMessage,
   onClose,
   onExited,
+  returnFocusRef,
   onGenerateLink,
 }: ErpDocumentWhatsappModalProps<TResult>) {
   const isOpen = open && Boolean(entityKey);
@@ -142,6 +144,7 @@ export function ErpDocumentWhatsappModal<
       open={isOpen}
       onClose={onClose}
       onExited={onExited}
+      returnFocusRef={returnFocusRef}
       title={title}
       titleId={`${phoneFieldId}-modal-title`}
       titleBadge={

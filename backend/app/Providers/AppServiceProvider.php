@@ -12,6 +12,9 @@ use App\Services\Channels\ChannelAdapterRegistry;
 use App\Services\Finance\FinanceDocumentReminderTargetResolver;
 use App\Services\Finance\FinanceDocumentTraceService;
 use App\Services\Finance\FinanceStageResponsibilityResolver;
+use App\Services\Inventory\InventoryDocumentReminderTargetResolver;
+use App\Services\Inventory\InventoryDocumentTraceService;
+use App\Services\Inventory\InventoryStageResponsibilityResolver;
 use App\Services\Payment\Mock\FakePaymentService;
 use App\Services\Payment\Xendit\XenditPaymentService;
 use App\Services\Purchasing\PurchasingDocumentReminderTargetResolver;
@@ -55,6 +58,7 @@ class AppServiceProvider extends ServiceProvider
             PurchasingDocumentReminderTargetResolver::class,
             SalesDocumentReminderTargetResolver::class,
             FinanceDocumentReminderTargetResolver::class,
+            InventoryDocumentReminderTargetResolver::class,
         ], 'document.reminder.resolvers');
 
         $this->app->bind(DocumentReminderController::class, static function (Application $app): DocumentReminderController {
@@ -87,6 +91,14 @@ class AppServiceProvider extends ServiceProvider
                 reminderService: $app->make(DocumentReminderService::class),
             );
         });
+
+        $this->app->bind(InventoryDocumentTraceService::class, static function (Application $app): InventoryDocumentTraceService {
+            return new InventoryDocumentTraceService(
+                accessGuard: $app->make(OperationalAccessGuard::class),
+                stageResponsibilityResolver: $app->make(InventoryStageResponsibilityResolver::class),
+                reminderService: $app->make(DocumentReminderService::class),
+            );
+        });
     }
 
     public function boot(): void
@@ -104,6 +116,14 @@ class AppServiceProvider extends ServiceProvider
 
         RateLimiter::for('tier0-public-read', static function (Request $request): Limit {
             return Limit::perMinute(30)->by((string) $request->ip());
+        });
+
+        // Marketplace channel webhooks burst throttle per provider + IP (Tech 11 §1.2)
+        RateLimiter::for('channel-webhooks', static function (Request $request): Limit {
+            $limit = max(1, (int) config('services.channels.webhook_rate_limit_per_minute', 120));
+            $provider = strtolower((string) $request->route('provider', 'unknown'));
+
+            return Limit::perMinute($limit)->by("{$provider}|{$request->ip()}");
         });
     }
 }

@@ -15,14 +15,14 @@ export interface DocumentTraceLinkDto {
   id: string;
   number: string;
   status: string;
-  href: string;
+  href: string | null;
   is_current: boolean;
   meta: string | null;
 }
 
 export interface DocumentTraceActionDto {
   label: string;
-  href: string;
+  href: string | null;
 }
 
 export interface DocumentTraceEligibleUserDto {

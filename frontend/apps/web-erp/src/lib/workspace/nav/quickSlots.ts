@@ -93,12 +93,13 @@ const SHORT_LABEL_MAP: Readonly<Record<string, string>> = {
   dashboard: "Dashboard",
   approvals: "Approvals",
   sales: "Sales",
+  "sales-quotations": "Quotations",
   "sales-orders": "Orders",
   "sales-invoices": "Invoices",
-  "sales-receivables": "Receivables",
-  "sales-deliveries": "Deliveries",
-  "sales-returns": "Returns",
+  "sales-receipts": "Receipts",
+  "sales-credit-notes": "Credit Notes",
   "sales-customers": "Customers",
+  channels: "Channels",
   inventory: "Inventory",
   "inventory-stock": "Stock",
   "inventory-items": "Items",
@@ -108,9 +109,8 @@ const SHORT_LABEL_MAP: Readonly<Record<string, string>> = {
   "inventory-requisitions": "Requisitions",
   purchasing: "Purchasing",
   "purchasing-orders": "PO",
-  "purchasing-receipts": "Receipts",
+  "purchasing-grn": "GRN",
   "purchasing-bills": "Bills",
-  "purchasing-payables": "Payables",
   "purchasing-suppliers": "Suppliers",
   finance: "Finance",
   "finance-accounts": "COA",
@@ -164,10 +164,20 @@ export function isQuickSlotActive(
   return pathname === base || pathname.startsWith(`${base}/`);
 }
 
+const MODULE_PREFIX_SLOT_KEYS = new Set([
+  "sales",
+  "purchasing",
+  "inventory",
+  "finance",
+  "hr",
+  "projects",
+]);
+
 /**
  * Picks the single most specific active quick-slot key for the current route.
  * Useful when both a parent route (e.g. `/pos`) and a query-filtered sub-route
- * (e.g. `/pos?tab=quarantine`) are pinned simultaneously.
+ * (e.g. `/pos?tab=quarantine`) are pinned simultaneously, or when a module-level
+ * slot (e.g. `sales` -> `/sales/orders`) is active on a sibling route like `/sales/customers`.
  */
 export function findActiveQuickSlotKey(
   slots: ReadonlyArray<QuickSlotRoute>,
@@ -176,11 +186,23 @@ export function findActiveQuickSlotKey(
 ): string | null {
   let best: { key: string; score: number } | null = null;
   for (const slot of slots) {
-    if (!isQuickSlotActive(slot.href, pathname, currentSearch)) continue;
-    const [base, query] = slot.href.split("?");
-    const score = (query ? 1000 : 0) + base.length;
-    if (!best || score > best.score) {
-      best = { key: slot.key, score };
+    if (isQuickSlotActive(slot.href, pathname, currentSearch)) {
+      const [base, query] = slot.href.split("?");
+      const score = (query ? 1000 : 0) + base.length;
+      if (!best || score > best.score) {
+        best = { key: slot.key, score };
+      }
+      continue;
+    }
+
+    if (
+      MODULE_PREFIX_SLOT_KEYS.has(slot.key) &&
+      (pathname === `/${slot.key}` || pathname.startsWith(`/${slot.key}/`))
+    ) {
+      const score = 1;
+      if (!best || score > best.score) {
+        best = { key: slot.key, score };
+      }
     }
   }
   return best?.key ?? null;

@@ -5,7 +5,7 @@ import { createContext, type ReactNode, useContext, useId, useMemo } from "react
 import { cn } from "@/lib/utils";
 import { MAX_ERP_PAGE_SIZE, MIN_ERP_PAGE_SIZE } from "../hooks/useErpPagination";
 
-export const DEFAULT_PAGINATION_ROW_OPTIONS = [10, 20, 25, 50, 100] as const;
+export const DEFAULT_PAGINATION_ROW_OPTIONS = [7, 10, 20, 25, 50, 100] as const;
 
 export interface ErpTablePaginationProps {
   pagination: PaginationMetaDto | null | undefined;

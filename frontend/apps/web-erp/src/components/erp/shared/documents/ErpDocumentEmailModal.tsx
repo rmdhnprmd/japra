@@ -1,7 +1,7 @@
 "use client";
 
 import { ExternalLink, Mail, Paperclip } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type RefObject } from "react";
 import { ErpDocumentShareSummaryCard } from "./ErpDocumentShareSummaryCard";
 import {
   ERP_SPLIT_INPUT_CLASS,
@@ -44,6 +44,7 @@ export interface ErpDocumentEmailModalProps {
   buildMailtoUrl: (recipientEmail: string, customMessage: string) => string;
   onClose: () => void;
   onExited?: () => void;
+  returnFocusRef?: RefObject<HTMLElement | null>;
   onSend: (payload: {
     recipient_email: string;
     custom_message?: string;
@@ -79,6 +80,7 @@ export function ErpDocumentEmailModal({
   buildMailtoUrl,
   onClose,
   onExited,
+  returnFocusRef,
   onSend,
 }: ErpDocumentEmailModalProps) {
   const isOpen = open && Boolean(entityKey);
@@ -123,6 +125,7 @@ export function ErpDocumentEmailModal({
       open={isOpen}
       onClose={onClose}
       onExited={onExited}
+      returnFocusRef={returnFocusRef}
       title={title}
       titleId={`${emailFieldId}-modal-title`}
       titleBadge={

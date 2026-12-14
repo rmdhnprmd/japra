@@ -31,6 +31,11 @@ export function useDocumentTraceMotion({
     }
   }, []);
 
+  const traceSignature = `${trace.flow_variant ?? ""}:${trace.progress_percent}:${trace.steps
+    .map((s) => `${s.key}:${s.status}:${s.is_current_stage ? 1 : 0}`)
+    .join("|")}`;
+  const progressPercent = trace.progress_percent;
+
   // Main GPU-optimized GSAP entrance + ambient motion lifecycle
   useEffect(() => {
     const container = containerRef.current;
@@ -41,40 +46,47 @@ export function useDocumentTraceMotion({
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     ambientTimelinesRef.current = [];
+    const allNodes = Array.from(container.querySelectorAll<HTMLElement>("[data-trace-node]"));
+    const checkPaths = Array.from(container.querySelectorAll<SVGPathElement>("[data-trace-check]"));
+    const connectorPaths = Array.from(
+      container.querySelectorAll<HTMLElement>("[data-trace-connector]"),
+    );
+    const pulseRings = Array.from(container.querySelectorAll<HTMLElement>("[data-trace-pulse-ring]"));
+    const progressBar = container.querySelector<HTMLElement>("[data-trace-progress-bar]");
+    const visibleNodes = allNodes.filter((el) => el.getClientRects().length > 0);
+    const targetNodes = visibleNodes.length > 0 ? visibleNodes : allNodes;
 
     const ctx = gsap.context(() => {
-      const nodes = container.querySelectorAll<HTMLElement>("[data-trace-node]");
-      const checkPaths = container.querySelectorAll<SVGPathElement>("[data-trace-check]");
-      const connectorPaths = container.querySelectorAll<HTMLElement>("[data-trace-connector]");
-      const pulseRings = container.querySelectorAll<HTMLElement>("[data-trace-pulse-ring]");
-      const progressBar = container.querySelector<HTMLElement>("[data-trace-progress-bar]");
-
-      // Connector rails draw left → right via compositor-only scaleX (origin-left)
-      gsap.set(connectorPaths, { scaleX: prefersReducedMotion ? 1 : 0 });
+      if (connectorPaths.length > 0) {
+        gsap.set(connectorPaths, { scaleX: prefersReducedMotion ? 1 : 0 });
+      }
 
       checkPaths.forEach((path) => {
         const len = path.getTotalLength();
-        gsap.set(path, {
-          strokeDasharray: len,
-          strokeDashoffset: prefersReducedMotion ? 0 : len,
-        });
+        if (len > 0) {
+          gsap.set(path, {
+            strokeDasharray: len,
+            strokeDashoffset: prefersReducedMotion ? 0 : len,
+          });
+        }
       });
 
       if (prefersReducedMotion) {
-        gsap.set(nodes, { opacity: 1, y: 0, scale: 1 });
+        if (allNodes.length > 0) {
+          gsap.set(allNodes, { opacity: 1, y: 0, scale: 1, clearProps: "opacity,transform,willChange" });
+        }
         if (progressBar) {
-          gsap.set(progressBar, {
-            scaleX: Math.max(0, Math.min(1, trace.progress_percent / 100)),
-          });
+          gsap.set(progressBar, { scaleX: Math.max(0, Math.min(1, progressPercent / 100)) });
         }
         return;
       }
 
-      // 1. One-shot entrance timeline (compositor-only: transform, opacity, lightweight strokeDashoffset)
       const tl = gsap.timeline({
         defaults: { ease: "power2.out" },
         onComplete: () => {
-          gsap.set(nodes, { clearProps: "willChange" });
+          if (targetNodes.length > 0) {
+            gsap.set(targetNodes, { clearProps: "opacity,transform,willChange" });
+          }
         },
       });
 
@@ -82,73 +94,36 @@ export function useDocumentTraceMotion({
         tl.fromTo(
           progressBar,
           { scaleX: 0 },
-          {
-            scaleX: Math.max(0, Math.min(1, trace.progress_percent / 100)),
-            duration: 0.55,
-            ease: "power3.out",
-          },
+          { scaleX: Math.max(0, Math.min(1, progressPercent / 100)), duration: 0.55, ease: "power3.out" },
           0,
         );
       }
 
-      tl.fromTo(
-        nodes,
-        { opacity: 0, y: 8, scale: 0.96, willChange: "transform, opacity" },
-        {
-          opacity: 1,
-          y: 0,
-          scale: 1,
-          duration: 0.36,
-          stagger: 0.09,
-        },
-        0.04,
-      );
+      if (targetNodes.length > 0) {
+        tl.fromTo(
+          targetNodes,
+          { opacity: 0, y: 8, scale: 0.96, willChange: "transform, opacity" },
+          { opacity: 1, y: 0, scale: 1, duration: 0.36, stagger: 0.09 },
+          0.04,
+        );
+      }
 
       if (connectorPaths.length > 0) {
-        tl.to(
-          connectorPaths,
-          {
-            scaleX: 1,
-            duration: 0.42,
-            stagger: 0.1,
-            ease: "power2.inOut",
-          },
-          0.16,
-        );
+        tl.to(connectorPaths, { scaleX: 1, duration: 0.42, stagger: 0.1, ease: "power2.inOut" }, 0.16);
       }
 
       if (checkPaths.length > 0) {
-        tl.to(
-          checkPaths,
-          {
-            strokeDashoffset: 0,
-            duration: 0.28,
-            stagger: 0.08,
-            ease: "power2.out",
-          },
-          0.24,
-        );
+        tl.to(checkPaths, { strokeDashoffset: 0, duration: 0.28, stagger: 0.08, ease: "power2.out" }, 0.24);
       }
 
-      // 2. Ambient GPU-safe breathing ring (scale + opacity only, never box-shadow)
       if (pulseRings.length > 0) {
         const ringTween = gsap.fromTo(
           pulseRings,
           { scale: 1, opacity: 0.65 },
-          {
-            scale: 1.38,
-            opacity: 0,
-            duration: 1.9,
-            repeat: -1,
-            ease: "power1.out",
-            delay: 0.5,
-          },
+          { scale: 1.38, opacity: 0, duration: 1.9, repeat: -1, ease: "power1.out", delay: 0.5 },
         );
         ambientTimelinesRef.current.push(ringTween);
       }
-
-      // 3. Connector flow loops (dash march, sheen, comet) live in
-      //    styles/components/document-trace.css — compositor-only CSS keyframes.
 
       syncAmbientPlayback();
     }, container);
@@ -156,8 +131,11 @@ export function useDocumentTraceMotion({
     return () => {
       ambientTimelinesRef.current = [];
       ctx.revert();
+      if (allNodes.length > 0) {
+        gsap.set(allNodes, { clearProps: "opacity,transform,willChange" });
+      }
     };
-  }, [trace, syncAmbientPlayback]);
+  }, [traceSignature, progressPercent, syncAmbientPlayback]);
 
   // Smooth explainer strip transition when focused step changes
   useEffect(() => {

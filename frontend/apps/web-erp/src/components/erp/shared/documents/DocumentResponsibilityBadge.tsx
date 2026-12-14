@@ -26,6 +26,7 @@ export function DocumentResponsibilityBadge({
     eligible_users,
     total_eligible_count,
     is_viewer_eligible,
+    sod_restricted,
   } = responsibility;
 
   const roleSummary = role_labels.length > 0 ? role_labels.join(" / ") : "Assigned Staff";
@@ -57,7 +58,11 @@ export function DocumentResponsibilityBadge({
         )}
       >
         <AlertTriangle className="size-3.5 shrink-0" aria-hidden />
-        <span>No eligible {roleSummary} assigned in this branch</span>
+        <span>
+          {sod_restricted
+            ? `No independent ${roleSummary} available due to SoD — escalate if needed`
+            : `No eligible ${roleSummary} assigned in this branch`}
+        </span>
       </span>
     );
   }

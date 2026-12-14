@@ -31,14 +31,14 @@ export function ErpSortableTableHeader<TColumn extends string = string>({
 
   return (
     <th
-      className={cn("px-3 py-3", align === "right" && "text-right", className)}
+      className={cn("whitespace-nowrap px-3 py-3", align === "right" && "text-right", className)}
       aria-sort={isActive ? (activeDir === "asc" ? "ascending" : "descending") : "none"}
     >
       <button
         type="button"
         onClick={() => onToggle(column)}
         className={cn(
-          "inline-flex cursor-pointer items-center gap-1 uppercase tracking-wider transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40",
+          "inline-flex cursor-pointer items-center gap-1 whitespace-nowrap uppercase tracking-wider transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40",
           isActive ? "text-ink" : "text-muted",
           align === "right" && "ml-auto flex-row-reverse",
         )}

@@ -1,13 +1,14 @@
 "use client";
 
 import type { TenantNotificationDto } from "@japra/api-contract";
-import { CheckCheck, RefreshCw } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ErpButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { ErpPopover } from "@/components/erp/shared/overlays/ErpPopover";
+import type { ScrollFadeState } from "@/components/erp/shared/ui/ErpScrollFadeArea";
 import { ErpSolidIcon } from "@/components/erp/shared/ui/ErpSolidIcon";
-import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
+import { NotificationsPopoverFooter } from "./NotificationsPopoverFooter";
+import { NotificationsPopoverHeader } from "./NotificationsPopoverHeader";
 import { NotificationsPopoverList } from "./NotificationsPopoverList";
 import { useNotificationsFeed } from "./useNotificationsFeed";
 
@@ -20,6 +21,7 @@ export function ErpNotificationsMenu({ placement = "header" }: ErpNotificationsM
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
+  const [canScrollDown, setCanScrollDown] = useState(false);
   const [sidebarCoords, setSidebarCoords] = useState<{ left: number; bottom: number } | null>(null);
   const { notifications, unreadCount, loading, mutating, loadNotifications, markRead, markAllRead } =
     useNotificationsFeed();
@@ -30,14 +32,21 @@ export function ErpNotificationsMenu({ placement = "header" }: ErpNotificationsM
     const trigger = triggerRef.current;
     if (!trigger) return;
     const rect = trigger.getBoundingClientRect();
-    const panelWidth = window.innerWidth >= 640 ? 384 : 320;
+    const panelWidth = window.innerWidth >= 640 ? 416 : 340;
     setSidebarCoords({
       left: Math.max(12, Math.min(rect.left, window.innerWidth - panelWidth - 12)),
       bottom: Math.max(12, window.innerHeight - rect.top + 8),
     });
   }, []);
 
-  const closeMenu = useCallback(() => setOpen(false), []);
+  const closeMenu = useCallback(() => {
+    setOpen(false);
+    setCanScrollDown(false);
+  }, []);
+
+  const handleScrollStateChange = useCallback((state: ScrollFadeState) => {
+    setCanScrollDown(state.canScrollDown);
+  }, []);
 
   useEffect(() => {
     if (!open || !isSidebar) return;
@@ -51,6 +60,7 @@ export function ErpNotificationsMenu({ placement = "header" }: ErpNotificationsM
   function handleToggle() {
     const nextOpen = !open;
     if (nextOpen && isSidebar) updateSidebarPosition();
+    if (!nextOpen) setCanScrollDown(false);
     setOpen(nextOpen);
     if (nextOpen) void loadNotifications(false);
   }
@@ -58,7 +68,7 @@ export function ErpNotificationsMenu({ placement = "header" }: ErpNotificationsM
   async function handleItemClick(item: TenantNotificationDto) {
     await markRead(item);
     if (item.action_url) {
-      setOpen(false);
+      closeMenu();
       router.push(item.action_url);
     }
   }
@@ -103,46 +113,24 @@ export function ErpNotificationsMenu({ placement = "header" }: ErpNotificationsM
         style={isSidebar && sidebarCoords ? { left: sidebarCoords.left, bottom: sidebarCoords.bottom } : undefined}
         className={`${
           isSidebar ? "" : "right-0 top-10"
-        } w-80 overflow-hidden rounded-[18px] sm:w-96`}
+        } w-[340px] overflow-hidden rounded-[22px] border-0 shadow-[var(--erp-command-shadow)] ring-1 ring-line sm:w-[416px]`}
       >
-        <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3">
-          <div className="flex items-center gap-2">
-            <h2 className="font-display text-xs font-semibold text-ink">Notifications</h2>
-            {unreadCount > 0 ? (
-              <ErpStatusBadge tone="lavender" className="bg-accent-soft px-2 text-accent">
-                {unreadCount} new
-              </ErpStatusBadge>
-            ) : null}
-          </div>
-          <div className="flex items-center gap-1">
-            {unreadCount > 0 ? (
-              <ErpButton
-                variant="ghost"
-                size="xs"
-                disabled={mutating}
-                onClick={() => void markAllRead()}
-                className="gap-1 rounded-md px-2 py-1 font-medium text-accent hover:bg-accent-soft hover:text-accent disabled:opacity-50"
-              >
-                <CheckCheck className="size-3" aria-hidden />
-                <span>Mark all read</span>
-              </ErpButton>
-            ) : null}
-            <ErpButton
-              variant="ghost"
-              size="xs"
-              onClick={() => void loadNotifications(true)}
-              title="Refresh notifications"
-              aria-label="Refresh notifications"
-              className="size-7 rounded-md p-0"
-            >
-              <RefreshCw className={`size-3 ${loading ? "animate-spin" : ""}`} aria-hidden />
-            </ErpButton>
-          </div>
-        </div>
+        <NotificationsPopoverHeader
+          unreadCount={unreadCount}
+          loading={loading}
+          mutating={mutating}
+          onMarkAllRead={() => void markAllRead()}
+          onRefresh={() => void loadNotifications(true)}
+        />
         <NotificationsPopoverList
           notifications={notifications}
           loading={loading}
           onSelectItem={(item) => void handleItemClick(item)}
+          onScrollStateChange={handleScrollStateChange}
+        />
+        <NotificationsPopoverFooter
+          totalCount={notifications.length}
+          canScrollDown={canScrollDown}
         />
       </ErpPopover>
     </div>

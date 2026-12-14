@@ -230,7 +230,7 @@ final class ExecutiveDashboardBuilder
             ->where('tenant_id', $tenant->id)
             ->when($branchFilter !== '', static fn ($q) => $q->where('branch_id', $branchFilter))
             ->whereIn('status', ['ISSUED', 'PARTIALLY_PAID'])
-            ->selectRaw('COALESCE(SUM(total_amount - paid_amount - credited_amount), 0) as open_ar')
+            ->selectRaw('COALESCE(SUM(GREATEST(0, total_amount - paid_amount - credited_amount)), 0) as open_ar')
             ->value('open_ar') ?? 0);
 
         $openShortageClaims = (int) DB::table('employee_shortage_claims')

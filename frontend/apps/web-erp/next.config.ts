@@ -50,6 +50,25 @@ const nextConfig: NextConfig = {
     "192.168.*.*",
     "10.*.*.*",
   ],
+  async redirects() {
+    return [
+      {
+        source: "/docs/mulai-di-sini",
+        destination: "/docs/getting-started",
+        permanent: true,
+      },
+      {
+        source: "/docs/kasir-pos",
+        destination: "/docs/pos-cashier",
+        permanent: true,
+      },
+      {
+        source: "/docs/alur-lintas-role",
+        destination: "/docs/cross-role-workflows",
+        permanent: true,
+      },
+    ];
+  },
   async rewrites() {
     return [
       {

@@ -1,7 +1,7 @@
 "use client";
 
 import type { DashboardSummaryDto } from "@japra/api-contract";
-import { AlertTriangle, SlidersHorizontal } from "lucide-react";
+import { SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useMemo, useState, useTransition } from "react";
 import {
@@ -21,7 +21,7 @@ import { useErpAsyncLoad } from "@/components/erp/shared/hooks/useErpAsyncLoad";
 import { useErpFeedback } from "@/components/erp/shared/hooks/useErpFeedback";
 import { ErpPageHeader } from "@/components/erp/shared/navigation/ErpPageHeader";
 import { ErpLinkTabBar, type ErpLinkTabItem } from "@/components/erp/shared/navigation/ErpTabBar";
-import { ErpCallout } from "@/components/erp/shared/ui/ErpCallout";
+import { ErpBanner } from "@/components/erp/shared/ui/ErpBanner";
 import { ErpFeedbackAlerts } from "@/components/erp/shared/ui/ErpFeedbackAlerts";
 import { ErpPageSheet } from "@/components/erp/shared/ui/ErpPageSheet";
 import { useWorkspaceContext } from "@/components/erp/WorkspaceContextProvider";
@@ -164,30 +164,29 @@ export default function DashboardPage() {
           blockPayload={feedback.blockPayload}
           onDismissBlock={() => setBlockPayload(null)}
           errorMessage={feedback.errorMessage}
+          onDismissError={() => setErrorMessage(null)}
           notice={feedback.notice}
+          onDismissNotice={() => feedback.setNotice(null)}
         />
 
         {summary?.view_mode === "EXECUTIVE_TA" && summary.escalation_telemetry.show_high_escalation_banner ? (
-          <ErpCallout
+          <ErpBanner
             tone="warning"
-            size="banner"
+            animate={false}
             role="status"
-            icon={<AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />}
-            className="rounded-[20px] py-3.5"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <p className="font-semibold">High Escalation Volume · 15+ daily for 3 business days</p>
-                <p className="mt-0.5">{summary.escalation_telemetry.recommendation}</p>
-              </div>
+            title="High Escalation Volume"
+            meta="15+ daily for 3 business days"
+            actions={
               <Link
                 href="/workspace/controls"
-                className="inline-flex min-h-8 items-center rounded-full bg-surface px-3 text-xs font-semibold text-ink hover:bg-surface-2"
+                className="inline-flex min-h-8 items-center rounded-full border border-line bg-surface px-3 text-xs font-semibold text-ink transition-colors hover:bg-surface-2"
               >
                 Adjust Manager Limit
               </Link>
-            </div>
-          </ErpCallout>
+            }
+          >
+            {summary.escalation_telemetry.recommendation}
+          </ErpBanner>
         ) : null}
 
         {loading || !summary ? (

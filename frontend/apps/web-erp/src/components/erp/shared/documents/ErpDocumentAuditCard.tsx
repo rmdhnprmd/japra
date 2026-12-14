@@ -53,8 +53,18 @@ interface UnifiedTimelineNode {
 
 export function resolveAuditActionTone(action: string): ErpStatusBadgeTone {
   const a = action.toUpperCase();
-  if (a.includes("APPROVE") || a.includes("VERIFY") || a.includes("CONFIRM")) return "mint";
-  if (a.includes("REJECT") || a.includes("CANCEL") || a.includes("VOID")) return "danger";
+  if (a.includes("REJECT") || a.includes("CANCEL") || a.includes("VOID") || a.includes("REVERS")) {
+    return "danger";
+  }
+  if (
+    a.includes("APPROVE") ||
+    a.includes("VERIFY") ||
+    a.includes("CONFIRM") ||
+    a.includes("RECEIV") ||
+    a.includes("POSTED")
+  ) {
+    return "mint";
+  }
   if (a.includes("ESCALAT") || a.includes("REQUEST_CHANGES") || a.includes("OVERDUE")) {
     return "warning";
   }
@@ -74,13 +84,21 @@ function resolveNodeVisual(
   if (text.includes("SELF_CONFIRM") || text.includes("AUTO-CONFIRM") || text.includes("AUTO_CONFIRM")) {
     return { tone: "mint", icon: ShieldCheck };
   }
-  if (text.includes("REJECT") || text.includes("CANCEL") || text.includes("VOID")) {
+  if (text.includes("REJECT") || text.includes("CANCEL") || text.includes("VOID") || text.includes("REVERS")) {
     return { tone: "danger", icon: AlertTriangle };
   }
   if (text.includes("OVERDUE") || text.includes("ESCALAT") || text.includes("REQUEST_CHANGES")) {
     return { tone: "warning", icon: ArrowUpRight };
   }
-  if (text.includes("APPROV") || text.includes("VERIFY") || text.includes("CONFIRM") || text.includes("PAID")) {
+  if (
+    text.includes("APPROV") ||
+    text.includes("VERIFY") ||
+    text.includes("CONFIRM") ||
+    text.includes("PAID") ||
+    text.includes("RECEIV") ||
+    text.includes("POSTED") ||
+    text.includes("RESOLV")
+  ) {
     return { tone: "mint", icon: Check };
   }
   if (text.includes("WHATSAPP")) {
@@ -95,7 +113,7 @@ function resolveNodeVisual(
   if (text.includes("PENDING") || text.includes("AWAIT") || text.includes("STATUS")) {
     return { tone: "lavender", icon: Clock };
   }
-  if (text.includes("CREAT") || text.includes("DRAFT")) {
+  if (text.includes("CREAT") || text.includes("DRAFT") || text.includes("START")) {
     return { tone: "neutral", icon: FilePlus2 };
   }
   return { tone: "neutral", icon: Sparkles };
@@ -220,13 +238,53 @@ function timelineStepToNode(step: ApprovalTimelineEntryDto, idx: number): Unifie
   };
 }
 
+function parseTimestampMs(timestamp?: string | null): number | null {
+  if (!timestamp) return null;
+  const ms = Date.parse(timestamp);
+  return Number.isNaN(ms) ? null : ms;
+}
+
+function sortTimelineNodesChronologically(
+  nodes: ReadonlyArray<UnifiedTimelineNode>,
+): UnifiedTimelineNode[] {
+  const result = [...nodes];
+  const timestampedSlots: number[] = [];
+  const timestampedItems: Array<{ node: UnifiedTimelineNode; ms: number; order: number }> = [];
+
+  nodes.forEach((node, idx) => {
+    const ms = parseTimestampMs(node.timestamp);
+    if (ms !== null) {
+      timestampedSlots.push(idx);
+      timestampedItems.push({ node, ms, order: idx });
+    }
+  });
+
+  timestampedItems.sort((a, b) => a.ms - b.ms || a.order - b.order);
+
+  timestampedSlots.forEach((slotIdx, i) => {
+    result[slotIdx] = timestampedItems[i].node;
+  });
+
+  return result;
+}
+
 function buildUnifiedNodes(
   entries: ReadonlyArray<ErpDocumentAuditEntry>,
   timeline?: ReadonlyArray<ApprovalTimelineEntryDto> | null,
 ): UnifiedTimelineNode[] {
   const hasTimeline = Boolean(timeline && timeline.length > 0);
   if (!hasTimeline || !timeline) {
-    return entries.map(entryToNode);
+    const eventNodes: UnifiedTimelineNode[] = [];
+    const statusNodes: UnifiedTimelineNode[] = [];
+    entries.forEach((entry, idx) => {
+      const node = entryToNode(entry, idx);
+      if (entry.label.toUpperCase() === "STATUS") {
+        statusNodes.push(node);
+      } else {
+        eventNodes.push(node);
+      }
+    });
+    return [...sortTimelineNodesChronologically(eventNodes), ...statusNodes];
   }
 
   const timelineActionsUpper = timeline.map((s) => s.action.toUpperCase());
@@ -236,6 +294,7 @@ function buildUnifiedNodes(
 
   const preNodes: UnifiedTimelineNode[] = [];
   const postNodes: UnifiedTimelineNode[] = [];
+  const statusNodes: UnifiedTimelineNode[] = [];
 
   entries.forEach((entry, idx) => {
     const labelUpper = entry.label.toUpperCase();
@@ -249,8 +308,16 @@ function buildUnifiedNodes(
       return;
     }
 
+    if (labelUpper === "ISSUED") {
+      const hasIssuedInTimeline = timelineActionsUpper.some((a) => a.includes("ISSU"));
+      if (!hasIssuedInTimeline) {
+        preNodes.push(entryToNode(entry, idx));
+      }
+      return;
+    }
+
     if (labelUpper === "STATUS") {
-      postNodes.push(entryToNode(entry, idx));
+      statusNodes.push(entryToNode(entry, idx));
       return;
     }
 
@@ -270,7 +337,7 @@ function buildUnifiedNodes(
   });
 
   const stepNodes = timeline.map(timelineStepToNode);
-  return [...preNodes, ...stepNodes, ...postNodes];
+  return [...sortTimelineNodesChronologically([...preNodes, ...stepNodes, ...postNodes]), ...statusNodes];
 }
 
 /**

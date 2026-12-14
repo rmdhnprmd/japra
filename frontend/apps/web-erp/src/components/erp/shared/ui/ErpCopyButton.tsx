@@ -103,3 +103,33 @@ export function ErpCopyButton({
     </ErpButton>
   );
 }
+
+interface ErpCopyableTextProps {
+  value: string;
+  ariaLabel?: string;
+  className?: string;
+  textClassName?: string;
+}
+
+/**
+ * Inline value paired with a subtle icon-only clipboard copy trigger for Quiet Luxury detail fields.
+ */
+export function ErpCopyableText({
+  value,
+  ariaLabel,
+  className,
+  textClassName,
+}: ErpCopyableTextProps) {
+  return (
+    <span className={cn("inline-flex min-w-0 items-center gap-1.5", className)}>
+      <span className={cn("truncate", textClassName)}>{value}</span>
+      <ErpCopyButton
+        value={value}
+        ariaLabel={ariaLabel ?? `Copy ${value}`}
+        title={`Copy ${value}`}
+        className="cursor-pointer p-0.5 text-muted/80 hover:text-ink"
+        iconClassName="size-3"
+      />
+    </span>
+  );
+}

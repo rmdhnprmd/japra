@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { type RefObject, useRef } from "react";
 import {
   useOverlayDismissAndScrollLock,
   useOverlayFocusManagement,
@@ -19,6 +19,7 @@ interface ErpModalProps {
   backdropClassName?: string;
   panelClassName?: string;
   lockScroll?: boolean;
+  returnFocusRef?: RefObject<HTMLElement | null>;
   children: React.ReactNode;
 }
 
@@ -32,6 +33,7 @@ export function ErpModal({
   backdropClassName = "",
   panelClassName = "",
   lockScroll = true,
+  returnFocusRef,
   children,
 }: ErpModalProps) {
   const exitMs = variant === "command" ? 160 : 170;
@@ -39,7 +41,7 @@ export function ErpModal({
   const { shouldRender, dataState } = useOverlayPresence(open, exitMs, onExited);
 
   useOverlayDismissAndScrollLock(open, onClose, lockScroll);
-  useOverlayFocusManagement(open, panelRef);
+  useOverlayFocusManagement(open, panelRef, returnFocusRef);
 
   if (!shouldRender) return null;
 
@@ -90,6 +92,7 @@ interface ErpDrawerProps {
   backdropClassName?: string;
   panelClassName?: string;
   lockScroll?: boolean;
+  returnFocusRef?: RefObject<HTMLElement | null>;
   children: React.ReactNode;
 }
 
@@ -104,13 +107,14 @@ export function ErpDrawer({
   backdropClassName = "",
   panelClassName = "",
   lockScroll = true,
+  returnFocusRef,
   children,
 }: ErpDrawerProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const { shouldRender, dataState } = useOverlayPresence(open, 200, onExited);
 
   useOverlayDismissAndScrollLock(open, onClose, lockScroll);
-  useOverlayFocusManagement(open, panelRef);
+  useOverlayFocusManagement(open, panelRef, returnFocusRef);
 
   if (!shouldRender) return null;
 

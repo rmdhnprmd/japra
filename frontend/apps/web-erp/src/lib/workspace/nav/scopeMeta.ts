@@ -245,5 +245,14 @@ export function resolveErpBreadcrumb(
     return { parentLabel: "Add-on Modules", currentLabel: "Point of Sale" };
   }
 
+  if (
+    pathname === "/sales-channels" ||
+    pathname.startsWith("/sales-channels/") ||
+    pathname === "/sales/channels" ||
+    pathname.startsWith("/sales/channels/")
+  ) {
+    return { parentLabel: "Add-on Modules", currentLabel: "Sales Channels" };
+  }
+
   return { parentLabel: "Workspace", currentLabel: "Overview" };
 }

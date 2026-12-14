@@ -197,13 +197,13 @@ export function ErpDocumentTableList<TSort extends string = string>({
               ) : (
                 <th
                   key={col.key}
-                  className={cn("px-3 py-3", col.align === "right" && "text-right")}
+                  className={cn("whitespace-nowrap px-3 py-3", col.align === "right" && "text-right")}
                 >
                   {col.label}
                 </th>
               ),
             )}
-            <th className="px-3 py-3 text-right">{actionsHeader}</th>
+            <th className="whitespace-nowrap px-3 py-3 text-right">{actionsHeader}</th>
           </tr>
         }
       >
@@ -226,7 +226,7 @@ export function ErpDocumentTableList<TSort extends string = string>({
                   <div className="flex flex-wrap items-center gap-1.5">
                     <Link
                       href={row.detailHref}
-                      className="font-mono font-semibold text-ink hover:underline"
+                      className="whitespace-nowrap font-mono font-semibold text-ink hover:underline"
                     >
                       {row.documentNumber}
                     </Link>
@@ -236,7 +236,7 @@ export function ErpDocumentTableList<TSort extends string = string>({
                     <p
                       className={
                         row.documentSubtextMono
-                          ? "mt-0.5 font-mono text-[10.5px] text-muted"
+                          ? "mt-0.5 whitespace-nowrap font-mono text-[10.5px] text-muted"
                           : "mt-0.5 line-clamp-1 text-[11px] text-muted"
                       }
                     >
@@ -267,17 +267,17 @@ export function ErpDocumentTableList<TSort extends string = string>({
                       name={row.creatorName ?? "Staff"}
                       title={row.creatorTitle ?? row.creatorName ?? "Staff"}
                       subtitle={row.creatorSubtext}
-                      subtitleClassName="font-mono text-[10px] text-muted"
+                      subtitleClassName="whitespace-nowrap font-mono text-[10px] text-muted"
                       size="sm"
-                      className="max-w-[14rem]"
+                      className="max-w-[16rem]"
                     />
                   </td>
                 ) : null}
-                <td className="px-3 py-3 text-right font-mono">
+                <td className="whitespace-nowrap px-3 py-3 text-right font-mono">
                   <p className="font-semibold text-ink">{row.totalAmount}</p>
                   {row.totalSubtext}
                 </td>
-                <td className="px-3 py-3">
+                <td className="whitespace-nowrap px-3 py-3">
                   <ErpStatusBadge tone={row.statusTone}>{row.statusLabel}</ErpStatusBadge>
                 </td>
                 <td className="px-3 py-3 text-right">

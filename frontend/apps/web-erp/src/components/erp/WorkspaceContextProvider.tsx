@@ -22,6 +22,40 @@ interface WorkspaceContextValue {
   signOut: () => Promise<void>;
 }
 
+const SCOPE_STORAGE_PREFIX = "japra:erp:scope:";
+
+function readPersistedScope(tenantId: string): SelectedScope | null {
+  if (typeof window === "undefined") return null;
+  try { return window.sessionStorage.getItem(`${SCOPE_STORAGE_PREFIX}${tenantId}`); } catch { return null; }
+}
+
+function writePersistedScope(tenantId: string, scope: SelectedScope): void {
+  if (typeof window === "undefined") return;
+  try { window.sessionStorage.setItem(`${SCOPE_STORAGE_PREFIX}${tenantId}`, scope); } catch { /* ignore */ }
+}
+
+function clearPersistedScopes(): void {
+  if (typeof window === "undefined") return;
+  try {
+    for (let i = window.sessionStorage.length - 1; i >= 0; i -= 1) {
+      const key = window.sessionStorage.key(i);
+      if (key?.startsWith(SCOPE_STORAGE_PREFIX)) window.sessionStorage.removeItem(key);
+    }
+  } catch { /* ignore */ }
+}
+
+function resolveRestoredScope(data: WorkspaceContextDto): SelectedScope {
+  const tenantId = data.tenant?.id ?? data.user.tenant_id;
+  const saved = tenantId ? readPersistedScope(tenantId) : null;
+  if (saved === "ALL") return "ALL";
+  const isValidBranch = saved !== null && data.organization.business_units.some((u) =>
+    u.branches.some((b) => b.id === saved),
+  );
+  if (isValidBranch) return saved;
+  if (saved !== null && tenantId) writePersistedScope(tenantId, "ALL");
+  return "ALL";
+}
+
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
 
 export function WorkspaceContextProvider({ children }: { children: React.ReactNode }) {
@@ -30,11 +64,21 @@ export function WorkspaceContextProvider({ children }: { children: React.ReactNo
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [contextConflict, setContextConflict] = useState<StructuredBlockPayload | null>(null);
-  const [selectedScope, setSelectedScope] = useState<SelectedScope>("ALL");
+  const [selectedScope, setSelectedScopeState] = useState<SelectedScope>("ALL");
+
+  const setSelectedScope = useCallback(
+    (scope: SelectedScope) => {
+      setSelectedScopeState(scope);
+      const tenantId = context?.tenant?.id ?? context?.user.tenant_id;
+      if (tenantId) writePersistedScope(tenantId, scope);
+    },
+    [context],
+  );
 
   const applyWorkspaceResponse = useCallback(
     (res: Awaited<ReturnType<typeof fetchWorkspaceContext>>) => {
       if (res.status === 401) {
+        clearPersistedScopes();
         setContext(null);
         router.replace("/login");
         return;
@@ -53,8 +97,11 @@ export function WorkspaceContextProvider({ children }: { children: React.ReactNo
       setContext(res.data);
       // Lock branch staff to their single assigned branch (PRD 02 §5.3)
       if (!res.data.user.is_tenant_admin && !res.data.deputy && res.data.user.branch_id) {
-        setSelectedScope(res.data.user.branch_id);
+        setSelectedScopeState(res.data.user.branch_id);
+        return;
       }
+
+      setSelectedScopeState(resolveRestoredScope(res.data));
     },
     [router],
   );
@@ -96,6 +143,7 @@ export function WorkspaceContextProvider({ children }: { children: React.ReactNo
     try {
       await logoutWorkspaceSession();
     } finally {
+      clearPersistedScopes();
       setContext(null);
       router.replace("/login");
     }
@@ -103,16 +151,9 @@ export function WorkspaceContextProvider({ children }: { children: React.ReactNo
 
   const value = useMemo<WorkspaceContextValue>(
     () => ({
-      context,
-      loading,
-      errorMessage,
-      contextConflict,
-      selectedScope,
-      setSelectedScope,
-      refreshContext,
-      signOut,
+      context, loading, errorMessage, contextConflict, selectedScope, setSelectedScope, refreshContext, signOut,
     }),
-    [context, loading, errorMessage, contextConflict, selectedScope, refreshContext, signOut],
+    [context, loading, errorMessage, contextConflict, selectedScope, setSelectedScope, refreshContext, signOut],
   );
 
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;

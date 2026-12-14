@@ -122,7 +122,9 @@ interface ErpLineItemsEditorShellProps {
   addLabel?: string;
   addDisabled?: boolean;
   onAdd: () => void;
+  extraHeaderActions?: ReactNode;
   variant?: "card" | "sheet";
+  footer?: ReactNode;
   children: ReactNode;
 }
 
@@ -137,7 +139,9 @@ export function ErpLineItemsEditorShell({
   addLabel = "Add Line",
   addDisabled = false,
   onAdd,
+  extraHeaderActions,
   variant = "card",
+  footer,
   children,
 }: ErpLineItemsEditorShellProps) {
   if (variant === "sheet") {
@@ -150,17 +154,20 @@ export function ErpLineItemsEditorShell({
             </h2>
             <p className="mt-0.5 text-xs text-muted">{description}</p>
           </div>
-          <ErpButton
-            variant="secondary"
-            size="sm"
-            rounded="lg"
-            disabled={addDisabled}
-            onClick={onAdd}
-            className="shrink-0 bg-surface px-3"
-          >
-            <Plus className="size-3.5" aria-hidden />
-            <span>{addLabel}</span>
-          </ErpButton>
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            {extraHeaderActions}
+            <ErpButton
+              variant="secondary"
+              size="sm"
+              rounded="lg"
+              disabled={addDisabled}
+              onClick={onAdd}
+              className="shrink-0 bg-surface px-3"
+            >
+              <Plus className="size-3.5" aria-hidden />
+              <span>{addLabel}</span>
+            </ErpButton>
+          </div>
         </div>
 
         <div className="divide-y divide-line/80">{children}</div>
@@ -176,6 +183,8 @@ export function ErpLineItemsEditorShell({
             <span>{addLabel}</span>
           </button>
         </div>
+
+        {footer}
       </section>
     );
   }
@@ -195,19 +204,24 @@ export function ErpLineItemsEditorShell({
             <p className="text-[11px] text-muted">{description}</p>
           </div>
         </div>
-        <ErpButton
-          variant="secondary"
-          size="sm"
-          disabled={addDisabled}
-          onClick={onAdd}
-          className="shrink-0"
-        >
-          <Plus className="size-3.5" aria-hidden />
-          <span>{addLabel}</span>
-        </ErpButton>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          {extraHeaderActions}
+          <ErpButton
+            variant="secondary"
+            size="sm"
+            disabled={addDisabled}
+            onClick={onAdd}
+            className="shrink-0"
+          >
+            <Plus className="size-3.5" aria-hidden />
+            <span>{addLabel}</span>
+          </ErpButton>
+        </div>
       </div>
 
       <div className={cn("space-y-2.5", headerBorder && "mt-4")}>{children}</div>
+
+      {footer}
     </div>
   );
 }

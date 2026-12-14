@@ -180,10 +180,15 @@ export function resolveTraceHeaderContext(
   trace: DocumentTraceDto,
   title: string,
 ): TraceHeaderContext {
+  const currentFlagIndex = trace.steps.findIndex((s) => s.is_current_stage);
+  const currentKeyIndex =
+    currentFlagIndex >= 0
+      ? currentFlagIndex
+      : trace.current_stage_key
+        ? trace.steps.findIndex((s) => s.key === trace.current_stage_key)
+        : -1;
   const currentStep =
-    trace.steps.find((s) => s.is_current_stage) ??
-    trace.steps.find((s) => s.key === trace.current_stage_key) ??
-    trace.steps[0];
+    currentKeyIndex >= 0 ? trace.steps[currentKeyIndex] : trace.steps[0];
 
   let currentDocNumber: string | null = null;
   for (const step of trace.steps) {
@@ -199,9 +204,11 @@ export function resolveTraceHeaderContext(
   );
   const completedCount = trace.steps.filter((s) => s.status === "completed").length;
   const stageNumber =
-    activeStepIndex >= 0
-      ? activeStepIndex + 1
-      : Math.max(1, Math.min(trace.steps.length, completedCount));
+    currentKeyIndex >= 0
+      ? currentKeyIndex + 1
+      : activeStepIndex >= 0
+        ? activeStepIndex + 1
+        : Math.max(1, Math.min(trace.steps.length, completedCount));
 
   const escapedDocNumber = currentDocNumber
     ? currentDocNumber.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
@@ -273,7 +280,7 @@ export function resolveSecondaryDocumentAction(
   const targetDoc = step.documents.find(
     (doc) => !doc.is_current && doc.href && doc.href !== step.next_action?.href,
   );
-  if (!targetDoc) return null;
+  if (!targetDoc?.href) return null;
   return {
     label: `Open ${step.label}`,
     href: targetDoc.href,

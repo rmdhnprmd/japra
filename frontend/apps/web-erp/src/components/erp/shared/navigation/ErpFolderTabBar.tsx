@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 import { cn } from "@/lib/utils";
 import { useErpShellActions } from "../../ErpShellActionsContext";
 import { ErpSolidIcon } from "../ui/ErpSolidIcon";
@@ -121,6 +121,29 @@ export function ErpFolderTabShell({
   );
 }
 
+function useScrollActiveFolderTab(
+  containerRef: RefObject<HTMLElement | null>,
+  activeKey: string | undefined,
+  selector: string,
+) {
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container || !activeKey || container.scrollWidth <= container.clientWidth) return;
+    const activeEl = container.querySelector<HTMLElement>(selector);
+    if (!activeEl) return;
+    const containerRect = container.getBoundingClientRect();
+    const activeRect = activeEl.getBoundingClientRect();
+    const activeOffsetLeft = activeRect.left - containerRect.left + container.scrollLeft;
+    const centeredLeft = activeOffsetLeft - (container.clientWidth - activeRect.width) / 2;
+    const maxScrollLeft = container.scrollWidth - container.clientWidth;
+    const targetLeft = Math.max(0, Math.min(centeredLeft, maxScrollLeft));
+    const reducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    container.scrollTo({ left: targetLeft, behavior: reducedMotion ? "auto" : "smooth" });
+  }, [containerRef, activeKey, selector]);
+}
+
 export function FolderLinkTabBar({
   items,
   ariaLabel,
@@ -136,6 +159,10 @@ export function FolderLinkTabBar({
   trailing?: ReactNode;
   className?: string;
 }) {
+  const navRef = useRef<HTMLElement | null>(null);
+  const activeHref = items.find((item) => item.active)?.href;
+  useScrollActiveFolderTab(navRef, activeHref, '[aria-current="page"]');
+
   const leading = leadingHref ? (
     <Link
       href={leadingHref}
@@ -155,7 +182,7 @@ export function FolderLinkTabBar({
       className={className}
     >
       {(navClassName) => (
-        <nav aria-label={ariaLabel} className={navClassName}>
+        <nav ref={navRef} aria-label={ariaLabel} className={navClassName}>
           {items.map((item, idx) => (
             <Link
               key={item.href}
@@ -193,6 +220,8 @@ export function FolderButtonTabBar<T extends string>({
   actions?: ReactNode;
   className?: string;
 }) {
+  const tabListRef = useRef<HTMLDivElement | null>(null);
+  useScrollActiveFolderTab(tabListRef, activeKey, '[aria-selected="true"]');
   const isFirstTabActive = items[0]?.key === activeKey;
 
   return (
@@ -202,7 +231,7 @@ export function FolderButtonTabBar<T extends string>({
       className={className}
     >
       {(navClassName) => (
-        <div role="tablist" aria-label={ariaLabel} className={navClassName}>
+        <div ref={tabListRef} role="tablist" aria-label={ariaLabel} className={navClassName}>
           {items.map((item, idx) => {
             const active = item.key === activeKey;
             return (

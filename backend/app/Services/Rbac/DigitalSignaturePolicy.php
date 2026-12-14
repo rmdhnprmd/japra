@@ -35,9 +35,9 @@ final class DigitalSignaturePolicy
 
     private const MAX_DECODED_BYTES = 1_048_576; // 1 MB
 
-    private const MAX_OUTPUT_WIDTH = 420;
+    private const MAX_OUTPUT_WIDTH = 600;
 
-    private const MAX_OUTPUT_HEIGHT = 160;
+    private const MAX_OUTPUT_HEIGHT = 240;
 
     /**
      * @param  list<string>|null  $permissionCodes
@@ -92,8 +92,9 @@ final class DigitalSignaturePolicy
     }
 
     /**
-     * Validates a base64 image data URL (PNG, JPEG, WEBP) and normalizes it into a compact
-     * transparent PNG data URL capped at 420x160px.
+     * Validates a base64 image data URL (PNG, JPEG, WEBP), trims surrounding transparent
+     * or white padding around the ink strokes, and normalizes it into a compact
+     * transparent PNG data URL capped at 600x240px.
      */
     public function normalizeSignatureDataUrl(string $rawDataUrl): ?string
     {
@@ -120,9 +121,10 @@ final class DigitalSignaturePolicy
             return null;
         }
 
-        $scale = min(1.0, self::MAX_OUTPUT_WIDTH / $srcW, self::MAX_OUTPUT_HEIGHT / $srcH);
-        $dstW = max(1, (int) round($srcW * $scale));
-        $dstH = max(1, (int) round($srcH * $scale));
+        $bounds = self::detectInkBoundingBox($source);
+        $scale = min(1.0, self::MAX_OUTPUT_WIDTH / $bounds['width'], self::MAX_OUTPUT_HEIGHT / $bounds['height']);
+        $dstW = max(1, (int) round($bounds['width'] * $scale));
+        $dstH = max(1, (int) round($bounds['height'] * $scale));
 
         $canvas = imagecreatetruecolor($dstW, $dstH);
         if ($canvas === false) {
@@ -138,7 +140,7 @@ final class DigitalSignaturePolicy
             imagefilledrectangle($canvas, 0, 0, $dstW - 1, $dstH - 1, $transparent);
         }
 
-        imagecopyresampled($canvas, $source, 0, 0, 0, 0, $dstW, $dstH, $srcW, $srcH);
+        imagecopyresampled($canvas, $source, 0, 0, $bounds['x'], $bounds['y'], $dstW, $dstH, $bounds['width'], $bounds['height']);
 
         ob_start();
         $ok = imagepng($canvas, null, 6);
@@ -151,6 +153,75 @@ final class DigitalSignaturePolicy
         }
 
         return 'data:image/png;base64,'.base64_encode($pngBytes);
+    }
+
+    /**
+     * Detects the tightest bounding box around non-transparent, non-white ink pixels
+     * with a small proportional padding, falling back to full image dimensions if empty.
+     *
+     * @return array{x: int, y: int, width: int, height: int}
+     */
+    public static function detectInkBoundingBox(
+        \GdImage $source,
+        int $alphaThreshold = 115,
+        int $whiteThreshold = 240,
+    ): array {
+        $w = imagesx($source);
+        $h = imagesy($source);
+        $step = ($w * $h > 300_000) ? 2 : 1;
+
+        $minX = $w;
+        $minY = $h;
+        $maxX = -1;
+        $maxY = -1;
+
+        for ($y = 0; $y < $h; $y += $step) {
+            for ($x = 0; $x < $w; $x += $step) {
+                $rgba = imagecolorsforindex($source, imagecolorat($source, $x, $y));
+                $isInk = $rgba['alpha'] < $alphaThreshold
+                    && ($rgba['red'] < $whiteThreshold || $rgba['green'] < $whiteThreshold || $rgba['blue'] < $whiteThreshold);
+
+                if ($isInk) {
+                    if ($x < $minX) {
+                        $minX = $x;
+                    }
+                    if ($y < $minY) {
+                        $minY = $y;
+                    }
+                    if ($x > $maxX) {
+                        $maxX = $x;
+                    }
+                    if ($y > $maxY) {
+                        $maxY = $y;
+                    }
+                }
+            }
+        }
+
+        if ($maxX < $minX) {
+            return [
+                'x' => 0,
+                'y' => 0,
+                'width' => max(1, $w),
+                'height' => max(1, $h),
+            ];
+        }
+
+        $inkW = $maxX - $minX + 1;
+        $inkH = $maxY - $minY + 1;
+        $pad = min(12, max(2, (int) round(min($inkW, $inkH) * 0.05)));
+
+        $cropX = max(0, $minX - $pad);
+        $cropY = max(0, $minY - $pad);
+        $cropW = min($w - $cropX, ($maxX - $cropX + 1) + $pad);
+        $cropH = min($h - $cropY, ($maxY - $cropY + 1) + $pad);
+
+        return [
+            'x' => $cropX,
+            'y' => $cropY,
+            'width' => max(1, $cropW),
+            'height' => max(1, $cropH),
+        ];
     }
 
     /**

@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowLeft } from "lucide-react";
-import type { FormEvent, ReactNode } from "react";
+import type { FormEvent, ReactNode, Ref } from "react";
 import { ErpLinkButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import type { useErpFeedback } from "@/components/erp/shared/hooks/useErpFeedback";
 import { ErpPageHeader } from "@/components/erp/shared/navigation/ErpPageHeader";
@@ -55,10 +55,6 @@ export function ErpSplitCreateShell({
   dossierRail,
   overlays,
 }: ErpSplitCreateShellProps) {
-  const hasFeedback = Boolean(
-    feedback.blockPayload || feedback.errorMessage || feedback.notice,
-  );
-
   return (
     <div className="space-y-5">
       <ErpPageHeader
@@ -80,16 +76,15 @@ export function ErpSplitCreateShell({
       {subNav}
 
       <ErpPageSheet flush sheetClassName="overflow-hidden">
-        {hasFeedback ? (
-          <div className="border-b border-line bg-surface px-5 py-4 sm:px-7 lg:px-9">
-            <ErpFeedbackAlerts
-              blockPayload={feedback.blockPayload}
-              onDismissBlock={() => feedback.setBlockPayload(null)}
-              errorMessage={feedback.errorMessage}
-              notice={feedback.notice}
-            />
-          </div>
-        ) : null}
+        <ErpFeedbackAlerts
+          variant="flush"
+          blockPayload={feedback.blockPayload}
+          onDismissBlock={() => feedback.setBlockPayload(null)}
+          errorMessage={feedback.errorMessage}
+          onDismissError={() => feedback.setErrorMessage(null)}
+          notice={feedback.notice}
+          onDismissNotice={() => feedback.setNotice(null)}
+        />
 
         {loadingMaster ? (
           <div className="p-6 sm:p-8">
@@ -136,6 +131,8 @@ export function ErpSplitFormCanvas({
 }
 
 interface ErpSplitFormSectionProps {
+  id?: string;
+  sectionRef?: Ref<HTMLElement>;
   title: ReactNode;
   description?: ReactNode;
   actions?: ReactNode;
@@ -147,6 +144,8 @@ interface ErpSplitFormSectionProps {
  * Single architectural section inside ErpSplitFormCanvas.
  */
 export function ErpSplitFormSection({
+  id,
+  sectionRef,
   title,
   description,
   actions,
@@ -154,7 +153,11 @@ export function ErpSplitFormSection({
   children,
 }: ErpSplitFormSectionProps) {
   return (
-    <section className={cn("py-7 first:pt-0 last:pb-0", className)}>
+    <section
+      id={id}
+      ref={sectionRef}
+      className={cn("py-7 first:pt-0 last:pb-0", className)}
+    >
       <div className="mb-5 flex flex-wrap items-start justify-between gap-2">
         <div>
           <h2 className="text-[15px] font-semibold tracking-tight text-ink">
@@ -167,6 +170,67 @@ export function ErpSplitFormSection({
         {actions}
       </div>
       {children}
+    </section>
+  );
+}
+
+interface ErpSplitCollapsibleSectionProps extends ErpSplitFormSectionProps {
+  open: boolean;
+  contentClassName?: string;
+}
+
+/**
+ * Smoothly animated collapsible section for ErpSplitFormCanvas.
+ * Uses CSS Grid row interpolation + subtle vertical fade so expanding and
+ * collapsing feel calm and physical without leaving a double hairline when closed.
+ */
+export function ErpSplitCollapsibleSection({
+  open,
+  id,
+  sectionRef,
+  title,
+  description,
+  actions,
+  className,
+  contentClassName,
+  children,
+}: ErpSplitCollapsibleSectionProps) {
+  return (
+    <section
+      id={id}
+      ref={sectionRef}
+      aria-hidden={!open}
+      inert={!open}
+      className={cn(
+        "grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
+        open
+          ? "grid-rows-[1fr] opacity-100"
+          : "pointer-events-none grid-rows-[0fr] !border-0 opacity-0",
+        className,
+      )}
+    >
+      <div className="min-h-0 overflow-hidden">
+        <div
+          className={cn(
+            "py-7 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
+            contentClassName,
+            open ? "translate-y-0" : "-translate-y-2",
+          )}
+        >
+          <div className="mb-5 flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h2 className="text-[15px] font-semibold tracking-tight text-ink">
+                {title}
+              </h2>
+              {description ? (
+                <p className="mt-0.5 text-xs text-muted">{description}</p>
+              ) : null}
+            </div>
+            {actions}
+          </div>
+          {children}
+        </div>
+      </div>
     </section>
   );
 }

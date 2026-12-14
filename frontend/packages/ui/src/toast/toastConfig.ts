@@ -3,7 +3,7 @@ import type { ToastTone, ToastToneTokens } from "./types";
 
 export const DEFAULT_TOASTER_Z_INDEX = 80;
 export const DEFAULT_MAX_VISIBLE_TOASTS = 3;
-export const DEFAULT_TOAST_GUTTER = 10;
+export const DEFAULT_TOAST_GUTTER = 8;
 
 export const TOAST_TONE_CLASSES = {
   warning: "japra-toast--warning",
@@ -19,58 +19,42 @@ export const TOAST_DURATIONS: Record<Exclude<ToastTone, "loading">, number> = {
 };
 
 /**
- * Semantic token mappings backed by shared CSS custom properties defined in both
- * `web-erp` and `web-pos` `tokens.css`, ensuring live dark/light theme adaptation.
+ * Semantic token mappings backed by shared Tailwind theme tokens and CSS custom
+ * properties defined in both `web-erp` and `web-pos` `tokens.css`.
  */
 export const TOAST_TONE_TOKENS: Record<ToastTone, ToastToneTokens> = {
   default: {
-    accentColor: "var(--border-strong)",
-    badgeBg: "var(--surface-2)",
-    badgeBorder: "var(--border)",
-    badgeInk: "var(--text)",
+    iconSurfaceClass: "bg-surface-2 text-muted ring-line",
   },
   success: {
-    accentColor: "var(--positive)",
-    badgeBg: "var(--tint-mint)",
-    badgeBorder: "var(--positive-border, rgba(52, 211, 153, 0.34))",
-    badgeInk: "var(--tint-ink-mint)",
+    iconSurfaceClass:
+      "bg-[color-mix(in_srgb,var(--positive)_12%,transparent)] text-positive ring-[color-mix(in_srgb,var(--positive)_26%,transparent)]",
   },
   error: {
-    accentColor: "var(--danger)",
-    badgeBg: "var(--danger-soft)",
-    badgeBorder: "var(--danger-border)",
-    badgeInk: "var(--danger-ink)",
+    iconSurfaceClass: "bg-danger-soft text-danger ring-danger-border",
   },
   warning: {
-    accentColor: "var(--warning)",
-    badgeBg: "var(--tint-peach)",
-    badgeBorder: "var(--warning-border, rgba(251, 191, 36, 0.36))",
-    badgeInk: "var(--tint-ink-peach)",
+    iconSurfaceClass:
+      "bg-[color-mix(in_srgb,var(--warning)_13%,transparent)] text-warning ring-[color-mix(in_srgb,var(--warning)_28%,transparent)]",
   },
   info: {
-    accentColor: "var(--timezone-ink)",
-    badgeBg: "var(--timezone-bg)",
-    badgeBorder: "var(--timezone-border)",
-    badgeInk: "var(--timezone-ink)",
+    iconSurfaceClass:
+      "bg-[var(--timezone-bg)] text-[var(--timezone-ink)] ring-[var(--timezone-border)]",
   },
   loading: {
-    accentColor: "var(--accent)",
-    badgeBg: "var(--accent-soft)",
-    badgeBorder: "var(--accent-border, var(--border-strong))",
-    badgeInk: "var(--accent)",
+    iconSurfaceClass:
+      "bg-accent-soft text-accent ring-[color-mix(in_srgb,var(--accent)_28%,transparent)]",
   },
 };
 
-export const TOAST_BAR_BASE_STYLE: CSSProperties = {
-  background: "var(--surface)",
-  color: "var(--text)",
-  border: "1px solid var(--border-strong)",
-  borderRadius: "var(--r-md, 12px)",
-  boxShadow: "var(--shadow-elevated, var(--shadow-glass))",
-  padding: "10px 12px",
-  maxWidth: "min(420px, calc(100vw - 24px))",
+export const TOAST_BAR_RESET_STYLE: CSSProperties = {
+  background: "transparent",
+  boxShadow: "none",
+  border: "none",
+  borderRadius: 0,
+  padding: 0,
+  margin: 0,
+  maxWidth: "min(380px, calc(100vw - 24px))",
   width: "100%",
-  fontFamily: 'var(--font-sans, "Switzer", ui-sans-serif, system-ui, sans-serif)',
-  fontSize: "13px",
-  lineHeight: 1.45,
+  color: "inherit",
 };

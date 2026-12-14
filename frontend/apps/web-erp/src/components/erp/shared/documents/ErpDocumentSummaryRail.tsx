@@ -27,7 +27,13 @@ export interface ErpDocumentSummaryAction {
   label: string;
   pendingLabel: string;
   isPending: boolean;
-  onClick: () => void;
+  onClick?: () => void;
+}
+
+export interface ErpDocumentSummaryBreakdownRow {
+  label: string;
+  value: string;
+  tone?: "default" | "muted" | "positive" | "danger" | "warning";
 }
 
 export interface ErpDocumentSummaryTotals {
@@ -51,6 +57,7 @@ interface ErpDocumentSummaryRailProps {
   draftText?: string;
   totalLabel?: string;
   totals: ErpDocumentSummaryTotals;
+  breakdownRows?: ReadonlyArray<ErpDocumentSummaryBreakdownRow>;
   itemsSummary: string;
   rows: ReadonlyArray<ErpDocumentSummarySpecRow>;
   signatureUser?: WorkspaceContextDto["user"];
@@ -67,9 +74,20 @@ interface ErpDocumentSummaryRailProps {
   className?: string;
 }
 
+const BREAKDOWN_TONE_CLASSES: Record<
+  NonNullable<ErpDocumentSummaryBreakdownRow["tone"]>,
+  string
+> = {
+  default: "text-ink",
+  muted: "font-normal text-muted",
+  positive: "text-[var(--tint-ink-mint)]",
+  danger: "text-danger-ink",
+  warning: "text-warning-ink",
+};
+
 /**
  * Reusable Quiet Luxury right-hand sticky summary rail for transactional `/create`
- * sheets (Quotation, Sales Order, Invoice, Credit Note, Purchase Order).
+ * sheets (Quotation, Sales Order, Invoice, Credit Note, Purchase Order, GRN).
  * Matches `ErpDossierRail` with hairline dividers, subtle surface tint, and zero nested cards.
  */
 export function ErpDocumentSummaryRail({
@@ -80,6 +98,7 @@ export function ErpDocumentSummaryRail({
   draftText = "Draft",
   totalLabel = "Estimated Grand Total",
   totals,
+  breakdownRows,
   itemsSummary,
   rows,
   signatureUser,
@@ -151,26 +170,44 @@ export function ErpDocumentSummaryRail({
           </p>
 
           <dl className="mt-4 space-y-1.5 border-t border-line/70 pt-3.5 text-xs">
-            <div className="flex items-baseline justify-between gap-4">
-              <dt className="text-muted">Subtotal</dt>
-              <dd className="font-mono font-medium text-ink tabular-nums">
-                {formatIdr(totals.subtotal)}
-              </dd>
-            </div>
-            {totals.discount > 0 ? (
-              <div className="flex items-baseline justify-between gap-4">
-                <dt className="text-muted">Discount</dt>
-                <dd className="font-mono font-medium text-danger-ink tabular-nums">
-                  −{formatIdr(totals.discount)}
-                </dd>
-              </div>
-            ) : null}
-            <div className="flex items-baseline justify-between gap-4">
-              <dt className="text-muted">Estimated PPN</dt>
-              <dd className="font-mono font-medium text-ink tabular-nums">
-                {formatIdr(totals.tax)}
-              </dd>
-            </div>
+            {breakdownRows ? (
+              breakdownRows.map((row) => (
+                <div key={row.label} className="flex items-baseline justify-between gap-4">
+                  <dt className="text-muted">{row.label}</dt>
+                  <dd
+                    className={cn(
+                      "font-mono font-medium tabular-nums",
+                      BREAKDOWN_TONE_CLASSES[row.tone ?? "default"],
+                    )}
+                  >
+                    {row.value}
+                  </dd>
+                </div>
+              ))
+            ) : (
+              <>
+                <div className="flex items-baseline justify-between gap-4">
+                  <dt className="text-muted">Subtotal</dt>
+                  <dd className="font-mono font-medium text-ink tabular-nums">
+                    {formatIdr(totals.subtotal)}
+                  </dd>
+                </div>
+                {totals.discount > 0 ? (
+                  <div className="flex items-baseline justify-between gap-4">
+                    <dt className="text-muted">Discount</dt>
+                    <dd className="font-mono font-medium text-danger-ink tabular-nums">
+                      −{formatIdr(totals.discount)}
+                    </dd>
+                  </div>
+                ) : null}
+                <div className="flex items-baseline justify-between gap-4">
+                  <dt className="text-muted">Estimated PPN</dt>
+                  <dd className="font-mono font-medium text-ink tabular-nums">
+                    {formatIdr(totals.tax)}
+                  </dd>
+                </div>
+              </>
+            )}
           </dl>
         </div>
 

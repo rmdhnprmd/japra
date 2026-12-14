@@ -91,7 +91,7 @@ export function ErpDocumentCard({
 
         {headerRight ??
           (totalAmount !== undefined ? (
-            <div className="text-right">
+            <div className="ml-auto max-w-full text-right">
               <p className="font-mono text-xs font-semibold text-ink">{totalAmount}</p>
               {breakdown ? <div className="mt-1 font-mono text-[10px] text-muted">{breakdown}</div> : null}
             </div>

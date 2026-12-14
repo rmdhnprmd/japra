@@ -28,6 +28,18 @@ export function postJson<TResponse = Record<string, unknown>>(
   );
 }
 
+export function postFormData<TResponse = Record<string, unknown>>(
+  path: string,
+  form: FormData,
+  init?: Omit<RequestInit, "method" | "body">,
+): Promise<ApiResponse<TResponse>> {
+  const headers = new Headers(init?.headers);
+  if (!headers.has("Idempotency-Key")) {
+    headers.set("Idempotency-Key", createIdempotencyKey());
+  }
+  return apiRequest<TResponse>(path, { ...init, method: "POST", headers, body: form });
+}
+
 export function patchJson<TResponse = Record<string, unknown>>(
   path: string,
   payload: unknown,
@@ -110,20 +122,25 @@ export async function logoutWorkspaceSession(): Promise<ApiResponse<{ status: st
   return postJson<{ status: string }>("/api/auth/logout");
 }
 
-export type PdfBlobResult =
+export type BinaryBlobResult =
   | { ok: true; blob: Blob }
   | { ok: false; error: string };
 
-export async function fetchPdfBlob(
+export type PdfBlobResult = BinaryBlobResult;
+export type CsvBlobResult = BinaryBlobResult;
+
+async function fetchBinaryBlob(
   path: string,
+  acceptHeader: string,
+  mimeType: string,
   fallbackError: string,
   signal?: AbortSignal,
-): Promise<PdfBlobResult> {
+): Promise<BinaryBlobResult> {
   const url = `${getApiBaseUrl()}${path}`;
   try {
     const response = await fetch(url, {
       method: "GET",
-      headers: { Accept: "application/pdf, application/json" },
+      headers: { Accept: acceptHeader },
       credentials: "include",
       cache: "no-store",
       signal,
@@ -145,7 +162,7 @@ export async function fetchPdfBlob(
     const blob = await response.blob();
     return {
       ok: true,
-      blob: blob.type === "application/pdf" ? blob : new Blob([blob], { type: "application/pdf" }),
+      blob: blob.type === mimeType ? blob : new Blob([blob], { type: mimeType }),
     };
   } catch (error) {
     return {
@@ -153,6 +170,34 @@ export async function fetchPdfBlob(
       error: error instanceof Error ? error.message : fallbackError,
     };
   }
+}
+
+export function fetchPdfBlob(
+  path: string,
+  fallbackError: string,
+  signal?: AbortSignal,
+): Promise<PdfBlobResult> {
+  return fetchBinaryBlob(
+    path,
+    "application/pdf, application/json",
+    "application/pdf",
+    fallbackError,
+    signal,
+  );
+}
+
+export function fetchCsvBlob(
+  path: string,
+  fallbackError: string,
+  signal?: AbortSignal,
+): Promise<CsvBlobResult> {
+  return fetchBinaryBlob(
+    path,
+    "text/csv, application/json",
+    "text/csv;charset=utf-8",
+    fallbackError,
+    signal,
+  );
 }
 
 export function triggerBlobDownload(blob: Blob, filename: string): void {
@@ -177,4 +222,85 @@ export async function downloadPdfBlobFile(
   }
   triggerBlobDownload(res.blob, filename);
   return { ok: true };
+}
+
+export async function downloadCsvBlobFile(
+  path: string,
+  filename: string,
+  fallbackError: string,
+): Promise<{ ok: boolean; error?: string }> {
+  const res = await fetchCsvBlob(path, fallbackError);
+  if (!res.ok) {
+    return { ok: false, error: res.error };
+  }
+  triggerBlobDownload(res.blob, filename);
+  return { ok: true };
+}
+
+function resolveAttachmentExtension(contentType: string): string {
+  const normalized = contentType.toLowerCase().split(";")[0]?.trim() ?? "";
+  if (normalized === "application/pdf") return "pdf";
+  if (normalized === "image/jpeg" || normalized === "image/jpg") return "jpg";
+  if (normalized === "image/png") return "png";
+  if (normalized === "image/webp") return "webp";
+  return "";
+}
+
+function parseContentDispositionFilename(header: string | null): string | null {
+  if (!header) return null;
+  const utfMatch = header.match(/filename\*\s*=\s*UTF-8''([^;\n]+)/i);
+  if (utfMatch?.[1]) {
+    try {
+      return decodeURIComponent(utfMatch[1].trim().replace(/^["']|["']$/g, ""));
+    } catch {
+      return utfMatch[1].trim();
+    }
+  }
+  const plainMatch = header.match(/filename\s*=\s*"?([^";\n]+)"?/i);
+  return plainMatch?.[1] ? plainMatch[1].trim() : null;
+}
+
+export async function downloadAttachmentBlobFile(
+  path: string,
+  fallbackBaseName: string,
+  fallbackError: string,
+): Promise<{ ok: boolean; error?: string }> {
+  const url = `${getApiBaseUrl()}${path}`;
+  try {
+    const response = await fetch(url, {
+      method: "GET",
+      headers: { Accept: "application/pdf, image/*, application/octet-stream, application/json" },
+      credentials: "include",
+      cache: "no-store",
+    });
+
+    if (!response.ok) {
+      let message = fallbackError;
+      if (response.status < 500) {
+        try {
+          const body: unknown = await response.json();
+          message = extractApiErrorMessage(body, fallbackError, response.status);
+        } catch {
+          // fallback message
+        }
+      }
+      return { ok: false, error: message };
+    }
+
+    const blob = await response.blob();
+    const contentDisposition = response.headers.get("content-disposition");
+    const contentType = response.headers.get("content-type") ?? blob.type ?? "";
+    const parsedName = parseContentDispositionFilename(contentDisposition);
+    const ext = resolveAttachmentExtension(contentType);
+    const safeBase = fallbackBaseName.replace(/[^A-Za-z0-9._-]/g, "-") || "payment-proof";
+    const resolvedFilename = parsedName || (ext ? `${safeBase}.${ext}` : safeBase);
+
+    triggerBlobDownload(blob, resolvedFilename);
+    return { ok: true };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : fallbackError,
+    };
+  }
 }

@@ -4,7 +4,7 @@ import { AlertTriangle } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { ErpButton, ErpLinkButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
-import { ErpCallout } from "@/components/erp/shared/ui/ErpCallout";
+import { ErpBanner } from "@/components/erp/shared/ui/ErpBanner";
 import type { TopSystemBanner } from "@/lib/workspace/nav/types";
 
 interface TopSystemBannerBarProps {
@@ -12,7 +12,7 @@ interface TopSystemBannerBarProps {
 }
 
 /**
- * Renders at most one primary system banner above the topbar with a "+N more alerts" popover (PRD 02 §5.3).
+ * Renders at most one primary system banner above the topbar with a "+N more alerts" toggle (PRD 02 §5.3).
  */
 export function TopSystemBannerBar({ banners }: TopSystemBannerBarProps) {
   const [showAllAlerts, setShowAllAlerts] = useState(false);
@@ -22,23 +22,20 @@ export function TopSystemBannerBar({ banners }: TopSystemBannerBarProps) {
   if (!primaryBanner) return null;
 
   return (
-    <ErpCallout
+    <ErpBanner
       tone={primaryBanner.tone}
-      size="strip"
-      className={primaryBanner.tone === "neutral" ? "relative text-ink" : "relative"}
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <AlertTriangle className="size-3.5 shrink-0" aria-hidden />
-          <span className="truncate sm:whitespace-normal">{primaryBanner.message}</span>
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
+      variant="strip"
+      animate={false}
+      icon={<AlertTriangle className="size-3.5" aria-hidden />}
+      actions={
+        <>
           {primaryBanner.ctaLabel && primaryBanner.ctaHref ? (
             <ErpLinkButton
               href={primaryBanner.ctaHref}
-              variant="ghost"
+              variant="secondary"
               size="xs"
-              className="rounded-md bg-[var(--banner-chip-bg)] py-1 font-semibold text-ink hover:bg-[var(--banner-chip-hover)] hover:text-ink"
+              rounded="lg"
+              className="min-h-0 px-2.5 py-1 text-[11px]"
             >
               {primaryBanner.ctaLabel}
             </ErpLinkButton>
@@ -49,21 +46,29 @@ export function TopSystemBannerBar({ banners }: TopSystemBannerBarProps) {
               size="xs"
               rounded="full"
               onClick={() => setShowAllAlerts((prev) => !prev)}
-              className="border border-[var(--banner-pill-border)] bg-[var(--banner-pill-bg)] font-mono text-[10.5px] font-semibold text-ink hover:bg-[var(--banner-pill-bg)] hover:opacity-90"
+              className="border border-line bg-surface/80 font-mono text-[10.5px] font-medium text-ink hover:bg-surface-2"
             >
               +{extraBanners.length} more alert{extraBanners.length > 1 ? "s" : ""}
             </ErpButton>
           ) : null}
-        </div>
-      </div>
+        </>
+      }
+    >
+      <p className="truncate sm:whitespace-normal">{primaryBanner.message}</p>
 
       {showAllAlerts && extraBanners.length > 0 ? (
-        <div className="mt-2 space-y-1.5 border-t border-[var(--banner-pill-border)] pt-2">
+        <div className="mt-2 space-y-1.5 border-t border-line/80 pt-2">
           {extraBanners.map((banner, idx) => (
-            <div key={idx} className="flex items-center justify-between gap-2 text-[11.5px] opacity-90">
-              <span>{banner.message}</span>
+            <div
+              key={idx}
+              className="flex items-center justify-between gap-2 text-[11.5px] font-normal text-muted"
+            >
+              <span className="text-ink/90">{banner.message}</span>
               {banner.ctaLabel && banner.ctaHref ? (
-                <Link href={banner.ctaHref} className="underline">
+                <Link
+                  href={banner.ctaHref}
+                  className="shrink-0 font-medium text-ink underline decoration-line-strong underline-offset-4 hover:text-accent"
+                >
                   {banner.ctaLabel}
                 </Link>
               ) : null}
@@ -71,6 +76,6 @@ export function TopSystemBannerBar({ banners }: TopSystemBannerBarProps) {
           ))}
         </div>
       ) : null}
-    </ErpCallout>
+    </ErpBanner>
   );
 }

@@ -72,7 +72,9 @@ export function ErpDocumentCreateShell({
           blockPayload={feedback.blockPayload}
           onDismissBlock={() => feedback.setBlockPayload(null)}
           errorMessage={feedback.errorMessage}
+          onDismissError={() => feedback.setErrorMessage(null)}
           notice={feedback.notice}
+          onDismissNotice={() => feedback.setNotice(null)}
         />
 
         {loadingMaster ? (

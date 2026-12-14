@@ -130,3 +130,32 @@ export interface BalanceSheetReportDto {
     is_balanced: boolean;
   };
 }
+
+export interface CashFlowAccountDto {
+  coa_id: string;
+  code: string;
+  name: string;
+}
+
+export interface CashFlowReportDto {
+  view_scope: "CONSOLIDATED" | "BRANCH";
+  branch_id: string | null;
+  branch_name: string;
+  elimination_applied: boolean;
+  cash_accounts: CashFlowAccountDto[];
+  sections: {
+    operating: FinancialReportAccountRow[];
+    investing: FinancialReportAccountRow[];
+    financing: FinancialReportAccountRow[];
+  };
+  summary: {
+    opening_cash: number;
+    operating_net: number;
+    investing_net: number;
+    financing_net: number;
+    net_cash_change: number;
+    closing_cash: number;
+    ledger_closing_cash: number;
+    is_reconciled: boolean;
+  };
+}

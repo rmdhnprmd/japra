@@ -27,6 +27,11 @@ interface SidebarNavGroupsProps {
   onCloseMobile: () => void;
 }
 
+function matchesPathPrefix(pathname: string, prefix: string): boolean {
+  if (!prefix) return false;
+  return pathname === prefix || pathname.startsWith(`${prefix}/`);
+}
+
 function isNavItemActive(item: DdnsNavItem, pathname: string, currentSearch: string): boolean {
   if (!item.implemented) return false;
   if (item.children?.some((sub) => isNavSubItemActive(sub, item.children ?? [], pathname, currentSearch))) {
@@ -36,7 +41,7 @@ function isNavItemActive(item: DdnsNavItem, pathname: string, currentSearch: str
   const itemBaseHref = item.href.split("?")[0];
   return (
     pathname === itemBaseHref ||
-    (sectionPrefix !== "/dashboard" && pathname.startsWith(sectionPrefix))
+    (sectionPrefix !== "/dashboard" && matchesPathPrefix(pathname, sectionPrefix))
   );
 }
 

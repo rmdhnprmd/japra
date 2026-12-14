@@ -48,6 +48,8 @@ export function ErpTabBar<T extends string>({
   ariaLabel,
   actions,
   variant = "inline",
+  size = "default",
+  tone = "cta",
   className,
 }: {
   items: ReadonlyArray<ErpButtonTabItem<T>>;
@@ -56,6 +58,8 @@ export function ErpTabBar<T extends string>({
   ariaLabel?: string;
   actions?: ReactNode;
   variant?: "inline" | "folder";
+  size?: "default" | "sm";
+  tone?: "cta" | "surface";
   className?: string;
 }) {
   const visibleItems = items.filter((item) => item.visible !== false);
@@ -68,6 +72,8 @@ export function ErpTabBar<T extends string>({
         onChange={onChange}
         ariaLabel={ariaLabel}
         actions={actions}
+        size={size}
+        tone={tone}
         className={className}
       />
     );

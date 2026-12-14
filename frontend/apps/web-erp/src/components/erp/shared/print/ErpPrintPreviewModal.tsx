@@ -1,7 +1,7 @@
 "use client";
 
 import { AlertTriangle, Download, Printer, RefreshCw } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { ErpButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { ErpCallout } from "@/components/erp/shared/ui/ErpCallout";
 import { ErpModalError, ErpModalFrame } from "@/components/erp/shared/overlays/ErpModalFrame";
@@ -19,12 +19,15 @@ interface ErpPrintPreviewModalProps {
   title: string;
   subtitle: string;
   printButtonLabel?: string;
+  loadingLabel?: string;
+  toolbar?: ReactNode;
   warningBanner?: ReactNode;
   fetchPdfBlob: (signal?: AbortSignal) => Promise<PdfBlobResult>;
   onDownloadPdf?: () => Promise<{ ok: boolean; error?: string | null }>;
   downloadFallbackError: string;
   onClose: () => void;
   onExited?: () => void;
+  returnFocusRef?: RefObject<HTMLElement | null>;
 }
 
 interface PdfPreviewState {
@@ -51,12 +54,15 @@ export function ErpPrintPreviewModal({
   title,
   subtitle,
   printButtonLabel = "Print / Save as PDF",
+  loadingLabel = "Rendering exact A4 PDF preview...",
+  toolbar,
   warningBanner,
   fetchPdfBlob,
   onDownloadPdf,
   downloadFallbackError,
   onClose,
   onExited,
+  returnFocusRef,
 }: ErpPrintPreviewModalProps) {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const fetchRef = useRef(fetchPdfBlob);
@@ -159,6 +165,7 @@ export function ErpPrintPreviewModal({
     <ErpModal
       open={open}
       onClose={onClose}
+      returnFocusRef={returnFocusRef}
       onExited={() => {
         setDownloadError(null);
         setPreview(EMPTY_PREVIEW);
@@ -200,6 +207,7 @@ export function ErpPrintPreviewModal({
           }
         >
           <div className="mt-4 space-y-4">
+            {toolbar}
             {warningBanner ? (
               <ErpCallout
                 tone="warning"
@@ -216,7 +224,7 @@ export function ErpPrintPreviewModal({
               {loadingPreview ? (
                 <div className="flex h-[70vh] min-h-[520px] flex-col items-center justify-center gap-3 bg-zinc-50 text-zinc-600">
                   <Spinner className="size-6 text-[#6354c7]" />
-                  <p className="text-xs font-medium">Rendering exact A4 PDF preview...</p>
+                  <p className="text-xs font-medium">{loadingLabel}</p>
                 </div>
               ) : previewError ? (
                 <div className="flex h-[50vh] min-h-[360px] flex-col items-center justify-center gap-3 bg-zinc-50 px-6 text-center">

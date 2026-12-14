@@ -7,6 +7,7 @@ namespace App\Services\Shared\Documents;
 use App\Models\ApprovalItem;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Pdf\A4PdfHelper;
 use App\Services\Rbac\OperationalAccessGuard;
 use App\Services\Rbac\PermissionCatalog;
 use Carbon\CarbonInterface;
@@ -186,9 +187,18 @@ abstract class AbstractDocumentTraceService
         return ucwords(strtolower(str_replace('_', ' ', $status)));
     }
 
-    protected function formatShortDate(?CarbonInterface $date): ?string
+    protected function resolveWorkspaceTimezone(?string $branchTimezone = null, ?string $tenantTimezone = null): string
     {
-        return $date?->format('M j, Y');
+        return A4PdfHelper::resolveWorkspaceTimezone($branchTimezone, $tenantTimezone);
+    }
+
+    protected function formatShortDate(?CarbonInterface $date, ?string $timezone = null): ?string
+    {
+        if ($date === null) {
+            return null;
+        }
+
+        return $date->copy()->timezone($this->resolveWorkspaceTimezone($timezone))->format('M j, Y');
     }
 
     protected function formatIdr(float $amount): string

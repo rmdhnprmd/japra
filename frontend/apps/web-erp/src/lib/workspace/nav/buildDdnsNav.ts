@@ -410,6 +410,16 @@ function toActiveAddonItem(
     };
   }
 
+  if (addon.navKey === "channels") {
+    return {
+      key: addon.navKey,
+      label: addon.label,
+      href: "/sales-channels",
+      icon: addon.icon,
+      implemented: true,
+    };
+  }
+
   return {
     key: addon.navKey,
     label: addon.label,

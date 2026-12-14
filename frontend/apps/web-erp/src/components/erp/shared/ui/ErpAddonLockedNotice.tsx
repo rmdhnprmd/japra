@@ -4,9 +4,10 @@ import type { WorkspaceContextDto } from "@japra/api-contract";
 import { Lock } from "lucide-react";
 import { ErpLinkButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { ErpPageHeader } from "@/components/erp/shared/navigation/ErpPageHeader";
-import { ErpCallout } from "@/components/erp/shared/ui/ErpCallout";
+import { ErpBanner } from "@/components/erp/shared/ui/ErpBanner";
 import { ErpPageSheet } from "@/components/erp/shared/ui/ErpPageSheet";
 import type { ErpIconKey } from "@/components/erp/shared/ui/ErpSolidIcon";
+import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
 
 export interface ErpAddonLockedNoticeProps {
   context: WorkspaceContextDto | null;
@@ -34,29 +35,32 @@ export function ErpAddonLockedNotice({
     <div className="space-y-5">
       <ErpPageHeader icon={icon} title={title} description={description} />
       <ErpPageSheet>
-        <ErpCallout
+        <ErpBanner
           tone="warning"
-          size="banner"
-          icon={<Lock className="mt-0.5 size-4 shrink-0" aria-hidden />}
-          className="rounded-2xl p-5"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="space-y-1">
-              <p className="font-semibold text-ink">
-                {moduleName} is not active on this workspace plan (`MODULE_NOT_IN_PLAN`)
-              </p>
-              <p className="text-xs text-muted">
-                This add-on is available on Trial, Business, Enterprise, Custom plans, or with an active{" "}
-                {entitlementName} entitlement.
-              </p>
-            </div>
-            {isTa ? (
+          animate={false}
+          icon={<Lock className="size-3.5" aria-hidden />}
+          title={`${moduleName} is not active on this workspace plan`}
+          badge={
+            <ErpStatusBadge
+              tone="surface"
+              shape="rounded"
+              className="px-1.5 py-0 text-[10px]"
+            >
+              MODULE_NOT_IN_PLAN
+            </ErpStatusBadge>
+          }
+          actions={
+            isTa ? (
               <ErpLinkButton href="/workspace/billing" variant="cta" size="sm">
                 Upgrade Plan
               </ErpLinkButton>
-            ) : null}
-          </div>
-        </ErpCallout>
+            ) : null
+          }
+          className="p-4 sm:p-5"
+        >
+          This add-on is available on Trial, Business, Enterprise, Custom plans, or with an active{" "}
+          {entitlementName} entitlement.
+        </ErpBanner>
       </ErpPageSheet>
     </div>
   );

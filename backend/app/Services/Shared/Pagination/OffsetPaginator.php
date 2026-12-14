@@ -18,13 +18,14 @@ final class OffsetPaginator
      * @template TModel of Model
      *
      * @param  Builder<TModel>  $query
+     * @param  list<string>  $columns
      * @return LengthAwarePaginator<int, TModel>
      */
-    public function paginate(Builder $query, PageRequest $pageRequest): LengthAwarePaginator
+    public function paginate(Builder $query, PageRequest $pageRequest, array $columns = ['*']): LengthAwarePaginator
     {
         $paginator = (clone $query)->paginate(
             perPage: $pageRequest->perPage,
-            columns: ['*'],
+            columns: $columns,
             pageName: 'page',
             page: $pageRequest->page,
         );
@@ -33,7 +34,7 @@ final class OffsetPaginator
         if ($pageRequest->page > $lastPage && $paginator->total() > 0) {
             return (clone $query)->paginate(
                 perPage: $pageRequest->perPage,
-                columns: ['*'],
+                columns: $columns,
                 pageName: 'page',
                 page: $lastPage,
             );

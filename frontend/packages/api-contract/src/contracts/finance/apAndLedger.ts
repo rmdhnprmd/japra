@@ -47,6 +47,7 @@ export interface ApBillDto {
   status: string;
   total_amount: number;
   paid_amount: number;
+  debited_amount?: number;
   remaining_balance: number;
   due_date: string | null;
   created_by: string | null;

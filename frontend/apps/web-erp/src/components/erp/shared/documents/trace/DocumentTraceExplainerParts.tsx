@@ -115,7 +115,7 @@ export function DocumentTraceActions({
   onReminded: (updated: DocumentTraceReminderDto) => void;
   className?: string;
 }) {
-  if (!secondaryAction && !nextAction && !activeReminder) return null;
+  if (!secondaryAction && !nextAction?.href && !activeReminder) return null;
 
   return (
     <div className={cn("flex flex-wrap items-center gap-2", className)}>
@@ -131,7 +131,7 @@ export function DocumentTraceActions({
         </ErpLinkButton>
       ) : null}
 
-      {nextAction ? (
+      {nextAction?.href ? (
         <ErpLinkButton
           href={nextAction.href}
           variant="cta"

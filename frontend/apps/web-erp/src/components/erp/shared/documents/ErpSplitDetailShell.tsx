@@ -11,7 +11,7 @@ import {
 } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { ErpPageHeader } from "@/components/erp/shared/navigation/ErpPageHeader";
 import { ErpAlertScene } from "@/components/erp/shared/ui/ErpAlertScene";
-import { ErpCallout } from "@/components/erp/shared/ui/ErpCallout";
+import { ErpBanner } from "@/components/erp/shared/ui/ErpBanner";
 import { ErpCopyButton } from "@/components/erp/shared/ui/ErpCopyButton";
 import { ErpFeedbackAlerts } from "@/components/erp/shared/ui/ErpFeedbackAlerts";
 import { ErpPageSheet } from "@/components/erp/shared/ui/ErpPageSheet";
@@ -33,7 +33,9 @@ interface ErpSplitDetailShellProps {
   notFound?: boolean;
   notFoundMessage?: string;
   errorMessage?: string | null;
+  onDismissError?: () => void;
   notice?: string | null;
+  onDismissNotice?: () => void;
   blockPayload?: StructuredBlockPayload | null;
   onDismissBlock?: () => void;
   onRetry?: () => void;
@@ -62,7 +64,9 @@ export function ErpSplitDetailShell({
   notFound = false,
   notFoundMessage = "The requested record could not be found or is outside your current branch scope.",
   errorMessage = null,
+  onDismissError,
   notice = null,
+  onDismissNotice,
   blockPayload = null,
   onDismissBlock,
   onRetry,
@@ -71,7 +75,6 @@ export function ErpSplitDetailShell({
   dossierRail,
   railWidth = "default",
 }: ErpSplitDetailShellProps) {
-  const hasFeedback = Boolean(blockPayload || errorMessage || notice);
   const splitGridClass =
     railWidth === "wide"
       ? "lg:grid-cols-[minmax(0,1fr)_412px] xl:grid-cols-[minmax(0,1fr)_432px]"
@@ -108,16 +111,15 @@ export function ErpSplitDetailShell({
       {subNav}
 
       <ErpPageSheet flush sheetClassName="overflow-hidden">
-        {hasFeedback ? (
-          <div className="border-b border-line bg-surface px-5 py-4 sm:px-7 lg:px-9">
-            <ErpFeedbackAlerts
-              blockPayload={blockPayload}
-              onDismissBlock={onDismissBlock ?? (() => {})}
-              errorMessage={errorMessage}
-              notice={notice}
-            />
-          </div>
-        ) : null}
+        <ErpFeedbackAlerts
+          variant="flush"
+          blockPayload={blockPayload}
+          onDismissBlock={onDismissBlock ?? (() => {})}
+          errorMessage={errorMessage}
+          onDismissError={onDismissError}
+          notice={notice}
+          onDismissNotice={onDismissNotice}
+        />
 
         {loading ? (
           <div
@@ -215,27 +217,26 @@ export function ErpSplitDetailShell({
             </div>
 
             {errorMessage && onRetry ? (
-              <div className="border-t border-line bg-surface px-5 py-4 sm:px-7 lg:px-9">
-                <ErpCallout
-                  tone="warning"
-                  size="sm"
-                  align="center"
-                  icon={<RefreshCw className="size-4 shrink-0" aria-hidden />}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span>Could not refresh the latest record data.</span>
-                    <ErpButton
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      rounded="lg"
-                      onClick={onRetry}
-                    >
-                      Retry
-                    </ErpButton>
-                  </div>
-                </ErpCallout>
-              </div>
+              <ErpBanner
+                tone="warning"
+                variant="flush"
+                animate={false}
+                icon={<RefreshCw className="size-3.5" aria-hidden />}
+                className="border-t border-b-0"
+                actions={
+                  <ErpButton
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    rounded="lg"
+                    onClick={onRetry}
+                  >
+                    Retry
+                  </ErpButton>
+                }
+              >
+                Could not refresh the latest record data.
+              </ErpBanner>
             ) : null}
           </>
         )}
@@ -250,6 +251,7 @@ interface ErpDetailIdentityHeaderProps {
   code: string;
   codeLabel?: string;
   avatarSrc?: string | null;
+  media?: ReactNode;
   badges?: ReactNode;
   aside?: ReactNode;
   className?: string;
@@ -257,7 +259,7 @@ interface ErpDetailIdentityHeaderProps {
 
 /**
  * Unboxed architectural identity strip for master-record and transactional detail sheets
- * (avatar, entity name, optional badges, copyable monospace code, optional right metadata).
+ * (avatar/media, entity name, optional badges, copyable monospace code, optional right metadata).
  */
 export function ErpDetailIdentityHeader({
   name,
@@ -265,6 +267,7 @@ export function ErpDetailIdentityHeader({
   code,
   codeLabel = "code",
   avatarSrc = null,
+  media,
   badges,
   aside,
   className,
@@ -277,7 +280,7 @@ export function ErpDetailIdentityHeader({
       )}
     >
       <div className="flex min-w-0 items-center gap-4">
-        <ErpUserAvatar src={avatarSrc} name={name} size="lg" />
+        {media ?? <ErpUserAvatar src={avatarSrc} name={name} size="lg" />}
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="truncate text-lg font-semibold tracking-tight text-ink">
@@ -441,7 +444,7 @@ export interface ErpDetailSpecRow {
   label: string;
   value: ReactNode;
   mono?: boolean;
-  tone?: "default" | "positive" | "muted" | "danger";
+  tone?: "default" | "positive" | "muted" | "danger" | "warning";
   avatar?: {
     src?: string | null;
     name: string;
@@ -477,9 +480,11 @@ export function ErpDetailSpecList({
                 ? "text-[var(--tint-ink-mint)]"
                 : row.tone === "danger"
                   ? "text-danger"
-                  : row.tone === "muted"
-                    ? "font-normal text-muted"
-                    : "text-ink",
+                  : row.tone === "warning"
+                    ? "text-[var(--tint-ink-amber)]"
+                    : row.tone === "muted"
+                      ? "font-normal text-muted"
+                      : "text-ink",
             )}
           >
             {row.avatar ? (
@@ -500,32 +505,36 @@ export function ErpDetailSpecList({
 interface ErpDetailFinancialBlockProps {
   totalLabel?: string;
   total: number;
+  totalTone?: "default" | "danger" | "muted";
   summaryText?: ReactNode;
-  subtotal: number;
+  subtotal?: number;
   discount?: number;
-  tax: number;
+  tax?: number;
   taxLabel?: string;
+  breakdownRows?: ReadonlyArray<ErpDetailSpecRow>;
   extraRows?: ReadonlyArray<ErpDetailSpecRow>;
   className?: string;
 }
 
 /**
  * Reusable Quiet Luxury financial summary block for transactional document detail rails
- * (Quotation, Sales Order, Sales Invoice, Credit Note, Purchase Order).
+ * (Quotation, Sales Order, Sales Invoice, Credit Note, Purchase Order, GRN).
  * Mirrors `ErpDocumentSummaryRail` with bold tabular grand total and hairline breakdown.
  */
 export function ErpDetailFinancialBlock({
   totalLabel = "Grand Total",
   total,
+  totalTone,
   summaryText,
-  subtotal,
+  subtotal = 0,
   discount = 0,
-  tax,
+  tax = 0,
   taxLabel = "Tax (PPN)",
+  breakdownRows,
   extraRows,
   className,
 }: ErpDetailFinancialBlockProps) {
-  const breakdownRows: ErpDetailSpecRow[] = [
+  const defaultBreakdownRows: ErpDetailSpecRow[] = [
     { label: "Subtotal", value: formatIdr(subtotal), mono: true },
     ...(discount > 0
       ? [
@@ -538,8 +547,21 @@ export function ErpDetailFinancialBlock({
         ]
       : []),
     { label: taxLabel, value: formatIdr(tax), mono: true },
+  ];
+
+  const resolvedRows: ErpDetailSpecRow[] = [
+    ...(breakdownRows ?? defaultBreakdownRows),
     ...(extraRows ?? []),
   ];
+
+  const totalClass =
+    totalTone === "danger"
+      ? "text-danger"
+      : totalTone === "muted"
+        ? "text-muted line-through decoration-line"
+        : total < 0
+          ? "text-danger"
+          : "text-[var(--tint-ink-mint)]";
 
   return (
     <div className={className}>
@@ -547,7 +569,7 @@ export function ErpDetailFinancialBlock({
       <p
         className={cn(
           "mt-1.5 font-mono text-2xl font-semibold tracking-tight tabular-nums",
-          total < 0 ? "text-danger" : "text-[var(--tint-ink-mint)]",
+          totalClass,
         )}
       >
         {formatIdr(total)}
@@ -559,9 +581,64 @@ export function ErpDetailFinancialBlock({
       ) : null}
 
       <ErpDetailSpecList
-        rows={breakdownRows}
+        rows={resolvedRows}
         className="mt-4 border-t border-line/70 pt-3.5"
       />
+    </div>
+  );
+}
+
+interface ErpDetailSettlementBarProps {
+  label?: string;
+  paidAmount: number;
+  totalAmount: number;
+  isOverdue?: boolean;
+  className?: string;
+}
+
+/**
+ * Hairline-separated settlement progress indicator for AP/AR detail rails.
+ */
+export function ErpDetailSettlementBar({
+  label = "Settlement",
+  paidAmount,
+  totalAmount,
+  isOverdue = false,
+  className,
+}: ErpDetailSettlementBarProps) {
+  const settledPercent =
+    totalAmount > 0
+      ? Math.min(100, Math.max(0, Math.round((paidAmount / totalAmount) * 100)))
+      : 0;
+
+  return (
+    <div className={cn("mt-4 border-t border-line/70 pt-3.5", className)}>
+      <div className="flex items-baseline justify-between gap-2 text-xs">
+        <span className="text-muted">{label}</span>
+        <span className="font-mono font-medium tabular-nums text-ink">
+          {settledPercent}%
+        </span>
+      </div>
+      <div
+        className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-surface-2"
+        role="progressbar"
+        aria-valuenow={settledPercent}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-label={`${label} progress`}
+      >
+        <div
+          className={cn(
+            "h-full rounded-full transition-[width] duration-300",
+            settledPercent >= 100
+              ? "bg-[var(--tint-ink-mint)]"
+              : isOverdue
+                ? "bg-warning"
+                : "bg-accent",
+          )}
+          style={{ width: `${settledPercent}%` }}
+        />
+      </div>
     </div>
   );
 }
@@ -601,6 +678,56 @@ export function ErpDetailStatStrip({
           <p className="mt-0.5 text-[11px] text-muted">{item.label}</p>
         </div>
       ))}
+    </div>
+  );
+}
+
+/**
+ * Compact monospace document-number pill with an inline copy button,
+ * placed in overview headers or section action slots.
+ */
+export function ErpDetailDocumentNumberPill({
+  value,
+  label,
+}: {
+  value: string;
+  label: string;
+}) {
+  return (
+    <div className="flex items-center gap-1.5 rounded-lg border border-line bg-bg/60 px-2.5 py-1">
+      <span className="font-mono text-xs font-medium tracking-tight text-ink">
+        {value}
+      </span>
+      <ErpCopyButton
+        value={value}
+        ariaLabel={`Copy ${label}`}
+        title={`Copy ${value}`}
+        className="cursor-pointer p-0.5 text-muted/80 hover:text-ink"
+        iconClassName="size-3"
+      />
+    </div>
+  );
+}
+
+/**
+ * Hairline-separated notes block placed at the bottom of a detail line-items section.
+ */
+export function ErpDetailNotesBlock({
+  title,
+  notes,
+}: {
+  title: string;
+  notes?: string | null;
+}) {
+  const trimmed = notes?.trim();
+  if (!trimmed) return null;
+
+  return (
+    <div className="mt-6 border-t border-line/80 pt-5">
+      <h4 className="text-xs font-semibold tracking-tight text-ink">{title}</h4>
+      <p className="mt-1.5 max-w-[70ch] whitespace-pre-wrap text-[13px] leading-relaxed text-muted">
+        {trimmed}
+      </p>
     </div>
   );
 }

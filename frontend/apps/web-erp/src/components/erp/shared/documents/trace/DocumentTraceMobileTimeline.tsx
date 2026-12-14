@@ -109,10 +109,15 @@ export function DocumentTraceMobileTimeline({
               {step.documents.length > 0 ? (
                 <div className="mt-2.5 flex flex-wrap gap-1.5">
                   {step.documents.map((doc) =>
-                    doc.is_current ? (
+                    doc.is_current || !doc.href ? (
                       <span
                         key={doc.id}
-                        className="rounded-lg border border-accent/35 bg-accent/10 px-2 py-0.5 font-mono text-[10.5px] font-medium text-accent"
+                        className={cn(
+                          "rounded-lg border px-2 py-0.5 font-mono text-[10.5px]",
+                          doc.is_current
+                            ? "border-accent/35 bg-accent/10 font-medium text-accent"
+                            : "border-line bg-surface-2 text-muted",
+                        )}
                       >
                         {doc.number}
                       </span>

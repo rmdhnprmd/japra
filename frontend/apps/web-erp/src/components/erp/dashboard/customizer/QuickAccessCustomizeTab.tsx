@@ -1,11 +1,9 @@
 "use client";
 
 import type { DashboardQuickAccessPreferenceDto } from "@japra/api-contract";
-import { Check } from "lucide-react";
 import { ErpButton, ErpSwitch } from "@/components/erp/shared/forms/ErpFormPrimitives";
-import { ErpSolidIcon } from "@/components/erp/shared/ui/ErpSolidIcon";
-import { ErpStatusBox } from "@/components/erp/shared/ui/ErpStatusBox";
 import type { QuickAccessCatalogItem, QuickAccessCategory } from "./quickAccessCatalog";
+import { QuickAccessCustomizeRow } from "./QuickAccessCustomizeRow";
 
 interface QuickAccessGroup {
   category: QuickAccessCategory;
@@ -35,12 +33,12 @@ export function QuickAccessCustomizeTab({
   onToggleItem,
 }: QuickAccessCustomizeTabProps) {
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-bg p-3.5">
-        <div>
-          <p className="text-xs font-semibold text-ink">Show Quick Access on Dashboard</p>
-          <p className="mt-0.5 text-[11px] text-muted">
-            Display shortcut cards to your most-used ERP modules below your widgets.
+    <div className="space-y-5">
+      <div className="flex items-center justify-between gap-3 rounded-xl bg-bg/75 px-4 py-3.5 ring-1 ring-line/70">
+        <div className="min-w-0">
+          <p className="text-[13px] font-medium text-ink">Show Quick Access</p>
+          <p className="mt-0.5 text-xs text-muted">
+            Display module shortcuts below your widgets.
           </p>
         </div>
         <ErpSwitch
@@ -51,9 +49,9 @@ export function QuickAccessCustomizeTab({
       </div>
 
       {quickAccessPref.enabled ? (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <span className="font-mono text-[10px] uppercase tracking-[0.06em] text-muted">
+        <div className="space-y-5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs text-muted tabular-nums">
               {activeQuickAccessSet.size} of {catalogCount} selected
             </span>
             {quickAccessPref.items !== null ? (
@@ -62,63 +60,37 @@ export function QuickAccessCustomizeTab({
                 variant="ghost"
                 size="xs"
                 onClick={() => onSetQuickAccessItems(null)}
-                className="px-1.5 text-[11px] text-accent hover:bg-transparent hover:underline"
+                className="px-1.5 text-xs text-accent hover:bg-transparent hover:underline"
               >
-                Use role defaults
+                Restore defaults
               </ErpButton>
             ) : null}
           </div>
 
-          {groupedQuickAccess.map((group) => (
-            <div key={group.category} className="space-y-2">
-              <h3 className="font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-muted">
-                {group.category}
-              </h3>
-              <div className="space-y-1.5">
-                {group.items.map((item) => {
-                  const checked = activeQuickAccessSet.has(item.href);
-                  return (
-                    <button
+          <div className="space-y-6">
+            {groupedQuickAccess.map((group) => (
+              <section key={group.category} className="space-y-2">
+                <h3 className="text-[11px] font-medium uppercase tracking-[0.05em] text-muted/85">
+                  {group.category}
+                </h3>
+                <div className="divide-y divide-line/60 border-t border-line/60">
+                  {group.items.map((item) => (
+                    <QuickAccessCustomizeRow
                       key={item.href}
-                      type="button"
-                      aria-pressed={checked}
-                      onClick={() => onToggleItem(item.href)}
-                      className={`flex w-full items-center gap-3 rounded-2xl border p-2.5 text-left transition ${
-                        checked
-                          ? "border-accent/45 bg-surface shadow-2xs"
-                          : "border-line bg-bg/50 hover:border-line-strong"
-                      }`}
-                    >
-                      <span
-                        className={`inline-flex size-8 shrink-0 items-center justify-center rounded-xl ${item.toneClass}`}
-                      >
-                        <ErpSolidIcon name={item.icon} solid className="size-4" />
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-xs font-semibold text-ink">{item.title}</p>
-                        <p className="truncate text-[11px] text-muted">{item.description}</p>
-                      </div>
-                      <span
-                        className={`inline-flex size-5 shrink-0 items-center justify-center rounded-md border transition ${
-                          checked
-                            ? "border-accent bg-accent text-accent-ink"
-                            : "border-line-strong bg-surface"
-                        }`}
-                      >
-                        {checked ? <Check className="size-3" aria-hidden /> : null}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
+                      item={item}
+                      checked={activeQuickAccessSet.has(item.href)}
+                      onToggle={onToggleItem}
+                    />
+                  ))}
+                </div>
+              </section>
+            ))}
+          </div>
         </div>
       ) : (
-        <ErpStatusBox
-          variant="dashed"
-          message="Quick Access is hidden from your dashboard. Turn on the switch above to pick shortcuts."
-        />
+        <div className="rounded-xl bg-bg/60 px-4 py-6 text-center text-xs text-muted ring-1 ring-line/60">
+          Quick Access is hidden from your dashboard. Turn on the switch above to pick shortcuts.
+        </div>
       )}
     </div>
   );

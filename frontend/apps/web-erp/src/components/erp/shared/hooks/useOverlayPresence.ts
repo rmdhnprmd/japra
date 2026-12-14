@@ -125,13 +125,21 @@ export function useOverlayDismissAndScrollLock(open: boolean, onClose: () => voi
 
 /**
  * Captures the element focused before an overlay opens, moves initial focus
- * into the dialog panel if not already inside, and restores focus to the
- * trigger element when the overlay closes or unmounts.
+ * into the dialog panel if not already inside, and restores focus to an explicit
+ * returnFocusRef (when still connected) or the captured trigger element when
+ * the overlay closes or unmounts.
  */
 export function useOverlayFocusManagement(
   open: boolean,
   panelRef: RefObject<HTMLElement | null>,
+  returnFocusRef?: RefObject<HTMLElement | null>,
 ) {
+  const returnFocusRefLatest = useRef(returnFocusRef);
+
+  useEffect(() => {
+    returnFocusRefLatest.current = returnFocusRef;
+  }, [returnFocusRef]);
+
   useEffect(() => {
     if (!open) return;
 
@@ -147,6 +155,11 @@ export function useOverlayFocusManagement(
     }
 
     return () => {
+      const explicitTarget = returnFocusRefLatest.current?.current;
+      if (explicitTarget && explicitTarget.isConnected) {
+        explicitTarget.focus({ preventScroll: true });
+        return;
+      }
       if (previousFocus && previousFocus.isConnected) {
         previousFocus.focus({ preventScroll: true });
       }

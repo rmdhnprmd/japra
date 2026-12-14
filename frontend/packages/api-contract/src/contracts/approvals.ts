@@ -47,6 +47,8 @@ export type ApprovalSubjectDetailsDto =
       kind: "SUPPLIER_BANK_CHANGE";
       supplier_code: string | null;
       supplier_name: string | null;
+      supplier_pic_name?: string | null;
+      supplier_avatar_data_url?: string | null;
       previous_bank: ApprovalBankSnapshotDto | null;
       proposed_bank: ApprovalBankSnapshotDto | null;
       proposed_bank_missing?: boolean;
@@ -56,6 +58,8 @@ export type ApprovalSubjectDetailsDto =
       po_number: string;
       supplier_code: string | null;
       supplier_name: string | null;
+      supplier_pic_name?: string | null;
+      supplier_avatar_data_url?: string | null;
       expected_delivery_date: string | null;
       notes: string | null;
       lines: ApprovalPoLineDetailDto[];
@@ -65,6 +69,8 @@ export type ApprovalSubjectDetailsDto =
       bill_number: string;
       supplier_code?: string | null;
       supplier_name: string | null;
+      supplier_pic_name?: string | null;
+      supplier_avatar_data_url?: string | null;
       po_number: string | null;
       vendor_invoice_no: string | null;
       tax_invoice_no: string | null;
@@ -87,6 +93,8 @@ export type ApprovalSubjectDetailsDto =
       bill_number: string;
       supplier_code?: string | null;
       supplier_name: string | null;
+      supplier_pic_name?: string | null;
+      supplier_avatar_data_url?: string | null;
       po_number: string | null;
       vendor_invoice_no: string | null;
       due_date: string | null;
@@ -112,6 +120,58 @@ export type ApprovalSubjectDetailsDto =
       total_amount: number;
       notes: string | null;
       lines: Array<ApprovalPoLineDetailDto & { discount_amount: number }>;
+    }
+  | {
+      kind: "AR_VERIFICATION";
+      invoice_id: string;
+      invoice_number: string;
+      invoice_status: string;
+      so_number: string | null;
+      due_date: string | null;
+      notes: string | null;
+      customer_code?: string | null;
+      customer_name: string | null;
+      customer_pic_name?: string | null;
+      customer_avatar_data_url?: string | null;
+      invoice_total_amount: number;
+      paid_amount: number;
+      credited_amount: number;
+      current_open_balance: number;
+      requested_amount: number;
+      will_allocate_to_ar: number;
+      overpayment_amount: number;
+      requires_overpayment_confirmation: boolean;
+      payment_date: string | null;
+      transfer_reference: string | null;
+      cash_bank_account_id: string | null;
+      cash_bank_account_name: string | null;
+      active_unposted_credit_notes_total: number;
+      credit_notes: Array<{ id: string; cn_number: string; status: string; total_amount: number }>;
+      lines: ApprovalBillLineDetailDto[];
+    }
+  | {
+      kind: "CUSTOMER_REFUND";
+      refund_id: string;
+      refund_number: string;
+      refund_status: string;
+      customer_id: string;
+      customer_code?: string | null;
+      customer_name: string | null;
+      customer_pic_name?: string | null;
+      customer_avatar_data_url?: string | null;
+      branch_id: string;
+      branch_name: string | null;
+      cash_bank_account_id: string;
+      cash_bank_account_name: string | null;
+      cash_bank_balance: number | null;
+      amount: number;
+      refund_date: string | null;
+      transfer_reference: string | null;
+      reason: string;
+      notes: string | null;
+      live_gross_credit: number;
+      live_reserved_credit: number;
+      live_available_credit: number;
     }
   | {
       kind: "MANUAL_JOURNAL";

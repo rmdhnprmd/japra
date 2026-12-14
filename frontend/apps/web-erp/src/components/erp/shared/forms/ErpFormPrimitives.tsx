@@ -19,6 +19,10 @@ export {
   type ErpAvatarUploadStripProps,
 } from "./ErpAvatarUploadStrip";
 export {
+  ErpCodeStatusBadge,
+  type ErpCodeStatusBadgeProps,
+} from "./ErpCodeStatusBadge";
+export {
   DEFAULT_PAYMENT_TERM_PRESETS,
   ErpPaymentTermsField,
   type ErpPaymentTermPreset,

@@ -7,26 +7,12 @@ interface ToastMessageBodyProps {
 
 export function ToastMessageBody({ title, description }: ToastMessageBodyProps) {
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "2px", minWidth: 0 }}>
-      <span
-        style={{
-          fontWeight: 600,
-          color: "var(--text)",
-          wordBreak: "break-word",
-        }}
-      >
+    <div className="flex min-w-0 flex-col gap-0.5">
+      <span className="text-[13px] font-medium leading-[1.4] tracking-[-0.01em] text-ink tabular-nums break-words">
         {title}
       </span>
       {description ? (
-        <span
-          style={{
-            fontSize: "12px",
-            fontWeight: 400,
-            color: "var(--muted)",
-            lineHeight: 1.4,
-            wordBreak: "break-word",
-          }}
-        >
+        <span className="text-[12px] font-normal leading-[1.45] text-muted break-words">
           {description}
         </span>
       ) : null}

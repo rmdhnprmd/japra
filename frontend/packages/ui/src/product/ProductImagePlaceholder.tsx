@@ -1,14 +1,22 @@
 "use client";
 
 import {
+  Armchair,
+  BookOpen,
+  Car,
   Coffee,
   Croissant,
   CupSoda,
+  Gem,
+  HeartPulse,
+  Laptop,
   Package,
+  Shirt,
   ShoppingBag,
   ShoppingBasket,
   Sparkles,
   UtensilsCrossed,
+  Wrench,
   type LucideIcon,
 } from "lucide-react";
 import type { CSSProperties } from "react";
@@ -29,6 +37,14 @@ const ICON_BY_KEY: Record<ProductCategoryIconKey, LucideIcon> = {
   retail: ShoppingBag,
   service: Sparkles,
   general: Package,
+  electronics: Laptop,
+  fashion: Shirt,
+  beauty: Gem,
+  health: HeartPulse,
+  home: Armchair,
+  hardware: Wrench,
+  automotive: Car,
+  stationery: BookOpen,
 };
 
 export function CategoryPresetIcon({

@@ -134,19 +134,19 @@ export function PrintSignatureBox({
   return (
     <PrintInfoCard title={title} tone="white">
       <div className="flex flex-col items-center justify-end p-4 text-center">
-        <div className="flex h-12 w-full items-center justify-center">
+        <div className="flex h-20 w-full items-center justify-center">
           {signatureUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
               src={signatureUrl}
               alt={signatureAlt ?? `Signature of ${signerName}`}
-              className="max-h-11 w-auto object-contain"
+              className="max-h-[72px] max-w-[90%] w-auto object-contain"
             />
           ) : emptyPlaceholder ? (
             <span className="text-[10px] text-zinc-400 italic">{emptyPlaceholder}</span>
           ) : null}
         </div>
-        <div className="mt-1.5 w-full max-w-44 border-t border-zinc-300 pt-1.5">
+        <div className="mt-1.5 w-full max-w-56 border-t border-zinc-300 pt-1.5">
           <p className="text-xs font-bold text-zinc-900">{signerName}</p>
           <p className="mt-0.5 text-[10px] text-zinc-500">{caption}</p>
         </div>

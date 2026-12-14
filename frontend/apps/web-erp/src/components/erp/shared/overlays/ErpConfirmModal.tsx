@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 import { ErpModalError, ErpModalFooter, ErpModalFrame } from "./ErpModalChrome";
 import { ErpModal } from "./ErpOverlay";
 
@@ -14,11 +14,13 @@ interface ErpConfirmModalProps {
   title: ReactNode;
   errorMessage?: string | null;
   submitting?: boolean;
+  confirmDisabled?: boolean;
   cancelLabel?: string;
   confirmLabel: string;
   confirmTone?: "accent" | "cta" | "danger" | "positive" | "warning";
   onConfirm: () => void;
   panelClassName?: string;
+  returnFocusRef?: RefObject<HTMLElement | null>;
   children: ReactNode;
 }
 
@@ -35,11 +37,13 @@ export function ErpConfirmModal({
   title,
   errorMessage,
   submitting = false,
+  confirmDisabled = false,
   cancelLabel = "Cancel",
   confirmLabel,
   confirmTone = "danger",
   onConfirm,
   panelClassName = "w-full max-w-md",
+  returnFocusRef,
   children,
 }: ErpConfirmModalProps) {
   return (
@@ -49,6 +53,7 @@ export function ErpConfirmModal({
       onExited={onExited}
       panelClassName={panelClassName}
       ariaLabel={ariaLabel}
+      returnFocusRef={returnFocusRef}
     >
       <ErpModalFrame
         eyebrow={eyebrow}
@@ -67,6 +72,7 @@ export function ErpConfirmModal({
           onCancel={onClose}
           cancelLabel={cancelLabel}
           submitting={submitting}
+          submitDisabled={confirmDisabled}
           submitType="button"
           submitTone={confirmTone}
           submitLabel={confirmLabel}

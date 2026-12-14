@@ -1,3 +1,5 @@
+import type { DocumentTraceDto } from "./common";
+
 export type ProductCategoryIconKey =
   | "food"
   | "drink"
@@ -6,7 +8,15 @@ export type ProductCategoryIconKey =
   | "grocery"
   | "retail"
   | "service"
-  | "general";
+  | "general"
+  | "electronics"
+  | "fashion"
+  | "beauty"
+  | "health"
+  | "home"
+  | "hardware"
+  | "automotive"
+  | "stationery";
 
 export interface ProductCategoryDto {
   id: string;
@@ -58,6 +68,7 @@ export interface ProductDto {
   tax_rate: number;
   is_stock_tracked: boolean;
   is_sample_data: boolean;
+  deleted_at?: string | null;
   uoms: ProductUomDto[];
   stocks: BranchProductStockDto[];
 }
@@ -100,14 +111,20 @@ export interface StockOpnameDto {
   id: string;
   branch_id: string;
   branch_name: string | null;
+  branch_code?: string | null;
+  branch_unit_name?: string | null;
   opname_number: string;
   status: string;
   notes: string | null;
   started_at: string | null;
   submitted_at: string | null;
+  approved_at?: string | null;
+  decided_at?: string | null;
+  created_at?: string | null;
   created_by_name: string | null;
   approved_by_name: string | null;
   lines: StockOpnameLineDto[];
+  trace?: DocumentTraceDto | null;
 }
 
 export interface BranchTransferLineDto {
@@ -120,6 +137,7 @@ export interface BranchTransferLineDto {
   dispatched_qty: number;
   received_qty: number;
   unit_cost_snapshot: number;
+  notes?: string | null;
 }
 
 export interface BranchTransferDestinationDto {
@@ -137,18 +155,26 @@ export interface BranchTransferDto {
   status: string;
   origin_branch_id: string;
   origin_branch_name: string | null;
+  origin_branch_code?: string | null;
+  origin_unit_name?: string | null;
   destination_branch_id: string;
   destination_branch_name: string | null;
+  destination_branch_code?: string | null;
+  destination_unit_name?: string | null;
   bap_attachment_key: string | null;
   notes: string | null;
   shortage_resolution: string | null;
   over_receive_resolution: string | null;
   resolution_notes: string | null;
   dispatched_by_id: string | null;
+  created_by_name?: string | null;
   dispatched_by_name: string | null;
   received_by_name: string | null;
+  resolved_by_name?: string | null;
   dispatched_at: string | null;
   received_at: string | null;
+  resolved_at?: string | null;
   created_at: string | null;
   lines: BranchTransferLineDto[];
+  trace?: DocumentTraceDto | null;
 }

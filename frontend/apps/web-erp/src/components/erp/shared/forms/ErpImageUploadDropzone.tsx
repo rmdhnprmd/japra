@@ -18,6 +18,7 @@ export interface ErpImageUploadDropzoneProps {
   uploadLabel?: string;
   replaceLabel?: string;
   removeLabel?: string;
+  variant?: "default" | "sheet";
   disabled?: boolean;
   className?: string;
   onChange: (nextDataUrl: string | null) => void;
@@ -37,6 +38,7 @@ export function ErpImageUploadDropzone({
   uploadLabel = "Upload Image",
   replaceLabel = "Replace Image",
   removeLabel = "Remove",
+  variant = "default",
   disabled = false,
   className,
   onChange,
@@ -70,6 +72,81 @@ export function ErpImageUploadDropzone({
       inputRef.current.value = "";
     }
     onChange(null);
+  }
+
+  if (variant === "sheet") {
+    return (
+      <div className={cn("space-y-2", className)}>
+        <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            if (!disabled) setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={handleDrop}
+          className={cn(
+            "flex flex-col gap-3 rounded-xl border px-3.5 py-3 transition sm:flex-row sm:items-center sm:justify-between",
+            dragging
+              ? "border-accent bg-accent/5"
+              : "border-line bg-bg/45 hover:border-line-strong/80",
+          )}
+        >
+          <div className="flex min-w-0 items-center gap-3.5">
+            {preview}
+            <div className="min-w-0">
+              <p className="text-[13px] font-medium text-ink">{label}</p>
+              <p className="mt-0.5 text-[11.5px] leading-relaxed text-muted">
+                {value ? uploadedDescription : `${emptyDescription} · ${hint}`}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2">
+            <ErpImageFileTrigger
+              id={inputId}
+              inputRef={inputRef}
+              label={value ? replaceLabel : uploadLabel}
+              tone="surface"
+              disabled={disabled}
+              className="h-8 rounded-lg px-3 text-xs font-medium"
+              icon={
+                value ? (
+                  <Upload className="size-3.5 text-muted" aria-hidden />
+                ) : (
+                  <ImagePlus className="size-3.5 text-muted" aria-hidden />
+                )
+              }
+              onFileSelect={processFile}
+            />
+
+            {value ? (
+              <ErpButton
+                type="button"
+                variant="danger"
+                size="sm"
+                disabled={disabled}
+                onClick={handleRemove}
+                className="h-8 rounded-lg px-2.5 text-xs font-medium"
+              >
+                <Trash2 className="size-3.5" aria-hidden />
+                <span>{removeLabel}</span>
+              </ErpButton>
+            ) : null}
+          </div>
+        </div>
+
+        {localError ? (
+          <ErpCallout
+            tone="danger"
+            size="sm"
+            role="alert"
+            className="px-3 py-2 text-[11.5px] font-medium"
+          >
+            {localError}
+          </ErpCallout>
+        ) : null}
+      </div>
+    );
   }
 
   return (

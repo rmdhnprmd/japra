@@ -7,6 +7,7 @@ export {
   PRODUCT_CATEGORY_PRESETS,
   extractProductInitials,
   getCategoryPreset,
+  type ProductCategoryIconGroup,
   type ProductCategoryIconKey,
   type ProductCategoryPreset,
 } from "./categoryPresets";

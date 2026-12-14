@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace App\Services\Pdf;
 
+use App\Services\Rbac\DigitalSignaturePolicy;
 use Carbon\CarbonInterface;
+use DateTimeImmutable;
+use DateTimeZone;
+use Throwable;
 
 /**
  * Pure PDF-1.4 A4 drawing primitives, layout helpers, and shared brand header rendering
@@ -705,8 +709,19 @@ final class A4PdfHelper
     /**
      * @return array{width: int, height: int, data: string}|null
      */
-    public function encodeImageAsJpeg(?string $dataUrl): ?array
+    public function encodeSignatureAsJpeg(?string $dataUrl): ?array
     {
+        return $this->encodeImageAsJpeg($dataUrl, trimWhitespace: true, jpegQuality: 94);
+    }
+
+    /**
+     * @return array{width: int, height: int, data: string}|null
+     */
+    public function encodeImageAsJpeg(
+        ?string $dataUrl,
+        bool $trimWhitespace = false,
+        int $jpegQuality = 90,
+    ): ?array {
         if (! is_string($dataUrl) || trim($dataUrl) === '' || ! function_exists('imagecreatefromstring')) {
             return null;
         }
@@ -725,8 +740,19 @@ final class A4PdfHelper
             return null;
         }
 
+        $srcX = 0;
+        $srcY = 0;
         $w = imagesx($src);
         $h = imagesy($src);
+
+        if ($trimWhitespace) {
+            $bounds = DigitalSignaturePolicy::detectInkBoundingBox($src);
+            $srcX = $bounds['x'];
+            $srcY = $bounds['y'];
+            $w = $bounds['width'];
+            $h = $bounds['height'];
+        }
+
         $rgb = imagecreatetruecolor($w, $h);
         if ($rgb === false) {
             unset($src);
@@ -739,10 +765,10 @@ final class A4PdfHelper
             imagefilledrectangle($rgb, 0, 0, $w - 1, $h - 1, $white);
         }
         imagealphablending($rgb, true);
-        imagecopy($rgb, $src, 0, 0, 0, 0, $w, $h);
+        imagecopy($rgb, $src, 0, 0, $srcX, $srcY, $w, $h);
 
         ob_start();
-        $ok = imagejpeg($rgb, null, 90);
+        $ok = imagejpeg($rgb, null, $jpegQuality);
         $jpegBytes = ob_get_clean();
 
         unset($rgb, $src);
@@ -810,11 +836,59 @@ final class A4PdfHelper
         return ($safeNumber !== null && $safeNumber !== '' ? $safeNumber : $fallback).'.pdf';
     }
 
+    public static function resolveWorkspaceTimezone(?string $branchTimezone, ?string $tenantDefaultTimezone = null): string
+    {
+        foreach ([$branchTimezone, $tenantDefaultTimezone] as $candidate) {
+            if (! is_string($candidate)) {
+                continue;
+            }
+
+            $trimmed = trim($candidate);
+            if ($trimmed === '') {
+                continue;
+            }
+
+            try {
+                new DateTimeZone($trimmed);
+
+                return $trimmed;
+            } catch (Throwable) {
+                continue;
+            }
+        }
+
+        return 'Asia/Jakarta';
+    }
+
+    public static function resolveTimezoneAbbreviation(string $timezone): string
+    {
+        return match ($timezone) {
+            'Asia/Jakarta', 'Asia/Pontianak' => 'WIB',
+            'Asia/Makassar', 'Asia/Ujung_Pandang' => 'WITA',
+            'Asia/Jayapura' => 'WIT',
+            default => (new DateTimeImmutable('now', new DateTimeZone(self::resolveWorkspaceTimezone($timezone))))->format('T'),
+        };
+    }
+
+    public function formatWorkspaceTimestamp(
+        ?CarbonInterface $timestamp,
+        ?string $timezone = null,
+        ?string $suffix = null,
+        string $fallback = '-',
+    ): string {
+        if ($timestamp === null) {
+            return $fallback;
+        }
+
+        $resolvedTz = self::resolveWorkspaceTimezone($timezone);
+        $resolvedSuffix = $suffix ?? ' '.self::resolveTimezoneAbbreviation($resolvedTz);
+
+        return $timestamp->copy()->timezone($resolvedTz)->format('d M Y, H:i').$resolvedSuffix;
+    }
+
     public function formatJakartaTimestamp(?CarbonInterface $timestamp, string $suffix = ' WIB', string $fallback = '-'): string
     {
-        return $timestamp !== null
-            ? $timestamp->timezone('Asia/Jakarta')->format('d M Y, H:i').$suffix
-            : $fallback;
+        return $this->formatWorkspaceTimestamp($timestamp, 'Asia/Jakarta', $suffix, $fallback);
     }
 
     /**
@@ -1230,7 +1304,7 @@ final class A4PdfHelper
         string $continuationHeader,
         callable $onPageBreak,
         array &$pageImages,
-        float $cardHeight = 108.0,
+        float $cardHeight = 126.0,
     ): array {
         $stream = '';
         $sigTopY = $desiredTopY;
@@ -1292,22 +1366,24 @@ final class A4PdfHelper
     ): string {
         $bottomY = $topY - $height;
         $lineY = $bottomY + ($height >= 106.0 ? 34.0 : 33.0);
+        $slotTopY = $topY - 22.0;
+        $slotHeight = max(24.0, $slotTopY - $lineY);
         $innerWidth = $width - ($compact ? 18.0 : 24.0);
         $titleSize = $compact ? 6.8 : 7.0;
         $signerSize = $compact ? 8.6 : 9.2;
         $captionSize = $compact ? 6.3 : 6.8;
-        $imageInset = $compact ? 14.0 : 24.0;
-        $ruleInset = $compact ? 16.0 : 28.0;
-        $maxImageH = $compact ? 42.0 : 44.0;
+        $imageInset = $compact ? 10.0 : 16.0;
+        $ruleInset = $compact ? 12.0 : 20.0;
+        $maxImageH = min($slotHeight - 8.0, $compact ? 58.0 : 62.0);
+        $imageBoxY = $lineY + (($slotHeight - $maxImageH) / 2.0);
 
         $out = $this->fillAndStrokeRoundedRect($x, $bottomY, $width, $height, 5.5, '1.00 1.00 1.00', '0.85 0.87 0.91');
-        $out .= $this->fillTopRoundedBand($x, $topY - 22.0, $width, 22.0, 5.5, '0.945 0.950 0.968', '0.85 0.87 0.91');
+        $out .= $this->fillTopRoundedBand($x, $slotTopY, $width, 22.0, 5.5, '0.945 0.950 0.968', '0.85 0.87 0.91');
         $out .= $this->textCenter($x + ($width / 2.0), $topY - 13.8, $title, self::FONT_MONO_BOLD, $titleSize, '0.28 0.32 0.42', $compact ? 0.35 : 0.45);
 
         if ($image !== null && $imageKey !== null) {
-            $out .= $this->drawImageCentered($image, $imageKey, $x + $imageInset, $lineY + 3.0, $width - ($imageInset * 2.0), $maxImageH);
+            $out .= $this->drawImageCentered($image, $imageKey, $x + $imageInset, $imageBoxY, $width - ($imageInset * 2.0), $maxImageH, true);
         } elseif ($stamp !== null && trim($stamp['label']) !== '') {
-            $slotTopY = $topY - 22.0;
             $out .= $this->drawSignatureStamp(
                 centerX: $x + ($width / 2.0),
                 centerY: $lineY + (($slotTopY - $lineY) / 2.0),
@@ -1433,8 +1509,11 @@ final class A4PdfHelper
     /**
      * @param  list<array{stream: string, images: array<string, array{width: int, height: int, data: string}>}>  $pages
      */
-    public function compilePdf(array $pages): string
-    {
+    public function compilePdf(
+        array $pages,
+        float $pageWidth = self::PAGE_WIDTH,
+        float $pageHeight = self::PAGE_HEIGHT,
+    ): string {
         $objects = [];
         $pageObjectIds = [];
 
@@ -1525,8 +1604,8 @@ final class A4PdfHelper
 
             $objects[$pageObjId] = sprintf(
                 '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %.2F %.2F] /Resources << /Font << %s >>%s >> /Contents %d 0 R >>',
-                self::PAGE_WIDTH,
-                self::PAGE_HEIGHT,
+                $pageWidth,
+                $pageHeight,
                 $fontDict,
                 $xObjectDict,
                 $contentObjId,

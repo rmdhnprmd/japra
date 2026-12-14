@@ -15,6 +15,7 @@ export interface WorkspaceContextDto {
     branch_id: string | null;
     full_name: string;
     email: string | null;
+    phone_number?: string | null;
     staff_id: string | null;
     username: string | null;
     is_mfa_enabled: boolean;

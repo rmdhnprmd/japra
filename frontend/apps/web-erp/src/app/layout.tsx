@@ -79,7 +79,7 @@ const themeScript = `
 (function(){try{
   var el=document.documentElement;
   var p=window.location.pathname;
-  var isPublicOrAuth=p==='/'||p==='/about'||p==='/pricing'||p.indexOf('/login')===0||p.indexOf('/signup')===0||p.indexOf('/onboarding')===0||p.indexOf('/admin')===0;
+  var isPublicOrAuth=p==='/'||p==='/about'||p==='/pricing'||p.indexOf('/docs')===0||p.indexOf('/login')===0||p.indexOf('/signup')===0||p.indexOf('/onboarding')===0||p.indexOf('/admin')===0;
   var stored=null;
   try{stored=window.localStorage.getItem('japra:erp:theme');}catch(_){}
   var nextTheme=(!isPublicOrAuth&&stored==='light')?'light':'dark';

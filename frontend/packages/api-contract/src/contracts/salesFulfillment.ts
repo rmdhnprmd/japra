@@ -1,13 +1,21 @@
 import type { ApprovalTimelineEntryDto } from "./approvals";
 import type { DocumentTraceDto } from "./common";
 
-export type SalesInvoiceStatus =
+export type SalesInvoiceDbStatus =
   | "DRAFT"
   | "ISSUED"
   | "PARTIALLY_PAID"
   | "PAID"
-  | "OVERDUE"
   | "VOIDED";
+
+export type SalesInvoiceDisplayStatus = SalesInvoiceDbStatus | "OVERDUE";
+
+/**
+ * Persisted DB `sales_invoices.status` values are restricted to `SalesInvoiceDbStatus`.
+ * `"OVERDUE"` is a computed UI/print display state (`isSalesInvoiceOverdue`), retained here
+ * until remaining detail/list/print checks migrate off `status === "OVERDUE"`.
+ */
+export type SalesInvoiceStatus = SalesInvoiceDisplayStatus;
 
 export type CreditNoteStatus =
   | "DRAFT"
@@ -34,19 +42,33 @@ export interface DeliveryOrderLineDto {
 export interface DeliveryOrderDto {
   id: string;
   branch_id: string;
+  branch_code?: string | null;
   branch_name: string | null;
   sales_order_id: string;
   so_number: string | null;
+  customer_id?: string | null;
+  customer_code?: string | null;
   customer_name: string | null;
+  customer_pic_name?: string | null;
+  customer_location_name?: string | null;
+  customer_email?: string | null;
+  customer_phone?: string | null;
+  customer_address?: string | null;
+  customer_avatar_data_url?: string | null;
   do_number: string;
   status: "DISPATCHED" | "PARTIAL_ON_HOLD" | "DRAFT" | "CANCELLED" | string;
   courier_name: string | null;
   tracking_number: string | null;
   notes: string | null;
   dispatched_by_name: string | null;
+  dispatched_by_avatar_data_url?: string | null;
   dispatched_at: string | null;
   created_at: string | null;
   lines: DeliveryOrderLineDto[];
+}
+
+export interface DeliveryOrderDetailDto extends DeliveryOrderDto {
+  trace: DocumentTraceDto;
 }
 
 export interface SalesInvoiceLineDto {
@@ -93,6 +115,9 @@ export interface SalesInvoiceDto {
   paid_amount: number;
   credited_amount: number;
   remaining_balance: number;
+  creditable_balance: number;
+  pending_credit_notes_amount?: number;
+  pending_credit_notes_count?: number;
   due_date: string | null;
   notes?: string | null;
   ar_payment_reference: string | null;
@@ -105,9 +130,88 @@ export interface SalesInvoiceDto {
   lines: SalesInvoiceLineDto[];
 }
 
+export interface SalesInvoiceArReceiptDto {
+  id: string;
+  receipt_number: string;
+  receipt_type?: string;
+  payment_date: string | null;
+  transfer_reference: string;
+  has_payment_proof?: boolean;
+  cash_bank_account_id: string | null;
+  cash_bank_account_name: string | null;
+  received_amount: number;
+  allocated_amount: number;
+  unallocated_amount: number;
+  verified_by_name: string | null;
+  verified_at: string | null;
+  notes: string | null;
+}
+
+export interface SalesInvoiceCreditNoteSummaryDto {
+  id: string;
+  cn_number: string;
+  status: CreditNoteStatus;
+  total_amount: number;
+  ar_credited_amount: number;
+  credit_liability_amount: number;
+  created_at: string | null;
+}
+
+export interface SalesInvoiceCreditApplicationDto {
+  id: string;
+  application_number: string;
+  source_type: "AR_RECEIPT" | "CREDIT_NOTE";
+  source_id: string;
+  source_number: string;
+  applied_amount: number;
+  application_date: string | null;
+  applied_by_name: string | null;
+  applied_at: string | null;
+  journal_entry_id: string | null;
+  notes: string | null;
+}
+
 export interface SalesInvoiceDetailDto extends SalesInvoiceDto {
   trace: DocumentTraceDto;
   audit_timeline?: ApprovalTimelineEntryDto[];
+  ar_receipts?: SalesInvoiceArReceiptDto[];
+  credit_notes?: SalesInvoiceCreditNoteSummaryDto[];
+  customer_credit_generated?: number;
+  credit_applications?: SalesInvoiceCreditApplicationDto[];
+  customer_available_credit?: number;
+}
+
+export interface SalesInvoiceArRecentReferenceDto {
+  reference: string;
+  invoice_count: number;
+  total_paid: number;
+  invoice_numbers: string[];
+  last_verified_at: string | null;
+  cash_bank_account_id: string | null;
+}
+
+export interface SalesInvoiceArReferenceMatchDto {
+  invoice_id: string;
+  invoice_number: string;
+  customer_id: string | null;
+  customer_name: string;
+  same_customer: boolean;
+  paid_amount: number;
+  ar_verified_at: string | null;
+}
+
+export interface SalesInvoiceArReferenceContextDto {
+  recent_customer_references: SalesInvoiceArRecentReferenceDto[];
+  reference_matches: SalesInvoiceArReferenceMatchDto[];
+}
+
+export interface SalesInvoiceArEscalationResponseDto {
+  data: {
+    approval_item_id: string;
+    status: "ESCALATED";
+  };
+  approval_item_id: string;
+  status: "ESCALATED";
 }
 
 export interface CreditNoteLineDto {
@@ -137,9 +241,13 @@ export interface CreditNoteDto {
   customer_avatar_data_url?: string | null;
   customer_email?: string | null;
   customer_phone?: string | null;
+  customer_address?: string | null;
+  customer_npwp?: string | null;
   cn_number: string;
   status: CreditNoteStatus;
   total_amount: number;
+  ar_credited_amount?: number;
+  credit_liability_amount?: number;
   reason: string;
   notes: string | null;
   created_by: string | null;

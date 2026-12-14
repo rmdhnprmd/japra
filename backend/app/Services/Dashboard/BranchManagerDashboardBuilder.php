@@ -88,7 +88,7 @@ final class BranchManagerDashboardBuilder
             ->where('tenant_id', $tenant->id)
             ->where('branch_id', $branch->id)
             ->whereIn('status', ['ISSUED', 'PARTIALLY_PAID'])
-            ->selectRaw('COALESCE(SUM(total_amount - paid_amount - credited_amount), 0) as open_ar')
+            ->selectRaw('COALESCE(SUM(GREATEST(0, total_amount - paid_amount - credited_amount)), 0) as open_ar')
             ->value('open_ar') ?? 0);
 
         $openShortageClaims = (int) DB::table('employee_shortage_claims')

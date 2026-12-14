@@ -2,7 +2,7 @@
 
 import type { LucideIcon } from "lucide-react";
 import { MoreVertical } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { ErpButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { ErpPopover } from "@/components/erp/shared/overlays/ErpPopover";
 
@@ -21,6 +21,7 @@ interface ErpRowActionMenuProps {
   title?: string;
   items: ErpRowActionItem[];
   disabled?: boolean;
+  triggerRef?: RefObject<HTMLButtonElement | null>;
 }
 
 interface MenuPosition {
@@ -49,17 +50,19 @@ export function ErpRowActionMenu({
   title = "Row actions",
   items,
   disabled = false,
+  triggerRef,
 }: ErpRowActionMenuProps) {
   const [position, setPosition] = useState<MenuPosition | null>(null);
-  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const internalTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const resolvedTriggerRef = triggerRef ?? internalTriggerRef;
 
   const isOpen = position !== null;
 
   const closeMenu = useCallback(() => setPosition(null), []);
-  const handleEscape = useCallback(() => {
+  const handleEscape = () => {
     setPosition(null);
-    triggerRef.current?.focus();
-  }, []);
+    resolvedTriggerRef.current?.focus();
+  };
 
   useEffect(() => {
     if (!isOpen) return;
@@ -84,7 +87,7 @@ export function ErpRowActionMenu({
       return;
     }
 
-    const buttonEl = triggerRef.current;
+    const buttonEl = resolvedTriggerRef.current;
     if (!buttonEl) return;
 
     const rect = buttonEl.getBoundingClientRect();
@@ -108,7 +111,7 @@ export function ErpRowActionMenu({
   return (
     <>
       <ErpButton
-        ref={triggerRef}
+        ref={resolvedTriggerRef}
         variant="secondary"
         size="sm"
         rounded="lg"
@@ -127,7 +130,7 @@ export function ErpRowActionMenu({
         open={isOpen}
         onClose={closeMenu}
         onEscape={handleEscape}
-        dismissRefs={triggerRef}
+        dismissRefs={resolvedTriggerRef}
         portal
         role="menu"
         ariaLabel={menuLabel ?? ariaLabel}

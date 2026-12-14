@@ -18,9 +18,9 @@ interface ErpDocumentSignaturesCardProps {
 
 function SignatureThumbnail({ src, alt }: { src: string; alt: string }) {
   return (
-    <div className="mt-1.5 flex h-12 items-center justify-center rounded-lg border border-line bg-white p-1.5">
+    <div className="mt-1.5 flex h-16 items-center justify-center rounded-lg border border-line bg-white p-1.5">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={src} alt={alt} className="max-h-9 max-w-full object-contain" />
+      <img src={src} alt={alt} className="max-h-12 max-w-full object-contain" />
     </div>
   );
 }

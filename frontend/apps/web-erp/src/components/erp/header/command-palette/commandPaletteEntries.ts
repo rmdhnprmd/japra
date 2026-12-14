@@ -1,14 +1,18 @@
 import type { WorkspaceContextDto } from "@japra/api-contract";
 import type { SelectedScope } from "@/components/erp/WorkspaceContextProvider";
+import type { ErpIconKey } from "@/components/erp/shared/ui/ErpSolidIcon";
 import { buildDdnsNavigation } from "@/lib/workspace/ddnsNav";
 
 export interface CommandEntry {
   id: string;
   kind: "route" | "scope";
+  group: "navigation" | "scope";
+  icon: ErpIconKey;
   title: string;
   subtitle: string;
   href?: string;
   scopeValue?: SelectedScope;
+  isCurrentScope?: boolean;
 }
 
 export function buildCommandEntries(
@@ -28,6 +32,8 @@ export function buildCommandEntries(
           entries.push({
             id: `route:${sub.key}`,
             kind: "route",
+            group: "navigation",
+            icon: item.icon,
             title: sub.label,
             subtitle: `${group.label} › ${item.label}`,
             href: sub.href,
@@ -37,6 +43,8 @@ export function buildCommandEntries(
         entries.push({
           id: `route:${item.key}`,
           kind: "route",
+          group: "navigation",
+          icon: item.icon,
           title: item.label,
           subtitle: group.label,
           href: item.href,
@@ -49,6 +57,8 @@ export function buildCommandEntries(
     {
       id: "route:profile-settings",
       kind: "route",
+      group: "navigation",
+      icon: "settings",
       title: "Profile & Display Name",
       subtitle: "Account › Settings",
       href: "/profile/security?tab=profile",
@@ -56,6 +66,8 @@ export function buildCommandEntries(
     {
       id: "route:profile-security",
       kind: "route",
+      group: "navigation",
+      icon: "controls",
       title: "Security & 2FA",
       subtitle: "Account › Profile",
       href: "/profile/security",
@@ -73,9 +85,12 @@ export function buildCommandEntries(
     entries.push({
       id: "scope:ALL",
       kind: "scope",
+      group: "scope",
+      icon: "units",
       title: `All business units (${context.organization.business_units.length})`,
       subtitle: "Switch workspace scope",
       scopeValue: "ALL",
+      isCurrentScope: selectedScope === "ALL",
     });
 
     for (const unit of context.organization.business_units) {
@@ -83,9 +98,12 @@ export function buildCommandEntries(
         entries.push({
           id: `scope:${branch.id}`,
           kind: "scope",
+          group: "scope",
+          icon: "units",
           title: `${unit.name} › ${branch.name} (${branch.code})`,
           subtitle: `Switch branch · ${branch.timezone}`,
           scopeValue: branch.id,
+          isCurrentScope: selectedScope === branch.id,
         });
       }
     }
@@ -94,17 +112,60 @@ export function buildCommandEntries(
   return entries;
 }
 
+export interface CommandSection {
+  group: CommandEntry["group"];
+  label: string;
+  items: CommandEntry[];
+}
+
+const GROUP_LABELS: Record<CommandEntry["group"], string> = {
+  navigation: "Navigation",
+  scope: "Workspace Scope",
+};
+
+export function groupCommandEntries(entries: readonly CommandEntry[]): CommandSection[] {
+  const navItems = entries.filter((entry) => entry.group === "navigation");
+  const scopeItems = entries.filter((entry) => entry.group === "scope");
+  const sections: CommandSection[] = [];
+
+  if (navItems.length > 0) {
+    sections.push({ group: "navigation", label: GROUP_LABELS.navigation, items: navItems });
+  }
+  if (scopeItems.length > 0) {
+    sections.push({ group: "scope", label: GROUP_LABELS.scope, items: scopeItems });
+  }
+
+  return sections;
+}
+
 export function filterCommandEntries(
   entries: readonly CommandEntry[],
   query: string,
-  limit = 12,
+  limit = 14,
 ): CommandEntry[] {
   const q = query.trim().toLowerCase();
-  if (!q) return entries.slice(0, limit);
-  return entries
-    .filter(
-      (entry) =>
-        entry.title.toLowerCase().includes(q) || entry.subtitle.toLowerCase().includes(q),
-    )
-    .slice(0, limit);
+  if (!q) {
+    const navigation = entries.filter((entry) => entry.group === "navigation").slice(0, 8);
+    const scope = entries.filter((entry) => entry.group === "scope").slice(0, 6);
+    return [...navigation, ...scope];
+  }
+
+  const titlePrefix: CommandEntry[] = [];
+  const titleMatch: CommandEntry[] = [];
+  const subtitleMatch: CommandEntry[] = [];
+
+  for (const entry of entries) {
+    const titleLower = entry.title.toLowerCase();
+    const subtitleLower = entry.subtitle.toLowerCase();
+
+    if (titleLower.startsWith(q)) {
+      titlePrefix.push(entry);
+    } else if (titleLower.includes(q)) {
+      titleMatch.push(entry);
+    } else if (subtitleLower.includes(q)) {
+      subtitleMatch.push(entry);
+    }
+  }
+
+  return [...titlePrefix, ...titleMatch, ...subtitleMatch].slice(0, limit);
 }

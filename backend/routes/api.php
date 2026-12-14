@@ -62,12 +62,21 @@ use App\Http\Controllers\Projects\ProjectTimesheetController;
 use App\Http\Controllers\Public\AuditorOversightController;
 use App\Http\Controllers\Public\PublicPurchaseOrderPdfController;
 use App\Http\Controllers\Public\PublicSalesQuotationPdfController;
+use App\Http\Controllers\Purchasing\ApPaymentController;
+use App\Http\Controllers\Purchasing\DebitNoteController;
 use App\Http\Controllers\Purchasing\GrnController;
 use App\Http\Controllers\Purchasing\PurchaseOrderController;
+use App\Http\Controllers\Purchasing\PurchaseOrderShareController;
+use App\Http\Controllers\Purchasing\PurchaseRequisitionController;
+use App\Http\Controllers\Purchasing\PurchaseRfqController;
 use App\Http\Controllers\Purchasing\SupplierBillController;
+use App\Http\Controllers\Purchasing\SupplierBillDocumentController;
 use App\Http\Controllers\Purchasing\SupplierController;
+use App\Http\Controllers\Purchasing\SupplierCreditController;
 use App\Http\Controllers\Sales\CreditNoteController;
 use App\Http\Controllers\Sales\CustomerController;
+use App\Http\Controllers\Sales\CustomerCreditController;
+use App\Http\Controllers\Sales\CustomerReceiptController;
 use App\Http\Controllers\Sales\SalesChannelController;
 use App\Http\Controllers\Sales\SalesInvoiceController;
 use App\Http\Controllers\Sales\SalesOrderController;
@@ -110,6 +119,7 @@ Route::get('/public/purchasing/orders/{poId}/pdf', [PublicPurchaseOrderPdfContro
 
 // Public Signed Sales Quotation PDF for Customer WhatsApp Sharing (HMAC-SHA256 temporary signed URL)
 Route::get('/public/sales/quotations/{quotationId}/pdf', [PublicSalesQuotationPdfController::class, 'show'])
+    ->whereUuid('quotationId')
     ->name('public.sales.quotations.pdf')
     ->middleware(['throttle:tier0-public-read']);
 
@@ -117,7 +127,8 @@ Route::get('/public/sales/quotations/{quotationId}/pdf', [PublicSalesQuotationPd
 Route::post('/webhooks/xendit', [XenditWebhookController::class, 'receive']);
 
 // Global Non-RLS Marketplace Sales Channels Webhook (Shopee / Tokopedia / TikTok Shop HMAC verified)
-Route::post('/webhooks/channels/{provider}', [ChannelWebhookController::class, 'receive']);
+Route::post('/webhooks/channels/{provider}', [ChannelWebhookController::class, 'receive'])
+    ->middleware(['throttle:channel-webhooks']);
 
 // Path 1 & Path 2: Tenant Portal Authentication (app.japra.com)
 Route::prefix('auth')->group(function (): void {
@@ -256,25 +267,34 @@ Route::prefix('inventory')
         Route::delete('/product-categories/{categoryId}', [ProductCategoryController::class, 'destroy']);
 
         Route::get('/products', [ProductController::class, 'index']);
+        Route::get('/products/{productId}', [ProductController::class, 'show']);
         Route::post('/products', [ProductController::class, 'store'])->middleware('idempotent');
         Route::patch('/products/{productId}', [ProductController::class, 'update']);
+        Route::delete('/products/{productId}', [ProductController::class, 'destroy'])->whereUuid('productId');
+        Route::post('/products/{productId}/restore', [ProductController::class, 'restore'])->whereUuid('productId')->middleware('idempotent');
 
         Route::get('/movements', [StockMovementController::class, 'index']);
 
         Route::get('/opnames', [StockOpnameController::class, 'index']);
+        Route::get('/opnames/{opnameId}', [StockOpnameController::class, 'show']);
         Route::post('/opnames', [StockOpnameController::class, 'store'])->middleware('idempotent');
         Route::post('/opnames/{opnameId}/lines', [StockOpnameController::class, 'recordLines'])->middleware('idempotent');
         Route::post('/opnames/{opnameId}/submit', [StockOpnameController::class, 'submit'])->middleware('idempotent');
+        Route::post('/opnames/{opnameId}/cancel', [StockOpnameController::class, 'cancel'])->middleware('idempotent');
 
         Route::get('/transfers', [BranchTransferController::class, 'index']);
+        Route::get('/transfers/{transferId}', [BranchTransferController::class, 'show'])->whereUuid('transferId');
         Route::post('/transfers', [BranchTransferController::class, 'store'])->middleware('idempotent');
         Route::post('/transfers/{transferId}/dispatch', [BranchTransferController::class, 'dispatch'])->middleware('idempotent');
         Route::post('/transfers/{transferId}/receive', [BranchTransferController::class, 'receive'])->middleware('idempotent');
 
         // Sprint 3B: Outbound Delivery Orders & Sales Returns
         Route::get('/delivery-orders', [DeliveryOrderController::class, 'index']);
+        Route::get('/delivery-orders/{deliveryOrderId}', [DeliveryOrderController::class, 'show'])->whereUuid('deliveryOrderId');
         Route::post('/delivery-orders', [DeliveryOrderController::class, 'dispatch'])->middleware('idempotent');
-        Route::post('/delivery-orders/returns/{creditNoteId}/receive', [DeliveryOrderController::class, 'receiveReturn'])->middleware('idempotent');
+        Route::get('/delivery-orders/{deliveryOrderId}/pdf', [DeliveryOrderController::class, 'downloadPdf'])->whereUuid('deliveryOrderId');
+        Route::patch('/delivery-orders/{deliveryOrderId}/logistics', [DeliveryOrderController::class, 'updateLogistics'])->whereUuid('deliveryOrderId');
+        Route::post('/delivery-orders/returns/{creditNoteId}/receive', [DeliveryOrderController::class, 'receiveReturn'])->whereUuid('creditNoteId')->middleware('idempotent');
     });
 
 // Sprint 3A: Purchasing Flow (Suppliers, Purchase Orders, Physical GRN, Supplier Bill Drafts)
@@ -282,31 +302,84 @@ Route::prefix('purchasing')
     ->middleware(['auth:sanctum,web', 'tenant.scope', 'workspace.status'])
     ->group(function (): void {
         Route::get('/suppliers', [SupplierController::class, 'index']);
+        Route::get('/suppliers/export', [SupplierController::class, 'exportCsv']);
+        Route::get('/suppliers/{supplierId}', [SupplierController::class, 'show'])->whereUuid('supplierId');
+        Route::get('/suppliers/{supplierId}/credit-ledger', [SupplierCreditController::class, 'creditLedger'])->whereUuid('supplierId');
         Route::post('/suppliers', [SupplierController::class, 'store'])->middleware('idempotent');
         Route::patch('/suppliers/{supplierId}', [SupplierController::class, 'update'])->whereUuid('supplierId');
         Route::delete('/suppliers/{supplierId}', [SupplierController::class, 'destroy'])->whereUuid('supplierId');
+        Route::post('/suppliers/{supplierId}/restore', [SupplierController::class, 'restore'])->whereUuid('supplierId')->middleware('idempotent');
 
         Route::get('/orders', [PurchaseOrderController::class, 'index']);
+        Route::get('/orders/export', [PurchaseOrderController::class, 'exportCsv']);
         Route::get('/orders/{poId}', [PurchaseOrderController::class, 'show'])->whereUuid('poId');
         Route::post('/orders', [PurchaseOrderController::class, 'store'])->middleware('idempotent');
         Route::patch('/orders/{poId}', [PurchaseOrderController::class, 'update'])->whereUuid('poId');
-        Route::get('/orders/{poId}/pdf', [PurchaseOrderController::class, 'downloadPdf'])->whereUuid('poId');
+        Route::get('/orders/{poId}/pdf', [PurchaseOrderShareController::class, 'downloadPdf'])->whereUuid('poId');
         Route::post('/orders/{poId}/submit', [PurchaseOrderController::class, 'submit'])->whereUuid('poId')->middleware('idempotent');
-        Route::post('/orders/{poId}/cancel', [PurchaseOrderController::class, 'cancel'])->whereUuid('poId');
-        Route::post('/orders/{poId}/send-email', [PurchaseOrderController::class, 'sendEmail'])->whereUuid('poId');
-        Route::post('/orders/{poId}/whatsapp-link', [PurchaseOrderController::class, 'createWhatsappLink'])->whereUuid('poId');
+        Route::post('/orders/{poId}/cancel', [PurchaseOrderController::class, 'cancel'])->whereUuid('poId')->middleware('idempotent');
+        Route::post('/orders/{poId}/close', [PurchaseOrderController::class, 'close'])->whereUuid('poId')->middleware('idempotent');
+        Route::post('/orders/{poId}/send-email', [PurchaseOrderShareController::class, 'sendEmail'])->whereUuid('poId')->middleware('idempotent');
+        Route::post('/orders/{poId}/whatsapp-link', [PurchaseOrderShareController::class, 'createWhatsappLink'])->whereUuid('poId')->middleware('idempotent');
 
         Route::get('/grn', [GrnController::class, 'index']);
+        Route::get('/grn/export', [GrnController::class, 'exportCsv']);
         Route::get('/grn/{grnId}', [GrnController::class, 'show'])->whereUuid('grnId');
+        Route::get('/grn/{grnId}/pdf', [GrnController::class, 'downloadPdf'])->whereUuid('grnId');
         Route::post('/grn', [GrnController::class, 'store'])->middleware('idempotent');
         Route::post('/grn/{grnId}/reverse', [GrnController::class, 'reverse'])->whereUuid('grnId')->middleware('idempotent');
 
         Route::get('/bills', [SupplierBillController::class, 'index']);
+        Route::get('/bills/export', [SupplierBillController::class, 'exportCsv']);
         Route::get('/bills/{billId}', [SupplierBillController::class, 'show'])->whereUuid('billId');
+        Route::get('/bills/{billId}/pdf', [SupplierBillDocumentController::class, 'downloadPdf'])->whereUuid('billId');
+        Route::get('/bills/{billId}/attachment', [SupplierBillDocumentController::class, 'downloadAttachment'])->whereUuid('billId');
+        Route::post('/bills/{billId}/attachment', [SupplierBillDocumentController::class, 'uploadAttachment'])->whereUuid('billId')->middleware('idempotent');
         Route::post('/bills', [SupplierBillController::class, 'store'])->middleware('idempotent');
         Route::patch('/bills/{billId}', [SupplierBillController::class, 'update'])->whereUuid('billId');
         Route::post('/bills/{billId}/submit', [SupplierBillController::class, 'submit'])->whereUuid('billId')->middleware('idempotent');
-        Route::post('/bills/{billId}/cancel', [SupplierBillController::class, 'cancel'])->whereUuid('billId');
+        Route::post('/bills/{billId}/cancel', [SupplierBillController::class, 'cancel'])->whereUuid('billId')->middleware('idempotent');
+        Route::post('/bills/{billId}/apply-credit', [SupplierCreditController::class, 'applyToBill'])->whereUuid('billId')->middleware('idempotent');
+
+        Route::get('/payments', [ApPaymentController::class, 'index']);
+        Route::get('/payments/export', [ApPaymentController::class, 'exportCsv']);
+        Route::get('/payments/supplier-context', [ApPaymentController::class, 'supplierContext']);
+        Route::get('/payments/{paymentId}', [ApPaymentController::class, 'show'])->whereUuid('paymentId');
+        Route::get('/payments/{paymentId}/pdf', [ApPaymentController::class, 'downloadPdf'])->whereUuid('paymentId');
+        Route::get('/payments/{paymentId}/payment-proof', [ApPaymentController::class, 'downloadPaymentProof'])->whereUuid('paymentId');
+        Route::post('/payments', [ApPaymentController::class, 'store'])->middleware('idempotent');
+
+        Route::get('/debit-notes', [DebitNoteController::class, 'index']);
+        Route::get('/debit-notes/export', [DebitNoteController::class, 'exportCsv']);
+        Route::get('/debit-notes/{dnId}', [DebitNoteController::class, 'show'])->whereUuid('dnId');
+        Route::get('/debit-notes/{dnId}/pdf', [DebitNoteController::class, 'downloadPdf'])->whereUuid('dnId');
+        Route::post('/debit-notes', [DebitNoteController::class, 'store'])->middleware('idempotent');
+        Route::patch('/debit-notes/{dnId}', [DebitNoteController::class, 'update'])->whereUuid('dnId');
+        Route::post('/debit-notes/{dnId}/submit', [DebitNoteController::class, 'submit'])->whereUuid('dnId')->middleware('idempotent');
+        Route::post('/debit-notes/{dnId}/cancel', [DebitNoteController::class, 'cancel'])->whereUuid('dnId')->middleware('idempotent');
+        Route::post('/debit-notes/{dnId}/dispatch-return', [DebitNoteController::class, 'dispatchReturn'])->whereUuid('dnId')->middleware('idempotent');
+        Route::post('/debit-notes/{dnId}/post', [DebitNoteController::class, 'postAdjustment'])->whereUuid('dnId')->middleware('idempotent');
+
+        Route::get('/requisitions', [PurchaseRequisitionController::class, 'index']);
+        Route::get('/requisitions/export', [PurchaseRequisitionController::class, 'exportCsv']);
+        Route::get('/requisitions/{prId}', [PurchaseRequisitionController::class, 'show'])->whereUuid('prId');
+        Route::get('/requisitions/{prId}/pdf', [PurchaseRequisitionController::class, 'downloadPdf'])->whereUuid('prId');
+        Route::post('/requisitions', [PurchaseRequisitionController::class, 'store'])->middleware('idempotent');
+        Route::patch('/requisitions/{prId}', [PurchaseRequisitionController::class, 'update'])->whereUuid('prId');
+        Route::post('/requisitions/{prId}/submit', [PurchaseRequisitionController::class, 'submit'])->whereUuid('prId')->middleware('idempotent');
+        Route::post('/requisitions/{prId}/cancel', [PurchaseRequisitionController::class, 'cancel'])->whereUuid('prId')->middleware('idempotent');
+        Route::post('/requisitions/{prId}/convert-to-po', [PurchaseRequisitionController::class, 'convertToPo'])->whereUuid('prId')->middleware('idempotent');
+
+        Route::get('/rfqs', [PurchaseRfqController::class, 'index']);
+        Route::get('/rfqs/export', [PurchaseRfqController::class, 'exportCsv']);
+        Route::get('/rfqs/{rfqId}', [PurchaseRfqController::class, 'show'])->whereUuid('rfqId');
+        Route::get('/rfqs/{rfqId}/pdf', [PurchaseRfqController::class, 'downloadPdf'])->whereUuid('rfqId');
+        Route::post('/rfqs', [PurchaseRfqController::class, 'store'])->middleware('idempotent');
+        Route::patch('/rfqs/{rfqId}', [PurchaseRfqController::class, 'update'])->whereUuid('rfqId');
+        Route::post('/rfqs/{rfqId}/open', [PurchaseRfqController::class, 'open'])->whereUuid('rfqId')->middleware('idempotent');
+        Route::post('/rfqs/{rfqId}/cancel', [PurchaseRfqController::class, 'cancel'])->whereUuid('rfqId')->middleware('idempotent');
+        Route::post('/rfqs/{rfqId}/quotes', [PurchaseRfqController::class, 'recordQuote'])->whereUuid('rfqId')->middleware('idempotent');
+        Route::post('/rfqs/{rfqId}/award', [PurchaseRfqController::class, 'award'])->whereUuid('rfqId')->middleware('idempotent');
     });
 
 // Sprint 3B: B2B Sales (Customers, Quotations, Sales Orders, Invoices & AR Verification, Credit Notes)
@@ -314,47 +387,67 @@ Route::prefix('sales')
     ->middleware(['auth:sanctum,web', 'tenant.scope', 'workspace.status'])
     ->group(function (): void {
         Route::get('/customers', [CustomerController::class, 'index']);
+        Route::get('/customers/export', [CustomerController::class, 'exportCsv']);
         Route::get('/customers/location-names', [CustomerController::class, 'locationNames']);
         Route::get('/customers/{customerId}', [CustomerController::class, 'show'])->whereUuid('customerId');
+        Route::get('/customers/{customerId}/credit-ledger', [CustomerCreditController::class, 'creditLedger'])->whereUuid('customerId');
         Route::post('/customers', [CustomerController::class, 'store'])->middleware('idempotent');
-        Route::patch('/customers/{customerId}', [CustomerController::class, 'update']);
+        Route::patch('/customers/{customerId}', [CustomerController::class, 'update'])->whereUuid('customerId');
         Route::delete('/customers/{customerId}', [CustomerController::class, 'destroy'])->whereUuid('customerId');
+        Route::post('/customers/{customerId}/restore', [CustomerController::class, 'restore'])->whereUuid('customerId')->middleware('idempotent');
+        Route::post('/customers/{customerId}/refunds', [CustomerCreditController::class, 'requestRefund'])->whereUuid('customerId')->middleware('idempotent');
+        Route::get('/customers/{customerId}/refunds/{refundId}/payment-proof', [CustomerCreditController::class, 'downloadRefundPaymentProof'])->whereUuid('customerId')->whereUuid('refundId');
+        Route::post('/customers/{customerId}/refunds/{refundId}/cancel', [CustomerCreditController::class, 'cancelRefund'])->whereUuid('customerId')->whereUuid('refundId')->middleware('idempotent');
 
         Route::get('/quotations', [SalesQuotationController::class, 'index']);
+        Route::get('/quotations/export', [SalesQuotationController::class, 'exportCsv']);
         Route::get('/quotations/{quotationId}', [SalesQuotationController::class, 'show'])->whereUuid('quotationId');
         Route::post('/quotations', [SalesQuotationController::class, 'store'])->middleware('idempotent');
-        Route::patch('/quotations/{quotationId}', [SalesQuotationController::class, 'update']);
-        Route::get('/quotations/{quotationId}/pdf', [SalesQuotationController::class, 'downloadPdf']);
-        Route::post('/quotations/{quotationId}/send-email', [SalesQuotationController::class, 'sendEmail']);
-        Route::post('/quotations/{quotationId}/whatsapp-link', [SalesQuotationController::class, 'createWhatsappLink']);
-        Route::post('/quotations/{quotationId}/convert', [SalesQuotationController::class, 'convert']);
-        Route::post('/quotations/{quotationId}/cancel', [SalesQuotationController::class, 'cancel'])->whereUuid('quotationId');
+        Route::patch('/quotations/{quotationId}', [SalesQuotationController::class, 'update'])->whereUuid('quotationId');
+        Route::get('/quotations/{quotationId}/pdf', [SalesQuotationController::class, 'downloadPdf'])->whereUuid('quotationId');
+        Route::post('/quotations/{quotationId}/send-email', [SalesQuotationController::class, 'sendEmail'])->whereUuid('quotationId')->middleware('idempotent');
+        Route::post('/quotations/{quotationId}/whatsapp-link', [SalesQuotationController::class, 'createWhatsappLink'])->whereUuid('quotationId')->middleware('idempotent');
+        Route::post('/quotations/{quotationId}/convert', [SalesQuotationController::class, 'convert'])->whereUuid('quotationId')->middleware('idempotent');
+        Route::post('/quotations/{quotationId}/cancel', [SalesQuotationController::class, 'cancel'])->whereUuid('quotationId')->middleware('idempotent');
 
         Route::get('/orders', [SalesOrderController::class, 'index']);
+        Route::get('/orders/export', [SalesOrderController::class, 'exportCsv']);
         Route::get('/orders/{soId}', [SalesOrderController::class, 'show'])->whereUuid('soId');
         Route::get('/orders/{soId}/pdf', [SalesOrderController::class, 'downloadPdf'])->whereUuid('soId');
         Route::post('/orders', [SalesOrderController::class, 'store'])->middleware('idempotent');
-        Route::patch('/orders/{soId}', [SalesOrderController::class, 'update']);
-        Route::post('/orders/{soId}/submit', [SalesOrderController::class, 'submit']);
-        Route::post('/orders/{soId}/cancel', [SalesOrderController::class, 'cancel'])->whereUuid('soId');
+        Route::patch('/orders/{soId}', [SalesOrderController::class, 'update'])->whereUuid('soId');
+        Route::post('/orders/{soId}/submit', [SalesOrderController::class, 'submit'])->whereUuid('soId')->middleware('idempotent');
+        Route::post('/orders/{soId}/cancel', [SalesOrderController::class, 'cancel'])->whereUuid('soId')->middleware('idempotent');
 
         Route::get('/invoices', [SalesInvoiceController::class, 'index']);
+        Route::get('/invoices/export', [SalesInvoiceController::class, 'exportCsv']);
         Route::get('/invoices/{invoiceId}', [SalesInvoiceController::class, 'show'])->whereUuid('invoiceId');
-        Route::get('/invoices/{invoiceId}/pdf', [SalesInvoiceController::class, 'downloadPdf']);
+        Route::get('/invoices/{invoiceId}/ar-reference-context', [SalesInvoiceController::class, 'arReferenceContext'])->whereUuid('invoiceId');
+        Route::get('/invoices/{invoiceId}/pdf', [SalesInvoiceController::class, 'downloadPdf'])->whereUuid('invoiceId');
         Route::post('/invoices', [SalesInvoiceController::class, 'store'])->middleware('idempotent');
         Route::post('/invoices/{invoiceId}/issue', [SalesInvoiceController::class, 'issue'])->whereUuid('invoiceId')->middleware('idempotent');
-        Route::post('/invoices/{invoiceId}/cancel', [SalesInvoiceController::class, 'cancel'])->whereUuid('invoiceId');
-        Route::post('/invoices/{invoiceId}/verify-ar', [SalesInvoiceController::class, 'verifyAr'])->middleware('idempotent');
-        Route::post('/invoices/{invoiceId}/request-ar-verification', [SalesInvoiceController::class, 'requestArVerification']);
+        Route::post('/invoices/{invoiceId}/cancel', [SalesInvoiceController::class, 'cancel'])->whereUuid('invoiceId')->middleware('idempotent');
+        Route::post('/invoices/{invoiceId}/verify-ar', [SalesInvoiceController::class, 'verifyAr'])->whereUuid('invoiceId')->middleware('idempotent');
+        Route::post('/invoices/{invoiceId}/apply-credit', [CustomerCreditController::class, 'applyToInvoice'])->whereUuid('invoiceId')->middleware('idempotent');
+        Route::post('/invoices/{invoiceId}/request-ar-verification', [SalesInvoiceController::class, 'requestArVerification'])->whereUuid('invoiceId')->middleware('idempotent');
+
+        Route::get('/receipts', [CustomerReceiptController::class, 'index']);
+        Route::get('/receipts/export', [CustomerReceiptController::class, 'exportCsv']);
+        Route::get('/receipts/customer-context', [CustomerReceiptController::class, 'customerContext']);
+        Route::get('/receipts/{receiptId}', [CustomerReceiptController::class, 'show'])->whereUuid('receiptId');
+        Route::get('/receipts/{receiptId}/pdf', [CustomerReceiptController::class, 'downloadPdf'])->whereUuid('receiptId');
+        Route::get('/receipts/{receiptId}/payment-proof', [CustomerReceiptController::class, 'downloadPaymentProof'])->whereUuid('receiptId');
+        Route::post('/receipts', [CustomerReceiptController::class, 'store'])->middleware('idempotent');
 
         Route::get('/credit-notes', [CreditNoteController::class, 'index']);
+        Route::get('/credit-notes/export', [CreditNoteController::class, 'exportCsv']);
         Route::get('/credit-notes/{cnId}', [CreditNoteController::class, 'show'])->whereUuid('cnId');
-        Route::get('/credit-notes/{cnId}/pdf', [CreditNoteController::class, 'downloadPdf']);
+        Route::get('/credit-notes/{cnId}/pdf', [CreditNoteController::class, 'downloadPdf'])->whereUuid('cnId');
         Route::post('/credit-notes', [CreditNoteController::class, 'store'])->middleware('idempotent');
         Route::patch('/credit-notes/{cnId}', [CreditNoteController::class, 'update'])->whereUuid('cnId');
-        Route::post('/credit-notes/{cnId}/submit', [CreditNoteController::class, 'submit']);
-        Route::post('/credit-notes/{cnId}/cancel', [CreditNoteController::class, 'cancel'])->whereUuid('cnId');
-        Route::post('/credit-notes/{cnId}/post', [CreditNoteController::class, 'postReversal'])->middleware('idempotent');
+        Route::post('/credit-notes/{cnId}/submit', [CreditNoteController::class, 'submit'])->whereUuid('cnId')->middleware('idempotent');
+        Route::post('/credit-notes/{cnId}/cancel', [CreditNoteController::class, 'cancel'])->whereUuid('cnId')->middleware('idempotent');
+        Route::post('/credit-notes/{cnId}/post', [CreditNoteController::class, 'postReversal'])->whereUuid('cnId')->middleware('idempotent');
     });
 
 // Sprint 3B: Core Finance & Accounting (AP 3-Way Match & Pay, COA & Opening Balances, GL, Cash/Bank & Recs, Reports, Periods, SPT, Shortage Claims)
@@ -362,13 +455,16 @@ Route::prefix('finance')
     ->middleware(['auth:sanctum,web', 'tenant.scope', 'workspace.status'])
     ->group(function (): void {
         Route::get('/ap', [ApController::class, 'index']);
+        Route::get('/ap/export', [ApController::class, 'exportCsv']);
         Route::get('/ap/{billId}', [ApController::class, 'show'])->whereUuid('billId');
+        Route::get('/ap/{billId}/pdf', [ApController::class, 'pdf'])->whereUuid('billId');
         Route::post('/ap/{billId}/verify-3way', [ApController::class, 'verifyThreeWay'])->whereUuid('billId')->middleware('idempotent');
         Route::post('/ap/{billId}/escalate-verify', [ApController::class, 'escalateVerify'])->whereUuid('billId')->middleware('idempotent');
         Route::post('/ap/{billId}/pay', [ApController::class, 'pay'])->whereUuid('billId')->middleware('idempotent');
         Route::post('/ap/{billId}/request-settlement', [ApController::class, 'requestSettlement'])->whereUuid('billId')->middleware('idempotent');
 
         Route::get('/coa', [CoaController::class, 'index']);
+        Route::get('/coa/export', [CoaController::class, 'exportCsv']);
         Route::post('/coa', [CoaController::class, 'store'])->middleware('idempotent');
         Route::patch('/coa/{accountId}', [CoaLifecycleController::class, 'update'])->whereUuid('accountId')->middleware('idempotent');
         Route::patch('/coa/{accountId}/status', [CoaLifecycleController::class, 'updateStatus'])->whereUuid('accountId')->middleware('idempotent');
@@ -377,19 +473,35 @@ Route::prefix('finance')
         Route::post('/opening-balances', [CoaController::class, 'submitOpeningBalance'])->middleware('idempotent');
 
         Route::get('/journals', [JournalController::class, 'index']);
+        Route::get('/journals/export', [JournalController::class, 'exportCsv']);
         Route::get('/journals/{journalId}', [JournalController::class, 'show'])->whereUuid('journalId');
+        Route::get('/journals/{journalId}/pdf', [JournalController::class, 'pdf'])->whereUuid('journalId');
         Route::post('/journals', [JournalController::class, 'store'])->middleware('idempotent');
         Route::post('/journals/{journalId}/reverse', [JournalController::class, 'reverse'])->whereUuid('journalId')->middleware('idempotent');
 
         Route::get('/cash-bank', [CashBankController::class, 'index']);
         Route::get('/cash-bank/reconciliations/{recId}', [CashBankController::class, 'showReconciliation'])->whereUuid('recId');
+        Route::get('/cash-bank/reconciliations/{recId}/pdf', [CashBankController::class, 'reconciliationPdf'])->whereUuid('recId');
         Route::post('/cash-bank/accounts', [CashBankController::class, 'storeAccount'])->middleware('idempotent');
+        Route::patch('/cash-bank/accounts/{accountId}', [CashBankController::class, 'updateAccount'])->whereUuid('accountId');
+        Route::patch('/cash-bank/accounts/{accountId}/status', [CashBankController::class, 'updateAccountStatus'])->whereUuid('accountId');
+        Route::post('/cash-bank/transfers', [CashBankController::class, 'transferFunds'])->middleware('idempotent');
         Route::post('/cash-bank/reconciliations', [CashBankController::class, 'storeReconciliation'])->middleware('idempotent');
         Route::post('/cash-bank/reconciliations/{recId}/match', [CashBankController::class, 'matchReconciliation'])->whereUuid('recId')->middleware('idempotent');
+        Route::delete('/cash-bank/reconciliations/{recId}', [CashBankController::class, 'cancelReconciliation'])->whereUuid('recId');
 
         Route::get('/reports/trial-balance', [FinancialReportController::class, 'trialBalance']);
+        Route::get('/reports/trial-balance/pdf', [FinancialReportController::class, 'trialBalancePdf']);
+        Route::get('/reports/trial-balance/csv', [FinancialReportController::class, 'trialBalanceCsv']);
         Route::get('/reports/profit-loss', [FinancialReportController::class, 'profitLoss']);
+        Route::get('/reports/profit-loss/pdf', [FinancialReportController::class, 'profitLossPdf']);
+        Route::get('/reports/profit-loss/csv', [FinancialReportController::class, 'profitLossCsv']);
         Route::get('/reports/balance-sheet', [FinancialReportController::class, 'balanceSheet']);
+        Route::get('/reports/balance-sheet/pdf', [FinancialReportController::class, 'balanceSheetPdf']);
+        Route::get('/reports/balance-sheet/csv', [FinancialReportController::class, 'balanceSheetCsv']);
+        Route::get('/reports/cash-flow', [FinancialReportController::class, 'cashFlow']);
+        Route::get('/reports/cash-flow/pdf', [FinancialReportController::class, 'cashFlowPdf']);
+        Route::get('/reports/cash-flow/csv', [FinancialReportController::class, 'cashFlowCsv']);
 
         Route::get('/periods', [AccountingPeriodController::class, 'index']);
         Route::get('/periods/{periodId}', [AccountingPeriodController::class, 'show'])->whereUuid('periodId');
@@ -401,10 +513,14 @@ Route::prefix('finance')
         Route::get('/tax-amendments', [TaxAmendmentController::class, 'index']);
         Route::get('/tax-amendments/{recordId}', [TaxAmendmentController::class, 'show'])->whereUuid('recordId');
         Route::post('/tax-amendments', [TaxAmendmentController::class, 'store'])->middleware('idempotent');
+        Route::patch('/tax-amendments/{recordId}', [TaxAmendmentController::class, 'update'])->whereUuid('recordId');
+        Route::delete('/tax-amendments/{recordId}', [TaxAmendmentController::class, 'destroy'])->whereUuid('recordId');
         Route::post('/tax-amendments/{recordId}/file', [TaxAmendmentController::class, 'file'])->whereUuid('recordId')->middleware('idempotent');
         Route::get('/tax-amendments/{recordId}/export', [TaxAmendmentController::class, 'exportCsv'])->whereUuid('recordId');
+        Route::get('/tax-amendments/{recordId}/pdf', [TaxAmendmentController::class, 'pdf'])->whereUuid('recordId');
 
         Route::get('/shortage-claims', [ShortageClaimController::class, 'index']);
+        Route::get('/shortage-claims/export', [ShortageClaimController::class, 'exportCsv']);
         Route::get('/shortage-claims/{claimId}', [ShortageClaimController::class, 'show'])->whereUuid('claimId');
         Route::post('/shortage-claims/{claimId}/cash-settlement', [ShortageClaimController::class, 'cashSettlement'])->whereUuid('claimId')->middleware('idempotent');
         Route::post('/shortage-claims/{claimId}/payroll-deduction', [ShortageClaimController::class, 'payrollDeduction'])->whereUuid('claimId')->middleware('idempotent');
@@ -417,10 +533,10 @@ Route::prefix('channels')
     ->group(function (): void {
         Route::get('/overview', [SalesChannelController::class, 'overview']);
         Route::post('/connections', [SalesChannelController::class, 'storeConnection'])->middleware('idempotent');
-        Route::patch('/connections/{connectionId}', [SalesChannelController::class, 'updateConnection']);
-        Route::post('/sku-mappings', [SalesChannelController::class, 'upsertSkuMapping']);
+        Route::patch('/connections/{connectionId}', [SalesChannelController::class, 'updateConnection'])->whereUuid('connectionId');
+        Route::post('/sku-mappings', [SalesChannelController::class, 'upsertSkuMapping'])->middleware('idempotent');
         Route::get('/orders', [SalesChannelController::class, 'orders']);
-        Route::post('/orders/{orderId}/resolve-mapping', [SalesChannelController::class, 'resolveMapping']);
+        Route::post('/orders/{orderId}/resolve-mapping', [SalesChannelController::class, 'resolveMapping'])->whereUuid('orderId')->middleware('idempotent');
     });
 
 // Sprint 7 Track A: BOM & Manufacturing Light Add-on
@@ -489,8 +605,13 @@ Route::prefix('finance/multi-currency')
         Route::get('/overview', [MultiCurrencyController::class, 'overview']);
         Route::get('/currencies', [MultiCurrencyController::class, 'listCurrencies']);
         Route::post('/currencies', [MultiCurrencyController::class, 'storeCurrency'])->middleware('idempotent');
+        Route::patch('/currencies/{currencyId}', [MultiCurrencyController::class, 'updateCurrency'])->whereUuid('currencyId');
+        Route::patch('/currencies/{currencyId}/status', [MultiCurrencyController::class, 'updateCurrencyStatus'])->whereUuid('currencyId');
         Route::get('/exchange-rates', [MultiCurrencyController::class, 'listExchangeRates']);
         Route::post('/exchange-rates', [MultiCurrencyController::class, 'storeExchangeRate'])->middleware('idempotent');
+        Route::post('/exchange-rates/sync-jisdor', [MultiCurrencyController::class, 'syncBiJisdor'])->middleware('idempotent');
+        Route::patch('/exchange-rates/{rateId}', [MultiCurrencyController::class, 'updateExchangeRate'])->whereUuid('rateId');
+        Route::delete('/exchange-rates/{rateId}', [MultiCurrencyController::class, 'deleteExchangeRate'])->whereUuid('rateId');
 
         Route::get('/fx-transactions', [FxRevaluationController::class, 'listTransactions']);
         Route::post('/fx-transactions', [FxRevaluationController::class, 'storeTransaction'])->middleware('idempotent');
@@ -500,6 +621,8 @@ Route::prefix('finance/multi-currency')
         Route::post('/revaluations/run', [FxRevaluationController::class, 'runRevaluation'])->middleware('idempotent');
 
         Route::get('/consolidation', [MultiCurrencyController::class, 'consolidation']);
+        Route::get('/consolidation/csv', [MultiCurrencyController::class, 'consolidationCsv']);
+        Route::get('/consolidation/pdf', [MultiCurrencyController::class, 'consolidationPdf']);
     });
 
 // Sprint 8: Projects & Timesheets Add-on (Entitlement + Branch Scope + Period Lock + SoD)
@@ -604,6 +727,7 @@ Route::prefix('profile/security')
     ->middleware(['auth:sanctum,web', 'tenant.scope', 'workspace.status'])
     ->group(function (): void {
         Route::patch('/name', [ProfileSecurityController::class, 'updateName']);
+        Route::patch('/contact', [ProfileSecurityController::class, 'updateContact']);
         Route::post('/avatar', [ProfileSecurityController::class, 'updateAvatar']);
         Route::delete('/avatar', [ProfileSecurityController::class, 'deleteAvatar']);
         Route::post('/password', [ProfileSecurityController::class, 'updatePassword']);

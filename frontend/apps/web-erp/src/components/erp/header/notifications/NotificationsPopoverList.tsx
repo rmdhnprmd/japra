@@ -1,121 +1,79 @@
 "use client";
 
 import type { TenantNotificationDto } from "@japra/api-contract";
-import { AlertTriangle, CheckCircle2, Info, ShieldAlert } from "lucide-react";
-import { ErpButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
-import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
-import { ErpStatusBox } from "@/components/erp/shared/ui/ErpStatusBox";
+import {
+  ErpScrollFadeArea,
+  type ScrollFadeState,
+} from "@/components/erp/shared/ui/ErpScrollFadeArea";
+import { ErpSolidIcon } from "@/components/erp/shared/ui/ErpSolidIcon";
+import { NotificationItemRow } from "./NotificationItemRow";
 
 interface NotificationsPopoverListProps {
   notifications: TenantNotificationDto[];
   loading: boolean;
   onSelectItem: (item: TenantNotificationDto) => void;
+  onScrollStateChange?: (state: ScrollFadeState) => void;
 }
 
-function formatRelativeTime(isoDate: string | null): string {
-  if (!isoDate) return "";
-  const timestamp = Date.parse(isoDate);
-  if (Number.isNaN(timestamp)) return "";
-  const diffSeconds = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
-  if (diffSeconds < 60) return "Just now";
-  const diffMinutes = Math.floor(diffSeconds / 60);
-  if (diffMinutes < 60) return `${diffMinutes}m ago`;
-  const diffHours = Math.floor(diffMinutes / 60);
-  if (diffHours < 24) return `${diffHours}h ago`;
-  return new Date(timestamp).toLocaleDateString("en-US", {
-    day: "numeric",
-    month: "short",
-  });
+const SKELETON_ROWS = [0, 1, 2];
+
+function NotificationsLoadingSkeleton() {
+  return (
+    <div className="space-y-1 p-2.5" aria-busy="true" aria-label="Loading notifications">
+      {SKELETON_ROWS.map((row) => (
+        <div key={row} className="flex items-start gap-3 rounded-xl px-3 py-2.5">
+          <div className="size-8 shrink-0 animate-pulse rounded-[10px] bg-surface-2" />
+          <div className="min-w-0 flex-1 space-y-2 pt-0.5">
+            <div className="h-3.5 w-3/4 animate-pulse rounded-md bg-surface-2" />
+            <div className="h-3 w-full animate-pulse rounded-md bg-surface-2/70" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
 }
 
-function renderSeverityIcon(severity: string) {
-  switch (severity.toUpperCase()) {
-    case "SUCCESS":
-      return <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-positive" aria-hidden />;
-    case "WARNING":
-      return <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />;
-    case "DANGER":
-      return <ShieldAlert className="mt-0.5 size-4 shrink-0 text-danger" aria-hidden />;
-    default:
-      return <Info className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden />;
-  }
-}
-
-function renderScopeBadge(scope?: string) {
-  switch (scope?.toUpperCase()) {
-    case "BRANCH":
-      return (
-        <ErpStatusBadge tone="surface" shape="rounded" className="shrink-0 px-1.5 py-0.5 text-[9px] uppercase tracking-wide">
-          Branch
-        </ErpStatusBadge>
-      );
-    case "ROLE":
-      return (
-        <ErpStatusBadge tone="lavender" shape="rounded" className="shrink-0 px-1.5 py-0.5 text-[9px] uppercase tracking-wide">
-          Role
-        </ErpStatusBadge>
-      );
-    default:
-      return null;
-  }
+function NotificationsEmptyState() {
+  return (
+    <div className="flex flex-col items-center justify-center px-6 py-12 text-center">
+      <div className="flex size-10 items-center justify-center rounded-xl bg-surface-2 text-muted">
+        <ErpSolidIcon name="bell" solid={false} className="size-5" />
+      </div>
+      <p className="mt-3 text-[13.5px] font-medium text-ink">All caught up</p>
+      <p className="mt-1 text-xs text-muted">
+        New approvals and workspace updates will appear here.
+      </p>
+    </div>
+  );
 }
 
 export function NotificationsPopoverList({
   notifications,
   loading,
   onSelectItem,
+  onScrollStateChange,
 }: NotificationsPopoverListProps) {
+  if (loading && notifications.length === 0) {
+    return <NotificationsLoadingSkeleton />;
+  }
+
+  if (notifications.length === 0) {
+    return <NotificationsEmptyState />;
+  }
+
   return (
-    <div className="max-h-96 divide-y divide-line overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-      {loading && notifications.length === 0 ? (
-        <ErpStatusBox
-          variant="dashed"
-          message="Loading notifications..."
-          className="border-none px-4 py-6"
-        />
-      ) : notifications.length === 0 ? (
-        <ErpStatusBox
-          variant="dashed"
-          message="No notifications yet."
-          className="border-none px-4 py-8"
-        />
-      ) : (
-        notifications.map((item) => {
-          const isUnread = !item.read_at;
-          return (
-            <ErpButton
-              key={item.id}
-              variant="ghost"
-              fullWidth
-              onClick={() => onSelectItem(item)}
-              className={`items-start justify-start gap-3 rounded-none px-4 py-3 text-left font-normal hover:bg-surface-2/70 ${
-                isUnread ? "bg-accent-soft/25" : ""
-              }`}
-            >
-              {renderSeverityIcon(item.severity)}
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex min-w-0 items-center gap-1.5">
-                    <p className="truncate text-xs font-semibold text-ink">{item.title}</p>
-                    {renderScopeBadge(item.scope)}
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <span className="font-mono text-[10px] text-muted">
-                      {formatRelativeTime(item.created_at)}
-                    </span>
-                    {isUnread ? (
-                      <span className="size-1.5 rounded-full bg-accent" aria-label="Unread" />
-                    ) : null}
-                  </div>
-                </div>
-                <p className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-muted">
-                  {item.body}
-                </p>
-              </div>
-            </ErpButton>
-          );
-        })
-      )}
-    </div>
+    <ErpScrollFadeArea
+      viewportClassName="max-h-[380px] overscroll-contain p-2"
+      topFadeHeightClassName="h-5"
+      bottomFadeHeightClassName="h-12"
+      onScrollStateChange={onScrollStateChange}
+      ariaLabel="Notifications list"
+    >
+      <ul className="space-y-0.5">
+        {notifications.map((item) => (
+          <NotificationItemRow key={item.id} item={item} onSelect={onSelectItem} />
+        ))}
+      </ul>
+    </ErpScrollFadeArea>
   );
 }

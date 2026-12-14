@@ -90,14 +90,24 @@ export const OPERATION_NAV_DEFS: readonly OperationNavDef[] = [
     permCodes: ["sales.view", "sales.create_order", "sales.create_invoice", "sales.verify_ar"],
     implemented: true,
     children: [
-      { key: "sales-quotations", label: "Quotations", href: "/sales/quotations", permCodes: ["sales.create_order"] },
-      { key: "sales-orders", label: "Sales Orders", href: "/sales/orders", permCodes: ["sales.create_order"] },
+      { key: "sales-quotations", label: "Quotations", href: "/sales/quotations", permCodes: ["sales.view", "sales.create_order"] },
+      { key: "sales-orders", label: "Sales Orders", href: "/sales/orders", permCodes: ["sales.view", "sales.create_order"] },
       {
         key: "sales-invoices",
         label: "Invoices",
         href: "/sales/invoices",
         permCodes: ["sales.create_invoice", "sales.verify_ar"],
         // Hidden from pure Sales Staff for SoD; Branch Manager keeps fallback view/access (PRD 02 §5.4.1)
+        customPredicate: (nav) =>
+          nav.isTa ||
+          nav.hasAnyPerm("sales.create_invoice", "sales.verify_ar") ||
+          (nav.isBranchManager && nav.hasAnyPerm("sales.view")),
+      },
+      {
+        key: "sales-receipts",
+        label: "Receipts",
+        href: "/sales/receipts",
+        permCodes: ["sales.create_invoice", "sales.verify_ar"],
         customPredicate: (nav) =>
           nav.isTa ||
           nav.hasAnyPerm("sales.create_invoice", "sales.verify_ar") ||
@@ -115,6 +125,8 @@ export const OPERATION_NAV_DEFS: readonly OperationNavDef[] = [
     permCodes: ["purchasing.view", "purchasing.create_po", "purchasing.receive_grn", "purchasing.verify_3way"],
     implemented: true,
     children: [
+      { key: "purchasing-requisitions", label: "Requisitions", href: "/purchasing/requisitions", permCodes: ["purchasing.view", "purchasing.create_po", "purchasing.verify_3way"] },
+      { key: "purchasing-rfqs", label: "RFQs & Quotes", href: "/purchasing/rfqs", permCodes: ["purchasing.view", "purchasing.create_po", "purchasing.verify_3way"] },
       { key: "purchasing-orders", label: "Purchase Orders", href: "/purchasing/orders", permCodes: ["purchasing.view", "purchasing.create_po", "purchasing.verify_3way"] },
       {
         key: "purchasing-grn",
@@ -125,6 +137,18 @@ export const OPERATION_NAV_DEFS: readonly OperationNavDef[] = [
         requiresInventoryModule: true,
       },
       { key: "purchasing-bills", label: "Supplier Bills", href: "/purchasing/bills", permCodes: ["purchasing.view", "purchasing.create_po", "purchasing.verify_3way"] },
+      {
+        key: "purchasing-payments",
+        label: "AP Payments",
+        href: "/purchasing/payments",
+        permCodes: ["purchasing.view", "purchasing.create_po", "purchasing.verify_3way", "purchasing.pay_bill", "finance.view", "finance.pay_disbursement"],
+      },
+      {
+        key: "purchasing-debit-notes",
+        label: "Debit Notes",
+        href: "/purchasing/debit-notes",
+        permCodes: ["purchasing.view", "purchasing.create_po", "purchasing.receive_grn", "purchasing.verify_3way", "finance.view"],
+      },
       { key: "purchasing-suppliers", label: "Suppliers", href: "/purchasing/suppliers", permCodes: ["purchasing.view", "purchasing.create_po", "purchasing.verify_3way"] },
     ],
   },

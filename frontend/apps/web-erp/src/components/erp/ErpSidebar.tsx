@@ -11,6 +11,7 @@ import {
 import type { SelectedScope } from "./WorkspaceContextProvider";
 import { ErpButton } from "./shared/forms/ErpFormPrimitives";
 import { ErpDrawer } from "./shared/overlays/ErpOverlay";
+import { ErpKeycap } from "./shared/ui/ErpKeycap";
 import { ErpSolidIcon } from "./shared/ui/ErpSolidIcon";
 import { SidebarNavGroups } from "./sidebar/SidebarNavGroups";
 import { SidebarQuickTiles } from "./sidebar/SidebarQuickTiles";
@@ -129,9 +130,7 @@ export function ErpSidebar({
                 <ErpSolidIcon name="search" solid={false} className="size-3.5" />
                 <span>Search...</span>
               </span>
-              <kbd className="rounded-md border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] text-muted">
-                ⌘K
-              </kbd>
+              <ErpKeycap>⌘K</ErpKeycap>
             </ErpButton>
           </div>
         ) : null}

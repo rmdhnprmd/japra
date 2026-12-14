@@ -21,6 +21,7 @@ export interface ErpDossierGovernanceNote {
 interface ErpDossierRailProps {
   entityName: string;
   untitledLabel: string;
+  leadingVisual?: ReactNode;
   avatarSrc?: string | null;
   avatarFallbackName?: string;
   subtitle?: string;
@@ -47,6 +48,7 @@ interface ErpDossierRailProps {
 export function ErpDossierRail({
   entityName,
   untitledLabel,
+  leadingVisual,
   avatarSrc = null,
   avatarFallbackName,
   subtitle,
@@ -84,11 +86,13 @@ export function ErpDossierRail({
         {/* Live Entity Dossier Header */}
         <div className="pb-6">
           <div className="flex items-start gap-3.5">
-            <ErpUserAvatar
-              src={avatarSrc}
-              name={trimmedName || avatarFallbackName || untitledLabel}
-              size="md"
-            />
+            {leadingVisual ?? (
+              <ErpUserAvatar
+                src={avatarSrc}
+                name={trimmedName || avatarFallbackName || untitledLabel}
+                size="md"
+              />
+            )}
             <div className="min-w-0 flex-1">
               <p
                 className={cn(

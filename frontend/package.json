@@ -13,7 +13,7 @@
     "bake:intro": "pnpm --filter @japra/web-erp run bake:intro"
   },
   "devDependencies": {
-    "turbo": "^2.5.4",
+    "turbo": "^2.11.14",
     "typescript": "^5"
   }
 }

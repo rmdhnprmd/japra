@@ -1,13 +1,21 @@
-import type { CSSProperties } from "react";
+import type { CSSProperties, HTMLAttributes, ReactNode } from "react";
 import type { ToastPosition } from "react-hot-toast";
 
 export type ToastTone = "default" | "success" | "error" | "warning" | "info" | "loading";
 
 export interface ToastToneTokens {
-  accentColor: string;
-  badgeBg: string;
-  badgeBorder: string;
-  badgeInk: string;
+  iconSurfaceClass: string;
+}
+
+export interface ToastCardProps {
+  tone?: ToastTone;
+  icon?: ReactNode;
+  children: ReactNode;
+  ariaProps?: HTMLAttributes<HTMLDivElement>;
+  onDismiss?: () => void;
+  dismissLabel?: string;
+  className?: string;
+  style?: CSSProperties;
 }
 
 export interface NotifyOptions {

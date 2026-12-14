@@ -21,6 +21,7 @@ interface ErpProductSkuLineFieldsProps {
   onUomChange: (uomName: string) => void;
   onQtyChange: (qty: string) => void;
   onUnitPriceChange: (unitPrice: string) => void;
+  minPrice?: string;
   variant?: "card" | "sheet";
 }
 
@@ -40,6 +41,7 @@ export function ErpProductSkuLineFields({
   onUomChange,
   onQtyChange,
   onUnitPriceChange,
+  minPrice = "0",
   variant = "card",
 }: ErpProductSkuLineFieldsProps) {
   const isSheet = variant === "sheet";
@@ -130,8 +132,8 @@ export function ErpProductSkuLineFields({
           id={`${idPrefix}-line-price-${lineKey}`}
           name={`${idPrefix}_price_${lineKey}`}
           type="number"
-          min="0"
-          step="100"
+          min={minPrice}
+          step="1"
           required
           mono
           value={unitPrice}
@@ -151,6 +153,7 @@ interface ErpTaxRateSelectProps {
   onChange: (nextTaxRate: string) => void;
   customSuffix?: string;
   compact?: boolean;
+  noMargin?: boolean;
   className?: string;
 }
 
@@ -162,6 +165,7 @@ export function ErpTaxRateSelect({
   onChange,
   customSuffix = "(Product default)",
   compact = true,
+  noMargin = false,
   className,
 }: ErpTaxRateSelectProps) {
   const taxValueStr = String(taxRate);
@@ -177,9 +181,10 @@ export function ErpTaxRateSelect({
       mono
       disabled={disabled}
       sizeVariant={compact ? "compact" : "default"}
+      noMargin={noMargin}
       value={matchedStandardTax?.value ?? taxValueStr}
       onChange={(e) => onChange(e.target.value)}
-      className={cn(!compact && "px-2 py-2", className)}
+      className={cn(!compact && !noMargin && "px-2 py-2", className)}
     >
       {STANDARD_TAX_OPTIONS.map((opt) => (
         <option key={opt.value} value={opt.value}>

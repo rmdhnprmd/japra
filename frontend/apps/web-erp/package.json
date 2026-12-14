@@ -3,8 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev -H 0.0.0.0 -p 3000",
-    "build": "next build",
+    "sync:panduan": "node scripts/sync-panduan.mjs",
+    "dev": "node scripts/sync-panduan.mjs && next dev -H 0.0.0.0 -p 3000",
+    "build": "node scripts/sync-panduan.mjs && next build",
     "start": "next start -H 0.0.0.0 -p 3000",
     "start:https": "node server.mjs",
     "lint": "eslint",

@@ -8,7 +8,10 @@ use App\Models\Tenant;
 use App\Models\TenantNotification;
 use App\Models\User;
 use App\Services\Notifications\NotificationDispatcher;
+use App\Services\SecurityAuditLogger;
 use Carbon\CarbonInterface;
+use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Support\Facades\Cache;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -25,6 +28,7 @@ final class DocumentReminderService
 
     public function __construct(
         private readonly NotificationDispatcher $notifications,
+        private readonly SecurityAuditLogger $auditLogger,
     ) {}
 
     /**
@@ -113,6 +117,7 @@ final class DocumentReminderService
         Tenant $tenant,
         User $actor,
         DocumentReminderTarget $target,
+        ?string $ipAddress = null,
     ): array {
         $recipientIds = array_values(array_filter(
             $target->responsibility->eligibleUserIds,
@@ -128,65 +133,104 @@ final class DocumentReminderService
             ];
         }
 
-        $latest = $this->findLatestReminder(
-            tenantId: $tenant->id,
-            documentType: $target->documentType,
-            documentId: $target->documentId,
-            stageKey: $target->stageKey,
+        $lockKey = sprintf(
+            'reminder:%s:%s:%s:%s',
+            $tenant->id,
+            $target->documentType,
+            $target->documentId,
+            $target->stageKey,
         );
 
-        $existingNextAvailable = $this->computeNextAvailableAt($latest?->created_at);
-        if ($existingNextAvailable !== null) {
+        try {
+            /** @var array{ok: true, recipient_count: int, reminder: array{can_remind: bool, document_type: string, document_id: string, stage_key: string, cooldown_minutes: int, next_available_at: ?string, last_reminded_at: ?string, last_reminded_by: ?string}}|array{ok: false, status: int, error: string, message: string, next_available_at?: ?string} $result */
+            $result = Cache::lock($lockKey, 10)->block(3, function () use ($tenant, $actor, $target, $recipientIds, $ipAddress): array {
+                $latest = $this->findLatestReminder(
+                    tenantId: $tenant->id,
+                    documentType: $target->documentType,
+                    documentId: $target->documentId,
+                    stageKey: $target->stageKey,
+                );
+
+                $existingNextAvailable = $this->computeNextAvailableAt($latest?->created_at);
+                if ($existingNextAvailable !== null) {
+                    return [
+                        'ok' => false,
+                        'status' => Response::HTTP_TOO_MANY_REQUESTS,
+                        'error' => 'REMINDER_COOLDOWN_ACTIVE',
+                        'message' => 'A reminder was already sent recently for this stage. Please wait until the cooldown expires.',
+                        'next_available_at' => $existingNextAvailable->toIso8601String(),
+                    ];
+                }
+
+                $now = now();
+                $nextAvailableAt = $now->copy()->addMinutes(self::COOLDOWN_MINUTES);
+
+                $this->notifications->notifyUsers($tenant->id, $recipientIds, [
+                    'category' => self::NOTIFICATION_CATEGORY,
+                    'severity' => 'WARNING',
+                    'title' => sprintf('Reminder: %s — %s', $target->actionLabel, $target->documentNumber),
+                    'body' => sprintf(
+                        '%s reminded you to complete %s for %s.',
+                        $actor->full_name,
+                        $target->actionLabel,
+                        $target->documentNumber,
+                    ),
+                    'branch_id' => $target->branchId,
+                    'action_url' => $target->actionUrl,
+                    'target_type' => $target->documentType,
+                    'target_id' => $target->documentId,
+                    'metadata' => [
+                        'kind' => self::NOTIFICATION_KIND,
+                        'stage_key' => $target->stageKey,
+                        'action_label' => $target->actionLabel,
+                        'reminded_by_user_id' => $actor->id,
+                        'reminded_by_name' => $actor->full_name,
+                        'scope' => NotificationDispatcher::SCOPE_PERSONAL,
+                    ],
+                ]);
+
+                $this->auditLogger->logTenantEvent(
+                    tenantId: $tenant->id,
+                    branchId: $target->branchId,
+                    actorId: $actor->id,
+                    eventType: 'DOCUMENT_REMINDER_SENT',
+                    targetType: strtolower($target->documentType),
+                    targetId: $target->documentId,
+                    auditMetadata: [
+                        'document_type' => $target->documentType,
+                        'document_number' => $target->documentNumber,
+                        'stage_key' => $target->stageKey,
+                        'action_label' => $target->actionLabel,
+                        'recipient_count' => count($recipientIds),
+                    ],
+                    ipAddress: $ipAddress,
+                );
+
+                return [
+                    'ok' => true,
+                    'recipient_count' => count($recipientIds),
+                    'reminder' => [
+                        'can_remind' => false,
+                        'document_type' => $target->documentType,
+                        'document_id' => $target->documentId,
+                        'stage_key' => $target->stageKey,
+                        'cooldown_minutes' => self::COOLDOWN_MINUTES,
+                        'next_available_at' => $nextAvailableAt->toIso8601String(),
+                        'last_reminded_at' => $now->toIso8601String(),
+                        'last_reminded_by' => $actor->full_name,
+                    ],
+                ];
+            });
+        } catch (LockTimeoutException) {
             return [
                 'ok' => false,
                 'status' => Response::HTTP_TOO_MANY_REQUESTS,
                 'error' => 'REMINDER_COOLDOWN_ACTIVE',
-                'message' => 'A reminder was already sent recently for this stage. Please wait until the cooldown expires.',
-                'next_available_at' => $existingNextAvailable->toIso8601String(),
+                'message' => 'A reminder is already being processed for this stage. Please wait a moment.',
             ];
         }
 
-        $now = now();
-        $nextAvailableAt = $now->copy()->addMinutes(self::COOLDOWN_MINUTES);
-
-        $this->notifications->notifyUsers($tenant->id, $recipientIds, [
-            'category' => self::NOTIFICATION_CATEGORY,
-            'severity' => 'WARNING',
-            'title' => sprintf('Reminder: %s — %s', $target->actionLabel, $target->documentNumber),
-            'body' => sprintf(
-                '%s reminded you to complete %s for %s.',
-                $actor->full_name,
-                $target->actionLabel,
-                $target->documentNumber,
-            ),
-            'branch_id' => $target->branchId,
-            'action_url' => $target->actionUrl,
-            'target_type' => $target->documentType,
-            'target_id' => $target->documentId,
-            'metadata' => [
-                'kind' => self::NOTIFICATION_KIND,
-                'stage_key' => $target->stageKey,
-                'action_label' => $target->actionLabel,
-                'reminded_by_user_id' => $actor->id,
-                'reminded_by_name' => $actor->full_name,
-                'scope' => NotificationDispatcher::SCOPE_PERSONAL,
-            ],
-        ]);
-
-        return [
-            'ok' => true,
-            'recipient_count' => count($recipientIds),
-            'reminder' => [
-                'can_remind' => false,
-                'document_type' => $target->documentType,
-                'document_id' => $target->documentId,
-                'stage_key' => $target->stageKey,
-                'cooldown_minutes' => self::COOLDOWN_MINUTES,
-                'next_available_at' => $nextAvailableAt->toIso8601String(),
-                'last_reminded_at' => $now->toIso8601String(),
-                'last_reminded_by' => $actor->full_name,
-            ],
-        ];
+        return $result;
     }
 
     private function findLatestReminder(
