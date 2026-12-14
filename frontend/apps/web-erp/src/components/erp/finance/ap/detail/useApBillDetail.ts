@@ -18,6 +18,11 @@ import {
 
 export function useApBillDetail(billId: string) {
   const [accounts, setAccounts] = useState<CashBankAccountDto[]>([]);
+  const [isPayOpen, setIsPayOpen] = useState(false);
+  const [cashBankAccountId, setCashBankAccountId] = useState("");
+  const [payAmount, setPayAmount] = useState("");
+  const [transferRef, setTransferRef] = useState("");
+  const [paymentProofFile, setPaymentProofFile] = useState<File | null>(null);
 
   const fetcher = useCallback(async (id: string) => {
     const res = await fetchApBillDetail(id);
@@ -34,6 +39,8 @@ export function useApBillDetail(billId: string) {
   });
 
   const bill = detail.data;
+  const isPendingVerification = bill?.status === "PENDING_VERIFICATION";
+  const isPayable = Boolean(bill && ["APPROVED", "PARTIALLY_PAID"].includes(bill.status));
   const isSelfMaker = bill?.created_by === detail.context?.user.id;
   const canVerify = hasWorkspacePermission(detail.context, "purchasing.verify_3way");
   const canEscalateVerify = canOperationalMutate(
@@ -69,6 +76,22 @@ export function useApBillDetail(billId: string) {
     return { subtotal, taxAmount, outstanding };
   }, [bill]);
 
+  function togglePaySection() {
+    if (!bill) return;
+    setIsPayOpen((prev) => {
+      const next = !prev;
+      if (next) {
+        setPayAmount(String(bill.remaining_balance));
+        setCashBankAccountId((current) => current || accounts[0]?.id || "");
+      }
+      return next;
+    });
+  }
+
+  function closePaySection() {
+    setIsPayOpen(false);
+  }
+
   async function handleVerify() {
     await detail.runMutation(() => verifyBillThreeWay(billId), {
       errorFallback: "3-Way Match verification failed.",
@@ -93,12 +116,28 @@ export function useApBillDetail(billId: string) {
     amount?: number;
     cash_bank_account_id: string;
     transfer_reference: string;
+    payment_proof?: File | null;
   }) {
     return detail.runMutation(() => payApBill(billId, payload), {
       errorFallback: "Failed to pay AP bill.",
       successNotice: "AP payment recorded & Cash/Bank journal posted (2101 -> Cash/Bank).",
       onSuccess: detail.reload,
     });
+  }
+
+  async function confirmPay() {
+    if (!cashBankAccountId || !transferRef.trim()) return;
+    const ok = await handlePay({
+      amount: payAmount ? Number(payAmount) : undefined,
+      cash_bank_account_id: cashBankAccountId,
+      transfer_reference: transferRef.trim(),
+      payment_proof: paymentProofFile,
+    });
+    if (ok) {
+      setIsPayOpen(false);
+      setTransferRef("");
+      setPaymentProofFile(null);
+    }
   }
 
   async function handleRequestEmergencySettlement() {
@@ -117,12 +156,26 @@ export function useApBillDetail(billId: string) {
   return {
     ...detail,
     accounts,
+    isPendingVerification,
+    isPayable,
     isSelfMaker,
     canVerify,
     canEscalateVerify,
     canPay,
     canRequestSettlement,
     ...amounts,
+    isPayOpen,
+    cashBankAccountId,
+    setCashBankAccountId,
+    payAmount,
+    setPayAmount,
+    transferRef,
+    setTransferRef,
+    paymentProofFile,
+    setPaymentProofFile,
+    togglePaySection,
+    closePaySection,
+    confirmPay,
     handleVerify,
     handleEscalateVerify,
     handlePay,

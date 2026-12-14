@@ -68,7 +68,9 @@ export function ShortageClaimDetailWorkspace({ claimId }: { claimId: string }) {
           isSelfEmployee={isSelfEmployee}
           canResolveClaim={canResolveClaim}
           submitting={submitting}
-          onCashSettlement={(_id, accountId, amount) => handleCashSettlement(accountId, amount)}
+          onCashSettlement={(_id, accountId, amount, receiptFile) =>
+            handleCashSettlement(accountId, amount, receiptFile)
+          }
           onPayrollDeduction={(_id, grossSalary, autoCap) =>
             handlePayrollDeduction(grossSalary, autoCap)
           }

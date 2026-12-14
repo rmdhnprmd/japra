@@ -1,196 +1,244 @@
 "use client";
 
-import type { CoaAccountDto, CoaAccountType } from "@japra/api-contract";
-import { Lock } from "lucide-react";
+import type { CoaAccountDto } from "@japra/api-contract";
+import { Check, Lock } from "lucide-react";
 import { useState, type FormEvent } from "react";
+import { CoaAccountFormSection } from "@/components/erp/finance/coa/CoaAccountFormSection";
 import {
-  ErpCheckboxField,
+  buildUpdateCoaAccountPayload,
+  canSubmitCoaEdit,
+  COA_ACCOUNT_TYPE_META,
+  coaAccountToFormValues,
+  hasCoaAccountChanges,
+  INITIAL_COA_ACCOUNT_FORM_VALUES,
+  resolveCoaBranchLabel,
+  type CoaAccountFormValues,
+} from "@/components/erp/finance/coa/coaAccountFormUtils";
+import {
+  ERP_SPLIT_INPUT_CLASS,
+  ErpSplitFormCanvas,
+  ErpSplitFormSection,
+} from "@/components/erp/shared/documents/ErpSplitCreateShell";
+import {
   ErpFormField,
   ErpInput,
-  ErpSelect,
 } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import {
-  ErpModalError,
-  ErpModalFooter,
-  ErpModalFrame,
-} from "@/components/erp/shared/overlays/ErpModalFrame";
-import { ErpModal } from "@/components/erp/shared/overlays/ErpOverlay";
-import { ErpCallout } from "@/components/erp/shared/ui/ErpCallout";
+  ErpCodeBadge,
+  ErpLockedCodeBadge,
+  ErpModalDirtyStatus,
+  ErpSheetModal,
+  ErpSheetSummaryStrip,
+  type ErpSheetSummaryItem,
+} from "@/components/erp/shared/overlays/ErpSheetModal";
+import { ErpGovernanceNote } from "@/components/erp/shared/ui/ErpGovernanceNote";
+import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
 import type { ActiveModuleBranch } from "@/components/erp/shared/utils/moduleBranchScope";
 import type { UpdateCoaAccountPayload } from "@/lib/workspace/workspaceClient";
 
-const ACCOUNT_TYPES: Array<[CoaAccountType, string]> = [
-  ["ASSET", "Asset"], ["LIABILITY", "Liability"], ["EQUITY", "Equity"],
-  ["REVENUE", "Revenue"], ["COGS", "COGS"], ["EXPENSE", "Expense"],
-];
+const MODAL_CANVAS_CLASS = "px-5 py-6 sm:px-7 sm:py-6 lg:px-7 lg:py-6";
+const MODAL_SECTION_CLASS = "py-5 first:pt-0 last:pb-0";
 
 interface CoaEditModalProps {
   account: CoaAccountDto | null;
+  open?: boolean;
   activeBranches: ActiveModuleBranch[];
   submitting: boolean;
   errorMessage: string | null;
   onClose: () => void;
-  onSave: (accountId: string, payload: UpdateCoaAccountPayload) => Promise<boolean>;
+  onExited?: () => void;
+  onSave: (
+    accountId: string,
+    payload: UpdateCoaAccountPayload,
+  ) => Promise<boolean>;
 }
 
+/**
+ * Quiet-luxury edit modal for Chart of Accounts records.
+ * Reuses `CoaAccountFormSection` for unused accounts and switches to a focused
+ * ledger-locked rename sheet when the account already has transaction history.
+ */
 export function CoaEditModal({
-  account, activeBranches, submitting, errorMessage, onClose, onSave,
+  account,
+  open,
+  activeBranches,
+  submitting,
+  errorMessage,
+  onClose,
+  onExited,
+  onSave,
 }: CoaEditModalProps) {
-  const [prevAccount, setPrevAccount] = useState<CoaAccountDto | null>(null);
-  const [code, setCode] = useState("");
-  const [name, setName] = useState("");
-  const [accountType, setAccountType] = useState<CoaAccountType>("ASSET");
-  const [branchScoped, setBranchScoped] = useState(false);
+  const isOpen = open ?? Boolean(account);
+  const [values, setValues] = useState<CoaAccountFormValues>(
+    INITIAL_COA_ACCOUNT_FORM_VALUES,
+  );
   const [branchId, setBranchId] = useState("");
-  const [isClearing, setIsClearing] = useState(false);
+  const [prevAccount, setPrevAccount] = useState<CoaAccountDto | null>(null);
+  const [prevOpen, setPrevOpen] = useState(false);
 
-  if (account !== prevAccount) {
+  if (account !== prevAccount || isOpen !== prevOpen) {
     setPrevAccount(account);
-    if (account) {
-      setCode(account.code);
-      setName(account.name);
-      setAccountType(account.account_type);
-      setBranchScoped(Boolean(account.branch_id));
+    setPrevOpen(isOpen);
+    if (isOpen && account) {
+      setValues(coaAccountToFormValues(account));
       setBranchId(account.branch_id ?? activeBranches[0]?.id ?? "");
-      setIsClearing(account.is_interbranch_clearing);
+    }
+  }
+
+  function handlePatch(patch: Partial<CoaAccountFormValues>) {
+    setValues((prev) => ({ ...prev, ...patch }));
+    if (patch.branchScoped && !branchId) {
+      setBranchId(account?.branch_id ?? activeBranches[0]?.id ?? "");
     }
   }
 
   const isUsed = Boolean(account?.is_used);
-  const locked = isUsed || submitting;
-  const trimmedCode = code.trim();
-  const trimmedName = name.trim();
-  const canSubmit = isUsed
-    ? Boolean(trimmedName)
-    : Boolean(trimmedCode && trimmedName && (!branchScoped || branchId));
+  const initialValues = account
+    ? coaAccountToFormValues(account)
+    : INITIAL_COA_ACCOUNT_FORM_VALUES;
+  const initialBranchId = account?.branch_id ?? "";
+  const canSubmit = canSubmitCoaEdit(values, branchId, isUsed);
+  const isDirty = account
+    ? hasCoaAccountChanges(values, initialValues, branchId, initialBranchId, isUsed)
+    : false;
 
-  async function handleSubmit(e: FormEvent) {
+  const displayCode = (values.code.trim() || account?.code || "").trim();
+  const typeMeta = COA_ACCOUNT_TYPE_META[account?.account_type ?? values.accountType];
+
+  const lockedSummaryItems: ErpSheetSummaryItem[] = account
+    ? [
+        {
+          label: "Classification",
+          value: `${typeMeta.label} · ${typeMeta.normalBalance === "DEBIT" ? "Dr" : "Cr"}`,
+        },
+        {
+          label: "Operating Scope",
+          value: resolveCoaBranchLabel(account.branch_id, activeBranches),
+        },
+        {
+          label: "Consolidation",
+          value: account.is_interbranch_clearing
+            ? "Inter-branch clearing"
+            : "Standard posting",
+          tone: account.is_interbranch_clearing ? "positive" : "muted",
+        },
+      ]
+    : [];
+
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!account || !canSubmit) return;
-    const payload: UpdateCoaAccountPayload = isUsed
-      ? { name: trimmedName }
-      : {
-          code: trimmedCode,
-          name: trimmedName,
-          account_type: accountType,
-          branch_id: branchScoped ? branchId || null : null,
-          is_interbranch_clearing: isClearing,
-        };
-    if (await onSave(account.id, payload)) onClose();
+    if (!account || !canSubmit || !isDirty) return;
+    const payload = buildUpdateCoaAccountPayload(values, branchId, isUsed);
+    if (await onSave(account.id, payload)) {
+      onClose();
+    }
   }
 
-  return (
-    <ErpModal
-      open={Boolean(account)}
-      onClose={onClose}
-      ariaLabelledBy="edit-coa-modal-title"
-      panelClassName="w-full max-w-xl"
-    >
-      <ErpModalFrame
-        title={account ? `Edit COA [${account.code}]` : "Edit COA Account"}
-        titleId="edit-coa-modal-title"
-        subtitle={
-          isUsed
-            ? "Account has transaction history — only the account name can be edited."
-            : "Update code, name, classification, branch scope, or clearing behavior."
-        }
-        onClose={onClose}
-        closeDisabled={submitting}
-      >
-        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
-          <ErpModalError message={errorMessage} />
-          {isUsed ? (
-            <ErpCallout
-              tone="warningSoft"
-              size="sm"
-              icon={<Lock className="mt-0.5 size-3.5 shrink-0 text-warning-ink" aria-hidden />}
-            >
-              This account has transaction history or linked records. Code, type, branch
-              scope, and inter-branch clearing are locked to preserve ledger integrity.
-            </ErpCallout>
-          ) : null}
+  const titleBadge =
+    account && (displayCode || !account.is_active) ? (
+      <span className="inline-flex flex-wrap items-center gap-1.5">
+        {isUsed ? (
+          <ErpLockedCodeBadge
+            code={account.code}
+            title="Account code is locked because this account has transaction history"
+          />
+        ) : displayCode ? (
+          <ErpCodeBadge code={displayCode} title="Account code" />
+        ) : null}
+        {!account.is_active ? (
+          <ErpStatusBadge tone="neutral" mono={false}>
+            Archived
+          </ErpStatusBadge>
+        ) : null}
+      </span>
+    ) : undefined;
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <ErpFormField htmlFor="edit-coa-code" label="Account Code" required>
-              <ErpInput
-                id="edit-coa-code"
-                required
-                maxLength={30}
-                mono
-                disabled={locked}
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-              />
-            </ErpFormField>
+  return (
+    <ErpSheetModal
+      open={isOpen}
+      onClose={onClose}
+      onExited={onExited}
+      title={isUsed ? "Rename COA Account" : "Edit COA Account"}
+      titleId="edit-coa-modal-title"
+      titleBadge={titleBadge}
+      subtitle={
+        isUsed
+          ? "This account has ledger activity — only the display name can be updated."
+          : "Update classification, account identity, operating scope, or consolidation rules."
+      }
+      panelClassName={isUsed ? "w-full max-w-xl" : "w-full max-w-2xl"}
+      errorMessage={errorMessage}
+      onSubmit={handleSubmit}
+      submitting={submitting}
+      submitDisabled={!canSubmit || !isDirty}
+      submitLabel={submitting ? "Saving Changes..." : "Save Changes"}
+      submitIcon={<Check className="size-3.5" aria-hidden />}
+      footerLeading={
+        <ErpModalDirtyStatus
+          canSubmit={canSubmit}
+          isDirty={isDirty}
+          incompleteLabel={
+            isUsed ? "Account name is required" : "Complete all required fields"
+          }
+          dirtyLabel="Unsaved account changes"
+          cleanLabel="No unsaved changes"
+        />
+      }
+    >
+      {isUsed ? (
+        <ErpSplitFormCanvas className={MODAL_CANVAS_CLASS}>
+          <section className={MODAL_SECTION_CLASS}>
+            <ErpSheetSummaryStrip items={lockedSummaryItems} />
+          </section>
+
+          <ErpSplitFormSection
+            title="Account Identity"
+            description="Update the display name shown across journals, trial balances, and reports."
+            className={MODAL_SECTION_CLASS}
+          >
             <ErpFormField htmlFor="edit-coa-name" label="Account Name" required>
               <ErpInput
                 id="edit-coa-name"
+                name="name"
                 required
                 maxLength={150}
                 disabled={submitting}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
+                value={values.name}
+                onChange={(e) => handlePatch({ name: e.target.value })}
+                placeholder={typeMeta.namePlaceholder}
+                noMargin
+                className={ERP_SPLIT_INPUT_CLASS}
               />
             </ErpFormField>
-            <ErpFormField htmlFor="edit-coa-type" label="Account Type" required>
-              <ErpSelect
-                id="edit-coa-type"
-                disabled={locked}
-                value={accountType}
-                onChange={(e) => setAccountType(e.target.value as CoaAccountType)}
-              >
-                {ACCOUNT_TYPES.map(([val, label]) => (
-                  <option key={val} value={val}>{label}</option>
-                ))}
-              </ErpSelect>
-            </ErpFormField>
-            <div className="flex items-end">
-              <ErpCheckboxField
-                id="edit-coa-branch-scoped"
-                name="branch_scoped"
-                boxed
-                disabled={locked}
-                checked={branchScoped}
-                onChange={(e) => setBranchScoped(e.target.checked)}
-                label="Scope to Specific Branch"
-                labelClassName="w-full"
-              />
-            </div>
-            {branchScoped && activeBranches.length > 0 ? (
-              <ErpFormField htmlFor="edit-coa-branch-id" label="Target Branch" required className="sm:col-span-2">
-                <ErpSelect
-                  id="edit-coa-branch-id"
-                  required
-                  disabled={locked}
-                  value={branchId}
-                  onChange={(e) => setBranchId(e.target.value)}
-                >
-                  {activeBranches.map((b) => (
-                    <option key={b.id} value={b.id}>{b.name} ({b.code})</option>
-                  ))}
-                </ErpSelect>
-              </ErpFormField>
-            ) : null}
-            <ErpCheckboxField
-              id="edit-coa-clearing"
-              name="is_interbranch_clearing"
-              boxed
-              disabled={locked}
-              checked={isClearing}
-              onChange={(e) => setIsClearing(e.target.checked)}
-              label="Inter-Branch Clearing Account (Auto-eliminated in Consolidated Reports)"
-              labelClassName="sm:col-span-2"
-            />
-          </div>
+          </ErpSplitFormSection>
 
-          <ErpModalFooter
-            onCancel={onClose}
-            submitting={submitting}
-            submitDisabled={!canSubmit}
-            submitLabel={submitting ? "Saving..." : "Save Changes"}
-          />
-        </form>
-      </ErpModalFrame>
-    </ErpModal>
+          <section className={MODAL_SECTION_CLASS}>
+            <ErpGovernanceNote
+              icon={Lock}
+              tone="warning"
+              title="Ledger Integrity Lock"
+            >
+              Code, classification, branch scope, and inter-branch clearing are
+              permanently locked because this account has transaction history or
+              linked records.
+            </ErpGovernanceNote>
+          </section>
+        </ErpSplitFormCanvas>
+      ) : (
+        <CoaAccountFormSection
+          idPrefix="edit-coa"
+          values={values}
+          disabled={submitting}
+          isAllBranchesScope={true}
+          effectiveBranchId={branchId}
+          effectiveBranch={null}
+          activeBranches={activeBranches}
+          onBranchIdChange={setBranchId}
+          onChange={handlePatch}
+          canvasClassName={MODAL_CANVAS_CLASS}
+          sectionClassName={MODAL_SECTION_CLASS}
+        />
+      )}
+    </ErpSheetModal>
   );
 }

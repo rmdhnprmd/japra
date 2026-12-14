@@ -11,7 +11,11 @@ import {
   buildQueryString,
   createIdempotencyKey,
   deleteJson,
+  downloadCsvBlobFile,
+  downloadPdfBlobFile,
+  fetchPdfBlob,
   postJson,
+  type PdfBlobResult,
 } from "../helpers";
 
 export type CoaStatusFilter = "all" | "active" | "archived";
@@ -176,5 +180,64 @@ export function reverseJournalEntry(
   return postJson<{ data: JournalEntryDto }>(
     `/api/finance/journals/${journalId}/reverse`,
     payload,
+  );
+}
+
+export async function downloadJournalsCsv(
+  params: {
+    branch_id?: string | null;
+    source_type?: string | null;
+    date_from?: string | null;
+    date_to?: string | null;
+  } = {},
+  filename: string,
+): Promise<{ ok: boolean; error?: string }> {
+  const qs = buildQueryString(params);
+  return downloadCsvBlobFile(
+    `/api/finance/journals/export${qs}`,
+    filename,
+    "Failed to export Journals CSV.",
+  );
+}
+
+export async function downloadCoaCsv(
+  params: {
+    branch_id?: string | null;
+    status?: CoaStatusFilter;
+    account_type?: string | null;
+  } = {},
+  filename = "chart-of-accounts.csv",
+): Promise<{ ok: boolean; error?: string }> {
+  const qs = buildQueryString({
+    branch_id: params.branch_id,
+    status: params.status && params.status !== "all" ? params.status : undefined,
+    account_type: params.account_type,
+  });
+  return downloadCsvBlobFile(
+    `/api/finance/coa/export${qs}`,
+    filename,
+    "Failed to export Chart of Accounts CSV.",
+  );
+}
+
+export function fetchJournalPdfBlob(
+  journalId: string,
+  signal?: AbortSignal,
+): Promise<PdfBlobResult> {
+  return fetchPdfBlob(
+    `/api/finance/journals/${journalId}/pdf`,
+    "Failed to load Journal Voucher PDF.",
+    signal,
+  );
+}
+
+export async function downloadJournalPdf(
+  journalId: string,
+  filename: string,
+): Promise<{ ok: boolean; error?: string }> {
+  return downloadPdfBlobFile(
+    `/api/finance/journals/${journalId}/pdf`,
+    filename,
+    "Failed to download Journal Voucher PDF.",
   );
 }

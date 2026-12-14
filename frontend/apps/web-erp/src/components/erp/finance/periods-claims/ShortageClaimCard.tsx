@@ -2,6 +2,10 @@
 
 import type { EmployeeShortageClaimDto } from "@japra/api-contract";
 import Link from "next/link";
+import {
+  formatClaimNumber,
+  PERIODS_CLAIMS_ROUTES,
+} from "@/components/erp/finance/periods-claims/periodsClaimsUtils";
 import { CLAIM_STATUS_TONES } from "@/components/erp/finance/shared/financeStatusTones";
 import { ErpDocumentCard } from "@/components/erp/shared/documents/ErpDocumentCard";
 import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
@@ -12,8 +16,8 @@ interface ShortageClaimCardProps {
 }
 
 export function ShortageClaimCard({ claim }: ShortageClaimCardProps) {
-  const detailHref = `/finance/periods/shortage-claims/${claim.id}`;
-  const claimNumber = `CLM-${claim.id.slice(0, 8).toUpperCase()}`;
+  const detailHref = PERIODS_CLAIMS_ROUTES.shortageClaimDetail(claim.id);
+  const claimNumber = formatClaimNumber(claim.id);
 
   return (
     <ErpDocumentCard

@@ -22,7 +22,8 @@ class PayApRequest extends FormRequest
             'payment_date' => ['nullable', 'date'],
             'transfer_reference' => ['required', 'string', 'max:120'],
             'notes' => ['nullable', 'string', 'max:500'],
+            'payment_proof' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:5120'],
+            'payment_proof_attachment_key' => ['nullable', 'string', 'max:255'],
         ];
     }
 }
-

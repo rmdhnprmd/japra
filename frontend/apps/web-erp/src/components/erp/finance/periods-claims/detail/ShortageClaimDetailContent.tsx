@@ -109,7 +109,12 @@ interface ShortageClaimDetailContentProps {
   isSelfEmployee: boolean;
   canResolveClaim: boolean;
   submitting: boolean;
-  onCashSettlement: (_id: string, accountId: string, amount: number) => Promise<void>;
+  onCashSettlement: (
+    _id: string,
+    accountId: string,
+    amount: number,
+    receiptFile?: File | null,
+  ) => Promise<void>;
   onPayrollDeduction: (_id: string, grossSalary: number, autoCap: boolean) => Promise<void>;
   onRequestWriteOff: (_id: string, reason: string) => Promise<void>;
 }

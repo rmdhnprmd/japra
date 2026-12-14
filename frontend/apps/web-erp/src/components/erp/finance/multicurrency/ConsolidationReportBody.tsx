@@ -1,32 +1,19 @@
 "use client";
 
 import type { InterbranchConsolidationReportDto } from "@japra/api-contract";
-import { AlertTriangle, Building2 } from "lucide-react";
-import { ErpFormSectionCard } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { AlertTriangle } from "lucide-react";
+import {
+  formatPresentationCurrency,
+  formatRateId,
+  pluralize,
+} from "@/components/erp/finance/multicurrency/multiCurrencyUtils";
 import { ErpCallout } from "@/components/erp/shared/ui/ErpCallout";
-import { ErpStatCard } from "@/components/erp/shared/ui/ErpStatCard";
-import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
+import { ErpSectionHeader } from "@/components/erp/shared/ui/ErpSectionHeader";
+import {
+  ErpSummaryStrip,
+  type ErpSummaryFigure,
+} from "@/components/erp/shared/ui/ErpSummaryStrip";
 import { ErpTableShell } from "@/components/erp/shared/ui/ErpTableShell";
-
-function formatPresentationCurrency(
-  value: number,
-  currencyCode: string,
-): string {
-  const normalized = currencyCode.toUpperCase();
-  const sign = value < 0 ? "-" : "";
-  const abs = Math.abs(value);
-  if (normalized === "IDR") {
-    const formatted = new Intl.NumberFormat("id-ID", {
-      maximumFractionDigits: 0,
-    }).format(abs);
-    return `${sign}Rp ${formatted}`;
-  }
-  const formatted = new Intl.NumberFormat("id-ID", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(abs);
-  return `${sign}${normalized} ${formatted}`;
-}
 
 interface ConsolidationReportBodyProps {
   report: InterbranchConsolidationReportDto;
@@ -37,118 +24,147 @@ export function ConsolidationReportBody({
 }: ConsolidationReportBodyProps) {
   const code = report.presentation_currency ?? "IDR";
   const fmt = (n: number) => formatPresentationCurrency(n, code);
+  const summary = report.consolidated_summary;
+
+  const netProfitClass =
+    summary.net_profit > 0
+      ? "text-positive"
+      : summary.net_profit < 0
+        ? "text-danger"
+        : "text-ink";
+
+  const figures: ErpSummaryFigure[] = [
+    {
+      key: "consolidated-revenue",
+      label: "Consolidated revenue",
+      value: <span className="font-mono">{fmt(summary.total_revenue)}</span>,
+      hint: `Gross profit ${fmt(summary.gross_profit)}`,
+    },
+    {
+      key: "total-assets",
+      label: "Total assets (eliminated)",
+      value: <span className="font-mono">{fmt(summary.total_assets)}</span>,
+      hint: `Liabilities ${fmt(summary.total_liabilities)}`,
+    },
+    {
+      key: "trial-balance",
+      label: "Trial balance",
+      value: summary.trial_balance_is_balanced ? "Balanced" : "Imbalance",
+      tone: summary.trial_balance_is_balanced ? "positive" : "danger",
+      hint: summary.trial_balance_is_balanced
+        ? "Inter-branch TB verified"
+        : "Review inter-branch TB",
+    },
+  ];
 
   return (
-    <>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <ErpStatCard
-          label="Consolidated Revenue"
-          value={
-            <p className="font-mono text-lg font-semibold text-ink">
-              {fmt(report.consolidated_summary.total_revenue)}
-            </p>
-          }
-        />
-        <ErpStatCard
-          label="Consolidated Net Profit"
-          value={
-            <p
-              className={`font-mono text-lg font-semibold ${
-                report.consolidated_summary.net_profit >= 0
-                  ? "text-positive"
-                  : "text-danger-ink"
-              }`}
-            >
-              {fmt(report.consolidated_summary.net_profit)}
-            </p>
-          }
-        />
-        <ErpStatCard
-          label="Total Assets (Eliminated)"
-          value={
-            <p className="font-mono text-lg font-semibold text-ink">
-              {fmt(report.consolidated_summary.total_assets)}
-            </p>
-          }
-        />
-        <ErpStatCard
-          label="Translation Rate / TB"
-          badge={
-            <ErpStatusBadge
-              tone={
-                report.consolidated_summary.trial_balance_is_balanced
-                  ? "mint"
-                  : "danger"
-              }
-            >
-              {report.consolidated_summary.trial_balance_is_balanced
-                ? "Balanced"
-                : "Imbalance"}
-            </ErpStatusBadge>
-          }
-          value={
-            <p className="font-mono text-sm font-semibold text-ink">
-              1 {code} = Rp{" "}
-              {report.idr_per_presentation_unit.toLocaleString("id-ID")}
-            </p>
-          }
-          footer={
-            report.consolidated_summary.trial_balance_is_balanced
-              ? "Consolidated trial balance verified"
-              : "Review inter-branch trial balance"
-          }
-        />
-      </div>
+    <div className="space-y-8">
+      <ErpSummaryStrip
+        ariaLabel="Consolidated financial summary"
+        primary={{
+          label: `Consolidated net profit (${code})`,
+          value: (
+            <span className={`font-mono ${netProfitClass}`}>
+              {fmt(summary.net_profit)}
+            </span>
+          ),
+          hint: `${pluralize(report.branch_count, "active branch", "active branches")} · 1 ${code} = Rp ${formatRateId(report.idr_per_presentation_unit)}`,
+        }}
+        figures={figures}
+      />
 
-      <ErpFormSectionCard
-        icon={Building2}
-        title={`Branch Breakdown (${report.branch_count} Branches)`}
-        description={`Translated to ${code} across all active operational branches.`}
-        className="space-y-4"
-      >
+      <section className="space-y-4" aria-labelledby="mc-branch-breakdown-heading">
+        <ErpSectionHeader
+          id="mc-branch-breakdown-heading"
+          title="Branch breakdown"
+          description={`Translated to ${code} across all active operational branches.`}
+          meta={pluralize(report.branch_count, "branch", "branches")}
+        />
+
         <ErpTableShell
           isEmpty={report.branches.length === 0}
           emptyMessage="No branch financial data found."
           minWidthClassName="min-w-[680px]"
           head={
             <tr>
-              <th className="px-4 py-2.5">Branch</th>
-              <th className="px-4 py-2.5 text-right">Revenue</th>
-              <th className="px-4 py-2.5 text-right">COGS</th>
-              <th className="px-4 py-2.5 text-right">Expenses</th>
-              <th className="px-4 py-2.5 text-right">Net Profit</th>
-              <th className="px-4 py-2.5 text-right">Total Assets</th>
+              <th scope="col" className="py-3 pl-4 pr-3">
+                Branch
+              </th>
+              <th scope="col" className="px-3 py-3 text-right">
+                Revenue
+              </th>
+              <th scope="col" className="px-3 py-3 text-right">
+                COGS
+              </th>
+              <th scope="col" className="px-3 py-3 text-right">
+                Expenses
+              </th>
+              <th scope="col" className="px-3 py-3 text-right">
+                Net Profit
+              </th>
+              <th scope="col" className="py-3 pl-3 pr-4 text-right">
+                Total Assets
+              </th>
             </tr>
+          }
+          foot={
+            report.branches.length > 0 ? (
+              <tr>
+                <td className="py-3 pl-4 pr-3 text-ink">Consolidated total</td>
+                <td className="px-3 py-3 text-right font-mono tabular-nums text-ink">
+                  {fmt(summary.total_revenue)}
+                </td>
+                <td className="px-3 py-3 text-right font-mono tabular-nums text-muted">
+                  {fmt(summary.total_cogs)}
+                </td>
+                <td className="px-3 py-3 text-right font-mono tabular-nums text-muted">
+                  {fmt(summary.total_expenses)}
+                </td>
+                <td
+                  className={`px-3 py-3 text-right font-mono tabular-nums ${
+                    summary.net_profit >= 0 ? "text-positive" : "text-danger-ink"
+                  }`}
+                >
+                  {fmt(summary.net_profit)}
+                </td>
+                <td className="py-3 pl-3 pr-4 text-right font-mono tabular-nums text-ink">
+                  {fmt(summary.total_assets)}
+                </td>
+              </tr>
+            ) : undefined
           }
         >
           {report.branches.map((b) => (
-            <tr key={b.branch_id} className="hover:bg-surface-2/60">
-              <td className="px-4 py-2.5 font-medium text-ink">
+            <tr
+              key={b.branch_id}
+              className="transition-colors hover:bg-surface-2/40"
+            >
+              <td className="py-3 pl-4 pr-3 font-medium text-ink">
                 {b.branch_name}
               </td>
-              <td className="px-4 py-2.5 text-right font-mono text-ink">
+              <td className="px-3 py-3 text-right font-mono tabular-nums text-ink">
                 {fmt(b.revenue)}
               </td>
-              <td className="px-4 py-2.5 text-right font-mono text-muted">
+              <td className="px-3 py-3 text-right font-mono tabular-nums text-muted">
                 {fmt(b.cogs)}
               </td>
-              <td className="px-4 py-2.5 text-right font-mono text-muted">
+              <td className="px-3 py-3 text-right font-mono tabular-nums text-muted">
                 {fmt(b.expenses)}
               </td>
               <td
-                className={`px-4 py-2.5 text-right font-mono font-semibold ${
+                className={`px-3 py-3 text-right font-mono font-semibold tabular-nums ${
                   b.net_profit >= 0 ? "text-positive" : "text-danger-ink"
                 }`}
               >
                 {fmt(b.net_profit)}
               </td>
-              <td className="px-4 py-2.5 text-right font-mono text-ink">
+              <td className="py-3 pl-3 pr-4 text-right font-mono tabular-nums text-ink">
                 {fmt(b.total_assets)}
               </td>
             </tr>
           ))}
         </ErpTableShell>
-      </ErpFormSectionCard>
+      </section>
 
       {report.eliminated_interbranch_accounts.length > 0 ? (
         <ErpCallout
@@ -163,7 +179,7 @@ export function ConsolidationReportBody({
             {report.eliminated_interbranch_accounts.map((acc) => (
               <div
                 key={acc.coa_code}
-                className="flex flex-wrap items-center justify-between gap-2 font-mono text-xs"
+                className="flex flex-wrap items-center justify-between gap-2 font-mono text-xs tabular-nums"
               >
                 <span>
                   {acc.coa_code} — {acc.coa_name}
@@ -176,6 +192,6 @@ export function ConsolidationReportBody({
           </div>
         </ErpCallout>
       ) : null}
-    </>
+    </div>
   );
 }

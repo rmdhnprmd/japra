@@ -40,9 +40,18 @@ export function useShortageClaimDetail(claimId: string) {
     "approvals.approve_level1",
   );
 
-  async function handleCashSettlement(accountId: string, amount: number) {
+  async function handleCashSettlement(
+    accountId: string,
+    amount: number,
+    receiptFile?: File | null,
+  ) {
     await detail.runMutation(
-      () => settleShortageClaimCash(claimId, { cash_bank_account_id: accountId, amount }),
+      () =>
+        settleShortageClaimCash(claimId, {
+          cash_bank_account_id: accountId,
+          amount,
+          receipt_file: receiptFile,
+        }),
       {
         errorFallback: "Failed to record cash settlement.",
         successNotice: "Cash settlement posted (Cash/Bank vs 1145).",

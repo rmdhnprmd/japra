@@ -11,10 +11,12 @@ use App\Http\Requests\Finance\StoreOpeningBalanceRequest;
 use App\Http\Resources\Finance\CoaResource;
 use App\Models\Branch;
 use App\Services\Accounting\SystemCoaCatalog;
+use App\Services\Finance\FinanceExportCsvGenerator;
 use App\Services\Rbac\OperationalAccessGuard;
 use App\Services\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
 use Symfony\Component\HttpFoundation\Response;
 
 final class CoaController extends Controller
@@ -24,6 +26,7 @@ final class CoaController extends Controller
         private readonly SystemCoaCatalog $coaCatalog,
         private readonly ManageCoaAndOpeningBalanceAction $manageCoa,
         private readonly TenantContext $tenantContext,
+        private readonly FinanceExportCsvGenerator $csvGenerator,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -51,6 +54,52 @@ final class CoaController extends Controller
             activeOnly: $request->boolean('active_only'),
             status: $request->query('status') ? (string) $request->query('status') : null,
         ));
+    }
+
+    public function exportCsv(Request $request): HttpResponse|JsonResponse
+    {
+        [$actor, $tenant] = $this->resolveTenant($request);
+        $auth = $this->accessGuard->authorize(
+            $tenant,
+            $actor,
+            ['finance.view', 'finance.export', 'finance.journal_create'],
+            $request->query('branch_id') ? (string) $request->query('branch_id') : null,
+            false,
+            false,
+        );
+        if (! $auth['ok']) {
+            return $this->respondFailure($auth, $request, $actor, 'chart_of_account');
+        }
+
+        if ($this->tenantContext->connectionName() !== 'pgsql_read' && ! $this->tenantContext->isSupportSession()) {
+            $this->coaCatalog->ensureAllSystemAccounts($tenant->id);
+        }
+
+        $payload = CoaResource::indexPayload(
+            tenantId: $tenant->id,
+            branch: $auth['branch'],
+            activeOnly: $request->boolean('active_only'),
+            status: $request->query('status') ? (string) $request->query('status') : null,
+        );
+        $accounts = is_array($payload['data'] ?? null) ? $payload['data'] : [];
+
+        $accountTypeFilter = $request->query('account_type')
+            ? strtoupper(trim((string) $request->query('account_type')))
+            : null;
+        if ($accountTypeFilter !== null && $accountTypeFilter !== '') {
+            $accounts = array_values(array_filter(
+                $accounts,
+                static fn (array $acc): bool => strtoupper((string) ($acc['account_type'] ?? '')) === $accountTypeFilter,
+            ));
+        }
+
+        $csv = $this->csvGenerator->generateCoaDirectory($accounts);
+        $filename = $this->csvGenerator->buildFilename('chart-of-accounts', $auth['branch']);
+
+        return response($csv, Response::HTTP_OK, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+        ]);
     }
 
     public function store(StoreCoaAccountRequest $request): JsonResponse

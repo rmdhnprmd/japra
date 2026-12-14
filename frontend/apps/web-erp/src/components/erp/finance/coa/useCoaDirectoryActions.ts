@@ -4,6 +4,7 @@ import type { CoaAccountDto } from "@japra/api-contract";
 import { useState } from "react";
 import type { useErpFeedback } from "@/components/erp/shared/hooks/useErpFeedback";
 import { useErpMutation } from "@/components/erp/shared/hooks/useErpMutation";
+import { useOverlayTarget } from "@/components/erp/shared/overlays/ErpOverlay";
 import {
   deleteCoaAccount,
   updateCoaAccount,
@@ -18,18 +19,18 @@ export function useCoaDirectoryActions(
   reload: () => Promise<void>,
 ) {
   const mutation = useErpMutation(feedback, { errorTarget: "local" });
-  const [editingAccount, setEditingAccount] = useState<CoaAccountDto | null>(null);
+  const editOverlay = useOverlayTarget<CoaAccountDto>();
   const [statusTarget, setStatusTarget] = useState<CoaAccountDto | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<CoaAccountDto | null>(null);
+  const deleteOverlay = useOverlayTarget<CoaAccountDto>();
 
   function openEdit(account: CoaAccountDto) {
     mutation.clearError();
-    setEditingAccount(account);
+    editOverlay.openWith(account);
   }
 
   function closeEdit() {
     mutation.clearError();
-    setEditingAccount(null);
+    editOverlay.close();
   }
 
   function openStatus(account: CoaAccountDto) {
@@ -44,12 +45,12 @@ export function useCoaDirectoryActions(
 
   function openDelete(account: CoaAccountDto) {
     mutation.clearError();
-    setDeleteTarget(account);
+    deleteOverlay.openWith(account);
   }
 
   function closeDelete() {
     mutation.clearError();
-    setDeleteTarget(null);
+    deleteOverlay.close();
   }
 
   async function saveEdit(
@@ -59,7 +60,7 @@ export function useCoaDirectoryActions(
     return mutation.runMutation(() => updateCoaAccount(accountId, payload), {
       errorFallback: "Failed to update COA account.",
       onSuccess: async (res) => {
-        const updatedCode = res.data?.data.code ?? editingAccount?.code ?? "";
+        const updatedCode = res.data?.data.code ?? editOverlay.target?.code ?? "";
         feedback.setNotice(`COA [${updatedCode}] updated.`);
         await reload();
       },
@@ -93,15 +94,19 @@ export function useCoaDirectoryActions(
         await reload();
       },
     });
-    if (ok) setDeleteTarget(null);
+    if (ok) deleteOverlay.close();
   }
 
   return {
     submitting: mutation.submitting,
     errorMessage: mutation.errorMessage,
-    editingAccount,
+    editingAccount: editOverlay.target,
+    editModalOpen: editOverlay.open,
+    clearEditAccount: editOverlay.clear,
     statusTarget,
-    deleteTarget,
+    deletingAccount: deleteOverlay.target,
+    deleteModalOpen: deleteOverlay.open,
+    clearDeleteAccount: deleteOverlay.clear,
     openEdit,
     closeEdit,
     openStatus,

@@ -16,12 +16,18 @@ use App\Models\SupplierBill;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Accounting\ApSodRoutingService;
+use App\Services\Finance\FinanceDocumentPdfGenerator;
+use App\Services\Finance\FinanceExportCsvGenerator;
 use App\Services\Purchasing\PurchasingDocumentTraceService;
 use App\Services\Rbac\OperationalAccessGuard;
 use App\Services\Shared\Documents\DocumentAuditTimelineLoader;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Uid\Uuid;
 
 final class ApController extends Controller
 {
@@ -32,6 +38,8 @@ final class ApController extends Controller
         private readonly PayApAction $payApAction,
         private readonly PurchasingDocumentTraceService $traceService,
         private readonly DocumentAuditTimelineLoader $auditTimelineLoader,
+        private readonly FinanceExportCsvGenerator $csvGenerator,
+        private readonly FinanceDocumentPdfGenerator $pdfGenerator,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -50,6 +58,95 @@ final class ApController extends Controller
         }
 
         return response()->json(ApBillResource::indexPayload($tenant->id, $auth['branch'], $this->apRouting));
+    }
+
+    public function exportCsv(Request $request): HttpResponse|JsonResponse
+    {
+        [$actor, $tenant] = $this->resolveTenant($request);
+        $auth = $this->accessGuard->authorize(
+            $tenant,
+            $actor,
+            ['finance.view', 'finance.export', 'purchasing.verify_3way', 'purchasing.pay_bill', 'finance.pay_disbursement'],
+            $request->query('branch_id') ? (string) $request->query('branch_id') : null,
+            false,
+            false,
+        );
+        if (! $auth['ok']) {
+            return $this->respondFailure($auth, $request, $actor, 'supplier_bill');
+        }
+
+        $payload = ApBillResource::indexPayload($tenant->id, $auth['branch'], $this->apRouting);
+        $bills = is_array($payload['data'] ?? null) ? $payload['data'] : [];
+
+        $statusFilter = $request->query('status') ? strtoupper(trim((string) $request->query('status'))) : null;
+        if ($statusFilter !== null && $statusFilter !== '' && $statusFilter !== 'ALL') {
+            $today = now()->toDateString();
+            $bills = array_values(array_filter(
+                $bills,
+                static function (array $bill) use ($statusFilter, $today): bool {
+                    $billStatus = strtoupper((string) ($bill['status'] ?? ''));
+                    if ($statusFilter === 'OVERDUE') {
+                        $dueDate = (string) ($bill['due_date'] ?? '');
+
+                        return $dueDate !== ''
+                            && $dueDate < $today
+                            && ! in_array($billStatus, ['PAID', 'CANCELLED'], true);
+                    }
+
+                    return $billStatus === $statusFilter;
+                },
+            ));
+        }
+
+        $csv = $this->csvGenerator->generateApBills($bills);
+        $filename = $this->csvGenerator->buildFilename('ap-bills', $auth['branch']);
+
+        return response($csv, Response::HTTP_OK, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+        ]);
+    }
+
+    public function pdf(Request $request, string $billId): HttpResponse|JsonResponse
+    {
+        [$actor, $tenant] = $this->resolveTenant($request);
+        $bill = SupplierBill::query()
+            ->with([
+                'branch.businessUnit',
+                'supplier',
+                'purchaseOrder:id,po_number',
+                'creator:id,full_name',
+                'verifier:id,full_name',
+                'approver:id,full_name',
+                'payer:id,full_name',
+                'lines',
+            ])
+            ->where('tenant_id', $tenant->id)
+            ->find($billId);
+
+        if (! $bill instanceof SupplierBill) {
+            return response()->json(['error' => 'BILL_NOT_FOUND', 'message' => 'Supplier Bill not found.'], Response::HTTP_NOT_FOUND);
+        }
+
+        $auth = $this->accessGuard->authorize(
+            tenant: $tenant,
+            actor: $actor,
+            requiredPermissions: ['finance.view', 'finance.export', 'finance.journal_create', 'purchasing.verify_3way', 'purchasing.pay_bill', 'finance.pay_disbursement'],
+            requestedBranchId: $bill->branch_id,
+            isMutation: false,
+            requireBranch: true,
+        );
+        if (! $auth['ok']) {
+            return $this->respondFailure($auth, $request, $actor, 'supplier_bill', $bill->id);
+        }
+
+        $bytes = $this->pdfGenerator->generateApPaymentVoucher($tenant, $bill);
+        $filename = $this->pdfGenerator->buildFilename('ap-voucher', (string) ($bill->bill_number ?: $bill->id));
+
+        return response($bytes, Response::HTTP_OK, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+        ]);
     }
 
     public function show(Request $request, string $billId): JsonResponse
@@ -148,7 +245,19 @@ final class ApController extends Controller
             return $ctx;
         }
 
-        $result = $this->payApAction->pay($ctx['tenant'], $ctx['branch'], $ctx['actor'], $ctx['bill'], $request->validated(), $request->ip());
+        $data = $request->validated();
+        $file = $request->file('payment_proof');
+        if ($file instanceof UploadedFile) {
+            $originalName = $file->getClientOriginalName() ?: 'payment-proof.pdf';
+            $safeName = preg_replace('/[^A-Za-z0-9._-]/', '-', $originalName) ?: 'payment-proof.pdf';
+            $dir = "tenants/{$ctx['tenant']->id}/finance/ap-payments/{$ctx['bill']->id}";
+            $storedPath = Storage::disk('local')->putFileAs($dir, $file, Uuid::v7()->toRfc4122().'-'.$safeName);
+            if (is_string($storedPath) && $storedPath !== '') {
+                $data['payment_proof_attachment_key'] = $storedPath;
+            }
+        }
+
+        $result = $this->payApAction->pay($ctx['tenant'], $ctx['branch'], $ctx['actor'], $ctx['bill'], $data, $request->ip());
         if (! $result['ok']) {
             return $this->respondFailure($result, $request, $ctx['actor'], 'supplier_bill', $ctx['bill']->id);
         }

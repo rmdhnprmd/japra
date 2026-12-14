@@ -1,22 +1,19 @@
 "use client";
 
-import { Landmark, Plus } from "lucide-react";
 import { FinanceSubNav } from "@/components/erp/finance/FinanceSubNav";
 import { BankReconciliationLinesSection } from "@/components/erp/finance/cash-bank/BankReconciliationLinesSection";
+import { BankReconciliationStatementSection } from "@/components/erp/finance/cash-bank/BankReconciliationStatementSection";
 import { BankReconciliationSummarySidebar } from "@/components/erp/finance/cash-bank/BankReconciliationSummarySidebar";
 import { useCreateBankReconciliation } from "@/components/erp/finance/cash-bank/useCreateBankReconciliation";
-import { ErpDocumentCreateShell } from "@/components/erp/shared/documents/ErpDocumentCreateShell";
 import {
-  ErpFormField,
-  ErpFormSectionCard,
-  ErpInput,
-  ErpLinkButton,
-  ErpSelect,
-  ErpTextarea,
-} from "@/components/erp/shared/forms/ErpFormPrimitives";
-import { ErpCallout } from "@/components/erp/shared/ui/ErpCallout";
-import { formatIdr } from "@/lib/workspace/formatters";
+  ErpSplitCreateShell,
+  ErpSplitFormCanvas,
+} from "@/components/erp/shared/documents/ErpSplitCreateShell";
+import { ErpSplitNotesSection } from "@/components/erp/shared/documents/ErpSplitNotesSection";
 
+/**
+ * Split-sheet creation workspace for `/finance/cash-bank/reconciliations/create`.
+ */
 export function CreateBankReconciliationWorkspace() {
   const {
     feedback,
@@ -36,14 +33,17 @@ export function CreateBankReconciliationWorkspace() {
     setNotes,
     lines,
     lineTotals,
+    readiness,
+    handleApplyBookBalance,
     handleAddLine,
+    handleImportCsv,
     handleUpdateLine,
     handleRemoveLine,
     handleSubmit,
   } = useCreateBankReconciliation();
 
   return (
-    <ErpDocumentCreateShell
+    <ErpSplitCreateShell
       title="Start Bank Reconciliation"
       description="Record a bank statement ending balance and statement lines to reconcile against your book balance."
       backHref="/finance/cash-bank"
@@ -53,113 +53,45 @@ export function CreateBankReconciliationWorkspace() {
       loadingMaster={loadingMaster}
       loadingMessage="Loading Cash & Bank accounts..."
       onSubmit={handleSubmit}
-      detailsSection={
-        <div className="space-y-5">
-          {accounts.length === 0 ? (
-            <ErpCallout tone="warning" size="md">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <span>
-                  No Cash or Bank accounts exist in the active branch scope yet.
-                  Create an account before starting a bank reconciliation.
-                </span>
-                <ErpLinkButton
-                  href="/finance/cash-bank/accounts/create"
-                  size="sm"
-                >
-                  <Plus className="size-3.5" aria-hidden />
-                  <span>Create Account</span>
-                </ErpLinkButton>
-              </div>
-            </ErpCallout>
-          ) : null}
+      formCanvas={
+        <ErpSplitFormCanvas>
+          <BankReconciliationStatementSection
+            accounts={accounts}
+            accountId={accountId}
+            selectedAccount={selectedAccount}
+            statementDate={statementDate}
+            endingBalance={endingBalance}
+            disabled={submitting}
+            onAccountChange={setAccountId}
+            onStatementDateChange={setStatementDate}
+            onEndingBalanceChange={setEndingBalance}
+            onApplyBookBalance={handleApplyBookBalance}
+          />
 
-          <ErpFormSectionCard
-            icon={Landmark}
-            title="Statement Details"
-            description="Select the bank or cash account and enter the ending balance from your bank statement."
-          >
-            <div className="mt-4 grid gap-4 sm:grid-cols-2">
-              <ErpFormField
-                htmlFor="bank-rec-account"
-                label="Bank / Cash Account"
-                required
-                className="sm:col-span-2"
-              >
-                <ErpSelect
-                  id="bank-rec-account"
-                  required
-                  value={accountId}
-                  onChange={(e) => setAccountId(e.target.value)}
-                >
-                  <option value="">Select Bank/Cash Account...</option>
-                  {accounts.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.name} ({a.coa_code} · Book: {formatIdr(a.balance)})
-                    </option>
-                  ))}
-                </ErpSelect>
-              </ErpFormField>
+          <BankReconciliationLinesSection
+            lines={lines}
+            submitting={submitting}
+            onAddLine={handleAddLine}
+            onImportCsv={(file) => void handleImportCsv(file)}
+            onUpdateLine={handleUpdateLine}
+            onRemoveLine={handleRemoveLine}
+          />
 
-              <ErpFormField
-                htmlFor="bank-rec-date"
-                label="Statement Date"
-                required
-              >
-                <ErpInput
-                  id="bank-rec-date"
-                  type="date"
-                  required
-                  value={statementDate}
-                  onChange={(e) => setStatementDate(e.target.value)}
-                />
-              </ErpFormField>
-
-              <ErpFormField
-                htmlFor="bank-rec-ending"
-                label="Statement Ending Balance (IDR)"
-                required
-              >
-                <ErpInput
-                  id="bank-rec-ending"
-                  type="number"
-                  step="1"
-                  required
-                  mono
-                  value={endingBalance}
-                  onChange={(e) => setEndingBalance(e.target.value)}
-                  placeholder="Enter statement ending balance"
-                />
-              </ErpFormField>
-
-              <ErpFormField
-                htmlFor="bank-rec-notes"
-                label="Notes"
-                className="sm:col-span-2"
-              >
-                <ErpTextarea
-                  id="bank-rec-notes"
-                  rows={2}
-                  maxLength={500}
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Optional reconciliation notes or statement period reference"
-                />
-              </ErpFormField>
-            </div>
-          </ErpFormSectionCard>
-        </div>
+          <ErpSplitNotesSection
+            id="bank-rec-notes"
+            title="Reconciliation Notes"
+            description="Optional statement period reference or remarks for reviewers."
+            label="Notes"
+            placeholder="Optional reconciliation notes or statement period reference"
+            value={notes}
+            onChange={setNotes}
+            maxLength={500}
+            rows={3}
+            disabled={submitting}
+          />
+        </ErpSplitFormCanvas>
       }
-      wrapLinesSection={false}
-      linesSection={
-        <BankReconciliationLinesSection
-          lines={lines}
-          submitting={submitting}
-          onAddLine={handleAddLine}
-          onUpdateLine={handleUpdateLine}
-          onRemoveLine={handleRemoveLine}
-        />
-      }
-      sidebar={
+      dossierRail={
         <BankReconciliationSummarySidebar
           selectedAccount={selectedAccount}
           statementDate={statementDate}
@@ -168,6 +100,7 @@ export function CreateBankReconciliationWorkspace() {
           totalCredit={lineTotals.credit}
           parsedEndingBalance={parsedEndingBalance}
           estimatedDifference={estimatedDifference}
+          readiness={readiness}
           submitting={submitting}
           hasAccounts={accounts.length > 0}
         />

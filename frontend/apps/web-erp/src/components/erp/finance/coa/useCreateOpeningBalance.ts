@@ -1,7 +1,17 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useMemo, useState, type FormEvent } from "react";
+import { useCallback, useMemo, useState, type FormEvent } from "react";
+import { COA_ROUTES } from "@/components/erp/finance/coa/coaUtils";
+import {
+  OPENING_BALANCE_CSV_SAMPLE,
+  OPENING_BALANCE_MIN_LINES,
+  type OpeningBalanceInputMode,
+  buildSubmitOpeningBalancePayload,
+  countOpeningBalanceCsvRows,
+  evaluateOpeningBalanceReadiness,
+  validateOpeningBalanceForm,
+} from "@/components/erp/finance/coa/openingBalanceFormUtils";
 import {
   useFinanceCoaOptions,
   useFinanceLedgerLines,
@@ -11,7 +21,7 @@ import { useErpMutation } from "@/components/erp/shared/hooks/useErpMutation";
 import { useModuleBranchScope } from "@/components/erp/shared/utils/moduleBranchScope";
 import { submitOpeningBalance } from "@/lib/workspace/workspaceClient";
 
-export type OpeningBalanceInputMode = "manual" | "csv";
+export type { OpeningBalanceInputMode };
 
 export function useCreateOpeningBalance() {
   const router = useRouter();
@@ -35,103 +45,78 @@ export function useCreateOpeningBalance() {
   );
 
   const ledger = useFinanceLedgerLines({
-    initialCount: 1,
-    minLines: 1,
+    initialCount: OPENING_BALANCE_MIN_LINES,
+    minLines: OPENING_BALANCE_MIN_LINES,
     keyPrefix: "ob-line",
   });
 
-  const csvRowCount = useMemo(() => {
-    const rawLines = csvContent
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-      .filter(Boolean);
-    if (rawLines.length === 0) return 0;
-    const first = rawLines[0].toLowerCase();
-    return first.startsWith("code,") || first.startsWith("coa_code,")
-      ? Math.max(0, rawLines.length - 1)
-      : rawLines.length;
-  }, [csvContent]);
+  const selectedBranch = useMemo(
+    () =>
+      branchScope.activeBranches.find(
+        (branch) => branch.id === branchScope.effectiveBranchId,
+      ) ?? null,
+    [branchScope.activeBranches, branchScope.effectiveBranchId],
+  );
+
+  const csvRowCount = useMemo(
+    () => countOpeningBalanceCsvRows(csvContent),
+    [csvContent],
+  );
+
+  const readiness = useMemo(
+    () =>
+      evaluateOpeningBalanceReadiness({
+        mode,
+        postingDate,
+        lines: ledger.lines,
+        csvRowCount,
+      }),
+    [mode, postingDate, ledger.lines, csvRowCount],
+  );
+
+  const handleLoadCsvSample = useCallback(() => {
+    setCsvContent(OPENING_BALANCE_CSV_SAMPLE);
+  }, []);
+
+  const handleClearCsv = useCallback(() => {
+    setCsvContent("");
+  }, []);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     feedback.clearFeedback();
 
-    if (!postingDate) {
-      feedback.setErrorMessage("Posting date is required.");
+    const validationError = validateOpeningBalanceForm({
+      mode,
+      postingDate,
+      lines: ledger.lines,
+      csvContent,
+    });
+    if (validationError) {
+      feedback.setErrorMessage(validationError);
       return;
     }
 
-    if (mode === "csv") {
-      if (!csvContent.trim()) {
-        feedback.setErrorMessage("Paste at least one CSV row to submit.");
-        return;
-      }
+    const payload = buildSubmitOpeningBalancePayload({
+      mode,
+      branchId: effectiveBranchId,
+      postingDate,
+      description,
+      lines: ledger.lines,
+      csvContent,
+    });
 
-      await executeMutation(
-        () =>
-          submitOpeningBalance({
-            branch_id: effectiveBranchId || undefined,
-            posting_date: postingDate,
-            description: description.trim() || undefined,
-            csv_content: csvContent,
-          }),
-        {
-          errorFallback: "Failed to submit opening balance.",
-          onSuccess: () => {
-            router.push("/finance/coa?submitted_opening_balance=1");
-          },
-        },
-      );
-      return;
-    }
-
-    const parsedEntries = ledger.lines.map((line) => ({
-      coa_code: line.coa_code.trim(),
-      debit: Number(line.debit) || 0,
-      credit: Number(line.credit) || 0,
-      memo: line.memo.trim() || undefined,
-    }));
-
-    if (parsedEntries.some((entry) => !entry.coa_code)) {
-      feedback.setErrorMessage(
-        "Select a COA account for every opening balance line.",
-      );
-      return;
-    }
-
-    if (parsedEntries.some((entry) => entry.debit <= 0 && entry.credit <= 0)) {
-      feedback.setErrorMessage(
-        "Each line must have a positive debit or credit amount.",
-      );
-      return;
-    }
-
-    if (parsedEntries.some((entry) => entry.debit > 0 && entry.credit > 0)) {
-      feedback.setErrorMessage(
-        "A line cannot have both debit and credit amounts simultaneously.",
-      );
-      return;
-    }
-
-    await executeMutation(
-      () =>
-        submitOpeningBalance({
-          branch_id: effectiveBranchId || undefined,
-          posting_date: postingDate,
-          description: description.trim() || undefined,
-          entries: parsedEntries,
-        }),
-      {
-        errorFallback: "Failed to submit opening balance.",
-        onSuccess: () => {
-          router.push("/finance/coa?submitted_opening_balance=1");
-        },
+    await executeMutation(() => submitOpeningBalance(payload), {
+      errorFallback: "Failed to submit opening balance.",
+      onSuccess: () => {
+        router.push(`${COA_ROUTES.list}?submitted_opening_balance=1`);
       },
-    );
+    });
   }
 
   return {
     branchScope,
+    selectedBranch,
     feedback,
     submitting,
     coas,
@@ -146,6 +131,9 @@ export function useCreateOpeningBalance() {
     setCsvContent,
     csvRowCount,
     ledger,
+    readiness,
+    handleLoadCsvSample,
+    handleClearCsv,
     handleSubmit,
   };
 }

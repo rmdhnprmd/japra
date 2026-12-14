@@ -1,13 +1,15 @@
 "use client";
 
 import type { AccountingPeriodDto } from "@japra/api-contract";
-import { Lock, Send } from "lucide-react";
 import Link from "next/link";
 import { formatYearMonth } from "@/components/erp/finance/periods-claims/formatPeriodMonth";
+import {
+  buildPeriodQuickActions,
+  PERIODS_CLAIMS_ROUTES,
+} from "@/components/erp/finance/periods-claims/periodsClaimsUtils";
 import { PERIOD_STATUS_TONES } from "@/components/erp/finance/shared/financeStatusTones";
 import { ErpDocumentCard } from "@/components/erp/shared/documents/ErpDocumentCard";
 import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
-import type { ErpRowActionItem } from "@/components/erp/shared/ui/ErpRowActionMenu";
 import { formatDateTimeId, formatEnumLabel } from "@/lib/workspace/formatters";
 
 interface PeriodCardProps {
@@ -15,8 +17,8 @@ interface PeriodCardProps {
   canDirectLock: boolean;
   canRequestLock: boolean;
   submitting: boolean;
-  onLockPeriod: (periodId: string) => Promise<void>;
-  onRequestLock: (periodId: string) => Promise<void>;
+  onLockPeriod: (periodId: string) => Promise<boolean>;
+  onRequestLock: (periodId: string) => Promise<boolean>;
 }
 
 export function PeriodCard({
@@ -27,33 +29,15 @@ export function PeriodCard({
   onLockPeriod,
   onRequestLock,
 }: PeriodCardProps) {
-  const detailHref = `/finance/periods/${period.id}`;
-  const isOpen = ["OPEN", "REOPENED_48H"].includes(period.status);
-
-  const quickActions: ErpRowActionItem[] = [];
-  if (isOpen && canDirectLock) {
-    quickActions.push({
-      id: "lock-period",
-      label: "Lock Period (0-Override)",
-      icon: Lock,
-      tone: "accent",
-      disabled: submitting,
-      onSelect: () => {
-        void onLockPeriod(period.id);
-      },
-    });
-  }
-  if (isOpen && canRequestLock) {
-    quickActions.push({
-      id: "request-lock",
-      label: "Request TA Lock (0-Acc)",
-      icon: Send,
-      disabled: submitting,
-      onSelect: () => {
-        void onRequestLock(period.id);
-      },
-    });
-  }
+  const detailHref = PERIODS_CLAIMS_ROUTES.periodDetail(period.id);
+  const quickActions = buildPeriodQuickActions({
+    period,
+    canDirectLock,
+    canRequestLock,
+    submitting,
+    onLockPeriod,
+    onRequestLock,
+  });
 
   const windowHint =
     period.reopen_window_ends_at && period.status === "REOPENED_48H"

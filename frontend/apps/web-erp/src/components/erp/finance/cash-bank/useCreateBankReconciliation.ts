@@ -3,6 +3,17 @@
 import type { CashBankAccountDto } from "@japra/api-contract";
 import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useState, type FormEvent } from "react";
+import {
+  buildCreateBankReconciliationPayload,
+  computeEstimatedDifference,
+  createInitialStatementLine,
+  evaluateReconciliationReadiness,
+  parseBankStatementCsv,
+  parseStatementAmount,
+  summarizeStatementLines,
+  validateBankReconciliationForm,
+  type StatementLineDraft,
+} from "@/components/erp/finance/cash-bank/bankReconciliationFormUtils";
 import { useErpAsyncLoad } from "@/components/erp/shared/hooks/useErpAsyncLoad";
 import { useErpFeedback } from "@/components/erp/shared/hooks/useErpFeedback";
 import { useErpMutation } from "@/components/erp/shared/hooks/useErpMutation";
@@ -12,25 +23,7 @@ import {
   fetchCashBankOverview,
 } from "@/lib/workspace/workspaceClient";
 
-export interface StatementLineDraft {
-  key: string;
-  line_date: string;
-  reference_no: string;
-  description: string;
-  amount: string;
-  direction: "DEBIT" | "CREDIT";
-}
-
-function createInitialLine(date: string, key: string): StatementLineDraft {
-  return {
-    key,
-    line_date: date,
-    reference_no: "",
-    description: "",
-    amount: "",
-    direction: "DEBIT",
-  };
-}
+export type { StatementLineDraft };
 
 export function useCreateBankReconciliation() {
   const router = useRouter();
@@ -47,7 +40,7 @@ export function useCreateBankReconciliation() {
   const [endingBalance, setEndingBalance] = useState("");
   const [notes, setNotes] = useState("");
   const [lines, setLines] = useState<StatementLineDraft[]>(() => [
-    createInitialLine(new Date().toISOString().slice(0, 10), "line-1"),
+    createInitialStatementLine(new Date().toISOString().slice(0, 10), "line-1"),
   ]);
 
   const loadAccounts = useCallback(
@@ -70,97 +63,129 @@ export function useCreateBankReconciliation() {
     [accounts, accountId],
   );
 
-  const parsedEndingBalance =
-    endingBalance.trim() === "" ? null : Number(endingBalance);
-  const estimatedDifference =
-    selectedAccount &&
-    parsedEndingBalance !== null &&
-    !Number.isNaN(parsedEndingBalance)
-      ? parsedEndingBalance - selectedAccount.balance
-      : null;
+  const parsedEndingBalance = useMemo(
+    () => parseStatementAmount(endingBalance),
+    [endingBalance],
+  );
 
-  const lineTotals = useMemo(() => {
-    let debit = 0;
-    let credit = 0;
-    for (const line of lines) {
-      const amt = Number(line.amount) || 0;
-      if (line.direction === "DEBIT") debit += amt;
-      else credit += amt;
-    }
-    return { debit, credit };
-  }, [lines]);
+  const estimatedDifference = useMemo(
+    () =>
+      computeEstimatedDifference(
+        selectedAccount?.balance ?? null,
+        parsedEndingBalance,
+      ),
+    [selectedAccount, parsedEndingBalance],
+  );
 
-  function handleAddLine() {
+  const lineTotals = useMemo(() => summarizeStatementLines(lines), [lines]);
+
+  const readiness = useMemo(
+    () =>
+      evaluateReconciliationReadiness({
+        accountId,
+        parsedEndingBalance,
+        lineCount: lines.length,
+        validLineCount: lineTotals.validCount,
+      }),
+    [accountId, parsedEndingBalance, lines.length, lineTotals.validCount],
+  );
+
+  const handleApplyBookBalance = useCallback(() => {
+    if (!selectedAccount) return;
+    setEndingBalance(String(selectedAccount.balance));
+  }, [selectedAccount]);
+
+  const handleAddLine = useCallback(() => {
     setLines((prev) => [
       ...prev,
-      createInitialLine(statementDate, `line-${Date.now()}-${prev.length + 1}`),
+      createInitialStatementLine(
+        statementDate,
+        `line-${Date.now()}-${prev.length + 1}`,
+      ),
     ]);
-  }
+  }, [statementDate]);
 
-  function handleUpdateLine(key: string, patch: Partial<StatementLineDraft>) {
-    setLines((prev) =>
-      prev.map((line) => (line.key === key ? { ...line, ...patch } : line)),
-    );
-  }
+  const handleUpdateLine = useCallback(
+    (key: string, patch: Partial<StatementLineDraft>) => {
+      setLines((prev) =>
+        prev.map((line) => (line.key === key ? { ...line, ...patch } : line)),
+      );
+    },
+    [],
+  );
 
-  function handleRemoveLine(key: string) {
+  const handleRemoveLine = useCallback((key: string) => {
     setLines((prev) =>
       prev.length > 1 ? prev.filter((line) => line.key !== key) : prev,
     );
-  }
+  }, []);
+
+  const handleImportCsv = useCallback(
+    async (file: File) => {
+      feedback.clearFeedback();
+      try {
+        const text = await file.text();
+        const parsed = parseBankStatementCsv(text, statementDate);
+        if (parsed.error) {
+          feedback.setErrorMessage(parsed.error);
+          return;
+        }
+
+        setLines((prev) => {
+          const isSingleBlankRow =
+            prev.length === 1 &&
+            !prev[0].description.trim() &&
+            !prev[0].amount.trim() &&
+            !prev[0].reference_no.trim();
+          return isSingleBlankRow ? parsed.lines : [...prev, ...parsed.lines];
+        });
+
+        const skippedSuffix =
+          parsed.skippedRows > 0
+            ? ` (${parsed.skippedRows} invalid or empty row${parsed.skippedRows === 1 ? "" : "s"} skipped)`
+            : "";
+        feedback.setNotice(
+          `Imported ${parsed.lines.length} statement line${parsed.lines.length === 1 ? "" : "s"} from ${file.name}${skippedSuffix}.`,
+        );
+      } catch {
+        feedback.setErrorMessage("Failed to read the selected CSV file.");
+      }
+    },
+    [feedback, statementDate],
+  );
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     feedback.clearFeedback();
 
-    if (!accountId) {
-      feedback.setErrorMessage("Please select a Cash or Bank account.");
+    const validationError = validateBankReconciliationForm({
+      accountId,
+      parsedEndingBalance,
+      lines,
+    });
+    if (validationError) {
+      feedback.setErrorMessage(validationError);
       return;
     }
 
-    if (parsedEndingBalance === null || Number.isNaN(parsedEndingBalance)) {
-      feedback.setErrorMessage("Statement ending balance is required.");
-      return;
-    }
+    const payload = buildCreateBankReconciliationPayload({
+      branchId: branchScope.branchParam ?? selectedAccount?.branch_id,
+      accountId,
+      statementDate,
+      endingBalance: parsedEndingBalance as number,
+      notes,
+      lines,
+    });
 
-    const preparedLines = lines.map((line) => ({
-      line_date: line.line_date || statementDate,
-      reference_no: line.reference_no.trim() || undefined,
-      description: line.description.trim(),
-      amount: Number(line.amount),
-      direction: line.direction,
-    }));
-
-    const invalidLine = preparedLines.find(
-      (line) => !line.description || Number.isNaN(line.amount) || line.amount <= 0,
-    );
-    if (invalidLine) {
-      feedback.setErrorMessage(
-        "Each statement line must have a description and an amount greater than 0.",
-      );
-      return;
-    }
-
-    await executeMutation(
-      () =>
-        createBankReconciliation({
-          branch_id: branchScope.branchParam ?? selectedAccount?.branch_id,
-          cash_bank_account_id: accountId,
-          statement_date: statementDate,
-          statement_ending_balance: parsedEndingBalance,
-          notes: notes.trim() || undefined,
-          lines: preparedLines,
-        }),
-      {
-        errorFallback: "Failed to create bank reconciliation.",
-        onSuccess: (res) => {
-          const recNumber = res.data?.data.reconciliation_number ?? "Draft";
-          router.push(
-            `/finance/cash-bank?created_reconciliation=${encodeURIComponent(recNumber)}`,
-          );
-        },
+    await executeMutation(() => createBankReconciliation(payload), {
+      errorFallback: "Failed to create bank reconciliation.",
+      onSuccess: (res) => {
+        const recNumber = res.data?.data.reconciliation_number ?? "Draft";
+        router.push(
+          `/finance/cash-bank?created_reconciliation=${encodeURIComponent(recNumber)}`,
+        );
       },
-    );
+    });
   }
 
   return {
@@ -181,7 +206,10 @@ export function useCreateBankReconciliation() {
     setNotes,
     lines,
     lineTotals,
+    readiness,
+    handleApplyBookBalance,
     handleAddLine,
+    handleImportCsv,
     handleUpdateLine,
     handleRemoveLine,
     handleSubmit,

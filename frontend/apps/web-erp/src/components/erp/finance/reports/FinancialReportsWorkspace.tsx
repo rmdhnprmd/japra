@@ -1,182 +1,147 @@
 "use client";
 
-import type {
-  BalanceSheetReportDto,
-  ProfitAndLossReportDto,
-  TrialBalanceReportDto,
-} from "@japra/api-contract";
-import { useCallback, useEffect, useState } from "react";
 import { FinanceSubNav } from "@/components/erp/finance/FinanceSubNav";
 import { BalanceSheetReportView } from "@/components/erp/finance/reports/BalanceSheetReportView";
-import { FinancialReportDateFilterBar } from "@/components/erp/finance/reports/FinancialReportDateFilterBar";
+import { CashFlowReportView } from "@/components/erp/finance/reports/CashFlowReportView";
+import { FinancialReportPrintModal } from "@/components/erp/finance/reports/FinancialReportPrintModal";
+import { FinancialReportSkeleton } from "@/components/erp/finance/reports/FinancialReportSkeleton";
+import { FinancialReportToolbar } from "@/components/erp/finance/reports/FinancialReportToolbar";
 import { ProfitAndLossReportView } from "@/components/erp/finance/reports/ProfitAndLossReportView";
-import { TrialBalanceReportCard } from "@/components/erp/finance/reports/TrialBalanceReportCard";
-import { ErpSelect } from "@/components/erp/shared/forms/ErpFormPrimitives";
-import { ErpListWorkspaceShell } from "@/components/erp/shared/ui/ErpListWorkspaceShell";
-import { useErpAsyncLoad } from "@/components/erp/shared/hooks/useErpAsyncLoad";
-import { useErpWorkspaceBootstrap } from "@/components/erp/shared/hooks/useErpWorkspaceBootstrap";
 import {
-  fetchBalanceSheet,
-  fetchProfitLoss,
-  fetchTrialBalance,
-} from "@/lib/workspace/workspaceClient";
+  formatPeriodLabel,
+  type ReportScopeMode,
+  type ReportTab,
+} from "@/components/erp/finance/reports/reportUtils";
+import { TrialBalanceReportView } from "@/components/erp/finance/reports/TrialBalanceReportView";
+import { useFinancialReportsWorkspace } from "@/components/erp/finance/reports/useFinancialReportsWorkspace";
+import {
+  ErpSegmentedControl,
+  type ErpSegmentedOption,
+} from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { ErpListWorkspaceShell } from "@/components/erp/shared/ui/ErpListWorkspaceShell";
+import { cn } from "@/lib/utils";
 
-const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
-const FILTER_DEBOUNCE_MS = 350;
+const REPORT_TABS = [
+  { key: "TB", label: "Trial Balance" },
+  { key: "PL", label: "Profit & Loss" },
+  { key: "BS", label: "Balance Sheet" },
+  { key: "CF", label: "Cash Flow" },
+] as const;
 
-function isValidFilterDate(value: string): boolean {
-  if (value === "") return true;
-  if (!ISO_DATE_PATTERN.test(value)) return false;
-  const year = Number(value.slice(0, 4));
-  const month = Number(value.slice(5, 7));
-  const day = Number(value.slice(8, 10));
-  return year >= 2000 && month >= 1 && month <= 12 && day >= 1 && day <= 31;
-}
+const SCOPE_OPTIONS: ReadonlyArray<ErpSegmentedOption<ReportScopeMode>> = [
+  { value: "CONTEXT", label: "Branch Scope" },
+  { value: "CONSOLIDATED", label: "Consolidated" },
+];
 
+/**
+ * Financial Reports workspace orchestrating Trial Balance, Profit & Loss,
+ * and Balance Sheet statements across branch or consolidated scopes.
+ */
 export function FinancialReportsWorkspace() {
-  const { context, selectedScope, branchParam: scopedBranchParam, feedback } =
-    useErpWorkspaceBootstrap();
-  const { handleApiError } = feedback;
-
-  const [reportTab, setReportTab] = useState<"TB" | "PL" | "BS">("TB");
-  const [scopeOverride, setScopeOverride] = useState<"CONTEXT" | "CONSOLIDATED">("CONTEXT");
-  const [dateFrom, setDateFrom] = useState("");
-  const [dateTo, setDateTo] = useState("");
-  const [asOfDate, setAsOfDate] = useState("");
-  const [debouncedRange, setDebouncedRange] = useState({ dateFrom: "", dateTo: "" });
-  const [debouncedAsOfDate, setDebouncedAsOfDate] = useState("");
-  const [tb, setTb] = useState<TrialBalanceReportDto | null>(null);
-  const [pl, setPl] = useState<ProfitAndLossReportDto | null>(null);
-  const [bs, setBs] = useState<BalanceSheetReportDto | null>(null);
-
-  useEffect(() => {
-    if (!isValidFilterDate(dateFrom) || !isValidFilterDate(dateTo)) return;
-    const timer = window.setTimeout(() => {
-      setDebouncedRange((prev) =>
-        prev.dateFrom === dateFrom && prev.dateTo === dateTo ? prev : { dateFrom, dateTo },
-      );
-    }, FILTER_DEBOUNCE_MS);
-    return () => window.clearTimeout(timer);
-  }, [dateFrom, dateTo]);
-
-  useEffect(() => {
-    if (!isValidFilterDate(asOfDate)) return;
-    const timer = window.setTimeout(() => {
-      setDebouncedAsOfDate((prev) => (prev === asOfDate ? prev : asOfDate));
-    }, FILTER_DEBOUNCE_MS);
-    return () => window.clearTimeout(timer);
-  }, [asOfDate]);
-
-  const isConsolidated =
-    scopeOverride === "CONSOLIDATED" || (context?.user.is_tenant_admin && selectedScope === "ALL");
-  const branchParam = isConsolidated ? undefined : scopedBranchParam;
-  const activeDateFrom = reportTab === "BS" ? "" : debouncedRange.dateFrom;
-  const activeDateTo = reportTab === "BS" ? "" : debouncedRange.dateTo;
-  const activeAsOfDate = reportTab === "BS" ? debouncedAsOfDate : "";
-
-  const loadData = useCallback(
-    async (isCurrent: () => boolean) => {
-      if (reportTab === "TB") {
-        const res = await fetchTrialBalance({
-          branch_id: branchParam,
-          date_from: activeDateFrom || undefined,
-          date_to: activeDateTo || undefined,
-        });
-        if (!isCurrent()) return;
-        if (res.ok && res.data) setTb(res.data);
-        else handleApiError(res.data, "Failed to load Trial Balance.");
-        return;
-      }
-
-      if (reportTab === "PL") {
-        const res = await fetchProfitLoss({
-          branch_id: branchParam,
-          date_from: activeDateFrom || undefined,
-          date_to: activeDateTo || undefined,
-        });
-        if (!isCurrent()) return;
-        if (res.ok && res.data) setPl(res.data);
-        else handleApiError(res.data, "Failed to load Profit & Loss.");
-        return;
-      }
-
-      const res = await fetchBalanceSheet({
-        branch_id: branchParam,
-        as_of_date: activeAsOfDate || undefined,
-      });
-      if (!isCurrent()) return;
-      if (res.ok && res.data) setBs(res.data);
-      else handleApiError(res.data, "Failed to load Balance Sheet.");
-    },
-    [activeAsOfDate, activeDateFrom, activeDateTo, branchParam, handleApiError, reportTab],
-  );
-
-  const { loading } = useErpAsyncLoad(loadData);
+  const ws = useFinancialReportsWorkspace();
+  const mode = ws.reportTab === "BS" ? "AS_OF" : "RANGE";
+  const periodLabel = formatPeriodLabel(mode, ws.dateFrom, ws.dateTo, ws.asOfDate);
+  const hasDateFilter =
+    mode === "AS_OF" ? Boolean(ws.asOfDate) : Boolean(ws.dateFrom || ws.dateTo);
 
   return (
-    <ErpListWorkspaceShell<"TB" | "PL" | "BS">
-      title="Financial Reports (Branch & Consolidated)"
-      description="Trial Balance, Profit & Loss, and Balance Sheet with automatic elimination of inter-branch clearing accounts (1190/2190) in Consolidated view."
+    <ErpListWorkspaceShell<ReportTab>
+      title="Financial Reports"
+      description="Trial balance, income statement, balance sheet, and cash flow with automatic inter-branch elimination in consolidated view."
       headerActions={
-        context?.user.is_tenant_admin ? (
-          <ErpSelect
+        ws.isTenantAdmin ? (
+          <ErpSegmentedControl<ReportScopeMode>
             id="report-scope"
-            name="report_scope"
-            aria-label="Report scope"
-            noMargin
-            value={scopeOverride}
-            onChange={(e) => setScopeOverride(e.target.value as "CONTEXT" | "CONSOLIDATED")}
-            className="w-auto bg-surface py-1.5"
-          >
-            <option value="CONTEXT">Current Workspace Scope</option>
-            <option value="CONSOLIDATED">Read-Only Consolidated (All Branches)</option>
-          </ErpSelect>
+            ariaLabel="Report scope"
+            size="sm"
+            className="w-auto"
+            options={SCOPE_OPTIONS}
+            value={ws.scopeOverride}
+            onChange={ws.setScopeOverride}
+          />
         ) : null
       }
       subNav={<FinanceSubNav />}
       tabs={{
         ariaLabel: "Financial statement views",
-        activeKey: reportTab,
-        onChange: setReportTab,
-        items: [
-          { key: "TB", label: "Trial Balance" },
-          { key: "PL", label: "Profit & Loss" },
-          { key: "BS", label: "Balance Sheet" },
-        ],
+        activeKey: ws.reportTab,
+        onChange: ws.setReportTab,
+        items: REPORT_TABS,
       }}
-      feedback={feedback}
+      feedback={ws.feedback}
       beforeContent={
-        <FinancialReportDateFilterBar
-          mode={reportTab === "BS" ? "AS_OF" : "RANGE"}
-          dateFrom={dateFrom}
-          dateTo={dateTo}
-          asOfDate={asOfDate}
-          onDateFromChange={setDateFrom}
-          onDateToChange={setDateTo}
-          onAsOfDateChange={setAsOfDate}
-          onReset={() => {
-            if (reportTab === "BS") {
-              setAsOfDate("");
-              setDebouncedAsOfDate("");
-            } else {
-              setDateFrom("");
-              setDateTo("");
-              setDebouncedRange({ dateFrom: "", dateTo: "" });
-            }
-          }}
+        <FinancialReportToolbar
+          mode={mode}
+          timezone={ws.timezone}
+          searchQuery={ws.searchQuery}
+          onSearchQueryChange={ws.setSearchQuery}
+          dateFrom={ws.dateFrom}
+          dateTo={ws.dateTo}
+          asOfDate={ws.asOfDate}
+          onDateFromChange={ws.setDateFrom}
+          onDateToChange={ws.setDateTo}
+          onAsOfDateChange={ws.setAsOfDate}
+          onSelectRangePreset={ws.applyRangePreset}
+          onSelectAsOfPreset={ws.applyAsOfPreset}
+          onResetDates={ws.resetDates}
+          onRefresh={() => void ws.reload()}
+          isRefreshing={ws.isRefreshing}
+          onExportCsv={() => void ws.handleExportCsv()}
+          canExportCsv={!ws.isInitialLoading}
+          exportingCsv={ws.exportingCsv}
+          onExportPdf={ws.openPdfPreview}
+          canExportPdf={!ws.isInitialLoading}
         />
       }
-      loading={loading}
-      loadingMessage="Generating reports..."
+      loading={false}
+      loadingMessage="Generating financial statement..."
       className="space-y-6"
     >
-      {reportTab === "TB" && tb ? (
-        <TrialBalanceReportCard report={tb} />
-      ) : reportTab === "PL" && pl ? (
-        <ProfitAndLossReportView report={pl} />
-      ) : reportTab === "BS" && bs ? (
-        <BalanceSheetReportView report={bs} />
-      ) : null}
+      {ws.isInitialLoading ? (
+        <FinancialReportSkeleton />
+      ) : (
+        <div
+          className={cn(
+            "transition-opacity duration-150",
+            ws.isRefreshing && "opacity-60",
+          )}
+        >
+          {ws.reportTab === "TB" && ws.tb ? (
+            <TrialBalanceReportView
+              report={ws.tb}
+              periodLabel={periodLabel}
+              searchQuery={ws.searchQuery}
+              hasDateFilter={hasDateFilter}
+              onClearSearch={() => ws.setSearchQuery("")}
+              onResetDates={ws.resetDates}
+            />
+          ) : ws.reportTab === "PL" && ws.pl ? (
+            <ProfitAndLossReportView
+              report={ws.pl}
+              periodLabel={periodLabel}
+              searchQuery={ws.searchQuery}
+            />
+          ) : ws.reportTab === "BS" && ws.bs ? (
+            <BalanceSheetReportView
+              report={ws.bs}
+              periodLabel={periodLabel}
+              searchQuery={ws.searchQuery}
+            />
+          ) : ws.reportTab === "CF" && ws.cf ? (
+            <CashFlowReportView
+              report={ws.cf}
+              periodLabel={periodLabel}
+              searchQuery={ws.searchQuery}
+            />
+          ) : null}
+        </div>
+      )}
+      <FinancialReportPrintModal
+        open={ws.pdfPreviewOpen}
+        target={ws.pdfPreviewTarget}
+        onClose={ws.closePdfPreview}
+        onExited={ws.clearPdfPreviewTarget}
+      />
     </ErpListWorkspaceShell>
   );
 }

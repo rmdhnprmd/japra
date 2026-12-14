@@ -4,41 +4,53 @@ import type {
   ExchangeRateRecord,
   TenantCurrencyRecord,
 } from "@japra/api-contract";
-import { ActiveCurrenciesCard } from "./ActiveCurrenciesCard";
-import { ExchangeRatesCard } from "./ExchangeRatesCard";
+import { ActiveCurrenciesSection } from "./ActiveCurrenciesSection";
+import { ExchangeRatesSection } from "./ExchangeRatesSection";
 
-interface Props {
+interface CurrenciesAndRatesTabProps {
   currencies: TenantCurrencyRecord[];
   rates: ExchangeRateRecord[];
   canMutate: boolean;
-  onRefresh: () => Promise<void>;
-  onNotice: (msg: string) => void;
-  onError: (msg: string) => void;
+  syncingJisdor?: boolean;
+  onSyncBiJisdor?: () => void;
+  onOpenCurrencyModal: () => void;
+  onOpenRateModal: () => void;
+  onEditCurrency?: (currency: TenantCurrencyRecord) => void;
+  onToggleCurrencyStatus?: (currency: TenantCurrencyRecord) => void;
+  onEditRate?: (rate: ExchangeRateRecord) => void;
+  onDeleteRate?: (rate: ExchangeRateRecord) => void;
 }
 
 export function CurrenciesAndRatesTab({
   currencies,
   rates,
   canMutate,
-  onRefresh,
-  onNotice,
-  onError,
-}: Props) {
+  syncingJisdor,
+  onSyncBiJisdor,
+  onOpenCurrencyModal,
+  onOpenRateModal,
+  onEditCurrency,
+  onToggleCurrencyStatus,
+  onEditRate,
+  onDeleteRate,
+}: CurrenciesAndRatesTabProps) {
   return (
-    <div className="grid gap-5 lg:grid-cols-2">
-      <ActiveCurrenciesCard
+    <div className="grid items-start gap-8 lg:grid-cols-12">
+      <ActiveCurrenciesSection
         currencies={currencies}
         canMutate={canMutate}
-        onRefresh={onRefresh}
-        onNotice={onNotice}
-        onError={onError}
+        onOpenAddModal={onOpenCurrencyModal}
+        onEditCurrency={onEditCurrency}
+        onToggleCurrencyStatus={onToggleCurrencyStatus}
       />
-      <ExchangeRatesCard
+      <ExchangeRatesSection
         rates={rates}
         canMutate={canMutate}
-        onRefresh={onRefresh}
-        onNotice={onNotice}
-        onError={onError}
+        syncingJisdor={syncingJisdor}
+        onSyncBiJisdor={onSyncBiJisdor}
+        onOpenAddModal={onOpenRateModal}
+        onEditRate={onEditRate}
+        onDeleteRate={onDeleteRate}
       />
     </div>
   );

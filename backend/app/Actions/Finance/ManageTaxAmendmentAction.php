@@ -118,4 +118,155 @@ final class ManageTaxAmendmentAction
 
         return $result;
     }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array{ok: true, record: TaxAmendmentRecord}|array{ok: false, status: int, error: string, message: string}
+     */
+    public function updateDraft(
+        Tenant $tenant,
+        User $actor,
+        TaxAmendmentRecord $record,
+        array $data,
+        ?string $ipAddress = null,
+    ): array {
+        /** @var array{ok: true, record: TaxAmendmentRecord}|array{ok: false, status: int, error: string, message: string} $result */
+        $result = DB::transaction(function () use ($tenant, $actor, $record, $data, $ipAddress): array {
+            $lockedRecord = TaxAmendmentRecord::query()
+                ->where('tenant_id', $tenant->id)
+                ->lockForUpdate()
+                ->find($record->id);
+
+            if (! $lockedRecord instanceof TaxAmendmentRecord) {
+                return [
+                    'ok' => false,
+                    'status' => Response::HTTP_NOT_FOUND,
+                    'error' => 'TAX_AMENDMENT_NOT_FOUND',
+                    'message' => 'SPT Pembetulan record not found.',
+                ];
+            }
+
+            if ($lockedRecord->status === 'AMENDMENT_FILED') {
+                return [
+                    'ok' => false,
+                    'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                    'error' => 'ALREADY_FILED',
+                    'message' => 'Filed SPT Pembetulan records cannot be edited.',
+                ];
+            }
+
+            $before = [
+                'original_period_ym' => $lockedRecord->original_period_ym,
+                'amended_period_ym' => $lockedRecord->amended_period_ym,
+                'tax_type' => $lockedRecord->tax_type,
+                'dpp_amount' => (float) $lockedRecord->dpp_amount,
+                'tax_amount' => (float) $lockedRecord->tax_amount,
+                'notes' => $lockedRecord->notes,
+            ];
+
+            $lockedRecord->forceFill([
+                'original_period_ym' => (string) ($data['original_period_ym'] ?? $lockedRecord->original_period_ym),
+                'amended_period_ym' => (string) ($data['amended_period_ym'] ?? $lockedRecord->amended_period_ym),
+                'tax_type' => strtoupper((string) ($data['tax_type'] ?? $lockedRecord->tax_type)),
+                'dpp_amount' => array_key_exists('dpp_amount', $data)
+                    ? number_format((float) $data['dpp_amount'], 4, '.', '')
+                    : $lockedRecord->dpp_amount,
+                'tax_amount' => array_key_exists('tax_amount', $data)
+                    ? number_format((float) $data['tax_amount'], 4, '.', '')
+                    : $lockedRecord->tax_amount,
+                'notes' => array_key_exists('notes', $data)
+                    ? (trim((string) ($data['notes'] ?? '')) ?: null)
+                    : $lockedRecord->notes,
+            ])->save();
+
+            $this->auditLogger->logTenantEvent(
+                tenantId: $tenant->id,
+                branchId: $lockedRecord->branch_id,
+                actorId: $actor->id,
+                eventType: 'TAX_AMENDMENT_UPDATED',
+                targetType: 'tax_amendment_record',
+                targetId: $lockedRecord->id,
+                auditMetadata: [
+                    'before' => $before,
+                    'after' => [
+                        'original_period_ym' => $lockedRecord->original_period_ym,
+                        'amended_period_ym' => $lockedRecord->amended_period_ym,
+                        'tax_type' => $lockedRecord->tax_type,
+                        'dpp_amount' => (float) $lockedRecord->dpp_amount,
+                        'tax_amount' => (float) $lockedRecord->tax_amount,
+                        'notes' => $lockedRecord->notes,
+                    ],
+                ],
+                ipAddress: $ipAddress,
+            );
+
+            return ['ok' => true, 'record' => $lockedRecord->fresh(['branch', 'filer'])];
+        });
+
+        return $result;
+    }
+
+    /**
+     * @return array{ok: true, deleted_id: string}|array{ok: false, status: int, error: string, message: string}
+     */
+    public function deleteDraft(
+        Tenant $tenant,
+        User $actor,
+        TaxAmendmentRecord $record,
+        ?string $ipAddress = null,
+    ): array {
+        /** @var array{ok: true, deleted_id: string}|array{ok: false, status: int, error: string, message: string} $result */
+        $result = DB::transaction(function () use ($tenant, $actor, $record, $ipAddress): array {
+            $lockedRecord = TaxAmendmentRecord::query()
+                ->where('tenant_id', $tenant->id)
+                ->lockForUpdate()
+                ->find($record->id);
+
+            if (! $lockedRecord instanceof TaxAmendmentRecord) {
+                return [
+                    'ok' => false,
+                    'status' => Response::HTTP_NOT_FOUND,
+                    'error' => 'TAX_AMENDMENT_NOT_FOUND',
+                    'message' => 'SPT Pembetulan record not found.',
+                ];
+            }
+
+            if ($lockedRecord->status === 'AMENDMENT_FILED') {
+                return [
+                    'ok' => false,
+                    'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                    'error' => 'ALREADY_FILED',
+                    'message' => 'Filed SPT Pembetulan records cannot be deleted.',
+                ];
+            }
+
+            $deletedId = $lockedRecord->id;
+            $snapshot = [
+                'original_period_ym' => $lockedRecord->original_period_ym,
+                'amended_period_ym' => $lockedRecord->amended_period_ym,
+                'tax_type' => $lockedRecord->tax_type,
+                'dpp_amount' => (float) $lockedRecord->dpp_amount,
+                'tax_amount' => (float) $lockedRecord->tax_amount,
+                'status' => $lockedRecord->status,
+            ];
+            $branchId = $lockedRecord->branch_id;
+
+            $lockedRecord->delete();
+
+            $this->auditLogger->logTenantEvent(
+                tenantId: $tenant->id,
+                branchId: $branchId,
+                actorId: $actor->id,
+                eventType: 'TAX_AMENDMENT_DELETED',
+                targetType: 'tax_amendment_record',
+                targetId: $deletedId,
+                auditMetadata: $snapshot,
+                ipAddress: $ipAddress,
+            );
+
+            return ['ok' => true, 'deleted_id' => $deletedId];
+        });
+
+        return $result;
+    }
 }

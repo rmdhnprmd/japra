@@ -1,5 +1,6 @@
-import type { ApBillDto } from "@japra/api-contract";
+import type { ApBillDto, JournalEntryDto } from "@japra/api-contract";
 import type { ErpStatusBadgeTone } from "@/components/erp/shared/ui/ErpStatusBadge";
+import { formatEnumLabel } from "@/lib/workspace/formatters";
 
 export const BILL_STATUS_TONES: Record<string, ErpStatusBadgeTone> = {
   PAID: "mint",
@@ -59,4 +60,31 @@ export function getApBillMatchMeta(bill: Pick<ApBillDto, "status" | "three_way_m
     return { tone: "sky", label: "Ready for 3-Way Match" };
   }
   return { tone: "mint", label: "3-Way Matched" };
+}
+
+export const JOURNAL_SOURCE_TONES: Record<string, ErpStatusBadgeTone> = {
+  MANUAL: "lavender",
+  REVERSAL: "warning",
+  OPENING_BALANCE: "mint",
+  GRN: "surface",
+  SALES_DO: "surface",
+  SALES_INVOICE: "surface",
+  AR_RECEIPT: "surface",
+  AP_BILL_VERIFY: "surface",
+  AP_PAYMENT: "surface",
+};
+
+export function getJournalStatusMeta(
+  entry: Pick<JournalEntryDto, "is_reversed" | "source_type" | "status">,
+): {
+  tone: ErpStatusBadgeTone;
+  label: string;
+} {
+  if (entry.is_reversed) {
+    return { tone: "surface", label: "Reversed" };
+  }
+  if (entry.source_type === "REVERSAL") {
+    return { tone: "warning", label: "Contra Reversal" };
+  }
+  return { tone: "mint", label: formatEnumLabel(entry.status) };
 }

@@ -1,13 +1,15 @@
 "use client";
 
 import type { TaxAmendmentRecordDto } from "@japra/api-contract";
-import { Download } from "lucide-react";
 import Link from "next/link";
 import { formatYearMonth } from "@/components/erp/finance/periods-claims/formatPeriodMonth";
+import {
+  buildTaxAmendmentQuickActions,
+  PERIODS_CLAIMS_ROUTES,
+} from "@/components/erp/finance/periods-claims/periodsClaimsUtils";
 import { TAX_AMENDMENT_TONES } from "@/components/erp/finance/shared/financeStatusTones";
 import { ErpDocumentCard } from "@/components/erp/shared/documents/ErpDocumentCard";
 import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
-import type { ErpRowActionItem } from "@/components/erp/shared/ui/ErpRowActionMenu";
 import { formatDateId, formatEnumLabel, formatIdr } from "@/lib/workspace/formatters";
 
 interface TaxAmendmentCardProps {
@@ -15,24 +17,8 @@ interface TaxAmendmentCardProps {
 }
 
 export function TaxAmendmentCard({ record }: TaxAmendmentCardProps) {
-  const detailHref = `/finance/periods/tax-amendments/${record.id}`;
-
-  const quickActions: ErpRowActionItem[] = [
-    {
-      id: "export-csv",
-      label: "Export CSV",
-      icon: Download,
-      onSelect: () => {
-        const link = document.createElement("a");
-        link.href = `/api/finance/tax-amendments/${record.id}/export`;
-        link.download = "";
-        link.rel = "noopener noreferrer";
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-      },
-    },
-  ];
+  const detailHref = PERIODS_CLAIMS_ROUTES.taxAmendmentDetail(record.id);
+  const quickActions = buildTaxAmendmentQuickActions(record);
 
   return (
     <ErpDocumentCard

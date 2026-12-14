@@ -8,6 +8,7 @@ use App\Models\ApprovalItem;
 use App\Models\Branch;
 use App\Models\JournalEntry;
 use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 final class JournalEntryResource
 {
@@ -153,5 +154,159 @@ final class JournalEntryResource
             'tier_level' => (int) $item->tier_level,
             'maker_name' => $item->maker?->full_name,
         ];
+    }
+
+    public static function streamCsv(
+        string $tenantId,
+        ?Branch $branch,
+        ?string $sourceType,
+        ?string $dateFrom,
+        ?string $dateTo,
+    ): StreamedResponse {
+        $filename = self::buildCsvFilename($branch, $dateFrom, $dateTo);
+
+        return response()->streamDownload(static function () use ($tenantId, $branch, $sourceType, $dateFrom, $dateTo): void {
+            $out = fopen('php://output', 'w');
+            if ($out === false) {
+                return;
+            }
+
+            fwrite($out, "\xEF\xBB\xBF");
+            fputcsv($out, [
+                'journal_number',
+                'posting_date',
+                'branch_code',
+                'branch_name',
+                'source_type',
+                'status',
+                'is_reversed',
+                'description',
+                'coa_code',
+                'coa_name',
+                'account_type',
+                'debit',
+                'credit',
+                'line_memo',
+                'created_by',
+            ]);
+
+            $conn = DB::connection('pgsql_read');
+            $chunkSize = 200;
+            $page = 1;
+
+            while (true) {
+                // Short read-only transaction per chunk so PostgreSQL FORCE RLS keeps app.current_tenant_id
+                ['entries' => $entries, 'reversedIds' => $reversedIds] = $conn->transaction(
+                    static function () use ($conn, $tenantId, $branch, $sourceType, $dateFrom, $dateTo, $page, $chunkSize): array {
+                        $conn->statement("SELECT set_config('app.current_tenant_id', ?, true)", [$tenantId]);
+                        $conn->statement('SET LOCAL TRANSACTION READ ONLY');
+
+                        $entries = JournalEntry::on('pgsql_read')
+                            ->with(['branch:id,code,name', 'creator:id,full_name', 'lines.account:id,code,name,account_type'])
+                            ->where('tenant_id', $tenantId)
+                            ->when($branch instanceof Branch, static fn ($q) => $q->where('branch_id', $branch->id))
+                            ->when($sourceType !== null && $sourceType !== '', static fn ($q) => $q->where('source_type', $sourceType))
+                            ->when($dateFrom !== null && $dateFrom !== '', static fn ($q) => $q->where('posting_date', '>=', $dateFrom))
+                            ->when($dateTo !== null && $dateTo !== '', static fn ($q) => $q->where('posting_date', '<=', $dateTo))
+                            ->orderByDesc('posting_date')
+                            ->orderByDesc('created_at')
+                            ->orderByDesc('id')
+                            ->forPage($page, $chunkSize)
+                            ->get();
+
+                        $entryIds = $entries->pluck('id')->all();
+                        $reversedIds = $entryIds === []
+                            ? []
+                            : $conn->table('journal_entries')
+                                ->where('tenant_id', $tenantId)
+                                ->whereIn('reversal_of_journal_id', $entryIds)
+                                ->pluck('reversal_of_journal_id')
+                                ->flip()
+                                ->all();
+
+                        return [
+                            'entries' => $entries,
+                            'reversedIds' => $reversedIds,
+                        ];
+                    }
+                );
+
+                if ($entries->isEmpty()) {
+                    break;
+                }
+
+                foreach ($entries as $entry) {
+                    $isReversed = isset($reversedIds[$entry->id]) ? 'YES' : 'NO';
+                    $postingDate = $entry->posting_date?->toDateString() ?? '';
+                    $branchCode = $entry->branch?->code ?? '';
+                    $branchName = $entry->branch?->name ?? '';
+                    $creatorName = $entry->creator?->full_name ?? '';
+
+                    foreach ($entry->lines as $line) {
+                        fputcsv($out, [
+                            self::sanitizeCsvCell($entry->journal_number),
+                            self::sanitizeCsvCell($postingDate),
+                            self::sanitizeCsvCell($branchCode),
+                            self::sanitizeCsvCell($branchName),
+                            self::sanitizeCsvCell($entry->source_type),
+                            self::sanitizeCsvCell($entry->status),
+                            $isReversed,
+                            self::sanitizeCsvCell($entry->description),
+                            self::sanitizeCsvCell($line->account?->code ?? ''),
+                            self::sanitizeCsvCell($line->account?->name ?? ''),
+                            self::sanitizeCsvCell($line->account?->account_type ?? ''),
+                            number_format((float) $line->debit, 2, '.', ''),
+                            number_format((float) $line->credit, 2, '.', ''),
+                            self::sanitizeCsvCell($line->memo ?? ''),
+                            self::sanitizeCsvCell($creatorName),
+                        ]);
+                    }
+                }
+
+                if ($entries->count() < $chunkSize) {
+                    break;
+                }
+
+                $page++;
+            }
+
+            fclose($out);
+        }, $filename, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Cache-Control' => 'no-store, no-cache',
+            'X-Accel-Buffering' => 'no',
+        ]);
+    }
+
+    private static function buildCsvFilename(?Branch $branch, ?string $dateFrom, ?string $dateTo): string
+    {
+        $scopeSlug = $branch !== null
+            ? (trim((string) ($branch->code ?? '')) !== '' ? trim((string) $branch->code) : trim((string) $branch->name))
+            : 'all-branches';
+
+        $periodSlug = 'all-periods';
+        if ($dateFrom !== null && trim($dateFrom) !== '' && $dateTo !== null && trim($dateTo) !== '') {
+            $periodSlug = trim($dateFrom).'-to-'.trim($dateTo);
+        } elseif ($dateFrom !== null && trim($dateFrom) !== '') {
+            $periodSlug = 'from-'.trim($dateFrom);
+        } elseif ($dateTo !== null && trim($dateTo) !== '') {
+            $periodSlug = 'up-to-'.trim($dateTo);
+        }
+
+        $raw = strtolower(sprintf('journals-%s-%s', $scopeSlug, $periodSlug));
+        $sanitized = preg_replace('/[^a-z0-9._-]+/', '-', $raw);
+        $trimmed = $sanitized !== null ? trim($sanitized, '-') : '';
+
+        return ($trimmed !== '' ? $trimmed : 'journals').'.csv';
+    }
+
+    private static function sanitizeCsvCell(mixed $value): string
+    {
+        $cell = (string) ($value ?? '');
+        if ($cell !== '' && preg_match('/^[=+\-@\t\r]/', $cell) === 1) {
+            return "'".$cell;
+        }
+
+        return $cell;
     }
 }

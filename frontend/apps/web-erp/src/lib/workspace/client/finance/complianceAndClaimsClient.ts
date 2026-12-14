@@ -8,7 +8,17 @@ import type {
   TaxAmendmentRecordDto,
 } from "@japra/api-contract";
 import { apiRequest, type ApiResponse } from "@/lib/apiClient";
-import { buildQueryString, postJson } from "../helpers";
+import {
+  buildQueryString,
+  createIdempotencyKey,
+  deleteJson,
+  downloadCsvBlobFile,
+  downloadPdfBlobFile,
+  fetchPdfBlob,
+  patchJson,
+  postJson,
+  type PdfBlobResult,
+} from "../helpers";
 
 export function fetchAccountingPeriods(
   branchId?: string | null,
@@ -124,6 +134,31 @@ export function fileTaxAmendment(
   );
 }
 
+export function updateTaxAmendment(
+  recordId: string,
+  payload: {
+    original_period_ym: string;
+    amended_period_ym: string;
+    tax_type: "PPN" | "PB1" | "PPH21" | "PPH23";
+    dpp_amount: number;
+    tax_amount: number;
+    notes?: string | null;
+  },
+): Promise<ApiResponse<{ data: TaxAmendmentRecordDto }>> {
+  return patchJson<{ data: TaxAmendmentRecordDto }>(
+    `/api/finance/tax-amendments/${recordId}`,
+    payload,
+  );
+}
+
+export function deleteTaxAmendment(
+  recordId: string,
+): Promise<ApiResponse<{ deleted_id: string }>> {
+  return deleteJson<{ deleted_id: string }>(
+    `/api/finance/tax-amendments/${recordId}`,
+  );
+}
+
 export function fetchShortageClaims(
   branchId?: string | null,
 ): Promise<ApiResponse<{ data: EmployeeShortageClaimDto[] }>> {
@@ -140,12 +175,36 @@ export function settleShortageClaimCash(
     amount: number;
     cash_bank_account_id: string;
     receipt_attachment_key?: string;
+    receipt_file?: File | null;
     notes?: string;
   },
 ): Promise<ApiResponse<{ data: EmployeeShortageClaimDto }>> {
+  if (payload.receipt_file) {
+    const form = new FormData();
+    form.append("amount", String(payload.amount));
+    form.append("cash_bank_account_id", payload.cash_bank_account_id);
+    form.append("receipt_file", payload.receipt_file);
+    if (payload.receipt_attachment_key) {
+      form.append("receipt_attachment_key", payload.receipt_attachment_key);
+    }
+    if (payload.notes) {
+      form.append("notes", payload.notes);
+    }
+    const headers = new Headers();
+    headers.set("Idempotency-Key", createIdempotencyKey());
+    return apiRequest<{ data: EmployeeShortageClaimDto }>(
+      `/api/finance/shortage-claims/${claimId}/cash-settlement`,
+      { method: "POST", headers, body: form },
+    );
+  }
   return postJson<{ data: EmployeeShortageClaimDto }>(
     `/api/finance/shortage-claims/${claimId}/cash-settlement`,
-    payload,
+    {
+      amount: payload.amount,
+      cash_bank_account_id: payload.cash_bank_account_id,
+      receipt_attachment_key: payload.receipt_attachment_key,
+      notes: payload.notes,
+    },
   );
 }
 
@@ -177,5 +236,42 @@ export function requestShortageClaimWriteOff(
   return postJson(
     `/api/finance/shortage-claims/${claimId}/request-write-off`,
     payload,
+  );
+}
+
+export async function downloadShortageClaimsCsv(
+  params: {
+    branch_id?: string | null;
+    status?: string | null;
+  } = {},
+  filename = "shortage-claims.csv",
+): Promise<{ ok: boolean; error?: string }> {
+  const qs = buildQueryString(params);
+  return downloadCsvBlobFile(
+    `/api/finance/shortage-claims/export${qs}`,
+    filename,
+    "Failed to export Shortage Claims CSV.",
+  );
+}
+
+export function fetchTaxAmendmentPdfBlob(
+  recordId: string,
+  signal?: AbortSignal,
+): Promise<PdfBlobResult> {
+  return fetchPdfBlob(
+    `/api/finance/tax-amendments/${recordId}/pdf`,
+    "Failed to load Tax Amendment PDF.",
+    signal,
+  );
+}
+
+export async function downloadTaxAmendmentPdf(
+  recordId: string,
+  filename: string,
+): Promise<{ ok: boolean; error?: string }> {
+  return downloadPdfBlobFile(
+    `/api/finance/tax-amendments/${recordId}/pdf`,
+    filename,
+    "Failed to download Tax Amendment PDF.",
   );
 }

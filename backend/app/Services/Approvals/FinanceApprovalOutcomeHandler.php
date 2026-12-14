@@ -33,6 +33,7 @@ final class FinanceApprovalOutcomeHandler
             'SUPPLIER_BILL_VERIFY' => $this->apHandler->handleSupplierBillVerify($item, $outcome, $actor, $input, $ipAddress),
             'AP_SETTLEMENT' => $this->apHandler->handleApSettlement($item, $outcome, $actor, $input, $ipAddress),
             'AR_VERIFICATION' => $this->glTreasuryHandler->handleArVerification($item, $outcome, $actor, $input, $ipAddress),
+            'CUSTOMER_REFUND' => $this->glTreasuryHandler->handleCustomerRefund($item, $outcome, $actor, $ipAddress),
             'MANUAL_JOURNAL' => $this->glTreasuryHandler->handleManualJournal($item, $outcome, $actor),
             'OPENING_BALANCE' => $this->glTreasuryHandler->handleOpeningBalance($item, $outcome, $actor),
             'BANK_RECONCILIATION_ADJ' => $this->glTreasuryHandler->handleBankReconciliationAdj($item, $outcome, $actor),

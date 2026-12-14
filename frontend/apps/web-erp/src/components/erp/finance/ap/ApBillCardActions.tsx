@@ -1,5 +1,5 @@
 import type { ApBillDto } from "@japra/api-contract";
-import { CheckCircle2, ShieldAlert } from "lucide-react";
+import { CheckCircle2, FileText, ShieldAlert } from "lucide-react";
 import type { ErpRowActionItem } from "@/components/erp/shared/ui/ErpRowActionMenu";
 
 interface BuildApBillQuickActionsOptions {
@@ -9,13 +9,14 @@ interface BuildApBillQuickActionsOptions {
   canEscalateVerify: boolean;
   canRequestSettlement: boolean;
   submitting: boolean;
+  onOpenDetails?: () => void;
   onVerify: (billId: string) => Promise<void>;
   onEscalateVerify: (billId: string) => Promise<void>;
   onRequestEmergencySettlement: (bill: ApBillDto) => Promise<void>;
 }
 
 /**
- * Shared quick-action builder for compact AP Bill list cards.
+ * Shared quick-action builder for AP Bill table rows and mobile cards.
  * Payment disbursement lives on the dedicated /finance/ap/[id] detail page.
  */
 export function buildApBillQuickActions({
@@ -25,6 +26,7 @@ export function buildApBillQuickActions({
   canEscalateVerify,
   canRequestSettlement,
   submitting,
+  onOpenDetails,
   onVerify,
   onEscalateVerify,
   onRequestEmergencySettlement,
@@ -32,6 +34,15 @@ export function buildApBillQuickActions({
   const items: ErpRowActionItem[] = [];
   const isPendingVerification = bill.status === "PENDING_VERIFICATION";
   const canEscalatePay = ["APPROVED", "PARTIALLY_PAID"].includes(bill.status);
+
+  if (onOpenDetails) {
+    items.push({
+      id: "details",
+      label: "Open details",
+      icon: FileText,
+      onSelect: onOpenDetails,
+    });
+  }
 
   if (canVerify && isPendingVerification && !isSelfMaker) {
     items.push({

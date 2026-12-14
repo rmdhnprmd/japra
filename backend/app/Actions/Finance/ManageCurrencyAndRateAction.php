@@ -6,16 +6,23 @@ namespace App\Actions\Finance;
 
 use App\Services\SecurityAuditLogger;
 use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Uid\Uuid;
 
 /**
- * Manages tenant currencies, dated exchange rates, and currency conversion lookups.
+ * Manages tenant currencies, currency lifecycle status, and overview summaries,
+ * delegating dated exchange-rate CRUD to ManageExchangeRateAction.
  */
 final class ManageCurrencyAndRateAction
 {
+    private readonly ManageExchangeRateAction $exchangeRateAction;
+
     public function __construct(
         private readonly SecurityAuditLogger $auditLogger,
-    ) {}
+        ?ManageExchangeRateAction $exchangeRateAction = null,
+    ) {
+        $this->exchangeRateAction = $exchangeRateAction ?? new ManageExchangeRateAction($auditLogger);
+    }
 
     /**
      * @return array<string, mixed>
@@ -197,32 +204,152 @@ final class ManageCurrencyAndRateAction
     }
 
     /**
+     * @param  array<string, mixed>  $data
+     * @return array{ok: true, data: array<string, mixed>}|array{ok: false, status: int, error: string, message: string}
+     */
+    public function updateCurrency(string $tenantId, string $actorId, string $currencyId, array $data): array
+    {
+        $row = DB::table('tenant_currencies')
+            ->where('tenant_id', $tenantId)
+            ->where('id', $currencyId)
+            ->first();
+
+        if ($row === null) {
+            return [
+                'ok' => false,
+                'status' => Response::HTTP_NOT_FOUND,
+                'error' => 'CURRENCY_NOT_FOUND',
+                'message' => 'Currency record not found.',
+            ];
+        }
+
+        $code = strtoupper(trim((string) $row->currency_code));
+        $name = trim((string) $data['name']);
+        $symbol = array_key_exists('symbol', $data) && trim((string) ($data['symbol'] ?? '')) !== ''
+            ? trim((string) $data['symbol'])
+            : ((string) $row->symbol ?: $code);
+        $decimalPlaces = array_key_exists('decimal_places', $data)
+            ? (int) $data['decimal_places']
+            : (int) $row->decimal_places;
+
+        DB::table('tenant_currencies')
+            ->where('tenant_id', $tenantId)
+            ->where('id', $row->id)
+            ->update([
+                'name' => $name,
+                'symbol' => $symbol,
+                'decimal_places' => $decimalPlaces,
+                'updated_at' => now(),
+            ]);
+
+        $this->auditLogger->logTenantEvent(
+            tenantId: $tenantId,
+            branchId: null,
+            actorId: $actorId,
+            eventType: 'FINANCE_CURRENCY_UPDATED',
+            targetType: 'tenant_currencies',
+            targetId: (string) $row->id,
+            auditMetadata: ['currency_code' => $code, 'name' => $name, 'symbol' => $symbol],
+        );
+
+        return [
+            'ok' => true,
+            'data' => [
+                'id' => (string) $row->id,
+                'currency_code' => $code,
+                'name' => $name,
+                'symbol' => $symbol,
+                'decimal_places' => $decimalPlaces,
+                'is_base' => (bool) $row->is_base,
+                'is_active' => (bool) $row->is_active,
+            ],
+        ];
+    }
+
+    /**
+     * @return array{ok: true, data: array<string, mixed>}|array{ok: false, status: int, error: string, message: string}
+     */
+    public function updateCurrencyStatus(string $tenantId, string $actorId, string $currencyId, bool $isActive): array
+    {
+        $row = DB::table('tenant_currencies')
+            ->where('tenant_id', $tenantId)
+            ->where('id', $currencyId)
+            ->first();
+
+        if ($row === null) {
+            return [
+                'ok' => false,
+                'status' => Response::HTTP_NOT_FOUND,
+                'error' => 'CURRENCY_NOT_FOUND',
+                'message' => 'Currency record not found.',
+            ];
+        }
+
+        $code = strtoupper(trim((string) $row->currency_code));
+        if (((bool) $row->is_base || $code === 'IDR') && ! $isActive) {
+            return [
+                'ok' => false,
+                'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                'error' => 'BASE_CURRENCY_LOCKED',
+                'message' => 'Base currency IDR cannot be deactivated.',
+            ];
+        }
+
+        if (! $isActive) {
+            $hasOpenFx = DB::table('fx_transactions')
+                ->where('tenant_id', $tenantId)
+                ->where('currency_code', $code)
+                ->where('status', 'OPEN')
+                ->exists();
+
+            if ($hasOpenFx) {
+                return [
+                    'ok' => false,
+                    'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                    'error' => 'CURRENCY_HAS_OPEN_FX_POSITIONS',
+                    'message' => "Currency {$code} still has open FX positions and cannot be deactivated.",
+                ];
+            }
+        }
+
+        DB::table('tenant_currencies')
+            ->where('tenant_id', $tenantId)
+            ->where('id', $row->id)
+            ->update([
+                'is_active' => $isActive,
+                'updated_at' => now(),
+            ]);
+
+        $this->auditLogger->logTenantEvent(
+            tenantId: $tenantId,
+            branchId: null,
+            actorId: $actorId,
+            eventType: 'FINANCE_CURRENCY_STATUS_UPDATED',
+            targetType: 'tenant_currencies',
+            targetId: (string) $row->id,
+            auditMetadata: ['currency_code' => $code, 'is_active' => $isActive],
+        );
+
+        return [
+            'ok' => true,
+            'data' => [
+                'id' => (string) $row->id,
+                'currency_code' => $code,
+                'name' => (string) $row->name,
+                'symbol' => (string) $row->symbol,
+                'decimal_places' => (int) $row->decimal_places,
+                'is_base' => (bool) $row->is_base,
+                'is_active' => $isActive,
+            ],
+        ];
+    }
+
+    /**
      * @return list<array<string, mixed>>
      */
     public function listExchangeRates(string $tenantId, ?string $fromCurrency = null, int $limit = 100): array
     {
-        $query = DB::table('exchange_rates')
-            ->where('tenant_id', $tenantId);
-
-        if ($fromCurrency !== null && $fromCurrency !== '') {
-            $query->where('from_currency', strtoupper(trim($fromCurrency)));
-        }
-
-        return $query
-            ->orderByDesc('effective_date')
-            ->orderByDesc('id')
-            ->limit(max(1, min(200, $limit)))
-            ->get()
-            ->map(static fn (object $r): array => [
-                'id' => (string) $r->id,
-                'from_currency' => (string) $r->from_currency,
-                'to_currency' => (string) $r->to_currency,
-                'rate' => (float) $r->rate,
-                'effective_date' => (string) $r->effective_date,
-                'source' => (string) $r->source,
-                'notes' => $r->notes !== null ? (string) $r->notes : null,
-            ])
-            ->all();
+        return $this->exchangeRateAction->listExchangeRates($tenantId, $fromCurrency, $limit);
     }
 
     /**
@@ -231,69 +358,23 @@ final class ManageCurrencyAndRateAction
      */
     public function upsertExchangeRate(string $tenantId, string $actorId, array $data): array
     {
-        $from = strtoupper(trim((string) $data['from_currency']));
-        $to = strtoupper(trim((string) ($data['to_currency'] ?? 'IDR')));
-        $effectiveDate = (string) $data['effective_date'];
-        $rate = round((float) $data['rate'], 6);
-        $source = strtoupper((string) ($data['source'] ?? 'MANUAL'));
-        $notes = isset($data['notes']) ? trim((string) $data['notes']) : null;
-        $now = now();
+        return $this->exchangeRateAction->upsertExchangeRate($tenantId, $actorId, $data);
+    }
 
-        $existing = DB::table('exchange_rates')
-            ->where('tenant_id', $tenantId)
-            ->where('from_currency', $from)
-            ->where('to_currency', $to)
-            ->where('effective_date', $effectiveDate)
-            ->first();
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array{ok: true, data: array<string, mixed>}|array{ok: false, status: int, error: string, message: string}
+     */
+    public function updateExchangeRate(string $tenantId, string $actorId, string $rateId, array $data): array
+    {
+        return $this->exchangeRateAction->updateExchangeRate($tenantId, $actorId, $rateId, $data);
+    }
 
-        if ($existing !== null) {
-            DB::table('exchange_rates')
-                ->where('tenant_id', $tenantId)
-                ->where('id', $existing->id)
-                ->update([
-                    'rate' => number_format($rate, 6, '.', ''),
-                    'source' => $source,
-                    'notes' => $notes,
-                    'created_by' => $actorId,
-                    'updated_at' => $now,
-                ]);
-            $id = (string) $existing->id;
-        } else {
-            $id = Uuid::v7()->toRfc4122();
-            DB::table('exchange_rates')->insert([
-                'id' => $id,
-                'tenant_id' => $tenantId,
-                'from_currency' => $from,
-                'to_currency' => $to,
-                'rate' => number_format($rate, 6, '.', ''),
-                'effective_date' => $effectiveDate,
-                'source' => $source,
-                'notes' => $notes,
-                'created_by' => $actorId,
-                'is_sample_data' => false,
-                'created_at' => $now,
-                'updated_at' => $now,
-            ]);
-        }
-
-        $this->auditLogger->logTenantEvent(
-            tenantId: $tenantId,
-            branchId: null,
-            actorId: $actorId,
-            eventType: 'FINANCE_EXCHANGE_RATE_UPSERTED',
-            targetType: 'exchange_rates',
-            targetId: $id,
-            auditMetadata: ['pair' => "{$from}/{$to}", 'rate' => $rate, 'effective_date' => $effectiveDate],
-        );
-
-        return [
-            'id' => $id,
-            'from_currency' => $from,
-            'to_currency' => $to,
-            'rate' => $rate,
-            'effective_date' => $effectiveDate,
-            'source' => $source,
-            'notes' => $notes,
-        ];
+    /**
+     * @return array{ok: true, deleted_id: string}|array{ok: false, status: int, error: string, message: string}
+     */
+    public function deleteExchangeRate(string $tenantId, string $actorId, string $rateId): array
+    {
+        return $this->exchangeRateAction->deleteExchangeRate($tenantId, $actorId, $rateId);
     }
 }

@@ -1,197 +1,247 @@
 "use client";
 
-import { ReceiptText } from "lucide-react";
+import { formatYearMonth } from "@/components/erp/finance/periods-claims/formatPeriodMonth";
 import {
+  isValidYearMonth,
+  TAX_AMENDMENT_TYPE_META,
+  TAX_AMENDMENT_TYPE_OPTIONS,
+  type TaxAmendmentFormValues,
+} from "@/components/erp/finance/periods-claims/taxAmendmentFormUtils";
+import {
+  ERP_SPLIT_INPUT_CLASS,
+  ErpSplitFormCanvas,
+  ErpSplitFormSection,
+} from "@/components/erp/shared/documents/ErpSplitCreateShell";
+import { ErpSplitNotesSection } from "@/components/erp/shared/documents/ErpSplitNotesSection";
+import { ErpBranchScopeField } from "@/components/erp/shared/forms/ErpBranchScopeField";
+import {
+  ErpAffixedInput,
   ErpFormField,
-  ErpFormSectionCard,
   ErpInput,
-  ErpSelect,
-  ErpTextarea,
+  ErpSegmentedControl,
 } from "@/components/erp/shared/forms/ErpFormPrimitives";
-import type { ActiveModuleBranch } from "@/components/erp/shared/utils/moduleBranchScope";
-
-export type TaxAmendmentType = "PPN" | "PB1" | "PPH21" | "PPH23";
-
-export const TAX_AMENDMENT_TYPES: Array<{
-  value: TaxAmendmentType;
-  label: string;
-}> = [
-  { value: "PPN", label: "PPN" },
-  { value: "PB1", label: "PB1 (Resto)" },
-  { value: "PPH21", label: "PPh 21" },
-  { value: "PPH23", label: "PPh 23" },
-];
+import type {
+  ActiveModuleBranch,
+  EffectiveBranchInfo,
+} from "@/components/erp/shared/utils/moduleBranchScope";
 
 interface TaxAmendmentFormSectionProps {
+  values: TaxAmendmentFormValues;
+  parsedDpp: number | null;
+  disabled: boolean;
   isAllBranchesScope: boolean;
   effectiveBranchId: string;
+  effectiveBranch: EffectiveBranchInfo | null;
   activeBranches: ActiveModuleBranch[];
-  originalPeriod: string;
-  amendedPeriod: string;
-  taxType: TaxAmendmentType;
-  dppAmount: string;
-  taxAmount: string;
-  notes: string;
-  onBranchChange: (value: string) => void;
-  onOriginalPeriodChange: (value: string) => void;
-  onAmendedPeriodChange: (value: string) => void;
-  onTaxTypeChange: (value: TaxAmendmentType) => void;
-  onDppAmountChange: (value: string) => void;
-  onTaxAmountChange: (value: string) => void;
-  onNotesChange: (value: string) => void;
+  onBranchChange: (branchId: string) => void;
+  onChange: (patch: Partial<TaxAmendmentFormValues>) => void;
+  onApplyStatutoryRate: () => void;
 }
 
+/**
+ * Quiet-luxury left-hand form canvas for creating a Tax Amendment (SPT Pembetulan) draft.
+ */
 export function TaxAmendmentFormSection({
+  values,
+  parsedDpp,
+  disabled,
   isAllBranchesScope,
   effectiveBranchId,
+  effectiveBranch,
   activeBranches,
-  originalPeriod,
-  amendedPeriod,
-  taxType,
-  dppAmount,
-  taxAmount,
-  notes,
   onBranchChange,
-  onOriginalPeriodChange,
-  onAmendedPeriodChange,
-  onTaxTypeChange,
-  onDppAmountChange,
-  onTaxAmountChange,
-  onNotesChange,
+  onChange,
+  onApplyStatutoryRate,
 }: TaxAmendmentFormSectionProps) {
+  const typeMeta = TAX_AMENDMENT_TYPE_META[values.taxType];
+  const trimmedOrig = values.originalPeriod.trim();
+  const trimmedAmended = values.amendedPeriod.trim();
+  const origValid = isValidYearMonth(trimmedOrig);
+  const amendedValid = isValidYearMonth(trimmedAmended);
+
   return (
-    <ErpFormSectionCard
-      icon={ReceiptText}
-      title="Tax Amendment Details"
-      description="Specify the original tax period, tax classification, DPP, and amended tax amount."
-    >
-      <div className="mt-4 grid gap-4 sm:grid-cols-2">
-        {isAllBranchesScope && activeBranches.length > 0 ? (
+    <ErpSplitFormCanvas>
+      <ErpSplitFormSection
+        title="Classification & Filing Periods"
+        description="Select the tax classification, operating branch scope, and reporting periods."
+      >
+        <div className="space-y-5">
           <ErpFormField
-            htmlFor="tax-amend-branch"
-            label="Target Branch"
+            htmlFor="tax-amend-type"
+            label="Tax Type"
             required
-            className="sm:col-span-2"
+            hint={typeMeta.hint}
           >
-            <ErpSelect
-              id="tax-amend-branch"
-              name="branch_id"
-              required
-              value={effectiveBranchId}
-              onChange={(e) => onBranchChange(e.target.value)}
-            >
-              {activeBranches.map((branch) => (
-                <option key={branch.id} value={branch.id}>
-                  {branch.name} ({branch.code})
-                </option>
-              ))}
-            </ErpSelect>
+            <ErpSegmentedControl
+              id="tax-amend-type"
+              ariaLabel="Tax Type"
+              options={TAX_AMENDMENT_TYPE_OPTIONS}
+              value={values.taxType}
+              onChange={(next) => onChange({ taxType: next })}
+              disabled={disabled}
+            />
           </ErpFormField>
-        ) : null}
 
-        <ErpFormField
-          htmlFor="tax-amend-period"
-          label="Original Period (YYYY-MM)"
-          required
-          hint="Tax period being amended (e.g. 2026-10)."
-        >
-          <ErpInput
-            id="tax-amend-period"
-            name="original_period_ym"
+          <ErpBranchScopeField
+            id="tax-amend-branch"
+            variant="sheet"
+            isAllBranchesScope={isAllBranchesScope}
+            effectiveBranchId={effectiveBranchId}
+            effectiveBranch={effectiveBranch}
+            activeBranches={activeBranches}
+            onChange={onBranchChange}
+            disabled={disabled}
+          />
+
+          <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
+            <ErpFormField
+              htmlFor="tax-amend-period"
+              label="Original Period (YYYY-MM)"
+              required
+              hint="Tax period being amended (e.g. 2026-10)."
+              labelAction={
+                origValid ? (
+                  <span className="text-[11px] font-medium text-ink">
+                    {formatYearMonth(trimmedOrig)}
+                  </span>
+                ) : (
+                  <span className="font-mono text-[11px] text-muted">
+                    Format: YYYY-MM
+                  </span>
+                )
+              }
+            >
+              <ErpInput
+                id="tax-amend-period"
+                name="original_period_ym"
+                required
+                noMargin
+                mono
+                pattern="\d{4}-(0[1-9]|1[0-2])"
+                value={values.originalPeriod}
+                onChange={(e) => onChange({ originalPeriod: e.target.value })}
+                placeholder="YYYY-MM"
+                disabled={disabled}
+                className={ERP_SPLIT_INPUT_CLASS}
+              />
+            </ErpFormField>
+
+            <ErpFormField
+              htmlFor="tax-amend-amended-period"
+              label="Amended Period (YYYY-MM)"
+              hint="Optional. Defaults to the current reporting period if blank."
+              labelAction={
+                trimmedAmended ? (
+                  amendedValid ? (
+                    <span className="text-[11px] font-medium text-ink">
+                      {formatYearMonth(trimmedAmended)}
+                    </span>
+                  ) : (
+                    <span className="text-[11px] text-danger-ink">
+                      Invalid format
+                    </span>
+                  )
+                ) : (
+                  <span className="text-[11px] text-muted">Current Period</span>
+                )
+              }
+            >
+              <ErpInput
+                id="tax-amend-amended-period"
+                name="amended_period_ym"
+                noMargin
+                mono
+                pattern="\d{4}-(0[1-9]|1[0-2])"
+                value={values.amendedPeriod}
+                onChange={(e) => onChange({ amendedPeriod: e.target.value })}
+                placeholder="Optional YYYY-MM"
+                disabled={disabled}
+                className={ERP_SPLIT_INPUT_CLASS}
+              />
+            </ErpFormField>
+          </div>
+        </div>
+      </ErpSplitFormSection>
+
+      <ErpSplitFormSection
+        title="Tax Base & Amended Amount"
+        description="Record the adjusted Dasar Pengenaan Pajak (DPP) and resulting tax amount in IDR."
+      >
+        <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
+          <ErpFormField
+            htmlFor="tax-amend-dpp"
+            label="DPP (Tax Base)"
             required
-            mono
-            pattern="\d{4}-(0[1-9]|1[0-2])"
-            value={originalPeriod}
-            onChange={(e) => onOriginalPeriodChange(e.target.value)}
-            placeholder="YYYY-MM"
-          />
-        </ErpFormField>
+            hint="Amended taxable base (Dasar Pengenaan Pajak) in IDR."
+          >
+            <ErpAffixedInput
+              id="tax-amend-dpp"
+              name="dpp_amount"
+              type="number"
+              min="0"
+              step="any"
+              required
+              disabled={disabled}
+              placeholder="0"
+              value={values.dppAmount}
+              onChange={(e) => onChange({ dppAmount: e.target.value })}
+              prefix="Rp"
+              containerClassName="mt-1.5 h-10 gap-2 bg-surface border-line-strong/80 px-3 shadow-2xs"
+              inputClassName="text-[13px]"
+            />
+          </ErpFormField>
 
-        <ErpFormField
-          htmlFor="tax-amend-amended-period"
-          label="Amended Period (YYYY-MM)"
-          hint="Optional. Defaults to the current reporting period if left blank."
-        >
-          <ErpInput
-            id="tax-amend-amended-period"
-            name="amended_period_ym"
-            mono
-            pattern="\d{4}-(0[1-9]|1[0-2])"
-            value={amendedPeriod}
-            onChange={(e) => onAmendedPeriodChange(e.target.value)}
-            placeholder="Optional YYYY-MM"
-          />
-        </ErpFormField>
-
-        <ErpFormField htmlFor="tax-amend-type" label="Tax Type" required>
-          <ErpSelect
-            id="tax-amend-type"
-            name="tax_type"
-            value={taxType}
-            onChange={(e) =>
-              onTaxTypeChange(e.target.value as TaxAmendmentType)
+          <ErpFormField
+            htmlFor="tax-amend-amount"
+            label="Tax Amount"
+            required
+            hint="Resulting amended tax liability for this period."
+            labelAction={
+              typeMeta.defaultRate !== null && typeMeta.rateLabel ? (
+                <button
+                  type="button"
+                  onClick={onApplyStatutoryRate}
+                  disabled={disabled || parsedDpp === null || parsedDpp <= 0}
+                  className="text-[11px] font-medium text-accent transition hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  Apply {typeMeta.rateLabel}
+                </button>
+              ) : (
+                <span className="text-[11px] text-muted">Progressive</span>
+              )
             }
           >
-            {TAX_AMENDMENT_TYPES.map((item) => (
-              <option key={item.value} value={item.value}>
-                {item.label}
-              </option>
-            ))}
-          </ErpSelect>
-        </ErpFormField>
+            <ErpAffixedInput
+              id="tax-amend-amount"
+              name="tax_amount"
+              type="number"
+              min="0"
+              step="any"
+              required
+              disabled={disabled}
+              placeholder="0"
+              value={values.taxAmount}
+              onChange={(e) => onChange({ taxAmount: e.target.value })}
+              prefix="Rp"
+              containerClassName="mt-1.5 h-10 gap-2 bg-surface border-line-strong/80 px-3 shadow-2xs"
+              inputClassName="text-[13px]"
+            />
+          </ErpFormField>
+        </div>
+      </ErpSplitFormSection>
 
-        <ErpFormField htmlFor="tax-amend-dpp" label="DPP (IDR)" required>
-          <ErpInput
-            id="tax-amend-dpp"
-            name="dpp_amount"
-            type="number"
-            min="0"
-            step="any"
-            required
-            mono
-            value={dppAmount}
-            onChange={(e) => onDppAmountChange(e.target.value)}
-            placeholder="DPP"
-          />
-        </ErpFormField>
-
-        <ErpFormField
-          htmlFor="tax-amend-amount"
-          label="Tax Amount (IDR)"
-          required
-          className="sm:col-span-2"
-        >
-          <ErpInput
-            id="tax-amend-amount"
-            name="tax_amount"
-            type="number"
-            min="0"
-            step="any"
-            required
-            mono
-            value={taxAmount}
-            onChange={(e) => onTaxAmountChange(e.target.value)}
-            placeholder="Tax Amount"
-          />
-        </ErpFormField>
-
-        <ErpFormField
-          htmlFor="tax-amend-notes"
-          label="Amendment Notes"
-          hint="Optional context for auditors or DJP filing references (max 500 characters)."
-          className="sm:col-span-2"
-        >
-          <ErpTextarea
-            id="tax-amend-notes"
-            name="notes"
-            rows={3}
-            maxLength={500}
-            value={notes}
-            onChange={(e) => onNotesChange(e.target.value)}
-            placeholder="Describe the adjustment reason or supporting reference..."
-          />
-        </ErpFormField>
-      </div>
-    </ErpFormSectionCard>
+      <ErpSplitNotesSection
+        id="tax-amend-notes"
+        title="Amendment Notes"
+        description="Optional context for auditors, supporting references, or DJP filing remarks."
+        label="Notes"
+        placeholder="Describe the adjustment reason or supporting reference..."
+        value={values.notes}
+        onChange={(next) => onChange({ notes: next })}
+        maxLength={500}
+        rows={3}
+        disabled={disabled}
+      />
+    </ErpSplitFormCanvas>
   );
 }

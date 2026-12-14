@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
 import { RotateCcw } from "lucide-react";
+import { type FormEvent, useState } from "react";
+import { ERP_SPLIT_INPUT_CLASS } from "@/components/erp/shared/documents/ErpSplitCreateShell";
 import {
   ErpButton,
   ErpFormField,
@@ -14,6 +15,7 @@ interface JournalReversePanelProps {
   journalNumber: string;
   submitting: boolean;
   errorMessage?: string | null;
+  variant?: "modal" | "sheet";
   onCancel?: () => void;
   onConfirm: (reason: string, postingDate?: string) => Promise<void>;
 }
@@ -27,12 +29,15 @@ export function JournalReversePanel({
   journalNumber,
   submitting,
   errorMessage = null,
+  variant = "modal",
   onCancel,
   onConfirm,
 }: JournalReversePanelProps) {
   const [reason, setReason] = useState("");
   const [postingDate, setPostingDate] = useState("");
   const trimmed = reason.trim();
+  const isSheet = variant === "sheet";
+  const inputClassName = isSheet ? ERP_SPLIT_INPUT_CLASS : undefined;
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -41,7 +46,7 @@ export function JournalReversePanel({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-3">
+    <form onSubmit={handleSubmit} className={isSheet ? "space-y-4" : "space-y-3"}>
       <p className="text-xs leading-relaxed text-muted">
         General Ledger entries are append-only and never mutated. Posting creates a balanced contra
         journal entry reversing <span className="font-mono font-semibold text-ink">{journalNumber}</span>.
@@ -53,43 +58,60 @@ export function JournalReversePanel({
         </ErpCallout>
       ) : null}
 
-      <ErpFormField
-        htmlFor={`journal-reverse-reason-${journalId}`}
-        label="Audit Reason for Reversal (min 5 chars)"
+      <div
+        className={
+          isSheet
+            ? "grid gap-4 sm:grid-cols-[minmax(0,1fr)_220px]"
+            : "space-y-3"
+        }
       >
-        <ErpInput
-          id={`journal-reverse-reason-${journalId}`}
-          name="reverse_reason"
-          required
-          minLength={5}
-          maxLength={500}
-          noMargin
-          value={reason}
-          onChange={(e) => setReason(e.target.value)}
-          placeholder="Explain why a contra reversal entry is needed..."
-          disabled={submitting}
-        />
-      </ErpFormField>
+        <ErpFormField
+          htmlFor={`journal-reverse-reason-${journalId}`}
+          label="Audit Reason for Reversal (min 5 chars)"
+        >
+          <ErpInput
+            id={`journal-reverse-reason-${journalId}`}
+            name="reverse_reason"
+            required
+            minLength={5}
+            maxLength={500}
+            noMargin={!isSheet}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="Explain why a contra reversal entry is needed..."
+            disabled={submitting}
+            className={inputClassName}
+          />
+        </ErpFormField>
 
-      <ErpFormField
-        htmlFor={`journal-reverse-date-${journalId}`}
-        label="Reversal Posting Date (optional, defaults to original / today)"
-      >
-        <ErpInput
-          id={`journal-reverse-date-${journalId}`}
-          name="posting_date"
-          type="date"
-          noMargin
-          mono
-          value={postingDate}
-          onChange={(e) => setPostingDate(e.target.value)}
-          disabled={submitting}
-        />
-      </ErpFormField>
+        <ErpFormField
+          htmlFor={`journal-reverse-date-${journalId}`}
+          label={isSheet ? "Reversal Posting Date (optional)" : "Reversal Posting Date (optional, defaults to original / today)"}
+        >
+          <ErpInput
+            id={`journal-reverse-date-${journalId}`}
+            name="posting_date"
+            type="date"
+            noMargin={!isSheet}
+            mono
+            value={postingDate}
+            onChange={(e) => setPostingDate(e.target.value)}
+            disabled={submitting}
+            className={inputClassName}
+          />
+        </ErpFormField>
+      </div>
 
       <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
         {onCancel ? (
-          <ErpButton type="button" variant="secondary" size="sm" onClick={onCancel} disabled={submitting}>
+          <ErpButton
+            type="button"
+            variant="secondary"
+            size="sm"
+            rounded="lg"
+            onClick={onCancel}
+            disabled={submitting}
+          >
             Cancel
           </ErpButton>
         ) : null}
@@ -97,6 +119,7 @@ export function JournalReversePanel({
           type="submit"
           variant="cta"
           size="sm"
+          rounded="lg"
           disabled={submitting || trimmed.length < 5}
           className="gap-1.5"
         >

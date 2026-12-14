@@ -6,10 +6,19 @@ import type {
   FxTransactionRecord,
   InterbranchConsolidationReportDto,
   MultiCurrencyOverviewDto,
+  SyncBiJisdorResultDto,
   TenantCurrencyRecord,
 } from "@japra/api-contract";
 import { apiRequest, type ApiResponse } from "@/lib/apiClient";
-import { createIdempotencyKey, extractApiErrorMessage } from "./helpers";
+import {
+  buildQueryString,
+  createIdempotencyKey,
+  downloadCsvBlobFile,
+  downloadPdfBlobFile,
+  extractApiErrorMessage,
+  fetchPdfBlob,
+  type PdfBlobResult,
+} from "./helpers";
 
 function unwrap<T>(res: ApiResponse<T>): T {
   if (!res.ok) {
@@ -68,6 +77,86 @@ export async function upsertExchangeRate(payload: {
       headers: idempotencyHeaders(),
       body: JSON.stringify(payload),
     }),
+  );
+}
+
+export async function updateTenantCurrency(
+  currencyId: string,
+  payload: {
+    name: string;
+    symbol?: string;
+    decimal_places?: number;
+  },
+): Promise<TenantCurrencyRecord> {
+  return unwrap(
+    await apiRequest<TenantCurrencyRecord>(
+      `/api/finance/multi-currency/currencies/${currencyId}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify(payload),
+      },
+    ),
+  );
+}
+
+export async function updateTenantCurrencyStatus(
+  currencyId: string,
+  is_active: boolean,
+): Promise<TenantCurrencyRecord> {
+  return unwrap(
+    await apiRequest<TenantCurrencyRecord>(
+      `/api/finance/multi-currency/currencies/${currencyId}/status`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ is_active }),
+      },
+    ),
+  );
+}
+
+export async function updateExchangeRate(
+  rateId: string,
+  payload: {
+    rate: number;
+    effective_date: string;
+    source: ExchangeRateSource;
+    notes?: string | null;
+  },
+): Promise<ExchangeRateRecord> {
+  return unwrap(
+    await apiRequest<ExchangeRateRecord>(
+      `/api/finance/multi-currency/exchange-rates/${rateId}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify(payload),
+      },
+    ),
+  );
+}
+
+export async function deleteExchangeRate(
+  rateId: string,
+): Promise<{ deleted_id: string }> {
+  return unwrap(
+    await apiRequest<{ deleted_id: string }>(
+      `/api/finance/multi-currency/exchange-rates/${rateId}`,
+      { method: "DELETE" },
+    ),
+  );
+}
+
+export async function syncBiJisdorRates(payload?: {
+  effective_date?: string;
+}): Promise<SyncBiJisdorResultDto> {
+  return unwrap(
+    await apiRequest<SyncBiJisdorResultDto>(
+      "/api/finance/multi-currency/exchange-rates/sync-jisdor",
+      {
+        method: "POST",
+        headers: idempotencyHeaders(),
+        body: JSON.stringify(payload ?? {}),
+      },
+    ),
   );
 }
 
@@ -150,4 +239,52 @@ export async function fetchInterbranchConsolidation(params?: {
   if (params?.date_to) qs.set("date_to", params.date_to);
   const query = qs.toString() ? `?${qs.toString()}` : "";
   return unwrap(await apiRequest<InterbranchConsolidationReportDto>(`/api/finance/multi-currency/consolidation${query}`));
+}
+
+export async function downloadConsolidationCsv(
+  params: {
+    currency?: string;
+    date_from?: string;
+    date_to?: string;
+  } = {},
+  filename = "interbranch-consolidation.csv",
+): Promise<{ ok: boolean; error?: string }> {
+  const qs = buildQueryString(params);
+  return downloadCsvBlobFile(
+    `/api/finance/multi-currency/consolidation/csv${qs}`,
+    filename,
+    "Failed to export Consolidation CSV.",
+  );
+}
+
+export function fetchConsolidationPdfBlob(
+  params: {
+    currency?: string;
+    date_from?: string;
+    date_to?: string;
+  } = {},
+  signal?: AbortSignal,
+): Promise<PdfBlobResult> {
+  const qs = buildQueryString(params);
+  return fetchPdfBlob(
+    `/api/finance/multi-currency/consolidation/pdf${qs}`,
+    "Failed to load Consolidation PDF.",
+    signal,
+  );
+}
+
+export async function downloadConsolidationPdf(
+  params: {
+    currency?: string;
+    date_from?: string;
+    date_to?: string;
+  } = {},
+  filename: string,
+): Promise<{ ok: boolean; error?: string }> {
+  const qs = buildQueryString(params);
+  return downloadPdfBlobFile(
+    `/api/finance/multi-currency/consolidation/pdf${qs}`,
+    filename,
+    "Failed to download Consolidation PDF.",
+  );
 }

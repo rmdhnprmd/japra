@@ -153,6 +153,22 @@ export function useFinanceLedgerLines({
     [minLines],
   );
 
+  const replaceLines = useCallback(
+    (nextLines: FinanceLedgerLineDraft[]) => {
+      setLines(
+        nextLines.length >= minLines
+          ? nextLines
+          : [
+              ...nextLines,
+              ...Array.from({ length: minLines - nextLines.length }, (_, idx) =>
+                createEmptyLedgerLine(keyPrefix, `pad-${Date.now()}-${idx}`),
+              ),
+            ],
+      );
+    },
+    [keyPrefix, minLines],
+  );
+
   return {
     lines,
     totals,
@@ -161,5 +177,6 @@ export function useFinanceLedgerLines({
     handleDebitChange,
     handleCreditChange,
     removeLine,
+    replaceLines,
   };
 }

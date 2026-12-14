@@ -76,8 +76,10 @@ final class LedgerPostingService
             throw new \InvalidArgumentException('Journal entry requires at least two non-zero lines.');
         }
 
-        if (abs($debitSum - $creditSum) > 0.0001) {
-            throw new \InvalidArgumentException(sprintf('Unbalanced journal entry: debit %.4f != credit %.4f.', $debitSum, $creditSum));
+        $roundedDebit = round($debitSum, 4);
+        $roundedCredit = round($creditSum, 4);
+        if (number_format($roundedDebit, 4, '.', '') !== number_format($roundedCredit, 4, '.', '')) {
+            throw new \InvalidArgumentException(sprintf('Unbalanced journal entry: debit %.4f != credit %.4f.', $roundedDebit, $roundedCredit));
         }
 
         $journal = JournalEntry::create([

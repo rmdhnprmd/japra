@@ -72,9 +72,10 @@ final class ApBillResource
             'status' => $bill->status,
             'total_amount' => (float) $bill->total_amount,
             'paid_amount' => (float) $bill->paid_amount,
+            'debited_amount' => (float) $bill->debited_amount,
             'remaining_balance' => $bill->status === 'CANCELLED'
                 ? 0.0
-                : max(0.0, round((float) $bill->total_amount - (float) $bill->paid_amount, 4)),
+                : max(0.0, round((float) $bill->total_amount - (float) $bill->paid_amount - (float) $bill->debited_amount, 4)),
             'due_date' => $bill->due_date?->toDateString(),
             'created_by' => $bill->created_by,
             'created_by_name' => $bill->creator?->full_name,

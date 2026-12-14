@@ -2,6 +2,7 @@
 
 import type { BankReconciliationDto } from "@japra/api-contract";
 import Link from "next/link";
+import { getReconciliationMeta, pluralize } from "@/components/erp/finance/cash-bank/cashBankUtils";
 import { RECONCILIATION_STATUS_TONES } from "@/components/erp/finance/shared/financeStatusTones";
 import { ErpDocumentCard } from "@/components/erp/shared/documents/ErpDocumentCard";
 import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
@@ -11,15 +12,16 @@ interface BankReconciliationCardProps {
   reconciliation: BankReconciliationDto;
 }
 
+/**
+ * Compact reconciliation card used below the `lg` breakpoint.
+ */
 export function BankReconciliationCard({ reconciliation: rec }: BankReconciliationCardProps) {
-  const matchedCount = rec.lines.filter((line) => line.is_matched).length;
-  const hasVariance = Math.abs(rec.difference_amount) >= 0.01;
-  const detailHref = `/finance/cash-bank/reconciliations/${rec.id}`;
+  const meta = getReconciliationMeta(rec);
 
   return (
     <ErpDocumentCard
       documentNumber={
-        <Link href={detailHref} className="hover:underline">
+        <Link href={meta.detailHref} className="text-ink underline-offset-4 hover:underline">
           {rec.reconciliation_number}
         </Link>
       }
@@ -28,20 +30,30 @@ export function BankReconciliationCard({ reconciliation: rec }: BankReconciliati
           {formatEnumLabel(rec.status)}
         </ErpStatusBadge>
       }
-      subtitle={`${rec.account_name ?? "Bank Account"}${rec.branch_name ? ` · ${rec.branch_name}` : ""}`}
-      meta={`Statement ${formatDateId(rec.statement_date)} · Book ${formatIdr(rec.book_balance_snapshot)}`}
-      totalAmount={formatIdr(rec.statement_ending_balance)}
+      subtitle={rec.account_name ?? "Bank account"}
+      meta={
+        <>
+          {formatDateId(rec.statement_date)} · Book{" "}
+          <span className="font-mono tabular-nums">{formatIdr(rec.book_balance_snapshot)}</span>
+        </>
+      }
+      totalAmount={
+        <>
+          <span className="mr-1.5 font-sans text-[11px] font-normal text-muted">Statement</span>
+          <span className="tabular-nums">{formatIdr(rec.statement_ending_balance)}</span>
+        </>
+      }
       breakdown={
-        hasVariance ? (
-          <span className="font-semibold text-danger-ink">
-            Diff {formatIdr(rec.difference_amount)}
+        meta.hasVariance ? (
+          <span className="font-semibold text-danger">
+            Variance {formatIdr(rec.difference_amount)}
           </span>
         ) : (
-          "Zero variance"
+          <span className="text-positive">Balanced</span>
         )
       }
-      summarySlot={`${rec.lines.length} ${rec.lines.length === 1 ? "line" : "lines"} · ${matchedCount} matched`}
-      detailHref={detailHref}
+      summarySlot={`${meta.matchedCount} of ${pluralize(meta.lineCount, "line")} matched`}
+      detailHref={meta.detailHref}
     />
   );
 }

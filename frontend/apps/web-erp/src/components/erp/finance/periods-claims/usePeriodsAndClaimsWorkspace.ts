@@ -6,7 +6,16 @@ import type {
   TaxAmendmentRecordDto,
 } from "@japra/api-contract";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
+import {
+  type ClaimStatusFilter,
+  computePeriodsClaimsSummary,
+  filterPeriods,
+  filterShortageClaims,
+  filterTaxAmendments,
+  type PeriodStatusFilter,
+  type TaxStatusFilter,
+} from "@/components/erp/finance/periods-claims/periodsClaimsUtils";
 import { useErpAsyncLoad } from "@/components/erp/shared/hooks/useErpAsyncLoad";
 import { createCreatedRedirectBannerBuilder } from "@/components/erp/shared/hooks/useErpRedirectBanner";
 import { useErpWorkspaceWithRedirect } from "@/components/erp/shared/hooks/useErpWorkspaceBootstrap";
@@ -61,6 +70,17 @@ export function usePeriodsAndClaimsWorkspace() {
   const [taxRecords, setTaxRecords] = useState<TaxAmendmentRecordDto[]>([]);
   const [claims, setClaims] = useState<EmployeeShortageClaimDto[]>([]);
 
+  const [periodSearch, setPeriodSearch] = useState("");
+  const [periodStatusFilter, setPeriodStatusFilter] =
+    useState<PeriodStatusFilter>("ALL");
+
+  const [taxSearch, setTaxSearch] = useState("");
+  const [taxStatusFilter, setTaxStatusFilter] = useState<TaxStatusFilter>("ALL");
+
+  const [claimSearch, setClaimSearch] = useState("");
+  const [claimStatusFilter, setClaimStatusFilter] =
+    useState<ClaimStatusFilter>("ALL");
+
   const canDirectLock = canOperationalMutate(context, "finance.period_lock");
   const canRequestLock = canOperationalMutate(
     context,
@@ -101,8 +121,8 @@ export function usePeriodsAndClaimsWorkspace() {
     async <T,>(
       fn: () => Promise<ApiResponse<T>>,
       okMsg: string | ((d: T | null) => string),
-    ) => {
-      await runMutation(fn, {
+    ): Promise<boolean> => {
+      return runMutation(fn, {
         errorFallback: "Operation failed.",
         ...(typeof okMsg === "string" ? { successNotice: okMsg } : {}),
         onSuccess: async (res) => {
@@ -116,9 +136,40 @@ export function usePeriodsAndClaimsWorkspace() {
     [feedback, reload, runMutation],
   );
 
-  const openClaimsCount = claims.filter(
-    (c) => c.status !== "FULLY_SETTLED" && c.status !== "WRITTEN_OFF",
-  ).length;
+  const summary = useMemo(
+    () => computePeriodsClaimsSummary(periods, taxRecords, claims),
+    [periods, taxRecords, claims],
+  );
+
+  const filteredPeriods = useMemo(
+    () => filterPeriods(periods, periodSearch, periodStatusFilter),
+    [periods, periodSearch, periodStatusFilter],
+  );
+
+  const filteredTaxRecords = useMemo(
+    () => filterTaxAmendments(taxRecords, taxSearch, taxStatusFilter),
+    [taxRecords, taxSearch, taxStatusFilter],
+  );
+
+  const filteredClaims = useMemo(
+    () => filterShortageClaims(claims, claimSearch, claimStatusFilter),
+    [claims, claimSearch, claimStatusFilter],
+  );
+
+  const resetPeriodFilters = useCallback(() => {
+    setPeriodSearch("");
+    setPeriodStatusFilter("ALL");
+  }, []);
+
+  const resetTaxFilters = useCallback(() => {
+    setTaxSearch("");
+    setTaxStatusFilter("ALL");
+  }, []);
+
+  const resetClaimFilters = useCallback(() => {
+    setClaimSearch("");
+    setClaimStatusFilter("ALL");
+  }, []);
 
   return {
     tab,
@@ -127,15 +178,43 @@ export function usePeriodsAndClaimsWorkspace() {
     feedback,
     redirectBanner,
     loading,
+    reload,
     submitting,
+    summary,
     periods,
     taxRecords,
     claims,
+    filteredPeriods,
+    filteredTaxRecords,
+    filteredClaims,
+    periodFilter: {
+      search: periodSearch,
+      statusFilter: periodStatusFilter,
+      isFiltered: periodSearch.trim().length > 0 || periodStatusFilter !== "ALL",
+      setSearch: setPeriodSearch,
+      setStatusFilter: setPeriodStatusFilter,
+      resetFilters: resetPeriodFilters,
+    },
+    taxFilter: {
+      search: taxSearch,
+      statusFilter: taxStatusFilter,
+      isFiltered: taxSearch.trim().length > 0 || taxStatusFilter !== "ALL",
+      setSearch: setTaxSearch,
+      setStatusFilter: setTaxStatusFilter,
+      resetFilters: resetTaxFilters,
+    },
+    claimFilter: {
+      search: claimSearch,
+      statusFilter: claimStatusFilter,
+      isFiltered: claimSearch.trim().length > 0 || claimStatusFilter !== "ALL",
+      setSearch: setClaimSearch,
+      setStatusFilter: setClaimStatusFilter,
+      resetFilters: resetClaimFilters,
+    },
     canDirectLock,
     canRequestLock,
     canEnsurePeriod,
     canCreateTaxAmendment,
-    openClaimsCount,
     runAction,
   };
 }

@@ -1,156 +1,192 @@
 "use client";
 
-import { Landmark } from "lucide-react";
 import {
+  CASH_BANK_ACCOUNT_TYPE_META,
+  CASH_BANK_ACCOUNT_TYPE_OPTIONS,
+  type CashBankAccountFormValues,
+} from "@/components/erp/finance/cash-bank/cashBankAccountFormUtils";
+import {
+  ERP_SPLIT_INPUT_CLASS,
+  ErpSplitCollapsibleSection,
+  ErpSplitFormCanvas,
+  ErpSplitFormSection,
+} from "@/components/erp/shared/documents/ErpSplitCreateShell";
+import { ErpBranchScopeField } from "@/components/erp/shared/forms/ErpBranchScopeField";
+import {
+  ErpAffixedInput,
   ErpFormField,
-  ErpFormSectionCard,
   ErpInput,
-  ErpSelect,
+  ErpSegmentedControl,
 } from "@/components/erp/shared/forms/ErpFormPrimitives";
-import type { ActiveModuleBranch } from "@/components/erp/shared/utils/moduleBranchScope";
-
-export type CashBankAccountType = "BANK" | "CASH" | "XENDIT_CLEARING";
+import type {
+  ActiveModuleBranch,
+  EffectiveBranchInfo,
+} from "@/components/erp/shared/utils/moduleBranchScope";
 
 interface CashBankAccountFormSectionProps {
+  values: CashBankAccountFormValues;
+  disabled: boolean;
   isAllBranchesScope: boolean;
   effectiveBranchId: string;
+  effectiveBranch: EffectiveBranchInfo | null;
   activeBranches: ActiveModuleBranch[];
-  name: string;
-  accountType: CashBankAccountType;
-  bankName: string;
-  accountNumber: string;
-  openingBalance: string;
-  coaCode: string;
-  onBranchChange: (value: string) => void;
-  onNameChange: (value: string) => void;
-  onAccountTypeChange: (value: CashBankAccountType) => void;
-  onBankNameChange: (value: string) => void;
-  onAccountNumberChange: (value: string) => void;
-  onOpeningBalanceChange: (value: string) => void;
-  onCoaCodeChange: (value: string) => void;
+  onBranchChange: (branchId: string) => void;
+  onChange: (patch: Partial<CashBankAccountFormValues>) => void;
 }
 
+/**
+ * Architectural left-hand form canvas for creating a Cash, Bank, or Clearing account.
+ */
 export function CashBankAccountFormSection({
+  values,
+  disabled,
   isAllBranchesScope,
   effectiveBranchId,
+  effectiveBranch,
   activeBranches,
-  name,
-  accountType,
-  bankName,
-  accountNumber,
-  openingBalance,
-  coaCode,
   onBranchChange,
-  onNameChange,
-  onAccountTypeChange,
-  onBankNameChange,
-  onAccountNumberChange,
-  onOpeningBalanceChange,
-  onCoaCodeChange,
+  onChange,
 }: CashBankAccountFormSectionProps) {
+  const typeMeta = CASH_BANK_ACCOUNT_TYPE_META[values.accountType];
+
   return (
-    <ErpFormSectionCard
-      icon={Landmark}
-      title="Account Details"
-      description="Configure the account identity, bank institution details, and opening balance."
-    >
-      <div className="mt-4 grid gap-4 sm:grid-cols-2">
-        {isAllBranchesScope && activeBranches.length > 0 ? (
+    <ErpSplitFormCanvas>
+      <ErpSplitFormSection
+        title="Account Identity"
+        description="Define the account type, display name, and operating branch scope."
+      >
+        <div className="space-y-5">
           <ErpFormField
-            htmlFor="cb-branch-id"
-            label="Target Branch"
+            htmlFor="cb-account-type"
+            label="Account Type"
             required
-            className="sm:col-span-2"
+            hint={typeMeta.hint}
           >
-            <ErpSelect
-              id="cb-branch-id"
-              required
-              value={effectiveBranchId}
-              onChange={(e) => onBranchChange(e.target.value)}
-            >
-              {activeBranches.map((branch) => (
-                <option key={branch.id} value={branch.id}>
-                  {branch.name} ({branch.code})
-                </option>
-              ))}
-            </ErpSelect>
+            <ErpSegmentedControl
+              id="cb-account-type"
+              ariaLabel="Account Type"
+              options={CASH_BANK_ACCOUNT_TYPE_OPTIONS}
+              value={values.accountType}
+              onChange={(next) => onChange({ accountType: next })}
+              disabled={disabled}
+            />
           </ErpFormField>
-        ) : null}
 
-        <ErpFormField htmlFor="cb-account-name" label="Account Name" required>
-          <ErpInput
-            id="cb-account-name"
-            required
-            maxLength={120}
-            placeholder="e.g., BCA Branch Operational"
-            value={name}
-            onChange={(e) => onNameChange(e.target.value)}
-          />
-        </ErpFormField>
+          <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
+            <ErpFormField htmlFor="cb-account-name" label="Account Name" required>
+              <ErpInput
+                id="cb-account-name"
+                name="name"
+                required
+                disabled={disabled}
+                maxLength={120}
+                placeholder={typeMeta.namePlaceholder}
+                value={values.name}
+                onChange={(e) => onChange({ name: e.target.value })}
+                noMargin
+                className={ERP_SPLIT_INPUT_CLASS}
+              />
+            </ErpFormField>
 
-        <ErpFormField htmlFor="cb-account-type" label="Account Type" required>
-          <ErpSelect
-            id="cb-account-type"
-            value={accountType}
-            onChange={(e) =>
-              onAccountTypeChange(e.target.value as CashBankAccountType)
-            }
+            <ErpBranchScopeField
+              id="cb-branch-id"
+              variant="sheet"
+              isAllBranchesScope={isAllBranchesScope}
+              effectiveBranchId={effectiveBranchId}
+              effectiveBranch={effectiveBranch}
+              activeBranches={activeBranches}
+              onChange={onBranchChange}
+            />
+          </div>
+        </div>
+      </ErpSplitFormSection>
+
+      <ErpSplitCollapsibleSection
+        open={typeMeta.showsInstitution}
+        title={typeMeta.institutionSectionTitle}
+        description={typeMeta.institutionSectionDescription}
+      >
+        <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
+          <ErpFormField htmlFor="cb-bank-name" label={typeMeta.bankLabel}>
+            <ErpInput
+              id="cb-bank-name"
+              name="bank_name"
+              disabled={disabled}
+              maxLength={100}
+              placeholder={typeMeta.bankPlaceholder}
+              value={values.bankName}
+              onChange={(e) => onChange({ bankName: e.target.value })}
+              noMargin
+              className={ERP_SPLIT_INPUT_CLASS}
+            />
+          </ErpFormField>
+
+          <ErpFormField
+            htmlFor="cb-account-number"
+            label={typeMeta.accountNumberLabel}
           >
-            <option value="BANK">Bank Account</option>
-            <option value="CASH">Cash Register</option>
-            <option value="XENDIT_CLEARING">Xendit Clearing</option>
-          </ErpSelect>
-        </ErpFormField>
+            <ErpInput
+              id="cb-account-number"
+              name="account_number"
+              disabled={disabled}
+              maxLength={60}
+              mono
+              placeholder={typeMeta.accountNumberPlaceholder}
+              value={values.accountNumber}
+              onChange={(e) => onChange({ accountNumber: e.target.value })}
+              noMargin
+              className={ERP_SPLIT_INPUT_CLASS}
+            />
+          </ErpFormField>
+        </div>
+      </ErpSplitCollapsibleSection>
 
-        <ErpFormField htmlFor="cb-bank-name" label="Bank Institution">
-          <ErpInput
-            id="cb-bank-name"
-            maxLength={100}
-            placeholder="e.g., Bank Central Asia (optional)"
-            value={bankName}
-            onChange={(e) => onBankNameChange(e.target.value)}
-          />
-        </ErpFormField>
+      <ErpSplitFormSection
+        title="Opening Balance & Ledger"
+        description="Set the starting ledger balance and optional Chart of Accounts code override."
+      >
+        <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
+          <ErpFormField
+            htmlFor="cb-opening-bal"
+            label="Opening Balance"
+            hint="Initial book balance in IDR recorded upon account creation."
+          >
+            <ErpAffixedInput
+              id="cb-opening-bal"
+              name="opening_balance"
+              type="number"
+              min="0"
+              step="1"
+              disabled={disabled}
+              placeholder="0"
+              value={values.openingBalance}
+              onChange={(e) => onChange({ openingBalance: e.target.value })}
+              prefix="Rp"
+              containerClassName="mt-1.5 h-10 gap-2 bg-surface border-line-strong/80 px-3 shadow-2xs"
+              inputClassName="text-[13px]"
+            />
+          </ErpFormField>
 
-        <ErpFormField htmlFor="cb-account-number" label="Account Number">
-          <ErpInput
-            id="cb-account-number"
-            maxLength={60}
-            mono
-            placeholder="e.g., 1234567890 (optional)"
-            value={accountNumber}
-            onChange={(e) => onAccountNumberChange(e.target.value)}
-          />
-        </ErpFormField>
-
-        <ErpFormField htmlFor="cb-opening-bal" label="Opening Balance (IDR)">
-          <ErpInput
-            id="cb-opening-bal"
-            type="number"
-            min="0"
-            step="1"
-            mono
-            value={openingBalance}
-            onChange={(e) => onOpeningBalanceChange(e.target.value)}
-            placeholder="0"
-          />
-        </ErpFormField>
-
-        <ErpFormField
-          htmlFor="cb-coa-code"
-          label="COA Code Override"
-          hint="Leave blank to link automatically to the default Cash/Bank COA."
-        >
-          <ErpInput
-            id="cb-coa-code"
-            maxLength={30}
-            mono
-            placeholder="e.g., 1110 (optional)"
-            value={coaCode}
-            onChange={(e) => onCoaCodeChange(e.target.value)}
-          />
-        </ErpFormField>
-      </div>
-    </ErpFormSectionCard>
+          <ErpFormField
+            htmlFor="cb-coa-code"
+            label="COA Code Override"
+            hint="Leave blank to link automatically to the default Cash/Bank COA."
+          >
+            <ErpInput
+              id="cb-coa-code"
+              name="coa_code"
+              disabled={disabled}
+              maxLength={30}
+              mono
+              placeholder="e.g., 1110 (optional)"
+              value={values.coaCode}
+              onChange={(e) => onChange({ coaCode: e.target.value })}
+              noMargin
+              className={ERP_SPLIT_INPUT_CLASS}
+            />
+          </ErpFormField>
+        </div>
+      </ErpSplitFormSection>
+    </ErpSplitFormCanvas>
   );
 }

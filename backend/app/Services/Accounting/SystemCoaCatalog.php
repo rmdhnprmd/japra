@@ -20,6 +20,8 @@ final class SystemCoaCatalog
 
     public const AR = '1120';
 
+    public const SUPPLIER_OVERPAYMENT_RECEIVABLE = '1125';
+
     public const INVENTORY = '1130';
 
     public const WORK_IN_PROCESS = '1132';
@@ -115,6 +117,7 @@ final class SystemCoaCatalog
      * @var list<string>
      */
     private const ON_DEMAND_ADDON_CODES = [
+        self::SUPPLIER_OVERPAYMENT_RECEIVABLE,
         self::FIXED_ASSET,
         self::ACCUMULATED_DEPRECIATION,
         self::ASSET_DISPOSAL_GAIN,
@@ -133,6 +136,7 @@ final class SystemCoaCatalog
             self::BANK => ['name' => 'Bank Operasional', 'type' => 'ASSET', 'interbranch' => false],
             self::XENDIT_CLEARING => ['name' => 'Kliring Xendit / Payment Gateway', 'type' => 'ASSET', 'interbranch' => false],
             self::AR => ['name' => 'Piutang Usaha', 'type' => 'ASSET', 'interbranch' => false],
+            self::SUPPLIER_OVERPAYMENT_RECEIVABLE => ['name' => 'Piutang Kelebihan Bayar / Kredit Pemasok', 'type' => 'ASSET', 'interbranch' => false],
             self::INVENTORY => ['name' => 'Persediaan Barang Dagang', 'type' => 'ASSET', 'interbranch' => false],
             self::WORK_IN_PROCESS => ['name' => 'Persediaan Barang Dalam Proses (WIP)', 'type' => 'ASSET', 'interbranch' => false],
             self::GOODS_IN_TRANSIT => ['name' => 'Persediaan Dalam Perjalanan', 'type' => 'ASSET', 'interbranch' => false],

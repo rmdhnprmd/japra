@@ -1,113 +1,58 @@
 "use client";
 
-import type { CoaAccountType } from "@japra/api-contract";
-import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
 import { FinanceSubNav } from "@/components/erp/finance/FinanceSubNav";
 import { CoaAccountFormSection } from "@/components/erp/finance/coa/CoaAccountFormSection";
 import { CoaAccountSummarySidebar } from "@/components/erp/finance/coa/CoaAccountSummarySidebar";
-import { ErpDocumentCreateShell } from "@/components/erp/shared/documents/ErpDocumentCreateShell";
-import { useErpFeedback } from "@/components/erp/shared/hooks/useErpFeedback";
-import { useErpMutation } from "@/components/erp/shared/hooks/useErpMutation";
-import { useModuleBranchScope } from "@/components/erp/shared/utils/moduleBranchScope";
-import { createCoaAccount } from "@/lib/workspace/workspaceClient";
+import { COA_ROUTES } from "@/components/erp/finance/coa/coaUtils";
+import { useCreateCoaAccountForm } from "@/components/erp/finance/coa/useCreateCoaAccountForm";
+import { ErpSplitCreateShell } from "@/components/erp/shared/documents/ErpSplitCreateShell";
 
+/**
+ * Split-sheet creation workspace for `/finance/coa/accounts/create`.
+ */
 export function CreateCoaAccountWorkspace() {
-  const router = useRouter();
-  const branchScope = useModuleBranchScope("finance");
-  const feedback = useErpFeedback();
-  const { submitting, executeMutation } = useErpMutation(feedback);
+  const {
+    branchScope,
+    feedback,
+    submitting,
+    values,
+    readiness,
+    updateValues,
+    handleSubmit,
+  } = useCreateCoaAccountForm();
 
-  const [code, setCode] = useState("");
-  const [name, setName] = useState("");
-  const [accountType, setAccountType] = useState<CoaAccountType>("ASSET");
-  const [branchScoped, setBranchScoped] = useState(false);
-  const [isClearing, setIsClearing] = useState(false);
-
-  const resolvedBranchId = branchScoped
-    ? branchScope.effectiveBranchId || branchScope.branchParam || null
-    : null;
-
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault();
-    feedback.clearFeedback();
-
-    const trimmedCode = code.trim();
-    const trimmedName = name.trim();
-
-    if (!trimmedCode) {
-      feedback.setErrorMessage("Account code is required.");
-      return;
-    }
-
-    if (!trimmedName) {
-      feedback.setErrorMessage("Account name is required.");
-      return;
-    }
-
-    if (branchScoped && !resolvedBranchId) {
-      feedback.setErrorMessage(
-        "Select a target branch for branch-scoped accounts.",
-      );
-      return;
-    }
-
-    await executeMutation(
-      () =>
-        createCoaAccount({
-          branch_id: resolvedBranchId,
-          code: trimmedCode,
-          name: trimmedName,
-          account_type: accountType,
-          is_interbranch_clearing: isClearing,
-        }),
-      {
-        errorFallback: "Failed to create COA account.",
-        onSuccess: (res) => {
-          const createdCode = res.data?.data.code ?? trimmedCode;
-          router.push(
-            `/finance/coa?created_coa=${encodeURIComponent(createdCode)}`,
-          );
-        },
-      },
-    );
-  }
+  const branchLabel = branchScope.effectiveBranch
+    ? branchScope.effectiveBranch.code
+      ? `${branchScope.effectiveBranch.name} (${branchScope.effectiveBranch.code})`
+      : branchScope.effectiveBranch.name
+    : undefined;
 
   return (
-    <ErpDocumentCreateShell
+    <ErpSplitCreateShell
       title="Create COA Account"
       description="Register a tenant-wide Chart of Accounts entry or a branch-specific sub-account (e.g. 1101-BR01)."
-      backHref="/finance/coa"
+      backHref={COA_ROUTES.list}
       backLabel="Back to Chart of Accounts"
       subNav={<FinanceSubNav />}
       feedback={feedback}
       onSubmit={handleSubmit}
-      detailsSection={
+      formCanvas={
         <CoaAccountFormSection
-          code={code}
-          name={name}
-          accountType={accountType}
-          branchScoped={branchScoped}
-          isClearing={isClearing}
+          values={values}
+          disabled={submitting}
           isAllBranchesScope={branchScope.isAllBranchesScope}
           effectiveBranchId={branchScope.effectiveBranchId}
+          effectiveBranch={branchScope.effectiveBranch}
           activeBranches={branchScope.activeBranches}
-          onCodeChange={setCode}
-          onNameChange={setName}
-          onAccountTypeChange={setAccountType}
-          onBranchScopedChange={setBranchScoped}
           onBranchIdChange={branchScope.setManualBranchId}
-          onIsClearingChange={setIsClearing}
+          onChange={updateValues}
         />
       }
-      sidebar={
+      dossierRail={
         <CoaAccountSummarySidebar
-          code={code}
-          name={name}
-          accountType={accountType}
-          branchScoped={branchScoped}
-          branchName={branchScope.effectiveBranch?.name}
-          isClearing={isClearing}
+          values={values}
+          branchLabel={branchLabel}
+          readiness={readiness}
           submitting={submitting}
         />
       }

@@ -1,113 +1,133 @@
 "use client";
 
-import type { BankReconciliationDto, CashBankAccountDto } from "@japra/api-contract";
-import { Plus, Scale } from "lucide-react";
-import { useCallback, useState } from "react";
+import type { CashBankAccountDto } from "@japra/api-contract";
+import { useState } from "react";
+import { CashBankAccountEditModal } from "@/components/erp/finance/cash-bank/CashBankAccountEditModal";
 import { CashBankOverviewSection } from "@/components/erp/finance/cash-bank/CashBankOverviewSection";
+import { CashBankTransferModal } from "@/components/erp/finance/cash-bank/CashBankTransferModal";
+import { useCashBankWorkspace } from "@/components/erp/finance/cash-bank/useCashBankWorkspace";
 import { FinanceSubNav } from "@/components/erp/finance/FinanceSubNav";
-import { ErpLinkButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
-import { useErpAsyncLoad } from "@/components/erp/shared/hooks/useErpAsyncLoad";
-import type { ErpRedirectBanner } from "@/components/erp/shared/hooks/useErpRedirectBanner";
-import { useErpWorkspaceWithRedirect } from "@/components/erp/shared/hooks/useErpWorkspaceBootstrap";
+import { ErpConfirmModal } from "@/components/erp/shared/overlays/ErpConfirmModal";
 import { ErpListWorkspaceShell } from "@/components/erp/shared/ui/ErpListWorkspaceShell";
 import { ErpSuspenseBoundary } from "@/components/erp/shared/ui/ErpSuspenseBoundary";
-import { canOperationalMutate } from "@/components/erp/shared/utils/erpPermissions";
-import { fetchCashBankOverview } from "@/lib/workspace/workspaceClient";
+import { formatIdr } from "@/lib/workspace/formatters";
 
-const REDIRECT_PARAM_KEYS = ["created_account", "created_reconciliation"] as const;
-const resolveCleanHref = () => "/finance/cash-bank";
-
-function buildCashBankRedirectBanner(
-  searchParams: URLSearchParams,
-): ErpRedirectBanner | null {
-  const createdAccount = searchParams.get("created_account");
-  if (createdAccount) {
-    return {
-      kind: "notice",
-      text: `Cash/Bank account ${createdAccount} created.`,
-    };
-  }
-  const createdRec = searchParams.get("created_reconciliation");
-  if (createdRec) {
-    return {
-      kind: "notice",
-      text: `Bank Reconciliation ${createdRec} statement draft created.`,
-    };
-  }
-  return null;
-}
+const LOADING_MESSAGE = "Loading Cash & Bank...";
 
 function CashBankWorkspaceContent() {
   const {
-    context,
-    branchParam,
+    accounts,
+    reconciliations,
+    canMutate,
+    loading,
+    submitting,
+    modalError,
+    setModalError,
+    reload,
     feedback,
     redirectBanner,
-  } = useErpWorkspaceWithRedirect({
-    redirect: {
-      buildBanner: buildCashBankRedirectBanner,
-      keysToStrip: REDIRECT_PARAM_KEYS,
-      resolveCleanHref,
-    },
-  });
-  const { handleApiError } = feedback;
+    handleSaveAccount,
+    handleToggleAccountStatus,
+    handleTransferFunds,
+  } = useCashBankWorkspace();
 
-  const [accounts, setAccounts] = useState<CashBankAccountDto[]>([]);
-  const [reconciliations, setReconciliations] = useState<BankReconciliationDto[]>([]);
+  const [editingAccount, setEditingAccount] = useState<CashBankAccountDto | null>(null);
+  const [archivingAccount, setArchivingAccount] = useState<CashBankAccountDto | null>(null);
+  const [transferOpen, setTransferOpen] = useState(false);
 
-  const canMutate = canOperationalMutate(
-    context,
-    "finance.reconcile_bank",
-    "finance.journal_create",
-  );
+  const handleRequestToggleStatus = (account: CashBankAccountDto) => {
+    setModalError(null);
+    if (account.is_active === false) {
+      void handleToggleAccountStatus(account, true);
+    } else {
+      setArchivingAccount(account);
+    }
+  };
 
-  const loadData = useCallback(
-    async (isCurrent: () => boolean) => {
-      const res = await fetchCashBankOverview(branchParam);
-      if (!isCurrent()) return;
-      if (res.ok && res.data) {
-        setAccounts(res.data.accounts);
-        setReconciliations(res.data.reconciliations);
-      } else {
-        handleApiError(res.data, "Failed to load Cash & Bank accounts.");
-      }
-    },
-    [branchParam, handleApiError],
-  );
-
-  const { loading } = useErpAsyncLoad(loadData);
+  const overlays = canMutate ? (
+    <>
+      <CashBankAccountEditModal
+        account={editingAccount}
+        submitting={submitting}
+        errorMessage={modalError}
+        onClose={() => {
+          setModalError(null);
+          setEditingAccount(null);
+        }}
+        onSave={handleSaveAccount}
+      />
+      <CashBankTransferModal
+        open={transferOpen}
+        accounts={accounts}
+        submitting={submitting}
+        errorMessage={modalError}
+        onClose={() => {
+          setModalError(null);
+          setTransferOpen(false);
+        }}
+        onTransfer={handleTransferFunds}
+      />
+      <ErpConfirmModal
+        open={Boolean(archivingAccount)}
+        onClose={() => {
+          setModalError(null);
+          setArchivingAccount(null);
+        }}
+        ariaLabel="Archive Cash or Bank account"
+        eyebrow="Archive Account"
+        eyebrowTone="danger"
+        title={archivingAccount ? `Archive ${archivingAccount.name}?` : "Archive Account"}
+        errorMessage={modalError}
+        submitting={submitting}
+        confirmLabel={submitting ? "Archiving..." : "Archive Account"}
+        confirmTone="danger"
+        onConfirm={() => {
+          if (!archivingAccount) return;
+          void handleToggleAccountStatus(archivingAccount, false).then((ok) => {
+            if (ok) {
+              setArchivingAccount(null);
+            }
+          });
+        }}
+      >
+        <p className="text-muted">
+          Archived Cash/Bank accounts cannot be used for new AP payments, AR receipts, or bank
+          reconciliations. Accounts must have zero balance (current:{" "}
+          <span className="font-mono font-semibold text-ink">
+            {archivingAccount ? formatIdr(archivingAccount.balance) : "Rp 0"}
+          </span>
+          ) and no active reconciliations.
+        </p>
+      </ErpConfirmModal>
+    </>
+  ) : undefined;
 
   return (
     <ErpListWorkspaceShell
-      title="Cash, Bank & Reconciliations"
-      description="Manage branch Cash registers and Bank accounts, import statement lines, and reconcile variances."
-      headerActions={
-        canMutate ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <ErpLinkButton href="/finance/cash-bank/accounts/create">
-              <Plus className="size-3.5" aria-hidden />
-              <span>New Cash / Bank Account</span>
-            </ErpLinkButton>
-            <ErpLinkButton
-              href="/finance/cash-bank/reconciliations/create"
-              variant="cta"
-            >
-              <Scale className="size-3.5" aria-hidden />
-              <span>Start Bank Reconciliation</span>
-            </ErpLinkButton>
-          </div>
-        ) : undefined
-      }
+      title="Cash & Bank"
+      description="Balances held across branch Cash registers and Bank accounts, and the statements reconciling them."
       subNav={<FinanceSubNav />}
       feedback={feedback}
       redirectBanner={redirectBanner}
       loading={loading}
-      loadingMessage="Loading Cash & Bank..."
-      className="space-y-6"
+      loadingMessage={LOADING_MESSAGE}
+      overlays={overlays}
     >
       <CashBankOverviewSection
         accounts={accounts}
         reconciliations={reconciliations}
+        canMutate={canMutate}
+        refreshing={loading}
+        onRefresh={() => void reload()}
+        onOpenTransferModal={() => {
+          setModalError(null);
+          setTransferOpen(true);
+        }}
+        onEditAccount={(account) => {
+          setModalError(null);
+          setEditingAccount(account);
+        }}
+        onToggleAccountStatus={handleRequestToggleStatus}
       />
     </ErpListWorkspaceShell>
   );
@@ -115,7 +135,7 @@ function CashBankWorkspaceContent() {
 
 export function CashBankWorkspace() {
   return (
-    <ErpSuspenseBoundary loadingMessage="Loading Cash & Bank...">
+    <ErpSuspenseBoundary loadingMessage={LOADING_MESSAGE}>
       <CashBankWorkspaceContent />
     </ErpSuspenseBoundary>
   );

@@ -65,7 +65,7 @@ final class PayApAction
             return ['ok' => false, 'status' => Response::HTTP_FORBIDDEN, 'block' => $this->sodEngine->selfApprovalGuard($bill->created_by, $actor->id)];
         }
 
-        $openAmount = max(0.0, round((float) $bill->total_amount - (float) $bill->paid_amount, 4));
+        $openAmount = max(0.0, round((float) $bill->total_amount - (float) $bill->paid_amount - (float) $bill->debited_amount, 4));
         $payAmount = isset($data['amount']) ? round((float) $data['amount'], 4) : $openAmount;
         if ($payAmount <= 0.0 || $payAmount > ($openAmount + 0.0001)) {
             return [
@@ -106,7 +106,7 @@ final class PayApAction
                     ];
                 }
 
-                $lockedOpenAmount = max(0.0, round((float) $lockedBill->total_amount - (float) $lockedBill->paid_amount, 4));
+                $lockedOpenAmount = max(0.0, round((float) $lockedBill->total_amount - (float) $lockedBill->paid_amount - (float) $lockedBill->debited_amount, 4));
                 $lockedPayAmount = isset($data['amount']) ? round((float) $data['amount'], 4) : $lockedOpenAmount;
                 if ($lockedPayAmount <= 0.0 || $lockedPayAmount > ($lockedOpenAmount + 0.0001)) {
                     return [
@@ -131,6 +131,10 @@ final class PayApAction
                     throw new \InvalidArgumentException('Cash/Bank account is inactive and cannot be used for payments.');
                 }
 
+                $paymentProofKey = isset($data['payment_proof_attachment_key'])
+                    ? (trim((string) $data['payment_proof_attachment_key']) ?: null)
+                    : null;
+
                 $updated = $this->applyPayment(
                     tenant: $tenant,
                     actor: $actor,
@@ -142,6 +146,7 @@ final class PayApAction
                     notes: $data['notes'] ?? null,
                     isEmergencyTaSettlement: false,
                     ipAddress: $ipAddress,
+                    paymentProofAttachmentKey: $paymentProofKey,
                 );
 
                 return ['ok' => true, 'bill' => $updated, 'sod_path' => $path['path_code']];
@@ -181,6 +186,7 @@ final class PayApAction
         ?string $notes = null,
         bool $isEmergencyTaSettlement = false,
         ?string $ipAddress = null,
+        ?string $paymentProofAttachmentKey = null,
     ): SupplierBill {
         if (! $account->is_active) {
             throw new \InvalidArgumentException('Cash/Bank account is inactive and cannot be used for payments.');
@@ -201,16 +207,21 @@ final class PayApAction
         ])->save();
 
         $newPaid = round((float) $bill->paid_amount + $payAmount, 4);
-        $fullyPaid = ($newPaid + 0.0001) >= (float) $bill->total_amount;
+        $fullyPaid = ($newPaid + (float) $bill->debited_amount + 0.0001) >= (float) $bill->total_amount;
 
-        $bill->forceFill([
+        $billUpdates = [
             'paid_amount' => number_format($newPaid, 4, '.', ''),
             'status' => $fullyPaid ? 'PAID' : 'PARTIALLY_PAID',
             'paid_by' => $actor->id,
             'paid_at' => now(),
             'last_payment_reference' => $reference,
             'last_paid_cash_bank_account_id' => $account->id,
-        ])->save();
+        ];
+        if ($paymentProofAttachmentKey !== null) {
+            $billUpdates['attachment_key'] = $paymentProofAttachmentKey;
+        }
+
+        $bill->forceFill($billUpdates)->save();
 
         $this->ledger->post(
             tenantId: $tenant->id,
@@ -239,6 +250,7 @@ final class PayApAction
                 'cash_bank_account' => $account->name,
                 'transfer_reference' => $reference,
                 'notes' => $notes,
+                'payment_proof_attachment_key' => $paymentProofAttachmentKey,
                 'auditor_email_notified' => $isEmergencyTaSettlement ? $tenant->auditor_email : null,
             ],
             ipAddress: $ipAddress,

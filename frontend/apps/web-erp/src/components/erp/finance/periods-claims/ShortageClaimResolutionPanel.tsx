@@ -1,6 +1,7 @@
 "use client";
 
 import type { CashBankAccountDto } from "@japra/api-contract";
+import { Paperclip, X } from "lucide-react";
 import { useState } from "react";
 import { ErpButton, ErpInput, ErpSelect } from "@/components/erp/shared/forms/ErpFormPrimitives";
 
@@ -10,7 +11,12 @@ interface ShortageClaimResolutionPanelProps {
   branchAccounts: CashBankAccountDto[];
   isTenantAdmin?: boolean;
   submitting: boolean;
-  onCashSettlement: (claimId: string, accountId: string, amount: number) => Promise<void>;
+  onCashSettlement: (
+    claimId: string,
+    accountId: string,
+    amount: number,
+    receiptFile?: File | null,
+  ) => Promise<void>;
   onPayrollDeduction: (claimId: string, grossSalary: number, autoCap: boolean) => Promise<void>;
   onRequestWriteOff: (claimId: string, reason: string) => Promise<void>;
 }
@@ -30,6 +36,7 @@ export function ShortageClaimResolutionPanel({
 }: ShortageClaimResolutionPanelProps) {
   const [accountId, setAccountId] = useState(() => branchAccounts[0]?.id ?? "");
   const [cashAmount, setCashAmount] = useState(() => String(remainingBalance));
+  const [receiptFile, setReceiptFile] = useState<File | null>(null);
   const [grossSalary, setGrossSalary] = useState("4000000");
   const [writeOffReason, setWriteOffReason] = useState("");
 
@@ -67,11 +74,44 @@ export function ShortageClaimResolutionPanel({
           onChange={(e) => setCashAmount(e.target.value)}
           className="bg-surface text-xs"
         />
+        <div className="flex flex-wrap items-center gap-1.5">
+          <label
+            htmlFor={`claim-${claimId}-receipt`}
+            className="inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[11px] font-medium text-ink transition-colors hover:bg-surface-2"
+          >
+            <Paperclip className="size-3 shrink-0 text-muted" aria-hidden />
+            <span className="truncate">
+              {receiptFile ? receiptFile.name : "Attach Receipt (Optional)"}
+            </span>
+          </label>
+          <input
+            id={`claim-${claimId}-receipt`}
+            name="receipt_file"
+            type="file"
+            accept=".pdf,.jpg,.jpeg,.png,.webp"
+            disabled={submitting}
+            className="sr-only"
+            onChange={(e) => setReceiptFile(e.target.files?.[0] ?? null)}
+          />
+          {receiptFile ? (
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={() => setReceiptFile(null)}
+              aria-label="Clear selected receipt"
+              className="inline-flex items-center rounded p-1 text-muted hover:bg-surface-2 hover:text-ink"
+            >
+              <X className="size-3" aria-hidden />
+            </button>
+          ) : null}
+        </div>
         <ErpButton
           size="sm"
           fullWidth
           disabled={submitting || !resolvedAccountId}
-          onClick={() => onCashSettlement(claimId, resolvedAccountId, Number(cashAmount) || 0)}
+          onClick={() =>
+            onCashSettlement(claimId, resolvedAccountId, Number(cashAmount) || 0, receiptFile)
+          }
         >
           Record Cash Settlement
         </ErpButton>

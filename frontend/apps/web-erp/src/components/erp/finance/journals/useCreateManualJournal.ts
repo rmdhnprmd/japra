@@ -1,7 +1,14 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useMemo, useState, type FormEvent } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { JOURNAL_ROUTES } from "@/components/erp/finance/journals/journalUtils";
+import {
+  MANUAL_JOURNAL_MIN_LINES,
+  buildSubmitManualJournalPayload,
+  evaluateManualJournalReadiness,
+  validateManualJournalForm,
+} from "@/components/erp/finance/journals/manualJournalFormUtils";
 import {
   useFinanceCoaOptions,
   useFinanceLedgerLines,
@@ -9,12 +16,20 @@ import {
 import { useErpFeedback } from "@/components/erp/shared/hooks/useErpFeedback";
 import { useErpMutation } from "@/components/erp/shared/hooks/useErpMutation";
 import { useModuleBranchScope } from "@/components/erp/shared/utils/moduleBranchScope";
-import { submitManualJournal } from "@/lib/workspace/workspaceClient";
+import {
+  fetchJournalDetail,
+  submitManualJournal,
+} from "@/lib/workspace/workspaceClient";
 
 export function useCreateManualJournal() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const duplicateId = searchParams.get("duplicate");
+  const appliedDuplicateRef = useRef<string | null>(null);
+
   const branchScope = useModuleBranchScope("finance");
   const feedback = useErpFeedback();
+  const { setNotice, handleApiError } = feedback;
   const { submitting, executeMutation } = useErpMutation(feedback);
 
   const [postingDate, setPostingDate] = useState(() =>
@@ -27,14 +42,50 @@ export function useCreateManualJournal() {
 
   const { coas, loading: loadingMaster } = useFinanceCoaOptions(
     effectiveBranchId,
-    feedback.handleApiError,
+    handleApiError,
   );
 
   const ledger = useFinanceLedgerLines({
-    initialCount: 2,
-    minLines: 2,
+    initialCount: MANUAL_JOURNAL_MIN_LINES,
+    minLines: MANUAL_JOURNAL_MIN_LINES,
     keyPrefix: "line",
   });
+  const { replaceLines } = ledger;
+
+  useEffect(() => {
+    if (!duplicateId || appliedDuplicateRef.current === duplicateId) {
+      return;
+    }
+
+    let cancelled = false;
+    void fetchJournalDetail(duplicateId).then((res) => {
+      if (cancelled) return;
+      if (!res.ok || !res.data?.data) {
+        handleApiError(res.data, "Failed to load source journal to duplicate.");
+        return;
+      }
+
+      const source = res.data.data;
+      appliedDuplicateRef.current = duplicateId;
+      setDescription(source.description ? `Copy of ${source.description}` : "");
+      replaceLines(
+        source.lines.map((line, idx) => ({
+          key: `dup-${idx + 1}`,
+          coa_code: line.coa_code ?? "",
+          debit: line.debit > 0 ? String(line.debit) : "",
+          credit: line.credit > 0 ? String(line.credit) : "",
+          memo: line.memo ?? "",
+        })),
+      );
+      setNotice(
+        `Prefilled from ${source.journal_number}. Review posting date and amounts before submitting.`,
+      );
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [duplicateId, handleApiError, replaceLines, setNotice]);
 
   const selectedBranch = useMemo(
     () =>
@@ -48,78 +99,70 @@ export function useCreateManualJournal() {
     ledger.lines.every((line) => Boolean(line.coa_code)) &&
     ledger.totals.distinctCoaCount < 2;
 
+  const readiness = useMemo(
+    () =>
+      evaluateManualJournalReadiness({
+        postingDate,
+        description,
+        lines: ledger.lines,
+        totals: ledger.totals,
+        hasDuplicateSingleCoa,
+      }),
+    [
+      postingDate,
+      description,
+      ledger.lines,
+      ledger.totals,
+      hasDuplicateSingleCoa,
+    ],
+  );
+
+  const handleAutoBalanceLine = useCallback(
+    (key: string) => {
+      if (
+        ledger.totals.difference <= 0 ||
+        ledger.totals.offsetSide === "BALANCED"
+      ) {
+        return;
+      }
+
+      const amountStr = String(Number(ledger.totals.difference.toFixed(2)));
+      if (ledger.totals.offsetSide === "DEBIT") {
+        ledger.handleDebitChange(key, amountStr);
+      } else if (ledger.totals.offsetSide === "CREDIT") {
+        ledger.handleCreditChange(key, amountStr);
+      }
+    },
+    [ledger],
+  );
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     feedback.clearFeedback();
 
-    const trimmedDesc = description.trim();
-    if (!trimmedDesc) {
-      feedback.setErrorMessage("Journal description / memo is required.");
+    const validationError = validateManualJournalForm({
+      description,
+      lines: ledger.lines,
+      totals: ledger.totals,
+    });
+    if (validationError) {
+      feedback.setErrorMessage(validationError);
       return;
     }
 
-    if (ledger.lines.length < 2) {
-      feedback.setErrorMessage("A manual journal requires at least 2 lines.");
-      return;
-    }
+    const payload = buildSubmitManualJournalPayload({
+      branchId: effectiveBranchId,
+      postingDate,
+      description,
+      lines: ledger.lines,
+    });
 
-    const preparedLines = ledger.lines.map((line) => ({
-      coa_code: line.coa_code,
-      debit: Number(line.debit) || 0,
-      credit: Number(line.credit) || 0,
-      memo: line.memo.trim() || trimmedDesc,
-    }));
-
-    if (preparedLines.some((line) => !line.coa_code)) {
-      feedback.setErrorMessage(
-        "Please select a COA account for every journal line.",
-      );
-      return;
-    }
-
-    const invalidLineAmount = preparedLines.some(
-      (line) =>
-        (line.debit <= 0 && line.credit <= 0) ||
-        (line.debit > 0 && line.credit > 0) ||
-        line.debit < 0 ||
-        line.credit < 0,
-    );
-    if (invalidLineAmount) {
-      feedback.setErrorMessage(
-        "Each line must have either a Debit or a Credit amount greater than 0 (not both).",
-      );
-      return;
-    }
-
-    if (ledger.totals.distinctCoaCount < 2) {
-      feedback.setErrorMessage(
-        "Debit and Credit lines must use at least 2 distinct COA accounts.",
-      );
-      return;
-    }
-
-    if (!ledger.totals.isBalanced) {
-      feedback.setErrorMessage(
-        "Journal entry is not balanced. Total Debit must equal Total Credit.",
-      );
-      return;
-    }
-
-    await executeMutation(
-      () =>
-        submitManualJournal({
-          branch_id: effectiveBranchId || undefined,
-          posting_date: postingDate,
-          description: trimmedDesc,
-          lines: preparedLines,
-        }),
-      {
-        errorFallback: "Failed to submit manual journal.",
-        onSuccess: () => {
-          router.push("/finance/journals?submitted_manual_journal=1");
-        },
+    await executeMutation(() => submitManualJournal(payload), {
+      errorFallback: "Failed to submit manual journal.",
+      onSuccess: () => {
+        router.push(`${JOURNAL_ROUTES.list}?submitted_manual_journal=1`);
       },
-    );
+    });
   }
 
   return {
@@ -135,6 +178,8 @@ export function useCreateManualJournal() {
     setDescription,
     ledger,
     hasDuplicateSingleCoa,
+    readiness,
+    handleAutoBalanceLine,
     handleSubmit,
   };
 }

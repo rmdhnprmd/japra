@@ -3,10 +3,19 @@
 import type { JournalEntryDto } from "@japra/api-contract";
 import { RotateCcw } from "lucide-react";
 import Link from "next/link";
+import { getJournalMeta, pluralize } from "@/components/erp/finance/journals/journalUtils";
+import {
+  getJournalStatusMeta,
+  JOURNAL_SOURCE_TONES,
+} from "@/components/erp/finance/shared/financeStatusTones";
 import { ErpDocumentCard } from "@/components/erp/shared/documents/ErpDocumentCard";
-import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
 import type { ErpRowActionItem } from "@/components/erp/shared/ui/ErpRowActionMenu";
-import { formatDateId, formatEnumLabel, formatIdr } from "@/lib/workspace/formatters";
+import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
+import {
+  formatDateId,
+  formatEnumLabel,
+  formatIdr,
+} from "@/lib/workspace/formatters";
 
 interface JournalEntryCardProps {
   entry: JournalEntryDto;
@@ -15,15 +24,18 @@ interface JournalEntryCardProps {
   onOpenReverseModal: (entry: JournalEntryDto) => void;
 }
 
+/**
+ * Compact journal entry card used below the `lg` breakpoint.
+ */
 export function JournalEntryCard({
   entry,
   canCreateJournal,
   submitting,
   onOpenReverseModal,
 }: JournalEntryCardProps) {
-  const totalDebit = entry.lines.reduce((acc, l) => acc + l.debit, 0);
-  const canReverse = canCreateJournal && !entry.is_reversed && entry.source_type !== "REVERSAL";
-  const detailHref = `/finance/journals/${entry.id}`;
+  const meta = getJournalMeta(entry);
+  const statusMeta = getJournalStatusMeta(entry);
+  const canReverse = canCreateJournal && meta.canReverse;
 
   const quickActions: ErpRowActionItem[] = canReverse
     ? [
@@ -41,38 +53,34 @@ export function JournalEntryCard({
   return (
     <ErpDocumentCard
       documentNumber={
-        <Link href={detailHref} className="hover:underline">
+        <Link
+          href={meta.detailHref}
+          className="text-ink underline-offset-4 hover:underline"
+        >
           {entry.journal_number}
         </Link>
       }
       badges={
         <>
-          <ErpStatusBadge tone="sky" mono={false}>
+          <ErpStatusBadge
+            tone={JOURNAL_SOURCE_TONES[entry.source_type] ?? "surface"}
+            mono={false}
+          >
             {formatEnumLabel(entry.source_type)}
           </ErpStatusBadge>
-          {entry.is_reversed ? (
-            <ErpStatusBadge tone="surface" mono={false}>
-              Reversed
-            </ErpStatusBadge>
-          ) : entry.source_type === "REVERSAL" ? (
-            <ErpStatusBadge tone="warning" mono={false}>
-              Contra Reversal
-            </ErpStatusBadge>
-          ) : (
-            <ErpStatusBadge tone="mint" mono={false}>
-              {formatEnumLabel(entry.status)}
-            </ErpStatusBadge>
-          )}
+          <ErpStatusBadge tone={statusMeta.tone} mono={false}>
+            {statusMeta.label}
+          </ErpStatusBadge>
         </>
       }
-      subtitle={entry.description ?? "General Ledger Posting"}
+      subtitle={entry.description ?? "General ledger posting"}
       meta={`${formatDateId(entry.posting_date)} · ${entry.branch_name ?? "Branch"}${entry.created_by_name ? ` · By ${entry.created_by_name}` : ""}`}
-      totalAmount={formatIdr(totalDebit)}
+      totalAmount={formatIdr(meta.totalDebit)}
       breakdown="DR = CR"
-      summarySlot={`${entry.lines.length} ${entry.lines.length === 1 ? "line" : "lines"} · Balanced ${formatIdr(totalDebit)}`}
+      summarySlot={`${pluralize(meta.lineCount, "line")} · Balanced ${formatIdr(meta.totalDebit)}`}
       quickActions={quickActions}
       quickActionsAriaLabel={`Actions for journal ${entry.journal_number}`}
-      detailHref={detailHref}
+      detailHref={meta.detailHref}
     />
   );
 }

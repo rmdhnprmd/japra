@@ -9,7 +9,18 @@ import type {
   TenantCurrencyRecord,
 } from "@japra/api-contract";
 import { useCallback, useMemo, useState } from "react";
+import {
+  type BookFxPositionInput,
+  type PostFxRevaluationInput,
+  useFxPositionActions,
+} from "@/components/erp/finance/multicurrency/useFxPositionActions";
+import {
+  type SaveCurrencyInput,
+  type SaveExchangeRateInput,
+  useMultiCurrencyRatesActions,
+} from "@/components/erp/finance/multicurrency/useMultiCurrencyRatesActions";
 import { useErpAsyncLoad } from "@/components/erp/shared/hooks/useErpAsyncLoad";
+import { useErpAsyncAction } from "@/components/erp/shared/hooks/useErpMutation";
 import { useErpWorkspaceBootstrap } from "@/components/erp/shared/hooks/useErpWorkspaceBootstrap";
 import { canOperationalMutate } from "@/components/erp/shared/utils/erpPermissions";
 import {
@@ -21,7 +32,19 @@ import {
   fetchTenantCurrencies,
 } from "@/lib/workspace/client/multiCurrencyClient";
 
+export type {
+  BookFxPositionInput,
+  PostFxRevaluationInput,
+  SaveCurrencyInput,
+  SaveExchangeRateInput,
+};
+
 export type MultiCurrencyTab = "rates" | "fx" | "consolidation";
+
+export interface BranchOption {
+  id: string;
+  name: string;
+}
 
 export function useMultiCurrencyWorkspace() {
   const { context, branchParam, feedback } = useErpWorkspaceBootstrap();
@@ -54,12 +77,17 @@ export function useMultiCurrencyWorkspace() {
         !context.user.branch_id),
   );
 
-  const branches = useMemo(
+  const branches = useMemo<BranchOption[]>(
     () =>
       (context?.organization.business_units ?? []).flatMap((u) =>
         u.branches.map((b) => ({ id: b.id, name: b.name })),
       ),
     [context],
+  );
+
+  const foreignCurrencies = useMemo(
+    () => currencies.filter((c) => !c.is_base),
+    [currencies],
   );
 
   const loadAll = useCallback(
@@ -113,10 +141,25 @@ export function useMultiCurrencyWorkspace() {
     [setErrorMessage, setNotice],
   );
 
+  const { submitting, runAction } = useErpAsyncAction(handleError);
+
   const handleRefresh = useCallback(async () => {
     clearFeedback();
     await reload();
   }, [clearFeedback, reload]);
+
+  const rateActions = useMultiCurrencyRatesActions({
+    runAction,
+    handleNotice,
+    handleError,
+    reload,
+  });
+
+  const fxActions = useFxPositionActions({
+    runAction,
+    handleNotice,
+    reload,
+  });
 
   const activeTab: MultiCurrencyTab =
     tab === "consolidation" && !canViewConsolidation ? "rates" : tab;
@@ -128,6 +171,7 @@ export function useMultiCurrencyWorkspace() {
     setTab,
     overview,
     currencies,
+    foreignCurrencies,
     rates,
     transactions,
     revaluations,
@@ -136,9 +180,11 @@ export function useMultiCurrencyWorkspace() {
     canViewConsolidation,
     branches,
     loading,
+    submitting,
     reload,
-    handleNotice,
     handleError,
     handleRefresh,
+    ...rateActions,
+    ...fxActions,
   };
 }
