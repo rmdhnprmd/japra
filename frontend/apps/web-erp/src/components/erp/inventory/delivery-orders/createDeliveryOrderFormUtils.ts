@@ -1,4 +1,5 @@
 import type { SalesOrderDto, SalesOrderLineDto } from "@japra/api-contract";
+import { clampNonNegative } from "@/components/erp/shared/line-items/lineItemUtils";
 
 export type DeliveryResolutionMode = "NORMAL" | "PARTIAL_DELIVERY" | "HOLD_ORDER";
 
@@ -8,10 +9,20 @@ export const DELIVERY_RESOLUTION_LABELS: Record<DeliveryResolutionMode, string> 
   HOLD_ORDER: "Hold Order (On Backorder)",
 };
 
+export const DELIVERY_RESOLUTION_OPTIONS: ReadonlyArray<{
+  value: DeliveryResolutionMode;
+  label: string;
+}> = [
+  { value: "NORMAL", label: "Normal Full" },
+  { value: "PARTIAL_DELIVERY", label: "Partial (OOS Split)" },
+  { value: "HOLD_ORDER", label: "Hold (Backorder)" },
+];
+
 export interface DeliveryOrderSummary {
   selectedLineCount: number;
   totalDispatchQty: number;
   totalRemainingAfter: number;
+  estimatedValue: number;
   hasOverDispatch: boolean;
 }
 
@@ -48,18 +59,20 @@ export function computeDeliveryOrderSummary(
       selectedLineCount: 0,
       totalDispatchQty: 0,
       totalRemainingAfter: 0,
+      estimatedValue: 0,
       hasOverDispatch: false,
     };
   }
 
   return deliverableLines.reduce<DeliveryOrderSummary>(
     (acc, line) => {
-      const qty = Math.max(0, Number(lineQtys[line.id] ?? 0) || 0);
+      const qty = clampNonNegative(lineQtys[line.id] ?? 0);
       const over = qty > line.remaining_qty + 1e-6;
       return {
         selectedLineCount: acc.selectedLineCount + (qty > 0 ? 1 : 0),
         totalDispatchQty: acc.totalDispatchQty + qty,
         totalRemainingAfter: acc.totalRemainingAfter + Math.max(0, line.remaining_qty - qty),
+        estimatedValue: acc.estimatedValue + qty * line.unit_price,
         hasOverDispatch: acc.hasOverDispatch || over,
       };
     },
@@ -67,6 +80,7 @@ export function computeDeliveryOrderSummary(
       selectedLineCount: 0,
       totalDispatchQty: 0,
       totalRemainingAfter: 0,
+      estimatedValue: 0,
       hasOverDispatch: false,
     },
   );
@@ -113,7 +127,7 @@ export function validateAndBuildDeliveryOrderPayload(input: {
   const payloadLines = input.deliverableLines
     .map((line) => ({
       sales_order_line_id: line.id,
-      qty: Math.max(0, Number(input.lineQtys[line.id] ?? 0) || 0),
+      qty: clampNonNegative(input.lineQtys[line.id] ?? 0),
     }))
     .filter((row) => row.qty > 0);
 

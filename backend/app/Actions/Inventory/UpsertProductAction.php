@@ -167,6 +167,65 @@ final class UpsertProductAction
         });
     }
 
+    public function archive(Tenant $tenant, Branch $branch, User $actor, Product $product, ?string $ipAddress = null): void
+    {
+        DB::transaction(function () use ($tenant, $branch, $actor, $product, $ipAddress): void {
+            $product->delete();
+
+            $this->auditLogger->logTenantEvent(
+                tenantId: $tenant->id,
+                branchId: $branch->id,
+                actorId: $actor->id,
+                eventType: 'PRODUCT_ARCHIVED',
+                targetType: 'product',
+                targetId: $product->id,
+                auditMetadata: ['sku' => $product->sku, 'name' => $product->name],
+                ipAddress: $ipAddress,
+            );
+        });
+    }
+
+    /**
+     * Restores an archived product if its SKU does not collide with an active product.
+     *
+     * @return array{ok: true, product: Product}|array{ok: false, status: int, error: string, message: string}
+     */
+    public function restore(Tenant $tenant, Branch $branch, User $actor, Product $product, ?string $ipAddress = null): array
+    {
+        $skuInUse = Product::query()
+            ->where('tenant_id', $tenant->id)
+            ->where('sku', $product->sku)
+            ->exists();
+
+        if ($skuInUse) {
+            return [
+                'ok' => false,
+                'status' => 422,
+                'error' => 'DUPLICATE_SKU',
+                'message' => "Cannot restore product because active SKU {$product->sku} already exists.",
+            ];
+        }
+
+        $restored = DB::transaction(function () use ($tenant, $branch, $actor, $product, $ipAddress): Product {
+            $product->restore();
+
+            $this->auditLogger->logTenantEvent(
+                tenantId: $tenant->id,
+                branchId: $branch->id,
+                actorId: $actor->id,
+                eventType: 'PRODUCT_RESTORED',
+                targetType: 'product',
+                targetId: $product->id,
+                auditMetadata: ['sku' => $product->sku, 'name' => $product->name],
+                ipAddress: $ipAddress,
+            );
+
+            return $product->fresh(['category:id,name,slug,icon_key', 'uoms', 'branchStocks.branch:id,code,name']);
+        });
+
+        return ['ok' => true, 'product' => $restored];
+    }
+
     /**
      * @param  list<array<string, mixed>>  $uoms
      */

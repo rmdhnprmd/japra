@@ -8,12 +8,14 @@ import {
   ErpLinkButton,
   ErpSelect,
 } from "@/components/erp/shared/forms/ErpFormPrimitives";
-import { ErpListWorkspaceShell } from "@/components/erp/shared/ui/ErpListWorkspaceShell";
-import { useOverlayTarget } from "@/components/erp/shared/overlays/ErpOverlay";
 import { ErpSearchInput } from "@/components/erp/shared/forms/ErpSearchInput";
+import { useOverlayTarget } from "@/components/erp/shared/overlays/ErpOverlay";
+import { ErpListWorkspaceShell } from "@/components/erp/shared/ui/ErpListWorkspaceShell";
 import { ErpSuspenseBoundary } from "@/components/erp/shared/ui/ErpSuspenseBoundary";
 import { fetchProductCategories } from "@/lib/workspace/workspaceClient";
 import { InventorySubNav } from "../InventorySubNav";
+import { InventoryProductsSummaryStrip } from "./InventoryProductsSummaryStrip";
+import { ProductArchiveModal } from "./ProductArchiveModal";
 import { ProductCategoryManagerModal } from "./ProductCategoryManagerModal";
 import { ProductEditDrawer } from "./ProductEditDrawer";
 import { ProductsTable } from "./ProductsTable";
@@ -22,15 +24,17 @@ import { useInventoryProductsPage } from "./useInventoryProductsPage";
 
 function InventoryProductsContent() {
   const page = useInventoryProductsPage();
+  const { filter } = page;
   const [categoryModalOpen, setCategoryModalOpen] = useState(false);
   const editTarget = useOverlayTarget<ProductDto>();
+  const archiveTarget = useOverlayTarget<ProductDto>();
 
   return (
     <ErpListWorkspaceShell<ProductStatusFilter>
       title="Products & Branch Stock"
       description="Per-branch Moving Average valuation, categories, POS visuals, and low-stock monitoring."
-      headerActions={
-        <div className="flex flex-wrap items-center gap-2">
+      sheetActions={
+        <div className="flex w-full min-w-0 flex-wrap items-center justify-end gap-2 sm:w-auto">
           <ErpSelect
             id="inventory-product-category-filter"
             noMargin
@@ -40,7 +44,7 @@ function InventoryProductsContent() {
               page.clearRedirectNotice();
               page.setCategoryFilter(e.target.value);
             }}
-            className="min-h-9 w-auto bg-surface py-1.5"
+            className="min-h-9 w-auto py-1.5"
           >
             <option value="">All Categories</option>
             {page.categories.map((cat) => (
@@ -55,10 +59,10 @@ function InventoryProductsContent() {
             id="inventory-product-search"
             name="product_search"
             aria-label="Filter products by SKU or name"
-            value={page.search}
+            value={filter.search}
             onChange={(e) => {
               page.clearRedirectNotice();
-              page.setSearch(e.target.value);
+              filter.setSearch(e.target.value);
             }}
             placeholder="Filter SKU / name..."
             containerClassName="w-48 max-w-full sm:w-52"
@@ -70,7 +74,7 @@ function InventoryProductsContent() {
                 variant="secondary"
                 rounded="xl"
                 onClick={() => setCategoryModalOpen(true)}
-                className="min-h-9 bg-surface px-3.5 font-semibold"
+                className="min-h-9 px-3.5 font-semibold"
               >
                 <Tags className="size-3.5 text-accent" aria-hidden />
                 <span>Manage Categories</span>
@@ -86,16 +90,27 @@ function InventoryProductsContent() {
       subNav={<InventorySubNav />}
       tabs={{
         ariaLabel: "Filter products by stock status",
-        activeKey: page.statusFilter,
-        onChange: page.setStatusFilter,
-        items: page.statusTabs,
+        activeKey: filter.statusFilter,
+        onChange: filter.setStatusFilter,
+        items: filter.statusTabs,
+        className: "lg:flex-wrap 2xl:flex-nowrap",
       }}
       feedback={page.feedback}
-      redirectBanner={
-        page.activeNotice ? { kind: "notice", text: page.activeNotice } : null
+      redirectBanner={page.redirectBanner}
+      onDismissRedirectBanner={page.clearRedirectNotice}
+      beforeContent={
+        !page.loading && page.summary && page.summary.active_skus > 0 ? (
+          <InventoryProductsSummaryStrip summary={page.summary} />
+        ) : undefined
       }
       loading={page.loading}
       loadingMessage="Loading products..."
+      pagination={{
+        pagination: filter.paginationMeta,
+        onPageChange: filter.setPage,
+        onPerPageChange: filter.setPerPage,
+        disabled: page.loading,
+      }}
       overlays={
         <>
           <ProductCategoryManagerModal
@@ -127,20 +142,42 @@ function InventoryProductsContent() {
               void fetchProductCategories().then((res) => {
                 if (res.ok && res.data?.data) page.setCategories(res.data.data);
               });
+              void page.reloadProducts();
+            }}
+          />
+
+          <ProductArchiveModal
+            open={archiveTarget.open}
+            product={archiveTarget.target}
+            submitting={page.archiving}
+            errorMessage={page.archiveError}
+            onClose={archiveTarget.close}
+            onExited={() => {
+              archiveTarget.clear();
+              page.clearArchiveError();
+            }}
+            onConfirm={async (id) => {
+              const ok = await page.archiveProduct(id);
+              if (ok) archiveTarget.close();
+              return ok;
             }}
           />
         </>
       }
     >
       <ProductsTable
-        products={page.filteredProducts}
-        isFiltered={
-          page.statusFilter !== "ALL" ||
-          Boolean(page.search.trim()) ||
-          Boolean(page.categoryFilter)
-        }
+        products={page.products}
+        isFiltered={filter.isFiltered || Boolean(page.categoryFilter)}
+        sortKey={filter.sortKey}
+        sortDir={filter.sortDir}
+        onToggleSort={filter.toggleSort}
         canEdit={page.canMutate}
         onEdit={editTarget.openWith}
+        onArchive={(product) => {
+          page.clearArchiveError();
+          archiveTarget.openWith(product);
+        }}
+        onRestore={(product) => void page.restoreProduct(product)}
       />
     </ErpListWorkspaceShell>
   );

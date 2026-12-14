@@ -2,21 +2,49 @@ import type {
   BranchTransferDestinationDto,
   BranchTransferDto,
   CreditNoteDto,
+  DeliveryOrderDetailDto,
   DeliveryOrderDto,
+  PaginationMetaDto,
   StockMovementDto,
   StockOpnameDto,
 } from "@japra/api-contract";
 import { apiRequest, type ApiResponse } from "@/lib/apiClient";
-import { buildQueryString, postJson } from "./helpers";
+import {
+  buildQueryString,
+  downloadPdfBlobFile,
+  fetchPdfBlob,
+  patchJson,
+  postJson,
+  type PdfBlobResult,
+} from "./helpers";
+
+export type StockMovementSortKey =
+  | "occurred_at"
+  | "branch"
+  | "sku"
+  | "movement_type"
+  | "reference_type"
+  | "qty"
+  | "unit_cost"
+  | "balance_after";
 
 export function fetchStockMovements(params: {
   branch_id?: string | null;
   product_id?: string | null;
   movement_type?: string | null;
   limit?: number;
-} = {}): Promise<ApiResponse<{ data: StockMovementDto[] }>> {
+  page?: number;
+  per_page?: number;
+  sort?: StockMovementSortKey | null;
+  dir?: "asc" | "desc";
+} = {}): Promise<
+  ApiResponse<{ data: StockMovementDto[]; pagination?: PaginationMetaDto }>
+> {
   const qs = buildQueryString(params);
-  return apiRequest<{ data: StockMovementDto[] }>(`/api/inventory/movements${qs}`, {
+  return apiRequest<{
+    data: StockMovementDto[];
+    pagination?: PaginationMetaDto;
+  }>(`/api/inventory/movements${qs}`, {
     method: "GET",
   });
 }
@@ -24,6 +52,15 @@ export function fetchStockMovements(params: {
 export function fetchStockOpnames(branchId?: string | null): Promise<ApiResponse<{ data: StockOpnameDto[] }>> {
   const qs = buildQueryString({ branch_id: branchId });
   return apiRequest<{ data: StockOpnameDto[] }>(`/api/inventory/opnames${qs}`, { method: "GET" });
+}
+
+export function fetchStockOpnameDetail(
+  opnameId: string,
+): Promise<ApiResponse<{ data: StockOpnameDto }>> {
+  return apiRequest<{ data: StockOpnameDto }>(
+    `/api/inventory/opnames/${opnameId}`,
+    { method: "GET" },
+  );
 }
 
 export function startStockOpname(payload: {
@@ -48,6 +85,14 @@ export function submitStockOpname(
   );
 }
 
+export function cancelStockOpname(
+  opnameId: string,
+): Promise<ApiResponse<{ data: StockOpnameDto }>> {
+  return postJson<{ data: StockOpnameDto }>(
+    `/api/inventory/opnames/${opnameId}/cancel`,
+  );
+}
+
 export function fetchBranchTransfers(branchId?: string | null): Promise<
   ApiResponse<{
     destination_branches?: BranchTransferDestinationDto[];
@@ -59,6 +104,15 @@ export function fetchBranchTransfers(branchId?: string | null): Promise<
     destination_branches?: BranchTransferDestinationDto[];
     data: BranchTransferDto[];
   }>(`/api/inventory/transfers${qs}`, { method: "GET" });
+}
+
+export function fetchBranchTransferDetail(
+  transferId: string,
+): Promise<ApiResponse<{ data: BranchTransferDto }>> {
+  return apiRequest<{ data: BranchTransferDto }>(
+    `/api/inventory/transfers/${transferId}`,
+    { method: "GET" },
+  );
 }
 
 export function createBranchTransfer(payload: {
@@ -90,13 +144,46 @@ export function receiveBranchTransfer(
   return postJson<{ data: BranchTransferDto }>(`/api/inventory/transfers/${transferId}/receive`, payload);
 }
 
-export function fetchDeliveryOrders(
-  branchId?: string | null,
-): Promise<ApiResponse<{ data: DeliveryOrderDto[] }>> {
-  const qs = buildQueryString({ branch_id: branchId });
-  return apiRequest<{ data: DeliveryOrderDto[] }>(`/api/inventory/delivery-orders${qs}`, {
+export type DeliveryOrderSortKey =
+  | "do_number"
+  | "customer"
+  | "fulfillment"
+  | "dispatched_at"
+  | "dispatched_by"
+  | "status";
+
+export function fetchDeliveryOrders(params: {
+  branch_id?: string | null;
+  q?: string;
+  status?: string;
+  page?: number;
+  per_page?: number;
+  sort?: DeliveryOrderSortKey | null;
+  dir?: "asc" | "desc";
+} = {}): Promise<
+  ApiResponse<{
+    data: DeliveryOrderDto[];
+    pagination?: PaginationMetaDto;
+    status_counts?: Record<string, number>;
+  }>
+> {
+  const qs = buildQueryString(params);
+  return apiRequest<{
+    data: DeliveryOrderDto[];
+    pagination?: PaginationMetaDto;
+    status_counts?: Record<string, number>;
+  }>(`/api/inventory/delivery-orders${qs}`, {
     method: "GET",
   });
+}
+
+export function fetchDeliveryOrderDetail(
+  deliveryOrderId: string,
+): Promise<ApiResponse<{ data: DeliveryOrderDetailDto }>> {
+  return apiRequest<{ data: DeliveryOrderDetailDto }>(
+    `/api/inventory/delivery-orders/${deliveryOrderId}`,
+    { method: "GET" },
+  );
 }
 
 export function dispatchDeliveryOrder(payload: {
@@ -109,6 +196,46 @@ export function dispatchDeliveryOrder(payload: {
   lines?: Array<{ sales_order_line_id: string; qty: number }>;
 }): Promise<ApiResponse<{ data: DeliveryOrderDto }>> {
   return postJson<{ data: DeliveryOrderDto }>("/api/inventory/delivery-orders", payload);
+}
+
+export function updateDeliveryOrderLogistics(
+  deliveryOrderId: string,
+  payload: {
+    courier_name?: string | null;
+    tracking_number?: string | null;
+    notes?: string | null;
+  },
+): Promise<ApiResponse<{ data: DeliveryOrderDto }>> {
+  return patchJson<{ data: DeliveryOrderDto }>(
+    `/api/inventory/delivery-orders/${deliveryOrderId}/logistics`,
+    payload,
+  );
+}
+
+export type DeliveryOrderPdfFormat = "a4" | "dot_matrix";
+
+export function fetchDeliveryOrderPdfBlob(
+  deliveryOrderId: string,
+  format: DeliveryOrderPdfFormat = "a4",
+  signal?: AbortSignal,
+): Promise<PdfBlobResult> {
+  return fetchPdfBlob(
+    `/api/inventory/delivery-orders/${deliveryOrderId}/pdf?format=${format}`,
+    "Failed to load Delivery Order PDF.",
+    signal,
+  );
+}
+
+export async function downloadDeliveryOrderPdf(
+  deliveryOrderId: string,
+  filename: string,
+  format: DeliveryOrderPdfFormat = "a4",
+): Promise<{ ok: boolean; error?: string }> {
+  return downloadPdfBlobFile(
+    `/api/inventory/delivery-orders/${deliveryOrderId}/pdf?format=${format}`,
+    filename,
+    "Failed to download Delivery Order PDF.",
+  );
 }
 
 export function receiveSalesReturn(

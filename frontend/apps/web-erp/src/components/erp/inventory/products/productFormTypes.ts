@@ -130,6 +130,45 @@ export function validateAndSerializeUoms(uoms: UomConversionRow[]): {
   };
 }
 
+export function hasProductFormChanges(
+  current: ProductFormValues,
+  initial: ProductFormValues,
+  currentUoms: UomConversionRow[],
+  initialUoms: UomConversionRow[],
+): boolean {
+  if (
+    current.name.trim() !== initial.name.trim() ||
+    current.categoryId !== initial.categoryId ||
+    current.shortDescription.trim() !== initial.shortDescription.trim() ||
+    current.imageDataUrl !== initial.imageDataUrl ||
+    current.barcode.trim() !== initial.barcode.trim() ||
+    current.baseUom.trim() !== initial.baseUom.trim() ||
+    (Number(current.sellPrice) || 0) !== (Number(initial.sellPrice) || 0) ||
+    current.branchSellPriceOverride.trim() !== initial.branchSellPriceOverride.trim() ||
+    (Number(current.taxRate) || 0) !== (Number(initial.taxRate) || 0) ||
+    (Number(current.reorderLevel) || 0) !== (Number(initial.reorderLevel) || 0) ||
+    current.rackLocation.trim() !== initial.rackLocation.trim() ||
+    current.isStockTracked !== initial.isStockTracked
+  ) {
+    return true;
+  }
+
+  if (currentUoms.length !== initialUoms.length) {
+    return true;
+  }
+
+  return currentUoms.some((row, idx) => {
+    const base = initialUoms[idx];
+    if (!base) return true;
+    return (
+      row.uom_name.trim() !== base.uom_name.trim() ||
+      row.conversion_to_base.trim() !== base.conversion_to_base.trim() ||
+      row.barcode.trim() !== base.barcode.trim() ||
+      row.sell_price_override.trim() !== base.sell_price_override.trim()
+    );
+  });
+}
+
 export function resolveCategoryIconForPreview(
   categories: ReadonlyArray<{ id: string; icon_key: ProductCategoryIconKey; name: string }>,
   categoryId: string,

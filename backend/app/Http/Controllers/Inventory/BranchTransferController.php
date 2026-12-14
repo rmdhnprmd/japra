@@ -10,8 +10,10 @@ use App\Actions\Inventory\ReceiveBranchTransferAction;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Inventory\ReceiveBranchTransferRequest;
 use App\Http\Requests\Inventory\StoreBranchTransferRequest;
+use App\Http\Resources\Inventory\BranchTransferResource;
 use App\Models\Branch;
 use App\Models\BranchTransfer;
+use App\Models\Tenant;
 use App\Services\Rbac\OperationalAccessGuard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -20,11 +22,22 @@ use Symfony\Component\Uid\Uuid;
 
 final class BranchTransferController extends Controller
 {
+    private const LIST_PERMISSIONS = ['inventory.view', 'inventory.branch_transfer'];
+
+    private const DETAIL_PERMISSIONS = ['inventory.view', 'inventory.branch_transfer', 'inventory.dispatch_outbound', 'inventory.receive_stock'];
+
+    private const CREATE_PERMISSIONS = ['inventory.branch_transfer'];
+
+    private const DISPATCH_PERMISSIONS = ['inventory.branch_transfer', 'inventory.dispatch_outbound'];
+
+    private const RECEIVE_PERMISSIONS = ['inventory.branch_transfer', 'inventory.receive_stock'];
+
     public function __construct(
         private readonly OperationalAccessGuard $accessGuard,
         private readonly CreateBranchTransferAction $createTransfer,
         private readonly DispatchBranchTransferAction $dispatchTransfer,
         private readonly ReceiveBranchTransferAction $receiveTransfer,
+        private readonly BranchTransferResource $resource,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -33,7 +46,7 @@ final class BranchTransferController extends Controller
         $auth = $this->accessGuard->authorize(
             tenant: $tenant,
             actor: $actor,
-            requiredPermissions: ['inventory.view', 'inventory.branch_transfer'],
+            requiredPermissions: self::LIST_PERMISSIONS,
             requestedBranchId: $request->query('branch_id') ? (string) $request->query('branch_id') : null,
             isMutation: false,
             requireBranch: false,
@@ -43,78 +56,39 @@ final class BranchTransferController extends Controller
             return $this->respondFailure($auth, $request, $actor, 'branch_transfer');
         }
 
-        $branch = $auth['branch'];
-        $transfers = BranchTransfer::query()
-            ->with([
-                'originBranch:id,code,name,business_unit_id',
-                'destinationBranch:id,code,name,business_unit_id',
-                'creator:id,full_name',
-                'dispatcher:id,full_name',
-                'receiver:id,full_name',
-                'lines.product:id,sku,name,base_uom',
-            ])
-            ->where('tenant_id', $tenant->id)
-            ->when($branch instanceof Branch, static function ($q) use ($branch): void {
-                $q->where(static function ($sub) use ($branch): void {
-                    $sub->where('origin_branch_id', $branch->id)
-                        ->orWhere('destination_branch_id', $branch->id);
-                });
-            })
-            ->orderByDesc('created_at')
-            ->limit(100)
-            ->get();
+        return response()->json($this->resource->indexPayload($tenant, $auth['branch']));
+    }
 
-        $destinationBranches = Branch::query()
-            ->with('businessUnit:id,name,unit_type')
-            ->where('tenant_id', $tenant->id)
-            ->where('status', 'ACTIVE')
-            ->orderBy('name')
-            ->get()
-            ->map(static fn (Branch $b): array => [
-                'id' => $b->id,
-                'code' => $b->code,
-                'name' => $b->name,
-                'unit_name' => $b->businessUnit?->name ?? 'Unit',
-                'unit_type' => $b->businessUnit?->unit_type,
-            ])
-            ->values()
-            ->all();
+    public function show(Request $request, string $transferId): JsonResponse
+    {
+        [$actor, $tenant] = $this->resolveTenant($request);
+        $transfer = $this->findTransfer($tenant, $transferId, BranchTransferResource::detailRelations());
+        if (! $transfer instanceof BranchTransfer) {
+            return $this->transferNotFound();
+        }
 
-        return response()->json([
-            'destination_branches' => $destinationBranches,
-            'data' => $transfers->map(static fn (BranchTransfer $t): array => [
-                'id' => $t->id,
-                'transfer_number' => $t->transfer_number,
-                'transfer_scope' => $t->transfer_scope,
-                'status' => $t->status,
-                'origin_branch_id' => $t->origin_branch_id,
-                'origin_branch_name' => $t->originBranch?->name,
-                'destination_branch_id' => $t->destination_branch_id,
-                'destination_branch_name' => $t->destinationBranch?->name,
-                'bap_attachment_key' => $t->bap_attachment_key,
-                'notes' => $t->notes,
-                'shortage_resolution' => $t->shortage_resolution,
-                'over_receive_resolution' => $t->over_receive_resolution,
-                'resolution_notes' => $t->resolution_notes,
-                'dispatched_by_id' => $t->dispatched_by,
-                'dispatched_by_name' => $t->dispatcher?->full_name,
-                'received_by_name' => $t->receiver?->full_name,
-                'dispatched_at' => $t->dispatched_at?->toIso8601String(),
-                'received_at' => $t->received_at?->toIso8601String(),
-                'created_at' => $t->created_at?->toIso8601String(),
-                'lines' => $t->lines->map(static fn ($l): array => [
-                    'id' => $l->id,
-                    'product_id' => $l->product_id,
-                    'sku' => $l->product?->sku,
-                    'product_name' => $l->product?->name,
-                    'base_uom' => $l->product?->base_uom,
-                    'requested_qty' => (float) $l->requested_qty,
-                    'dispatched_qty' => (float) $l->dispatched_qty,
-                    'received_qty' => (float) $l->received_qty,
-                    'unit_cost_snapshot' => (float) $l->unit_cost_snapshot,
-                ])->values()->all(),
-            ])->values()->all(),
-        ]);
+        $actor->loadMissing('roles');
+        $requestedBranchId = null;
+        if (! $actor->isTenantAdmin()) {
+            $requestedBranchId = $actor->branch_id === $transfer->destination_branch_id
+                ? $transfer->destination_branch_id
+                : $transfer->origin_branch_id;
+        }
+
+        $auth = $this->accessGuard->authorize(
+            tenant: $tenant,
+            actor: $actor,
+            requiredPermissions: self::DETAIL_PERMISSIONS,
+            requestedBranchId: $requestedBranchId,
+            isMutation: false,
+            requireBranch: false,
+        );
+
+        if (! $auth['ok']) {
+            return $this->respondFailure($auth, $request, $actor, 'branch_transfer', $transfer->id);
+        }
+
+        return response()->json($this->resource->detailPayload($transfer, $actor));
     }
 
     public function store(StoreBranchTransferRequest $request): JsonResponse
@@ -125,7 +99,7 @@ final class BranchTransferController extends Controller
         $auth = $this->accessGuard->authorize(
             tenant: $tenant,
             actor: $actor,
-            requiredPermissions: ['inventory.branch_transfer'],
+            requiredPermissions: self::CREATE_PERMISSIONS,
             requestedBranchId: isset($data['origin_branch_id']) ? (string) $data['origin_branch_id'] : null,
             isMutation: true,
             requireBranch: true,
@@ -148,19 +122,15 @@ final class BranchTransferController extends Controller
     public function dispatch(Request $request, string $transferId): JsonResponse
     {
         [$actor, $tenant] = $this->resolveTenant($request);
-        if (! Uuid::isValid($transferId)) {
-            return response()->json(['error' => 'TRANSFER_NOT_FOUND', 'message' => 'Branch transfer not found.'], Response::HTTP_NOT_FOUND);
-        }
-
-        $transfer = BranchTransfer::query()->where('tenant_id', $tenant->id)->find($transferId);
+        $transfer = $this->findTransfer($tenant, $transferId);
         if (! $transfer instanceof BranchTransfer) {
-            return response()->json(['error' => 'TRANSFER_NOT_FOUND', 'message' => 'Branch transfer not found.'], Response::HTTP_NOT_FOUND);
+            return $this->transferNotFound();
         }
 
         $auth = $this->accessGuard->authorize(
             tenant: $tenant,
             actor: $actor,
-            requiredPermissions: ['inventory.branch_transfer', 'inventory.dispatch_outbound'],
+            requiredPermissions: self::DISPATCH_PERMISSIONS,
             requestedBranchId: $transfer->origin_branch_id,
             isMutation: true,
             requireBranch: true,
@@ -181,19 +151,15 @@ final class BranchTransferController extends Controller
     public function receive(ReceiveBranchTransferRequest $request, string $transferId): JsonResponse
     {
         [$actor, $tenant] = $this->resolveTenant($request);
-        if (! Uuid::isValid($transferId)) {
-            return response()->json(['error' => 'TRANSFER_NOT_FOUND', 'message' => 'Branch transfer not found.'], Response::HTTP_NOT_FOUND);
-        }
-
-        $transfer = BranchTransfer::query()->where('tenant_id', $tenant->id)->find($transferId);
+        $transfer = $this->findTransfer($tenant, $transferId);
         if (! $transfer instanceof BranchTransfer) {
-            return response()->json(['error' => 'TRANSFER_NOT_FOUND', 'message' => 'Branch transfer not found.'], Response::HTTP_NOT_FOUND);
+            return $this->transferNotFound();
         }
 
         $auth = $this->accessGuard->authorize(
             tenant: $tenant,
             actor: $actor,
-            requiredPermissions: ['inventory.branch_transfer', 'inventory.receive_stock'],
+            requiredPermissions: self::RECEIVE_PERMISSIONS,
             requestedBranchId: $transfer->destination_branch_id,
             isMutation: true,
             requireBranch: true,
@@ -209,5 +175,23 @@ final class BranchTransferController extends Controller
         }
 
         return response()->json(['data' => $result['transfer']]);
+    }
+
+    /** @param list<string> $with */
+    private function findTransfer(Tenant $tenant, string $transferId, array $with = []): ?BranchTransfer
+    {
+        if (! Uuid::isValid($transferId)) {
+            return null;
+        }
+
+        return BranchTransfer::query()
+            ->when($with !== [], static fn ($query) => $query->with($with))
+            ->where('tenant_id', $tenant->id)
+            ->find($transferId);
+    }
+
+    private function transferNotFound(): JsonResponse
+    {
+        return response()->json(['error' => 'TRANSFER_NOT_FOUND', 'message' => 'Branch transfer not found.'], Response::HTTP_NOT_FOUND);
     }
 }

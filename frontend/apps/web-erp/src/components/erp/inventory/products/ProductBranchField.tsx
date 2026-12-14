@@ -37,6 +37,7 @@ export function ProductBranchField({
       activeBranches={activeBranches}
       onChange={onChangeBranch}
       showUnitName
+      variant="sheet"
       className="sm:col-span-2"
     />
   );

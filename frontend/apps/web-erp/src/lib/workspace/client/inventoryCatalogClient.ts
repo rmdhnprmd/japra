@@ -1,4 +1,5 @@
 import type {
+  PaginationMetaDto,
   ProductCategoryDto,
   ProductCategoryIconKey,
   ProductDto,
@@ -84,15 +85,62 @@ export function deleteProductCategory(
   );
 }
 
+export type ProductListSortKey =
+  | "sku"
+  | "name"
+  | "base_uom"
+  | "on_hand"
+  | "avg_cost"
+  | "sell_price"
+  | "rack"
+  | "status";
+
+export interface InventoryProductsSummaryDto {
+  active_skus: number;
+  tracked_skus: number;
+  non_stock_skus: number;
+  total_stock_value: number;
+  healthy_skus: number;
+  at_risk_skus: number;
+  low_stock_skus: number;
+  out_of_stock_skus: number;
+  in_transit_skus: number;
+  in_transit_value: number;
+}
+
+export interface InventoryProductsResponse {
+  branch_id: string | null;
+  data: ProductDto[];
+  pagination?: PaginationMetaDto;
+  status_counts?: Record<string, number>;
+  summary?: InventoryProductsSummaryDto;
+}
+
 export function fetchInventoryProducts(params: {
   branch_id?: string | null;
   q?: string;
   category_id?: string | null;
-} = {}): Promise<ApiResponse<{ branch_id: string | null; data: ProductDto[] }>> {
+  status?: string;
+  page?: number;
+  per_page?: number;
+  sort?: ProductListSortKey | null;
+  dir?: "asc" | "desc";
+} = {}): Promise<ApiResponse<InventoryProductsResponse>> {
   const qs = buildQueryString(params);
-  return apiRequest<{ branch_id: string | null; data: ProductDto[] }>(`/api/inventory/products${qs}`, {
+  return apiRequest<InventoryProductsResponse>(`/api/inventory/products${qs}`, {
     method: "GET",
   });
+}
+
+export function fetchInventoryProductDetail(
+  productId: string,
+  branchId?: string | null,
+): Promise<ApiResponse<{ branch_id: string | null; data: ProductDto }>> {
+  const qs = buildQueryString({ branch_id: branchId });
+  return apiRequest<{ branch_id: string | null; data: ProductDto }>(
+    `/api/inventory/products/${productId}${qs}`,
+    { method: "GET" },
+  );
 }
 
 export function createInventoryProduct(
@@ -106,4 +154,24 @@ export function updateInventoryProduct(
   payload: UpdateInventoryProductPayload,
 ): Promise<ApiResponse<{ data: ProductDto }>> {
   return patchJson<{ data: ProductDto }>(`/api/inventory/products/${productId}`, payload);
+}
+
+export function archiveInventoryProduct(
+  productId: string,
+  branchId?: string | null,
+): Promise<ApiResponse<{ status: string; product_id: string }>> {
+  const qs = buildQueryString({ branch_id: branchId });
+  return deleteJson<{ status: string; product_id: string }>(
+    `/api/inventory/products/${productId}${qs}`,
+  );
+}
+
+export function restoreInventoryProduct(
+  productId: string,
+  branchId?: string | null,
+): Promise<ApiResponse<{ status: string; data: ProductDto }>> {
+  return postJson<{ status: string; data: ProductDto }>(
+    `/api/inventory/products/${productId}/restore`,
+    branchId ? { branch_id: branchId } : {},
+  );
 }

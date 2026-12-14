@@ -24,11 +24,15 @@ import {
 } from "./createTransferFormUtils";
 
 export {
+  evaluateTransferLine,
   MAX_TRANSFER_LINES,
   TRANSFER_SCOPE_LABELS,
+  TRANSFER_SCOPE_OPTIONS,
+  type EvaluatedTransferLine,
   type TransferDestinationOption,
   type TransferLineState,
   type TransferScope,
+  type TransferSummary,
 } from "./createTransferFormUtils";
 
 export function useCreateTransferForm() {
@@ -162,6 +166,7 @@ export function useCreateTransferForm() {
       errorFallback: "Failed to create branch transfer.",
       onSuccess: (res) => {
         const transferNo = res.data?.data?.transfer_number ?? "Transfer";
+        feedback.setNotice(`Branch Transfer ${transferNo} created.`);
         router.push(`/inventory/transfers?created=${encodeURIComponent(transferNo)}`);
       },
     });

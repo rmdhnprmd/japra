@@ -214,4 +214,55 @@ final class ManageStockOpnameAction
             ];
         });
     }
+
+    /**
+     * Cancels an IN_PROGRESS Stock Opname while preserving document numbering and audit trail.
+     *
+     * @return array{ok: true, opname: StockOpname}|array{ok: false, status: int, error: string, message: string}
+     */
+    public function cancel(Tenant $tenant, User $actor, StockOpname $opname, ?string $ipAddress = null): array
+    {
+        return DB::transaction(function () use ($tenant, $actor, $opname, $ipAddress): array {
+            $locked = StockOpname::query()
+                ->where('tenant_id', $tenant->id)
+                ->lockForUpdate()
+                ->find($opname->id);
+
+            if (! $locked instanceof StockOpname) {
+                return [
+                    'ok' => false,
+                    'status' => Response::HTTP_NOT_FOUND,
+                    'error' => 'OPNAME_NOT_FOUND',
+                    'message' => 'Stock opname not found.',
+                ];
+            }
+
+            if ($locked->status !== 'IN_PROGRESS') {
+                return [
+                    'ok' => false,
+                    'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                    'error' => 'OPNAME_NOT_CANCELLABLE',
+                    'message' => 'Only IN_PROGRESS stock opnames can be cancelled.',
+                ];
+            }
+
+            $locked->forceFill(['status' => 'CANCELLED'])->save();
+
+            $this->auditLogger->logTenantEvent(
+                tenantId: $tenant->id,
+                branchId: $locked->branch_id,
+                actorId: $actor->id,
+                eventType: 'STOCK_OPNAME_CANCELLED',
+                targetType: 'stock_opname',
+                targetId: $locked->id,
+                auditMetadata: ['opname_number' => $locked->opname_number],
+                ipAddress: $ipAddress,
+            );
+
+            return [
+                'ok' => true,
+                'opname' => $locked->fresh(['branch', 'creator', 'lines.product']),
+            ];
+        });
+    }
 }

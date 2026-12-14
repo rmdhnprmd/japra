@@ -304,6 +304,23 @@ it('enforces product category CRUD, RLS isolation, duplicate slug 422, and ON DE
         ->assertJsonPath('data.slug', 'kopi-minuman')
         ->assertJsonPath('data.icon_key', 'coffee');
 
+    // Non-F&B icon key (electronics) is accepted and persisted
+    $createElectronics = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/inventory/product-categories', [
+            'name' => 'Elektronik & Gadget',
+            'icon_key' => 'electronics',
+            'sort_order' => 3,
+        ]);
+    $createElectronics->assertStatus(201)
+        ->assertJsonPath('data.slug', 'elektronik-gadget')
+        ->assertJsonPath('data.icon_key', 'electronics');
+    $electronicsId = (string) $createElectronics->json('data.id');
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->deleteJson("https://app.japra.com/api/inventory/product-categories/{$electronicsId}")
+        ->assertStatus(200)
+        ->assertJsonPath('status', 'deleted');
+
     $this->withHeaders(['Host' => 'app.japra.com'])
         ->deleteJson("https://app.japra.com/api/inventory/product-categories/{$minumanId}")
         ->assertStatus(200)
@@ -577,4 +594,426 @@ it('updates product visual fields, scopes POS bootstrap categories by business u
     expect($bootOrder1['order_type'])->toBe('DINE_IN')
         ->and($bootOrder1['order_label'])->toBe('Meja 05')
         ->and($bootOrder1['lines'][0]['note'])->toBe('Tanpa es, gula sedikit');
+});
+
+it('paginates, filters by stock status, and sorts inventory products while preserving unpaginated mode', function (): void {
+    $env = bootstrapCategoryTestWorkspace($this, 'prodpg');
+    loginCatEmail($this, $env['bm_email']);
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/inventory/products', [
+            'sku' => 'SKU-B',
+            'name' => 'Produk Beta',
+            'base_uom' => 'Pcs',
+            'default_sell_price' => 25000,
+            'is_stock_tracked' => true,
+        ])
+        ->assertStatus(201);
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/inventory/products', [
+            'sku' => 'SKU-A',
+            'name' => 'Produk Alpha',
+            'base_uom' => 'Box',
+            'default_sell_price' => 50000,
+            'is_stock_tracked' => true,
+        ])
+        ->assertStatus(201);
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/inventory/products', [
+            'sku' => 'SVC-01',
+            'name' => 'Jasa Pengiriman',
+            'base_uom' => 'Trip',
+            'default_sell_price' => 15000,
+            'is_stock_tracked' => false,
+        ])
+        ->assertStatus(201);
+
+    // Unpaginated request stays backward-compatible (no pagination key)
+    $legacyRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/inventory/products');
+    $legacyRes->assertStatus(200)
+        ->assertJsonCount(3, 'data')
+        ->assertJsonMissingPath('pagination');
+
+    // Paginated request sorted by sell_price desc, page 1 per_page 2
+    $pagedRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/inventory/products?page=1&per_page=2&sort=sell_price&dir=desc');
+    $pagedRes->assertStatus(200)
+        ->assertJsonCount(2, 'data')
+        ->assertJsonPath('data.0.sku', 'SKU-A')
+        ->assertJsonPath('data.1.sku', 'SKU-B')
+        ->assertJsonPath('pagination.current_page', 1)
+        ->assertJsonPath('pagination.per_page', 2)
+        ->assertJsonPath('pagination.total', 3)
+        ->assertJsonPath('pagination.last_page', 2)
+        ->assertJsonPath('pagination.has_more', true)
+        ->assertJsonPath('status_counts.ALL', 3)
+        ->assertJsonPath('status_counts.OUT_OF_STOCK', 2)
+        ->assertJsonPath('status_counts.NON_STOCK', 1);
+
+    // Filter by NON_STOCK status
+    $nonStockRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/inventory/products?page=1&per_page=20&status=NON_STOCK');
+    $nonStockRes->assertStatus(200)
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.sku', 'SVC-01')
+        ->assertJsonPath('pagination.total', 1)
+        ->assertJsonPath('status_counts.ALL', 3);
+
+    // Filter by OUT_OF_STOCK sorted by sku asc
+    $outOfStockRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/inventory/products?page=1&per_page=20&status=OUT_OF_STOCK&sort=sku&dir=asc');
+    $outOfStockRes->assertStatus(200)
+        ->assertJsonCount(2, 'data')
+        ->assertJsonPath('data.0.sku', 'SKU-A')
+        ->assertJsonPath('data.1.sku', 'SKU-B');
+});
+
+it('shows a single product detail and returns 404 for unknown product IDs', function (): void {
+    $env = bootstrapCategoryTestWorkspace($this, 'proddet');
+    loginCatEmail($this, $env['bm_email']);
+
+    $created = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/inventory/products', [
+            'sku' => 'DET-001',
+            'name' => 'Kopi Detail Roast',
+            'base_uom' => 'Bag',
+            'default_sell_price' => 145000,
+            'is_stock_tracked' => true,
+            'uoms' => [
+                [
+                    'uom_name' => 'Box',
+                    'conversion_to_base' => 10,
+                    'sell_price_override' => 1400000,
+                ],
+            ],
+        ])
+        ->assertStatus(201);
+
+    $productId = (string) $created->json('data.id');
+
+    $showRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson("https://app.japra.com/api/inventory/products/{$productId}");
+    $showRes->assertStatus(200)
+        ->assertJsonPath('data.id', $productId)
+        ->assertJsonPath('data.sku', 'DET-001')
+        ->assertJsonPath('data.name', 'Kopi Detail Roast')
+        ->assertJsonCount(1, 'data.uoms')
+        ->assertJsonCount(1, 'data.stocks');
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/inventory/products/not-a-uuid')
+        ->assertStatus(404);
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/inventory/products/'.Uuid::v7()->toRfc4122())
+        ->assertStatus(404);
+});
+
+it('paginates stock movements when page or per_page is provided', function (): void {
+    $env = bootstrapCategoryTestWorkspace($this, 'movpag');
+    loginCatEmail($this, $env['bm_email']);
+
+    $created = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/inventory/products', [
+            'sku' => 'MOV-001',
+            'name' => 'Paginated Movement Bean',
+            'base_uom' => 'Bag',
+            'default_sell_price' => 95000,
+            'is_stock_tracked' => true,
+        ])
+        ->assertStatus(201);
+
+    $productId = (string) $created->json('data.id');
+    $now = now();
+    $rows = [];
+    for ($i = 1; $i <= 12; $i++) {
+        $rows[] = [
+            'id' => Uuid::v7()->toRfc4122(),
+            'tenant_id' => $env['tenant_id'],
+            'branch_id' => $env['branch_id'],
+            'product_id' => $productId,
+            'movement_type' => 'OPENING_BALANCE',
+            'reference_type' => 'TEST_BATCH',
+            'reference_id' => Uuid::v7()->toRfc4122(),
+            'qty' => 5,
+            'unit_cost' => 50000,
+            'balance_after' => $i * 5,
+            'occurred_at' => $now->copy()->addMinutes($i),
+            'is_sample_data' => false,
+            'created_at' => $now->copy()->addMinutes($i),
+        ];
+    }
+
+    DB::connection('pgsql_super_admin')->table('stock_movements')->insert($rows);
+
+    $page1 = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson("https://app.japra.com/api/inventory/movements?product_id={$productId}&page=1&per_page=10");
+    $page1->assertStatus(200)
+        ->assertJsonCount(10, 'data')
+        ->assertJsonPath('pagination.current_page', 1)
+        ->assertJsonPath('pagination.per_page', 10)
+        ->assertJsonPath('pagination.total', 12)
+        ->assertJsonPath('pagination.last_page', 2)
+        ->assertJsonPath('pagination.has_more', true);
+
+    $page2 = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson("https://app.japra.com/api/inventory/movements?product_id={$productId}&page=2&per_page=10");
+    $page2->assertStatus(200)
+        ->assertJsonCount(2, 'data')
+        ->assertJsonPath('pagination.current_page', 2)
+        ->assertJsonPath('pagination.per_page', 10)
+        ->assertJsonPath('pagination.total', 12)
+        ->assertJsonPath('pagination.last_page', 2)
+        ->assertJsonPath('pagination.has_more', false);
+});
+
+it('sorts products by rack location and stock status', function (): void {
+    $env = bootstrapCategoryTestWorkspace($this, 'prodsort');
+    loginCatEmail($this, $env['bm_email']);
+
+    // 1. Out of Stock with rack R-B
+    $outRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/inventory/products', [
+            'sku' => 'SRT-OUT',
+            'name' => 'Sort Out Stock',
+            'base_uom' => 'Pcs',
+            'default_sell_price' => 10000,
+            'is_stock_tracked' => true,
+        ])
+        ->assertStatus(201);
+
+    // 2. Low Stock with rack R-A
+    $lowRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/inventory/products', [
+            'sku' => 'SRT-LOW',
+            'name' => 'Sort Low Stock',
+            'base_uom' => 'Pcs',
+            'default_sell_price' => 20000,
+            'is_stock_tracked' => true,
+        ])
+        ->assertStatus(201);
+
+    // 3. Healthy without rack (null)
+    $healthyRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/inventory/products', [
+            'sku' => 'SRT-HLT',
+            'name' => 'Sort Healthy Stock',
+            'base_uom' => 'Pcs',
+            'default_sell_price' => 30000,
+            'is_stock_tracked' => true,
+        ])
+        ->assertStatus(201);
+
+    // 4. Non-Stock without rack
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/inventory/products', [
+            'sku' => 'SRT-NON',
+            'name' => 'Sort Non Stock',
+            'base_uom' => 'Trip',
+            'default_sell_price' => 40000,
+            'is_stock_tracked' => false,
+        ])
+        ->assertStatus(201);
+
+    $stocks = DB::connection('pgsql_super_admin')->table('branch_product_stocks');
+    (clone $stocks)->where('product_id', $outRes->json('data.id'))->update([
+        'on_hand_qty' => 0,
+        'min_reorder_level' => 5,
+        'rack_location' => 'R-B',
+    ]);
+    (clone $stocks)->where('product_id', $lowRes->json('data.id'))->update([
+        'on_hand_qty' => 3,
+        'min_reorder_level' => 5,
+        'rack_location' => 'R-A',
+    ]);
+    (clone $stocks)->where('product_id', $healthyRes->json('data.id'))->update([
+        'on_hand_qty' => 25,
+        'min_reorder_level' => 5,
+        'rack_location' => null,
+    ]);
+
+    // Sort by rack asc: R-A, R-B, then nulls last ordered by sku asc (SRT-HLT, SRT-NON)
+    $rackAsc = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/inventory/products?page=1&per_page=20&sort=rack&dir=asc');
+    $rackAsc->assertStatus(200)
+        ->assertJsonPath('data.0.sku', 'SRT-LOW')
+        ->assertJsonPath('data.1.sku', 'SRT-OUT')
+        ->assertJsonPath('data.2.sku', 'SRT-HLT')
+        ->assertJsonPath('data.3.sku', 'SRT-NON');
+
+    // Sort by rack desc: R-B, R-A, then nulls last ordered by sku asc (SRT-HLT, SRT-NON)
+    $rackDesc = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/inventory/products?page=1&per_page=20&sort=rack&dir=desc');
+    $rackDesc->assertStatus(200)
+        ->assertJsonPath('data.0.sku', 'SRT-OUT')
+        ->assertJsonPath('data.1.sku', 'SRT-LOW')
+        ->assertJsonPath('data.2.sku', 'SRT-HLT')
+        ->assertJsonPath('data.3.sku', 'SRT-NON');
+
+    // Sort by status asc: Out of Stock -> Low Stock -> Healthy -> Non-Stock
+    $statusAsc = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/inventory/products?page=1&per_page=20&sort=status&dir=asc');
+    $statusAsc->assertStatus(200)
+        ->assertJsonPath('data.0.sku', 'SRT-OUT')
+        ->assertJsonPath('data.1.sku', 'SRT-LOW')
+        ->assertJsonPath('data.2.sku', 'SRT-HLT')
+        ->assertJsonPath('data.3.sku', 'SRT-NON');
+
+    // Sort by status desc: Non-Stock -> Healthy -> Low Stock -> Out of Stock
+    $statusDesc = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/inventory/products?page=1&per_page=20&sort=status&dir=desc');
+    $statusDesc->assertStatus(200)
+        ->assertJsonPath('data.0.sku', 'SRT-NON')
+        ->assertJsonPath('data.1.sku', 'SRT-HLT')
+        ->assertJsonPath('data.2.sku', 'SRT-LOW')
+        ->assertJsonPath('data.3.sku', 'SRT-OUT');
+});
+
+it('archives and restores a product while keeping detail view accessible', function (): void {
+    $env = bootstrapCategoryTestWorkspace($this, 'prodarch');
+    loginCatEmail($this, $env['bm_email']);
+
+    $created = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/inventory/products', [
+            'sku' => 'ARC-001',
+            'name' => 'Archive Target Item',
+            'base_uom' => 'Pcs',
+            'default_sell_price' => 25000,
+            'is_stock_tracked' => true,
+        ])
+        ->assertStatus(201);
+
+    $productId = (string) $created->json('data.id');
+    $branchId = (string) $env['branch_id'];
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->deleteJson("https://app.japra.com/api/inventory/products/{$productId}?branch_id={$branchId}")
+        ->assertStatus(200)
+        ->assertJsonPath('status', 'archived')
+        ->assertJsonPath('product_id', $productId);
+
+    $activeList = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/inventory/products?page=1&per_page=20');
+    $activeList->assertStatus(200)
+        ->assertJsonCount(0, 'data')
+        ->assertJsonPath('status_counts.ALL', 0)
+        ->assertJsonPath('status_counts.ARCHIVED', 1);
+
+    $archivedList = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/inventory/products?status=ARCHIVED&page=1&per_page=20');
+    $archivedList->assertStatus(200)
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.id', $productId);
+    expect($archivedList->json('data.0.deleted_at'))->not->toBeNull();
+
+    $detailRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson("https://app.japra.com/api/inventory/products/{$productId}");
+    $detailRes->assertStatus(200)
+        ->assertJsonPath('data.id', $productId);
+    expect($detailRes->json('data.deleted_at'))->not->toBeNull();
+
+    $restoreRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson("https://app.japra.com/api/inventory/products/{$productId}/restore", [
+            'branch_id' => $branchId,
+        ]);
+    $restoreRes->assertStatus(200)
+        ->assertJsonPath('status', 'restored')
+        ->assertJsonPath('data.deleted_at', null);
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/inventory/products?page=1&per_page=20')
+        ->assertStatus(200)
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('status_counts.ALL', 1)
+        ->assertJsonPath('status_counts.ARCHIVED', 0);
+});
+
+it('sorts and paginates stock movements by occurred_at, qty, sku, and branch', function (): void {
+    $env = bootstrapCategoryTestWorkspace($this, 'movsort');
+    loginCatEmail($this, $env['bm_email']);
+
+    $prodARes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/inventory/products', [
+            'sku' => 'MOV-AAA',
+            'name' => 'Movement Product A',
+            'base_uom' => 'Pcs',
+            'default_sell_price' => 15000,
+            'is_stock_tracked' => true,
+        ])
+        ->assertStatus(201);
+
+    $prodBRes = $this->withHeaders(['Host' => 'app.japra.com'])
+        ->postJson('https://app.japra.com/api/inventory/products', [
+            'sku' => 'MOV-ZZZ',
+            'name' => 'Movement Product Z',
+            'base_uom' => 'Pcs',
+            'default_sell_price' => 25000,
+            'is_stock_tracked' => true,
+        ])
+        ->assertStatus(201);
+
+    $prodAId = (string) $prodARes->json('data.id');
+    $prodBId = (string) $prodBRes->json('data.id');
+    $now = now();
+
+    DB::connection('pgsql_super_admin')->table('stock_movements')->insert([
+        [
+            'id' => Uuid::v7()->toRfc4122(),
+            'tenant_id' => $env['tenant_id'],
+            'branch_id' => $env['branch_id'],
+            'product_id' => $prodBId,
+            'movement_type' => 'OPENING_BALANCE',
+            'reference_type' => 'TEST_INIT',
+            'reference_id' => Uuid::v7()->toRfc4122(),
+            'qty' => 2,
+            'unit_cost' => 10000,
+            'balance_after' => 2,
+            'occurred_at' => $now->copy()->addMinutes(1),
+            'is_sample_data' => false,
+            'created_at' => $now->copy()->addMinutes(1),
+        ],
+        [
+            'id' => Uuid::v7()->toRfc4122(),
+            'tenant_id' => $env['tenant_id'],
+            'branch_id' => $env['branch_id'],
+            'product_id' => $prodAId,
+            'movement_type' => 'GRN',
+            'reference_type' => 'TEST_GRN',
+            'reference_id' => Uuid::v7()->toRfc4122(),
+            'qty' => 15,
+            'unit_cost' => 12000,
+            'balance_after' => 15,
+            'occurred_at' => $now->copy()->addMinutes(5),
+            'is_sample_data' => false,
+            'created_at' => $now->copy()->addMinutes(5),
+        ],
+    ]);
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/inventory/movements?page=1&per_page=10&sort=occurred_at&dir=asc')
+        ->assertStatus(200)
+        ->assertJsonPath('pagination.total', 2)
+        ->assertJsonPath('data.0.sku', 'MOV-ZZZ')
+        ->assertJsonPath('data.1.sku', 'MOV-AAA');
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/inventory/movements?page=1&per_page=10&sort=qty&dir=desc')
+        ->assertStatus(200)
+        ->assertJsonPath('data.0.sku', 'MOV-AAA')
+        ->assertJsonPath('data.1.sku', 'MOV-ZZZ');
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/inventory/movements?page=1&per_page=10&sort=sku&dir=asc')
+        ->assertStatus(200)
+        ->assertJsonPath('data.0.sku', 'MOV-AAA')
+        ->assertJsonPath('data.1.sku', 'MOV-ZZZ');
+
+    $this->withHeaders(['Host' => 'app.japra.com'])
+        ->getJson('https://app.japra.com/api/inventory/movements?page=1&per_page=10&sort=branch&dir=asc')
+        ->assertStatus(200)
+        ->assertJsonPath('pagination.total', 2)
+        ->assertJsonPath('data.0.sku', 'MOV-AAA');
 });

@@ -24,6 +24,14 @@ class ProductCategory extends Model
         'retail',
         'service',
         'general',
+        'electronics',
+        'fashion',
+        'beauty',
+        'health',
+        'home',
+        'hardware',
+        'automotive',
+        'stationery',
     ];
 
     protected $table = 'product_categories';

@@ -78,20 +78,7 @@ final class MovingAverageValuationService
             'avg_unit_cost' => number_format($newAvg, 4, '.', ''),
         ])->save();
 
-        $movement = StockMovement::create([
-            'id' => Uuid::v7()->toRfc4122(),
-            'tenant_id' => $tenantId,
-            'branch_id' => $branchId,
-            'product_id' => $productId,
-            'movement_type' => $movementType,
-            'reference_type' => $referenceType,
-            'reference_id' => $referenceId,
-            'qty' => number_format($inQty, 4, '.', ''),
-            'unit_cost' => number_format($inUnitCost, 4, '.', ''),
-            'balance_after' => number_format($newQty, 4, '.', ''),
-            'occurred_at' => $occurredAt ?? Carbon::now(),
-            'is_sample_data' => false,
-        ]);
+        $movement = $this->createMovement($stock, $movementType, $referenceType, $referenceId, $inQty, $inUnitCost, $newQty, $occurredAt);
 
         return [
             'stock' => $stock,
@@ -136,26 +123,83 @@ final class MovingAverageValuationService
             'on_hand_qty' => number_format($newQty, 4, '.', ''),
         ])->save();
 
-        $movement = StockMovement::create([
-            'id' => Uuid::v7()->toRfc4122(),
-            'tenant_id' => $tenantId,
-            'branch_id' => $branchId,
-            'product_id' => $productId,
-            'movement_type' => $movementType,
-            'reference_type' => $referenceType,
-            'reference_id' => $referenceId,
-            'qty' => number_format(-$outQty, 4, '.', ''),
-            'unit_cost' => number_format($avgCost, 4, '.', ''),
-            'balance_after' => number_format($newQty, 4, '.', ''),
-            'occurred_at' => $occurredAt ?? Carbon::now(),
-            'is_sample_data' => false,
-        ]);
+        $movement = $this->createMovement($stock, $movementType, $referenceType, $referenceId, -$outQty, $avgCost, $newQty, $occurredAt);
 
         return [
             'stock' => $stock,
             'movement' => $movement,
             'unit_cost' => $avgCost,
             'total_cost' => round($outQty * $avgCost, 4),
+        ];
+    }
+
+    /**
+     * Reverses a prior inbound receipt at its original unit cost and recalculates remaining moving-average cost.
+     *
+     * @return array{stock: BranchProductStock, movement: StockMovement, previous_qty: float, new_qty: float, previous_avg_cost: float, new_avg_cost: float, inventory_value_removed: float, valuation_variance: float}
+     */
+    public function recordInboundReversal(
+        string $tenantId,
+        string $branchId,
+        string $productId,
+        float $outQty,
+        float $originalUnitCost,
+        string $movementType,
+        string $referenceType,
+        string $referenceId,
+        ?CarbonInterface $occurredAt = null,
+    ): array {
+        if ($outQty <= 0.0) {
+            throw new \InvalidArgumentException('Inbound reversal quantity must be positive.');
+        }
+        if ($originalUnitCost < 0.0) {
+            throw new \InvalidArgumentException('Original inbound unit cost cannot be negative.');
+        }
+
+        $stock = $this->lockOrCreateStock($tenantId, $branchId, $productId);
+        $oldQty = (float) $stock->on_hand_qty;
+        $oldAvg = (float) $stock->avg_unit_cost;
+        if ($oldQty < $outQty) {
+            throw new \DomainException(sprintf('Insufficient on-hand stock (available: %.4f, requested: %.4f).', $oldQty, $outQty));
+        }
+
+        $newQty = round($oldQty - $outQty, 4);
+        $oldVal = round($oldQty * $oldAvg, 4);
+        $reversedCost = round($outQty * $originalUnitCost, 4);
+        if ($newQty <= 0.0) {
+            $newQty = 0.0;
+            $newAvg = round($oldAvg, 4);
+            $newVal = 0.0;
+        } else {
+            $targetVal = round($oldVal - $reversedCost, 4);
+            $newAvg = $targetVal <= 0.0 ? 0.0 : round($targetVal / $newQty, 4);
+            $newVal = $targetVal <= 0.0 ? 0.0 : round($newQty * $newAvg, 4);
+            if ($newVal > $oldVal) {
+                $newAvg = floor(($oldVal / $newQty) * 10000) / 10000;
+                $newVal = round($newQty * $newAvg, 4);
+            }
+        }
+
+        $inventoryValueRemoved = round($oldVal - $newVal, 4);
+        $valuationVariance = round($reversedCost - $inventoryValueRemoved, 4);
+        $movementUnitCost = round($inventoryValueRemoved / $outQty, 4);
+
+        $stock->forceFill([
+            'on_hand_qty' => number_format($newQty, 4, '.', ''),
+            'avg_unit_cost' => number_format($newAvg, 4, '.', ''),
+        ])->save();
+
+        $movement = $this->createMovement($stock, $movementType, $referenceType, $referenceId, -$outQty, $movementUnitCost, $newQty, $occurredAt);
+
+        return [
+            'stock' => $stock,
+            'movement' => $movement,
+            'previous_qty' => $oldQty,
+            'new_qty' => $newQty,
+            'previous_avg_cost' => $oldAvg,
+            'new_avg_cost' => $newAvg,
+            'inventory_value_removed' => $inventoryValueRemoved,
+            'valuation_variance' => $valuationVariance,
         ];
     }
 
@@ -181,20 +225,7 @@ final class MovingAverageValuationService
             'on_hand_qty' => number_format($newQty, 4, '.', ''),
         ])->save();
 
-        $movement = StockMovement::create([
-            'id' => Uuid::v7()->toRfc4122(),
-            'tenant_id' => $tenantId,
-            'branch_id' => $branchId,
-            'product_id' => $productId,
-            'movement_type' => 'OPNAME_ADJ',
-            'reference_type' => 'STOCK_OPNAME',
-            'reference_id' => $referenceId,
-            'qty' => number_format($varianceQty, 4, '.', ''),
-            'unit_cost' => number_format($avgCost, 4, '.', ''),
-            'balance_after' => number_format($newQty, 4, '.', ''),
-            'occurred_at' => $occurredAt ?? Carbon::now(),
-            'is_sample_data' => false,
-        ]);
+        $movement = $this->createMovement($stock, 'OPNAME_ADJ', 'STOCK_OPNAME', $referenceId, $varianceQty, $avgCost, $newQty, $occurredAt);
 
         return [
             'stock' => $stock,
@@ -227,6 +258,32 @@ final class MovingAverageValuationService
             'in_transit_qty' => '0.0000',
             'avg_unit_cost' => '0.0000',
             'min_reorder_level' => '0.0000',
+        ]);
+    }
+
+    private function createMovement(
+        BranchProductStock $stock,
+        string $movementType,
+        string $referenceType,
+        string $referenceId,
+        float $qty,
+        float $unitCost,
+        float $balanceAfter,
+        ?CarbonInterface $occurredAt,
+    ): StockMovement {
+        return StockMovement::create([
+            'id' => Uuid::v7()->toRfc4122(),
+            'tenant_id' => $stock->tenant_id,
+            'branch_id' => $stock->branch_id,
+            'product_id' => $stock->product_id,
+            'movement_type' => $movementType,
+            'reference_type' => $referenceType,
+            'reference_id' => $referenceId,
+            'qty' => number_format($qty, 4, '.', ''),
+            'unit_cost' => number_format($unitCost, 4, '.', ''),
+            'balance_after' => number_format($balanceAfter, 4, '.', ''),
+            'occurred_at' => $occurredAt ?? Carbon::now(),
+            'is_sample_data' => false,
         ]);
     }
 }

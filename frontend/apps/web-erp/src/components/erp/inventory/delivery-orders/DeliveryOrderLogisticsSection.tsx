@@ -1,21 +1,32 @@
 "use client";
 
 import type { SalesOrderDto } from "@japra/api-contract";
-import { Truck } from "lucide-react";
 import Link from "next/link";
+import { resolveSalesOrderBadgeTone } from "@/components/erp/sales/orders/salesOrderUtils";
+import {
+  ERP_SPLIT_INPUT_CLASS,
+  ErpSplitFormSection,
+} from "@/components/erp/shared/documents/ErpSplitCreateShell";
 import {
   ErpFormField,
-  ErpFormSectionCard,
-  ErpInput,
+  ErpSegmentedControl,
   ErpSelect,
-  ErpTextarea,
 } from "@/components/erp/shared/forms/ErpFormPrimitives";
-import type { DeliveryResolutionMode } from "./useCreateDeliveryOrderForm";
+import { DeliveryOrderLogisticsFields } from "./DeliveryOrderLogisticsFields";
+import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
+import { ErpUserAvatar } from "@/components/erp/shared/ui/ErpUserAvatar";
+import { cn } from "@/lib/utils";
+import { formatIdr } from "@/lib/workspace/formatters";
+import {
+  DELIVERY_RESOLUTION_OPTIONS,
+  type DeliveryResolutionMode,
+} from "./useCreateDeliveryOrderForm";
 
 interface DeliveryOrderLogisticsSectionProps {
   deliverableSos: SalesOrderDto[];
   selectedSoId: string;
   selectedSo: SalesOrderDto | null;
+  deliverableLineCount: number;
   onSelectSo: (soId: string) => void;
   resolutionMode: DeliveryResolutionMode;
   onResolutionModeChange: (mode: DeliveryResolutionMode) => void;
@@ -23,14 +34,17 @@ interface DeliveryOrderLogisticsSectionProps {
   onCourierChange: (value: string) => void;
   trackingNo: string;
   onTrackingNoChange: (value: string) => void;
-  notes: string;
-  onNotesChange: (value: string) => void;
+  disabled?: boolean;
 }
 
+/**
+ * "Sales Order & Logistics" section of the outbound Delivery Order create sheet.
+ */
 export function DeliveryOrderLogisticsSection({
   deliverableSos,
   selectedSoId,
   selectedSo,
+  deliverableLineCount,
   onSelectSo,
   resolutionMode,
   onResolutionModeChange,
@@ -38,21 +52,34 @@ export function DeliveryOrderLogisticsSection({
   onCourierChange,
   trackingNo,
   onTrackingNoChange,
-  notes,
-  onNotesChange,
+  disabled = false,
 }: DeliveryOrderLogisticsSectionProps) {
+  const customerName = selectedSo?.customer_name ?? "Customer";
+  const branchLabel = selectedSo
+    ? `${selectedSo.branch_code ? `${selectedSo.branch_code} — ` : ""}${
+        selectedSo.branch_name ?? selectedSo.branch_id
+      }`
+    : "Matches the selected sales order's branch";
+
   return (
-    <ErpFormSectionCard
-      icon={Truck}
+    <ErpSplitFormSection
       title="Sales Order & Logistics"
-      description="Select an active sales order, choose an out-of-stock (OOS) handling mode, and enter shipping details."
+      description="Select a confirmed sales order, choose how stock shortfalls are handled, and enter shipping details."
     >
-      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
         <ErpFormField
           htmlFor="do-sales-order-id"
           label="Deliverable Sales Order"
           required
           className="sm:col-span-2"
+          labelAction={
+            <Link
+              href="/sales/orders"
+              className="text-[11px] font-medium text-accent hover:underline"
+            >
+              View Sales Orders →
+            </Link>
+          }
           hint={
             deliverableSos.length === 0 ? (
               <span className="text-warning-ink">
@@ -68,8 +95,11 @@ export function DeliveryOrderLogisticsSection({
             id="do-sales-order-id"
             name="sales_order_id"
             required
+            noMargin
+            disabled={disabled}
             value={selectedSoId}
             onChange={(e) => onSelectSo(e.target.value)}
+            className={ERP_SPLIT_INPUT_CLASS}
           >
             <option value="">Select Confirmed / Partial Sales Order...</option>
             {deliverableSos.map((so) => (
@@ -81,18 +111,60 @@ export function DeliveryOrderLogisticsSection({
           </ErpSelect>
         </ErpFormField>
 
-        <div>
+        {selectedSo ? (
+          <div className="sm:col-span-2 space-y-2 border-y border-line/70 bg-bg/35 px-4 py-3 text-xs">
+            <div className="flex items-start gap-3">
+              <ErpUserAvatar
+                src={selectedSo.customer_avatar_data_url}
+                name={customerName}
+                size="md"
+                className="mt-0.5"
+              />
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                  <div className="flex min-w-0 items-baseline gap-2">
+                    <span className="font-mono text-[11px] font-medium text-accent">
+                      {selectedSo.so_number}
+                    </span>
+                    <span className="truncate font-semibold text-ink">{customerName}</span>
+                  </div>
+                  <ErpStatusBadge tone={resolveSalesOrderBadgeTone(selectedSo.status)}>
+                    {selectedSo.status.replace(/_/g, " ")}
+                  </ErpStatusBadge>
+                </div>
+
+                <div className="flex flex-wrap gap-x-5 gap-y-1 text-[11.5px] text-muted">
+                  {selectedSo.customer_pic_name ? (
+                    <span>
+                      PIC: <span className="font-medium text-ink">{selectedSo.customer_pic_name}</span>
+                    </span>
+                  ) : null}
+                  <span>
+                    Order Total{" "}
+                    <span className="font-mono font-medium text-ink tabular-nums">
+                      {formatIdr(selectedSo.total_amount)}
+                    </span>
+                  </span>
+                  <span className="font-mono tabular-nums">{deliverableLineCount} deliverable SKU</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        ) : null}
+
+        <div className="sm:col-span-2">
           <p id="do-branch-display-label" className="block text-xs font-medium text-ink">
             Dispatch Branch
           </p>
           <div
             id="do-branch-display"
             aria-labelledby="do-branch-display-label"
-            className="mt-1 flex min-h-9 items-center rounded-lg border border-line bg-bg/70 px-3 py-2 text-xs font-medium text-ink"
+            className={cn(
+              "mt-1.5 flex h-10 items-center rounded-lg border border-line bg-bg/70 px-3 text-[13px]",
+              selectedSo ? "font-medium text-ink" : "font-normal text-muted",
+            )}
           >
-            {selectedSo
-              ? (selectedSo.branch_name ?? selectedSo.branch_id)
-              : "Matches the selected sales order's branch"}
+            {branchLabel}
           </div>
         </div>
 
@@ -100,58 +172,28 @@ export function DeliveryOrderLogisticsSection({
           htmlFor="do-resolution-mode"
           label="Stock Conflict / OOS Handling"
           required
+          className="sm:col-span-2"
         >
-          <ErpSelect
+          <ErpSegmentedControl
             id="do-resolution-mode"
-            name="resolution_mode"
+            ariaLabel="Stock Conflict / OOS Handling"
+            options={DELIVERY_RESOLUTION_OPTIONS}
             value={resolutionMode}
-            onChange={(e) => onResolutionModeChange(e.target.value as DeliveryResolutionMode)}
-          >
-            <option value="NORMAL">Normal Full Dispatch</option>
-            <option value="PARTIAL_DELIVERY">Partial Delivery (OOS Split)</option>
-            <option value="HOLD_ORDER">Hold Order (On Backorder)</option>
-          </ErpSelect>
-        </ErpFormField>
-
-        <ErpFormField htmlFor="do-courier-name" label="Courier / Fleet">
-          <ErpInput
-            id="do-courier-name"
-            name="courier_name"
-            type="text"
-            autoComplete="off"
-            maxLength={100}
-            placeholder="e.g., JNE Cargo / Internal Fleet"
-            value={courier}
-            onChange={(e) => onCourierChange(e.target.value)}
+            onChange={onResolutionModeChange}
+            disabled={disabled}
           />
         </ErpFormField>
 
-        <ErpFormField htmlFor="do-tracking-number" label="Tracking / Waybill Number">
-          <ErpInput
-            id="do-tracking-number"
-            name="tracking_number"
-            type="text"
-            autoComplete="off"
-            maxLength={120}
-            placeholder="e.g., JNE-88901234"
-            value={trackingNo}
-            onChange={(e) => onTrackingNoChange(e.target.value)}
-          />
-        </ErpFormField>
-
-        <ErpFormField htmlFor="do-notes" label="Dispatch Notes" className="sm:col-span-2">
-          <ErpTextarea
-            id="do-notes"
-            name="notes"
-            autoComplete="off"
-            rows={2}
-            maxLength={1000}
-            placeholder="Warehouse shipping notes, courier instructions, or partial/hold reason..."
-            value={notes}
-            onChange={(e) => onNotesChange(e.target.value)}
-          />
-        </ErpFormField>
+        <DeliveryOrderLogisticsFields
+          idPrefix="do"
+          courier={courier}
+          onCourierChange={onCourierChange}
+          trackingNo={trackingNo}
+          onTrackingNoChange={onTrackingNoChange}
+          trackingHint="Optional — can be added later from Delivery Orders once the courier issues the waybill."
+          disabled={disabled}
+        />
       </div>
-    </ErpFormSectionCard>
+    </ErpSplitFormSection>
   );
 }

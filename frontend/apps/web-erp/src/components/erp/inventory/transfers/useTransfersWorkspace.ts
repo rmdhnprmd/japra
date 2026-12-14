@@ -1,69 +1,37 @@
 "use client";
 
-import type { BranchTransferDto } from "@japra/api-contract";
-import { useCallback, useState } from "react";
-import { canOperationalMutate } from "@/components/erp/shared/utils/erpPermissions";
+import type { BranchTransferDto, PaginationMetaDto } from "@japra/api-contract";
+import { useCallback, useMemo, useState } from "react";
 import { useErpAsyncLoad } from "@/components/erp/shared/hooks/useErpAsyncLoad";
-import { useErpListFilter, type StatusLabelOption } from "@/components/erp/shared/hooks/useErpListFilter";
+import { useErpListFilter } from "@/components/erp/shared/hooks/useErpListFilter";
+import { useErpPagination } from "@/components/erp/shared/hooks/useErpPagination";
+import { useErpSort } from "@/components/erp/shared/hooks/useErpSort";
 import { createCreatedRedirectBannerBuilder } from "@/components/erp/shared/hooks/useErpRedirectBanner";
 import { useErpWorkspaceWithRedirect } from "@/components/erp/shared/hooks/useErpWorkspaceBootstrap";
+import type { ErpTablePaginationProps } from "@/components/erp/shared/ui/ErpTablePagination";
+import { canOperationalMutate } from "@/components/erp/shared/utils/erpPermissions";
 import {
   dispatchBranchTransfer,
   fetchBranchTransfers,
   receiveBranchTransfer,
 } from "@/lib/workspace/workspaceClient";
+import {
+  matchesTransferSearch,
+  matchesTransferStatusFilter,
+  sortTransfers,
+  TRANSFER_SORT_DEFAULT_DIRS,
+  TRANSFER_STATUS_TABS,
+  type TransferSortKey,
+  type TransferStatusFilter,
+} from "./transferUtils";
 
-export type TransferStatusFilter =
-  | "ALL"
-  | "PENDING_APPROVAL"
-  | "DRAFT"
-  | "IN_TRANSIT"
-  | "RECEIVED"
-  | "RESOLVED"
-  | "EXCEPTION";
-
-const TRANSFER_STATUS_TABS: ReadonlyArray<StatusLabelOption<TransferStatusFilter>> = [
-  { key: "ALL", label: "All" },
-  { key: "PENDING_APPROVAL", label: "Pending Approval" },
-  { key: "DRAFT", label: "Draft" },
-  { key: "IN_TRANSIT", label: "In Transit" },
-  { key: "RECEIVED", label: "Received" },
-  { key: "RESOLVED", label: "Resolved" },
-  { key: "EXCEPTION", label: "Shortage / Excess" },
-];
+export type { TransferStatusFilter };
 
 const REDIRECT_KEYS = ["created"] as const;
 const resolveCleanHref = () => "/inventory/transfers";
 const buildRedirectBanner = createCreatedRedirectBannerBuilder(
   (created) => `Branch Transfer ${created} created.`,
 );
-
-function matchesTransferStatusFilter(
-  transfer: BranchTransferDto,
-  filter: TransferStatusFilter,
-): boolean {
-  switch (filter) {
-    case "ALL":
-      return true;
-    case "EXCEPTION":
-      return transfer.status === "SHORTAGE_ESCALATED" || transfer.status === "OVER_RECEIVED";
-    default:
-      return transfer.status === filter;
-  }
-}
-
-function matchesTransferSearch(t: BranchTransferDto, query: string): boolean {
-  if (t.transfer_number.toLowerCase().includes(query)) return true;
-  if (t.transfer_scope.toLowerCase().includes(query)) return true;
-  if ((t.origin_branch_name ?? "").toLowerCase().includes(query)) return true;
-  if ((t.destination_branch_name ?? "").toLowerCase().includes(query)) return true;
-  if ((t.notes ?? "").toLowerCase().includes(query)) return true;
-  return t.lines.some(
-    (line) =>
-      (line.sku ?? "").toLowerCase().includes(query) ||
-      (line.product_name ?? "").toLowerCase().includes(query),
-  );
-}
 
 export function useTransfersWorkspace() {
   const {
@@ -89,7 +57,18 @@ export function useTransfersWorkspace() {
     matchesStatus: matchesTransferStatusFilter,
   });
 
+  const pagination = useErpPagination({ defaultPerPage: 10 });
+  const { resetPage } = pagination;
+
+  const sort = useErpSort<TransferSortKey>({
+    defaultKey: "created_at",
+    defaultDir: "desc",
+    defaultDirs: TRANSFER_SORT_DEFAULT_DIRS,
+    onChange: resetPage,
+  });
+
   const canMutate = canOperationalMutate(context, "inventory.branch_transfer");
+  const tenantTimezone = context?.tenant?.default_timezone ?? null;
 
   const loadData = useCallback(
     async (isCurrent: () => boolean) => {
@@ -105,6 +84,64 @@ export function useTransfersWorkspace() {
   );
 
   const { loading, reload } = useErpAsyncLoad(loadData);
+
+  const handleSearchChange = useCallback(
+    (value: string) => {
+      clearRedirectBanner();
+      resetPage();
+      filter.setSearch(value);
+    },
+    [clearRedirectBanner, filter, resetPage],
+  );
+
+  const handleStatusChange = useCallback(
+    (status: TransferStatusFilter) => {
+      resetPage();
+      filter.setStatusFilter(status);
+    },
+    [filter, resetPage],
+  );
+
+  const sortedItems = useMemo(
+    () => sortTransfers(filter.filteredItems, sort.sortKey, sort.sortDir),
+    [filter.filteredItems, sort.sortDir, sort.sortKey],
+  );
+
+  const { pagedTransfers, paginationMeta } = useMemo(() => {
+    const total = sortedItems.length;
+    if (total === 0) {
+      return {
+        pagedTransfers: [] as BranchTransferDto[],
+        paginationMeta: null as PaginationMetaDto | null,
+      };
+    }
+    const lastPage = Math.max(1, Math.ceil(total / pagination.perPage));
+    const currentPage = Math.min(pagination.page, lastPage);
+    const offset = (currentPage - 1) * pagination.perPage;
+    const slice = sortedItems.slice(offset, offset + pagination.perPage);
+    const meta: PaginationMetaDto = {
+      total,
+      per_page: pagination.perPage,
+      current_page: currentPage,
+      last_page: lastPage,
+      from: offset + 1,
+      to: offset + slice.length,
+      has_more: currentPage < lastPage,
+    };
+    return { pagedTransfers: slice, paginationMeta: meta };
+  }, [pagination.page, pagination.perPage, sortedItems]);
+
+  const paginationProps = useMemo<ErpTablePaginationProps | undefined>(() => {
+    if (!paginationMeta) return undefined;
+    return {
+      pagination: paginationMeta,
+      onPageChange: pagination.setPage,
+      onPerPageChange: pagination.setPerPage,
+      perPageOptions: [10, 20, 50],
+      itemLabel: "transfers",
+      disabled: loading || submitting,
+    };
+  }, [loading, pagination.setPage, pagination.setPerPage, paginationMeta, submitting]);
 
   async function handleDispatch(transferId: string) {
     clearRedirectBanner();
@@ -132,9 +169,15 @@ export function useTransfersWorkspace() {
     redirectBanner,
     clearRedirectBanner,
     filter,
+    sort,
     loading,
     submitting,
     canMutate,
+    tenantTimezone,
+    pagedTransfers,
+    paginationProps,
+    handleSearchChange,
+    handleStatusChange,
     currentUserId: context?.user.id ?? null,
     currentBranchId: context?.user.branch_id ?? null,
     isTenantAdmin: Boolean(context?.user.is_tenant_admin),

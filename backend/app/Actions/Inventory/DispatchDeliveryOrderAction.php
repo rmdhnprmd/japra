@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Actions\Inventory;
 
+use App\Data\StructuredBlockPayload;
 use App\Exceptions\DomainBlockException;
 use App\Models\Branch;
 use App\Models\DeliveryOrder;
@@ -40,7 +41,7 @@ final class DispatchDeliveryOrderAction
 
     /**
      * @param  array<string, mixed>  $data
-     * @return array{ok: true, delivery_order: DeliveryOrder, cogs_total: float}|array{ok: false, status: int, block?: \App\Data\StructuredBlockPayload, error?: string, message?: string, conflicts?: list<array<string, mixed>>}
+     * @return array{ok: true, delivery_order: DeliveryOrder, cogs_total: float}|array{ok: false, status: int, block?: StructuredBlockPayload, error?: string, message?: string, conflicts?: list<array<string, mixed>>}
      */
     public function execute(
         Tenant $tenant,
@@ -82,12 +83,12 @@ final class DispatchDeliveryOrderAction
                     ];
                 }
 
-                if (! in_array($so->status, ['CONFIRMED', 'PARTIALLY_DELIVERED'], true)) {
+                if (! in_array($so->status, ['CONFIRMED', 'PARTIALLY_DELIVERED', 'INVOICED', 'PARTIALLY_PAID', 'PAID'], true)) {
                     return [
                         'ok' => false,
                         'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
                         'error' => 'SO_NOT_DISPATCHABLE',
-                        'message' => "Sales Order {$so->so_number} must be CONFIRMED or PARTIALLY_DELIVERED before dispatch (current: {$so->status}).",
+                        'message' => "Sales Order {$so->so_number} must be CONFIRMED, PARTIALLY_DELIVERED, INVOICED, PARTIALLY_PAID, or PAID before dispatch (current: {$so->status}).",
                     ];
                 }
 
@@ -238,7 +239,9 @@ final class DispatchDeliveryOrderAction
                 $allDelivered = $so->lines->every(
                     static fn (SalesOrderLine $l): bool => ((float) $l->delivered_qty + 0.0001) >= (float) $l->ordered_qty,
                 );
-                $so->forceFill(['status' => $allDelivered ? 'DELIVERED' : 'PARTIALLY_DELIVERED'])->save();
+                if (! in_array($so->status, ['INVOICED', 'PARTIALLY_PAID', 'PAID'], true)) {
+                    $so->forceFill(['status' => $allDelivered ? 'DELIVERED' : 'PARTIALLY_DELIVERED'])->save();
+                }
 
                 if ($cogsTotal >= 0.0001) {
                     $amount = round($cogsTotal, 4);
@@ -302,13 +305,19 @@ final class DispatchDeliveryOrderAction
             return $result;
         }
 
+        $aggregated = [];
         foreach ($requestedLines as $row) {
-            $line = $byId[$row['sales_order_line_id']] ?? null;
+            $lineId = (string) $row['sales_order_line_id'];
+            $aggregated[$lineId] = round(($aggregated[$lineId] ?? 0.0) + (float) $row['qty'], 4);
+        }
+
+        foreach ($aggregated as $lineId => $requestedQty) {
+            $line = $byId[$lineId] ?? null;
             if (! $line instanceof SalesOrderLine) {
                 continue;
             }
             $remaining = round((float) $line->ordered_qty - (float) $line->delivered_qty, 4);
-            $qty = min($remaining, round((float) $row['qty'], 4));
+            $qty = min($remaining, $requestedQty);
             if ($qty > 0.0) {
                 $result[] = ['line' => $line, 'qty' => $qty];
             }
@@ -365,4 +374,3 @@ final class DispatchDeliveryOrderAction
         return $do;
     }
 }
-

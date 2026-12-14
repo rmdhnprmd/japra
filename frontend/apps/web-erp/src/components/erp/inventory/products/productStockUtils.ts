@@ -5,7 +5,8 @@ export type ProductStatusFilter =
   | "LOW_STOCK"
   | "OUT_OF_STOCK"
   | "IN_TRANSIT"
-  | "NON_STOCK";
+  | "NON_STOCK"
+  | "ARCHIVED";
 
 export const PRODUCT_FILTER_TABS: Array<{ key: ProductStatusFilter; label: string }> = [
   { key: "ALL", label: "All" },
@@ -13,6 +14,7 @@ export const PRODUCT_FILTER_TABS: Array<{ key: ProductStatusFilter; label: strin
   { key: "OUT_OF_STOCK", label: "Out of Stock" },
   { key: "IN_TRANSIT", label: "In Transit" },
   { key: "NON_STOCK", label: "Non-Stock" },
+  { key: "ARCHIVED", label: "Archived" },
 ];
 
 export interface ProductStockSummary {
@@ -94,6 +96,14 @@ export function matchesProductStatusFilter(
   summary: ProductStockSummary,
   filter: ProductStatusFilter,
 ): boolean {
+  const isArchived = Boolean(product.deleted_at);
+  if (filter === "ARCHIVED") {
+    return isArchived;
+  }
+  if (isArchived) {
+    return false;
+  }
+
   switch (filter) {
     case "ALL":
       return true;

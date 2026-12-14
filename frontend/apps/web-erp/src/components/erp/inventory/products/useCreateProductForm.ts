@@ -96,6 +96,7 @@ export function useCreateProductForm() {
         errorFallback: "Failed to add product to the catalog.",
         onSuccess: (res) => {
           const createdSku = res.data?.data?.sku ?? values.sku.trim().toUpperCase();
+          feedback.setNotice(`Product ${createdSku} added to the inventory catalog.`);
           router.push(`/inventory/products?created=${encodeURIComponent(createdSku)}`);
         },
       },

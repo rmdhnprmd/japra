@@ -11,6 +11,7 @@ interface ProductFormFieldsProps {
   values: ProductFormValues;
   categories: ProductCategoryDto[];
   disabled?: boolean;
+  sectionClassName?: string;
   branchSlot?: React.ReactNode;
   imageSlot?: React.ReactNode;
   onQuickCreateCategory?: () => void;
@@ -19,13 +20,14 @@ interface ProductFormFieldsProps {
 
 export function ProductFormFields(props: ProductFormFieldsProps) {
   return (
-    <div className="space-y-5">
+    <>
       <ProductIdentitySection
         idPrefix={props.idPrefix}
         mode={props.mode}
         values={props.values}
         categories={props.categories}
         disabled={props.disabled}
+        sectionClassName={props.sectionClassName}
         branchSlot={props.branchSlot}
         imageSlot={props.imageSlot}
         onQuickCreateCategory={props.onQuickCreateCategory}
@@ -36,9 +38,10 @@ export function ProductFormFields(props: ProductFormFieldsProps) {
         mode={props.mode}
         values={props.values}
         disabled={props.disabled}
+        sectionClassName={props.sectionClassName}
         branchSlot={props.branchSlot}
         onChange={props.onChange}
       />
-    </div>
+    </>
   );
 }

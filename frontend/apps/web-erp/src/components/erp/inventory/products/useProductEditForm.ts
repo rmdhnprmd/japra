@@ -5,6 +5,7 @@ import { useMemo, useState, type FormEvent } from "react";
 import { useWorkspaceContext } from "@/components/erp/WorkspaceContextProvider";
 import { useErpDraftLines } from "@/components/erp/shared/hooks/useErpDraftLines";
 import { useErpMutation } from "@/components/erp/shared/hooks/useErpMutation";
+import { resolveBranchStock } from "@/components/erp/shared/line-items/lineItemUtils";
 import { updateInventoryProduct } from "@/lib/workspace/workspaceClient";
 import {
   getActiveInventoryBranches,
@@ -15,6 +16,7 @@ import {
   buildInitialFormValues,
   buildInitialUomRows,
   createEmptyUomRow,
+  hasProductFormChanges,
   validateAndSerializeUoms,
   type ProductFormValues,
   type UomConversionRow,
@@ -56,6 +58,21 @@ export function useProductEditForm(
     createInitialLines: () => buildInitialUomRows(product),
     createLine: (key) => ({ ...createEmptyUomRow("uom-new", 0), key }),
   });
+
+  const initialValues = useMemo(
+    () => buildInitialFormValues(product, effectiveBranchId),
+    [product, effectiveBranchId],
+  );
+  const initialUoms = useMemo(() => buildInitialUomRows(product), [product]);
+  const activeBranchStock = useMemo(
+    () => resolveBranchStock(product, effectiveBranchId),
+    [product, effectiveBranchId],
+  );
+  const canSubmit = Boolean(effectiveBranchId && values.name.trim() && values.baseUom.trim());
+  const isDirty = useMemo(
+    () => hasProductFormChanges(values, initialValues, uoms, initialUoms),
+    [values, initialValues, uoms, initialUoms],
+  );
   const {
     submitting,
     errorMessage: error,
@@ -137,9 +154,12 @@ export function useProductEditForm(
     activeBranches,
     effectiveBranchId,
     defaultBranchName: context?.user.branch?.name,
+    activeBranchStock,
     values,
     setValues,
     uoms,
+    canSubmit,
+    isDirty,
     submitting,
     error,
     handleBranchChange,

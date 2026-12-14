@@ -1,16 +1,27 @@
 "use client";
 
-import { Building2 } from "lucide-react";
+import { ArrowRight } from "lucide-react";
+import {
+  ERP_SPLIT_INPUT_CLASS,
+  ErpSplitFormSection,
+} from "@/components/erp/shared/documents/ErpSplitCreateShell";
 import { ErpBranchScopeField } from "@/components/erp/shared/forms/ErpBranchScopeField";
 import {
   ErpFormField,
-  ErpFormSectionCard,
   ErpInput,
+  ErpSegmentedControl,
   ErpSelect,
-  ErpTextarea,
 } from "@/components/erp/shared/forms/ErpFormPrimitives";
-import type { ActiveModuleBranch, EffectiveBranchInfo } from "@/components/erp/shared/utils/moduleBranchScope";
-import type { TransferDestinationOption, TransferScope } from "./useCreateTransferForm";
+import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
+import type {
+  ActiveModuleBranch,
+  EffectiveBranchInfo,
+} from "@/components/erp/shared/utils/moduleBranchScope";
+import {
+  TRANSFER_SCOPE_OPTIONS,
+  type TransferDestinationOption,
+  type TransferScope,
+} from "./useCreateTransferForm";
 
 interface TransferRouteSectionProps {
   isAllBranchesScope: boolean;
@@ -20,15 +31,24 @@ interface TransferRouteSectionProps {
   onOriginChange: (branchId: string) => void;
   branchOptions: TransferDestinationOption[];
   destBranchId: string;
+  selectedDestination: TransferDestinationOption | null;
   onDestinationChange: (branchId: string) => void;
   scope: TransferScope;
   onScopeChange: (scope: TransferScope) => void;
   isCrossUnit: boolean;
   bapKey: string;
   onBapKeyChange: (value: string) => void;
-  notes: string;
-  onNotesChange: (value: string) => void;
+  disabled?: boolean;
 }
+
+const SCOPE_DESCRIPTIONS: Record<TransferScope, string> = {
+  INTERNAL_UNIT:
+    "Starts as Draft inside the same business unit and can be dispatched immediately.",
+  INTER_UNIT_REQUISITION:
+    "Routes through the Approval Inbox before stock dispatch across business units.",
+  EMERGENCY_RELOCATION:
+    "Urgent cross-unit or exceptional transfer backed by an attached BAP reference key.",
+};
 
 export function TransferRouteSection({
   isAllBranchesScope,
@@ -38,26 +58,26 @@ export function TransferRouteSection({
   onOriginChange,
   branchOptions,
   destBranchId,
+  selectedDestination,
   onDestinationChange,
   scope,
   onScopeChange,
   isCrossUnit,
   bapKey,
   onBapKeyChange,
-  notes,
-  onNotesChange,
+  disabled = false,
 }: TransferRouteSectionProps) {
   return (
-    <ErpFormSectionCard
-      icon={Building2}
+    <ErpSplitFormSection
       title="Route & Transfer Scope"
-      description="Choose the origin branch, destination branch, transfer scope, and shipping notes."
+      description="Choose the origin and destination branches, transfer scope, and emergency reference if applicable."
     >
-      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
         <ErpBranchScopeField
+          variant="sheet"
           id="create-trf-origin"
           name="origin_branch_id"
-          label="Origin Branch *"
+          label="Origin Branch"
           placeholder="Select origin branch..."
           isAllBranchesScope={isAllBranchesScope}
           effectiveBranchId={effectiveOriginBranchId}
@@ -83,8 +103,11 @@ export function TransferRouteSection({
             id="create-trf-dest"
             name="destination_branch_id"
             required
+            noMargin
+            disabled={disabled}
             value={destBranchId}
             onChange={(e) => onDestinationChange(e.target.value)}
+            className={ERP_SPLIT_INPUT_CLASS}
           >
             <option value="">Select destination branch...</option>
             {branchOptions.map((b) => (
@@ -95,64 +118,86 @@ export function TransferRouteSection({
           </ErpSelect>
         </ErpFormField>
 
+        {originBranch && selectedDestination ? (
+          <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-3 border-y border-line/70 bg-bg/35 px-4 py-2.5 text-xs">
+            <div className="flex min-w-0 flex-wrap items-center gap-2 text-ink">
+              <span className="font-medium truncate">
+                {originBranch.name}
+                {originBranch.code ? (
+                  <span className="ml-1.5 font-mono text-[11px] text-muted">
+                    ({originBranch.code})
+                  </span>
+                ) : null}
+              </span>
+              <ArrowRight className="size-3.5 shrink-0 text-muted" aria-hidden />
+              <span className="font-medium truncate">
+                {selectedDestination.name}
+                <span className="ml-1.5 font-mono text-[11px] text-muted">
+                  ({selectedDestination.code})
+                </span>
+              </span>
+            </div>
+
+            <ErpStatusBadge
+              tone={isCrossUnit ? "warning" : "mint"}
+              mono={false}
+              className="px-2.5 py-0.5 text-[11px] font-medium"
+            >
+              {isCrossUnit ? "Cross-Unit" : "Same Unit"}
+            </ErpStatusBadge>
+          </div>
+        ) : null}
+
         <ErpFormField
           htmlFor="create-trf-scope"
           label="Transfer Scope"
           required
+          className="sm:col-span-2"
           hint={
             isCrossUnit && scope === "INTERNAL_UNIT" ? (
               <span className="text-warning-ink">
                 The destination branch belongs to a different business unit — use Inter-Unit
-                Requisition or Emergency Relocation.
+                or Emergency (+ BAP).
               </span>
-            ) : undefined
+            ) : (
+              SCOPE_DESCRIPTIONS[scope]
+            )
           }
         >
-          <ErpSelect
+          <ErpSegmentedControl
             id="create-trf-scope"
-            name="transfer_scope"
+            ariaLabel="Transfer Scope"
+            options={TRANSFER_SCOPE_OPTIONS}
             value={scope}
-            onChange={(e) => onScopeChange(e.target.value as TransferScope)}
-          >
-            <option value="INTERNAL_UNIT">Internal Unit Transfer</option>
-            <option value="INTER_UNIT_REQUISITION">Inter-Unit Requisition (Business+)</option>
-            <option value="EMERGENCY_RELOCATION">Emergency Relocation (+ BAP)</option>
-          </ErpSelect>
+            onChange={onScopeChange}
+            disabled={disabled}
+          />
         </ErpFormField>
 
         {scope === "EMERGENCY_RELOCATION" ? (
-          <ErpFormField htmlFor="create-trf-bap" label="BAP Attachment Key" required>
+          <ErpFormField
+            htmlFor="create-trf-bap"
+            label="BAP Attachment Key"
+            required
+            className="sm:col-span-2"
+          >
             <ErpInput
               id="create-trf-bap"
               name="bap_attachment_key"
               autoComplete="off"
               required
+              noMargin
               mono
+              disabled={disabled}
               maxLength={255}
               placeholder="e.g., BAP-2026-001"
               value={bapKey}
               onChange={(e) => onBapKeyChange(e.target.value)}
+              className={ERP_SPLIT_INPUT_CLASS}
             />
           </ErpFormField>
         ) : null}
-
-        <ErpFormField
-          htmlFor="create-trf-notes"
-          label="Transfer Notes (Optional)"
-          className="sm:col-span-2"
-        >
-          <ErpTextarea
-            id="create-trf-notes"
-            name="notes"
-            autoComplete="off"
-            rows={2}
-            maxLength={500}
-            placeholder="e.g., Weekend stock replenishment for the destination branch."
-            value={notes}
-            onChange={(e) => onNotesChange(e.target.value)}
-          />
-        </ErpFormField>
       </div>
-    </ErpFormSectionCard>
+    </ErpSplitFormSection>
   );
 }

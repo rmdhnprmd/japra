@@ -32,13 +32,33 @@ export interface ActiveBranchOption {
 
 export interface TransferSummary {
   selectedSkuCount: number;
+  validLineCount: number;
   totalQty: number;
   estimatedValue: number;
+  hasStockShortfall: boolean;
 }
+
+export interface EvaluatedTransferLine {
+  originStock: ReturnType<typeof resolveBranchStock>;
+  availableQty: number;
+  avgUnitCost: number;
+  requestedQty: number;
+  lineValue: number;
+  exceedsStock: boolean;
+}
+
+export const TRANSFER_SCOPE_OPTIONS: ReadonlyArray<{
+  value: TransferScope;
+  label: string;
+}> = [
+  { value: "INTERNAL_UNIT", label: "Internal Unit" },
+  { value: "INTER_UNIT_REQUISITION", label: "Inter-Unit" },
+  { value: "EMERGENCY_RELOCATION", label: "Emergency (+ BAP)" },
+];
 
 export const TRANSFER_SCOPE_LABELS: Record<TransferScope, string> = {
   INTERNAL_UNIT: "Internal Unit Transfer",
-  INTER_UNIT_REQUISITION: "Inter-Unit Requisition (Business+)",
+  INTER_UNIT_REQUISITION: "Inter-Unit Requisition",
   EMERGENCY_RELOCATION: "Emergency Relocation (+ BAP)",
 };
 
@@ -77,27 +97,63 @@ export function buildTransferDestinationOptions(
   return raw.filter((b) => b.id !== effectiveBranchId);
 }
 
+export function evaluateTransferLine(
+  line: TransferLineState,
+  product: ProductDto | undefined,
+  effectiveBranchId: string,
+): EvaluatedTransferLine {
+  const originStock = resolveBranchStock(product, effectiveBranchId);
+  const availableQty = originStock?.available_qty ?? 0;
+  const avgUnitCost = originStock?.avg_unit_cost ?? 0;
+  const requestedQty = Math.max(0, Number(line.requested_qty) || 0);
+  const lineValue = product ? requestedQty * avgUnitCost : 0;
+  const exceedsStock = Boolean(product) && requestedQty > availableQty;
+
+  return {
+    originStock,
+    availableQty,
+    avgUnitCost,
+    requestedQty,
+    lineValue,
+    exceedsStock,
+  };
+}
+
 export function computeTransferSummary(
   lines: readonly TransferLineState[],
   productMap: ReadonlyMap<string, ProductDto>,
   effectiveBranchId: string,
 ): TransferSummary {
   let selectedSkuCount = 0;
+  let validLineCount = 0;
   let totalQty = 0;
   let estimatedValue = 0;
+  let hasStockShortfall = false;
 
   for (const line of lines) {
     if (!line.product_id) continue;
     selectedSkuCount += 1;
-    const qty = Math.max(0, Number(line.requested_qty) || 0);
-    totalQty += qty;
 
     const product = productMap.get(line.product_id);
-    const originStock = resolveBranchStock(product, effectiveBranchId);
-    estimatedValue += qty * (originStock?.avg_unit_cost ?? 0);
+    const evaluated = evaluateTransferLine(line, product, effectiveBranchId);
+
+    if (evaluated.requestedQty > 0) {
+      validLineCount += 1;
+    }
+    totalQty += evaluated.requestedQty;
+    estimatedValue += evaluated.lineValue;
+    if (evaluated.exceedsStock) {
+      hasStockShortfall = true;
+    }
   }
 
-  return { selectedSkuCount, totalQty, estimatedValue };
+  return {
+    selectedSkuCount,
+    validLineCount,
+    totalQty,
+    estimatedValue,
+    hasStockShortfall,
+  };
 }
 
 export function validateAndBuildTransferPayload(input: {

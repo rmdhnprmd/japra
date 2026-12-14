@@ -24,9 +24,8 @@ class DispatchDeliveryOrderRequest extends FormRequest
             'notes' => ['nullable', 'string', 'max:1000'],
             'resolution_mode' => ['nullable', 'string', 'in:NORMAL,PARTIAL_DELIVERY,HOLD_ORDER'],
             'lines' => ['nullable', 'array', 'min:1', 'max:200'],
-            'lines.*.sales_order_line_id' => ['required_with:lines', 'uuid'],
+            'lines.*.sales_order_line_id' => ['required_with:lines', 'uuid', 'distinct'],
             'lines.*.qty' => ['required_with:lines', 'numeric', 'gt:0'],
         ];
     }
 }
-

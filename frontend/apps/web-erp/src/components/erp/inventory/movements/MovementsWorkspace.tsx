@@ -1,10 +1,17 @@
 "use client";
 
-import { Plus } from "lucide-react";
-import { ErpLinkButton, ErpSelect } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { Plus, Printer } from "lucide-react";
+import {
+  ErpButton,
+  ErpLinkButton,
+  ErpSelect,
+} from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { ErpBanner } from "@/components/erp/shared/ui/ErpBanner";
 import { ErpListWorkspaceShell } from "@/components/erp/shared/ui/ErpListWorkspaceShell";
 import { ErpSearchInput } from "@/components/erp/shared/forms/ErpSearchInput";
 import { ErpSuspenseBoundary } from "@/components/erp/shared/ui/ErpSuspenseBoundary";
+import { DeliveryOrderLogisticsModal } from "../delivery-orders/DeliveryOrderLogisticsModal";
+import { DeliveryOrderPrintModal } from "../delivery-orders/DeliveryOrderPrintModal";
 import { DeliveryOrdersPanel } from "../delivery-orders/DeliveryOrdersPanel";
 import { InventorySubNav } from "../InventorySubNav";
 import { MovementTypeFilterSelect } from "./MovementTypeFilterSelect";
@@ -15,12 +22,13 @@ function MovementsWorkspaceContent() {
   const ws = useMovementsWorkspace();
 
   return (
-    <ErpListWorkspaceShell<"movements" | "delivery-orders">
+    <>
+      <ErpListWorkspaceShell<"movements" | "delivery-orders">
       title="Stock Movements & Outbound Delivery Orders"
       description="Immutable stock ledger, Outbound Delivery Order (DO) dispatch with OOS handling, and Credit Note physical return receipts."
-      headerActions={
+      sheetActions={
         ws.tab === "movements" ? (
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex w-full min-w-0 flex-wrap items-center justify-end gap-2 sm:w-auto">
             {ws.branches.length > 1 ? (
               <ErpSelect
                 id="inventory-movement-branch"
@@ -59,7 +67,7 @@ function MovementsWorkspaceContent() {
             <MovementTypeFilterSelect value={ws.movementType} onChange={ws.setMovementType} />
           </div>
         ) : (
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex w-full min-w-0 flex-wrap items-center justify-end gap-2 sm:w-auto">
             <ErpSearchInput
               id="inventory-do-search"
               name="do_search"
@@ -91,28 +99,107 @@ function MovementsWorkspaceContent() {
             count: ws.deliverableCount,
           },
         ],
+        className: "lg:flex-wrap 2xl:flex-nowrap",
       }}
       feedback={ws.feedback}
       redirectBanner={ws.activeNotice ? { kind: "notice", text: ws.activeNotice } : null}
+      beforeContent={
+        ws.showDispatchedShortcut && ws.dispatchedDoNumber ? (
+          <ErpBanner
+            tone="success"
+            role="status"
+            onDismiss={ws.dismissDispatchedBanner}
+            actions={
+              <ErpButton
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={!ws.recentlyDispatchedOrder}
+                onClick={() => {
+                  if (ws.recentlyDispatchedOrder) {
+                    ws.printTarget.openWith(ws.recentlyDispatchedOrder);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg"
+              >
+                <Printer className="size-3.5" aria-hidden />
+                <span>Print Delivery Order</span>
+              </ErpButton>
+            }
+          >
+            Delivery Order{" "}
+            <span className="font-mono font-semibold text-ink">
+              {ws.dispatchedDoNumber}
+            </span>{" "}
+            dispatched. Ready to print Delivery Order (A4 or Dot Matrix).
+          </ErpBanner>
+        ) : undefined
+      }
       loading={ws.loading}
       loadingMessage="Loading movements & delivery orders..."
+      pagination={
+        ws.tab === "movements"
+          ? {
+              pagination: ws.movementsPagination,
+              onPageChange: ws.setMovementsPage,
+              onPerPageChange: ws.setMovementsPerPage,
+              itemLabel: "movements",
+              disabled: ws.loading,
+            }
+          : {
+              pagination: ws.doFilter.paginationMeta,
+              onPageChange: ws.doFilter.setPage,
+              onPerPageChange: ws.doFilter.setPerPage,
+              itemLabel: "delivery orders",
+              disabled: ws.loading,
+            }
+      }
     >
       {ws.tab === "movements" ? (
-        <MovementsTable movements={ws.movements} />
+        <MovementsTable
+          movements={ws.movements}
+          isFiltered={ws.isMovementsFiltered}
+          sortKey={ws.sortKey}
+          sortDir={ws.sortDir}
+          onToggleSort={ws.toggleSort}
+        />
       ) : (
         <DeliveryOrdersPanel
-          filteredOrders={ws.doFilter.filteredItems}
+          orders={ws.deliveryOrders}
+          sortKey={ws.doFilter.sortKey}
+          sortDir={ws.doFilter.sortDir}
+          onToggleSort={ws.doFilter.toggleSort}
+          totalCount={ws.doFilter.paginationMeta?.total}
           statusFilter={ws.doFilter.statusFilter}
           onStatusFilterChange={ws.doFilter.setStatusFilter}
           statusTabs={ws.doFilter.statusTabs}
           isFiltered={ws.doFilter.isFiltered}
           pendingReturnNotes={ws.pendingReturnNotes}
           canReceiveReturn={ws.canReceiveReturn}
+          canUpdateLogistics={ws.canDispatch}
           submitting={ws.submitting}
           onReceiveReturn={ws.handleReceiveReturn}
+          onPrintDocument={ws.printTarget.openWith}
+          onDownloadPdf={(order) => void ws.handleDownloadDoPdf(order)}
+          onEditLogistics={ws.logisticsTarget.openWith}
         />
       )}
     </ErpListWorkspaceShell>
+      <DeliveryOrderLogisticsModal
+        order={ws.logisticsTarget.target}
+        open={ws.logisticsTarget.open}
+        submitting={ws.submitting}
+        onClose={ws.logisticsTarget.close}
+        onExited={ws.logisticsTarget.clear}
+        onSubmit={ws.handleUpdateLogistics}
+      />
+      <DeliveryOrderPrintModal
+        order={ws.printTarget.target}
+        open={ws.printTarget.open}
+        onClose={ws.printTarget.close}
+        onExited={ws.printTarget.clear}
+      />
+    </>
   );
 }
 

@@ -1,13 +1,16 @@
 "use client";
 
-import { Tag } from "lucide-react";
+import {
+  ERP_SPLIT_INPUT_CLASS,
+  ErpSplitFormSection,
+} from "@/components/erp/shared/documents/ErpSplitCreateShell";
 import {
   ErpCheckboxField,
   ErpFormField,
-  ErpFormSectionCard,
   ErpInput,
 } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { ErpTaxRateSelect } from "@/components/erp/shared/line-items/ErpLineItemPrimitives";
+import { cn } from "@/lib/utils";
 import { type ProductFormValues } from "./productFormTypes";
 
 interface ProductPricingSectionProps {
@@ -15,6 +18,7 @@ interface ProductPricingSectionProps {
   mode: "create" | "edit";
   values: ProductFormValues;
   disabled?: boolean;
+  sectionClassName?: string;
   branchSlot?: React.ReactNode;
   onChange: (patch: Partial<ProductFormValues>) => void;
 }
@@ -24,19 +28,26 @@ export function ProductPricingSection({
   mode,
   values,
   disabled = false,
+  sectionClassName,
   branchSlot,
   onChange,
 }: ProductPricingSectionProps) {
+  const isEdit = mode === "edit";
   const normalizedBaseUom = values.baseUom.trim() || "Pcs";
+  const stockMetaDimmed = !values.isStockTracked;
 
   return (
-    <ErpFormSectionCard
-      icon={Tag}
-      title="Pricing, Tax & Branch Stock"
-      description="Configure base unit, sell price, PPN tax rate, reorder threshold, and rack location."
+    <ErpSplitFormSection
+      title={isEdit ? "Pricing, Tax & Branch Stock" : "Pricing, Tax & Stock Rules"}
+      description={
+        isEdit
+          ? "Base unit, sell price, PPN rate, branch override, reorder threshold, and storage rack."
+          : "Base unit, default sell price, PPN rate, reorder threshold, and storage rack."
+      }
+      className={sectionClassName}
     >
-      <div className="mt-4 grid gap-4 sm:grid-cols-2">
-        {mode === "edit" ? branchSlot : null}
+      <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
+        {isEdit ? branchSlot : null}
 
         <ErpFormField htmlFor={`${idPrefix}-uom`} label="Base UoM" required>
           <ErpInput
@@ -44,11 +55,13 @@ export function ProductPricingSection({
             name="base_uom"
             autoComplete="off"
             required
+            noMargin
             disabled={disabled}
             maxLength={30}
             placeholder="Pcs / Cup / Pack"
             value={values.baseUom}
             onChange={(e) => onChange({ baseUom: e.target.value })}
+            className={ERP_SPLIT_INPUT_CLASS}
           />
         </ErpFormField>
 
@@ -61,9 +74,11 @@ export function ProductPricingSection({
             step="100"
             required
             mono
+            noMargin
             disabled={disabled}
             value={values.sellPrice}
             onChange={(e) => onChange({ sellPrice: e.target.value })}
+            className={cn(ERP_SPLIT_INPUT_CLASS, "tabular-nums")}
           />
         </ErpFormField>
 
@@ -74,12 +89,13 @@ export function ProductPricingSection({
             taxRate={Number(values.taxRate) || 0}
             disabled={disabled}
             compact={false}
-            className="px-3"
+            noMargin
+            className={ERP_SPLIT_INPUT_CLASS}
             onChange={(taxRate) => onChange({ taxRate })}
           />
         </ErpFormField>
 
-        {mode === "edit" ? (
+        {isEdit ? (
           <ErpFormField
             htmlFor={`${idPrefix}-branch-price`}
             label="Branch Sell Price Override (Optional)"
@@ -91,10 +107,12 @@ export function ProductPricingSection({
               min="0"
               step="100"
               mono
+              noMargin
               disabled={disabled}
               placeholder="Use default sell price"
               value={values.branchSellPriceOverride}
               onChange={(e) => onChange({ branchSellPriceOverride: e.target.value })}
+              className={cn(ERP_SPLIT_INPUT_CLASS, "tabular-nums")}
             />
           </ErpFormField>
         ) : null}
@@ -102,6 +120,7 @@ export function ProductPricingSection({
         <ErpFormField
           htmlFor={`${idPrefix}-reorder`}
           label={`Min Reorder Level (${normalizedBaseUom})`}
+          className={stockMetaDimmed ? "opacity-55 transition-opacity" : undefined}
         >
           <ErpInput
             id={`${idPrefix}-reorder`}
@@ -110,26 +129,31 @@ export function ProductPricingSection({
             min="0"
             step="1"
             mono
+            noMargin
             disabled={disabled}
             value={values.reorderLevel}
             onChange={(e) => onChange({ reorderLevel: e.target.value })}
+            className={cn(ERP_SPLIT_INPUT_CLASS, "tabular-nums")}
           />
         </ErpFormField>
 
         <ErpFormField
           htmlFor={`${idPrefix}-rack`}
           label="Rack / Bin Location (Optional)"
+          className={stockMetaDimmed ? "opacity-55 transition-opacity" : undefined}
         >
           <ErpInput
             id={`${idPrefix}-rack`}
             name="rack_location"
             autoComplete="off"
             mono
+            noMargin
             disabled={disabled}
             maxLength={60}
             placeholder="e.g., A-01-R2"
             value={values.rackLocation}
             onChange={(e) => onChange({ rackLocation: e.target.value })}
+            className={ERP_SPLIT_INPUT_CLASS}
           />
         </ErpFormField>
 
@@ -140,10 +164,10 @@ export function ProductPricingSection({
             disabled={disabled}
             checked={values.isStockTracked}
             onChange={(e) => onChange({ isStockTracked: e.target.checked })}
-            boxed
+            boxed={false}
             alignTop
             className="size-4"
-            labelClassName="cursor-pointer rounded-xl bg-bg/60 p-3"
+            labelClassName="cursor-pointer rounded-xl border border-line bg-bg/45 px-3.5 py-3 transition hover:border-line-strong/80"
             label={
               <span className="font-medium">
                 Track stock quantity &amp; PSAK 202 Moving Average
@@ -153,6 +177,6 @@ export function ProductPricingSection({
           />
         </div>
       </div>
-    </ErpFormSectionCard>
+    </ErpSplitFormSection>
   );
 }

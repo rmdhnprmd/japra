@@ -26,24 +26,25 @@ export function ProductImageUploader({
 }: ProductImageUploaderProps) {
   return (
     <ErpImageUploadDropzone
-      label="Product Photo (Optional)"
-      hint="4:3 auto-crop · PNG/JPG/WEBP max 2 MB"
+      variant="sheet"
+      label="Product Photo"
+      hint="4:3 · PNG/JPG/WEBP max 2 MB"
       value={imageDataUrl}
       preview={
-        <div className="aspect-[4/3] w-36 shrink-0 overflow-hidden rounded-xl border border-line bg-surface">
+        <div className="aspect-[4/3] w-24 shrink-0 overflow-hidden rounded-lg border border-line bg-surface">
           <ProductThumbnail
             imageDataUrl={imageDataUrl}
             iconKey={categoryIconKey}
             name={productName.trim() || "New Product"}
             categoryLabel={categoryName}
-            size="card"
+            size="thumb"
           />
         </div>
       }
-      uploadedDescription="Custom photo ready. Automatically optimized to 320×240 WebP for 72-hour offline POS."
-      emptyDescription="No photo uploaded yet. POS cards display the category placeholder automatically."
-      uploadLabel="Upload Photo"
-      replaceLabel="Replace Photo"
+      uploadedDescription="Custom photo ready · Optimized to 320×240 WebP for offline POS."
+      emptyDescription="Optional · POS uses category icon if empty"
+      uploadLabel="Upload"
+      replaceLabel="Replace"
       disabled={disabled}
       onChange={onChange}
     />

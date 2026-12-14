@@ -1,105 +1,111 @@
 "use client";
 
-import type { ProductDto, StockOpnameDto } from "@japra/api-contract";
-import { useCallback, useState } from "react";
+import { Plus } from "lucide-react";
+import { ErpButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { ErpSearchInput } from "@/components/erp/shared/forms/ErpSearchInput";
 import { ErpListWorkspaceShell } from "@/components/erp/shared/ui/ErpListWorkspaceShell";
-import { canOperationalMutate } from "@/components/erp/shared/utils/erpPermissions";
-import { useErpAsyncLoad } from "@/components/erp/shared/hooks/useErpAsyncLoad";
-import { useErpWorkspaceBootstrap } from "@/components/erp/shared/hooks/useErpWorkspaceBootstrap";
-import {
-  fetchInventoryProducts,
-  fetchStockOpnames,
-  recordOpnameLines,
-  startStockOpname,
-  submitStockOpname,
-} from "@/lib/workspace/workspaceClient";
+import { ErpSuspenseBoundary } from "@/components/erp/shared/ui/ErpSuspenseBoundary";
 import { InventorySubNav } from "../InventorySubNav";
-import { OpnameWorkspace } from "./OpnameWorkspace";
+import { OpnameCancelConfirmModal } from "./OpnameCancelConfirmModal";
+import { OpnameStartModal } from "./OpnameStartModal";
+import { OpnameSubmitConfirmModal } from "./OpnameSubmitConfirmModal";
+import { OpnamesTable } from "./OpnamesTable";
+import type { OpnameStatusFilter } from "./opnameUtils";
+import { useOpnamesWorkspace } from "./useOpnamesWorkspace";
 
-export function OpnamesWorkspace() {
-  const { context, branchParam, feedback, submitting, runMutation } =
-    useErpWorkspaceBootstrap();
-  const { handleApiError } = feedback;
-
-  const [opnames, setOpnames] = useState<StockOpnameDto[]>([]);
-  const [products, setProducts] = useState<ProductDto[]>([]);
-
-  const canMutate = canOperationalMutate(context, "inventory.stock_opname");
-
-  const loadData = useCallback(
-    async (isCurrent: () => boolean) => {
-      const [opRes, prodRes] = await Promise.all([
-        fetchStockOpnames(branchParam),
-        fetchInventoryProducts({ branch_id: branchParam }),
-      ]);
-      if (!isCurrent()) return;
-      if (opRes.ok && opRes.data) setOpnames(opRes.data.data);
-      else handleApiError(opRes.data, "Failed to load stock opnames.");
-      if (prodRes.ok && prodRes.data) setProducts(prodRes.data.data);
-    },
-    [branchParam, handleApiError],
-  );
-
-  const { loading, reload } = useErpAsyncLoad(loadData);
-
-  async function handleStart(notes: string): Promise<boolean> {
-    return runMutation(
-      () => startStockOpname({ branch_id: branchParam, notes: notes || undefined }),
-      {
-        errorFallback: "Failed to start stock opname.",
-        onSuccess: async () => {
-          feedback.setNotice("Stock Opname session started.");
-          await reload();
-        },
-      },
-    );
-  }
-
-  async function handleRecordLine(
-    opnameId: string,
-    productId: string,
-    countedQty: number,
-  ): Promise<boolean> {
-    return runMutation(
-      () => recordOpnameLines(opnameId, [{ product_id: productId, counted_qty: countedQty }]),
-      {
-        errorFallback: "Failed to record opname count.",
-        onSuccess: async () => {
-          feedback.setNotice("Physical count recorded with timestamped snapshot.");
-          await reload();
-        },
-      },
-    );
-  }
-
-  async function handleSubmit(opnameId: string) {
-    await runMutation(() => submitStockOpname(opnameId), {
-      errorFallback: "Failed to submit opname.",
-      onSuccess: async () => {
-        feedback.setNotice("Stock Opname submitted to Approval Inbox.");
-        await reload();
-      },
-    });
-  }
+function OpnamesWorkspaceContent() {
+  const ws = useOpnamesWorkspace();
 
   return (
-    <ErpListWorkspaceShell
+    <ErpListWorkspaceShell<OpnameStatusFilter>
       title="Stock Opname"
       description="Timestamped per-SKU physical count snapshots routed to Approval Inbox before posting GL adjustments."
       subNav={<InventorySubNav />}
-      feedback={feedback}
-      loading={loading}
+      tabs={{
+        ariaLabel: "Filter stock opnames by status",
+        activeKey: ws.filter.statusFilter,
+        onChange: ws.handleStatusChange,
+        items: ws.filter.statusTabs,
+        className: "lg:flex-wrap 2xl:flex-nowrap",
+      }}
+      sheetActions={
+        <div className="flex w-full min-w-0 items-center justify-between gap-2.5 sm:w-auto sm:justify-end">
+          <ErpSearchInput
+            id="inventory-opname-search"
+            name="opname_search"
+            aria-label="Filter stock opnames by OPN number, branch, auditor, SKU, or notes"
+            value={ws.filter.search}
+            onChange={(e) => ws.handleSearchChange(e.target.value)}
+            placeholder="Filter OPN / branch / SKU / notes..."
+            containerClassName="min-w-0 flex-1 sm:w-64 sm:flex-none"
+          />
+          {ws.canMutate ? (
+            <ErpButton
+              type="button"
+              variant="primary"
+              rounded="xl"
+              disabled={ws.submitting}
+              onClick={() => ws.setStartModalOpen(true)}
+              className="min-h-9 shrink-0 px-3.5"
+            >
+              <Plus className="size-3.5" aria-hidden />
+              <span>Start Opname</span>
+            </ErpButton>
+          ) : null}
+        </div>
+      }
+      feedback={ws.feedback}
+      loading={ws.loading}
       loadingMessage="Loading opname sessions..."
+      pagination={ws.paginationProps}
+      overlays={
+        <>
+          <OpnameStartModal
+            open={ws.startModalOpen}
+            submitting={ws.submitting}
+            onClose={() => ws.setStartModalOpen(false)}
+            onStart={ws.handleStart}
+          />
+          <OpnameSubmitConfirmModal
+            open={ws.submitTarget.open}
+            opname={ws.submitTarget.target}
+            submitting={ws.submitting}
+            onClose={ws.submitTarget.close}
+            onExited={ws.submitTarget.clear}
+            onConfirm={ws.handleConfirmSubmit}
+          />
+          <OpnameCancelConfirmModal
+            open={ws.cancelTarget.open}
+            opname={ws.cancelTarget.target}
+            submitting={ws.submitting}
+            onClose={ws.cancelTarget.close}
+            onExited={ws.cancelTarget.clear}
+            onConfirm={ws.handleConfirmCancel}
+          />
+        </>
+      }
     >
-      <OpnameWorkspace
-        opnames={opnames}
-        products={products}
-        canMutate={canMutate}
-        submitting={submitting}
-        onStart={handleStart}
-        onRecordLine={handleRecordLine}
-        onSubmit={handleSubmit}
+      <OpnamesTable
+        opnames={ws.pagedOpnames}
+        isFiltered={ws.filter.isFiltered}
+        canMutate={ws.canMutate}
+        submitting={ws.submitting}
+        tenantTimezone={ws.tenantTimezone}
+        sortKey={ws.sort.sortKey}
+        sortDir={ws.sort.sortDir}
+        onToggleSort={ws.sort.toggleSort}
+        onStartNew={() => ws.setStartModalOpen(true)}
+        onRequestSubmit={(opname) => ws.submitTarget.openWith(opname)}
+        onRequestCancel={(opname) => ws.cancelTarget.openWith(opname)}
       />
     </ErpListWorkspaceShell>
+  );
+}
+
+export function OpnamesWorkspace() {
+  return (
+    <ErpSuspenseBoundary loadingMessage="Loading opname sessions...">
+      <OpnamesWorkspaceContent />
+    </ErpSuspenseBoundary>
   );
 }

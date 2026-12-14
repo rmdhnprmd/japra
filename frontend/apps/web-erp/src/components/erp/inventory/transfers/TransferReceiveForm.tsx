@@ -9,18 +9,18 @@ import {
   ErpSelect,
 } from "@/components/erp/shared/forms/ErpFormPrimitives";
 
+export type TransferReceivePayload = {
+  shortage_resolution?: "ESCALATE_SHORTAGE" | "LOGISTICS_CLAIM" | "SHRINKAGE_WRITE_OFF";
+  over_receive_resolution?: "RETURN_EXCESS" | "ACCEPT_EXCESS";
+  lines: Array<{ line_id: string; received_qty: number }>;
+};
+
 interface TransferReceiveFormProps {
   transfer: BranchTransferDto;
   submitting: boolean;
-  onReceive: (
-    transferId: string,
-    payload: {
-      shortage_resolution?: "ESCALATE_SHORTAGE" | "LOGISTICS_CLAIM" | "SHRINKAGE_WRITE_OFF";
-      over_receive_resolution?: "RETURN_EXCESS" | "ACCEPT_EXCESS";
-      lines: Array<{ line_id: string; received_qty: number }>;
-    },
-  ) => Promise<boolean>;
+  onReceive: (transferId: string, payload: TransferReceivePayload) => Promise<boolean>;
   onDone: () => void;
+  onCancel?: () => void;
 }
 
 export function TransferReceiveForm({
@@ -28,6 +28,7 @@ export function TransferReceiveForm({
   submitting,
   onReceive,
   onDone,
+  onCancel,
 }: TransferReceiveFormProps) {
   const [qtyMap, setQtyMap] = useState<Record<string, string>>(() =>
     Object.fromEntries(transfer.lines.map((l) => [l.id, String(l.dispatched_qty)])),
@@ -55,32 +56,55 @@ export function TransferReceiveForm({
   return (
     <form
       onSubmit={handleSubmit}
-      className="mt-4 space-y-3 rounded-xl border border-line-strong bg-bg/70 p-4"
+      className="mt-4 space-y-4 rounded-xl border border-line bg-surface p-4"
     >
-      <p className="text-xs font-semibold text-ink">Confirm Destination Receipt</p>
-      {transfer.lines.map((l) => (
-        <div key={l.id} className="flex items-center justify-between gap-3 text-xs">
-          <span>
-            {l.sku} (Dispatched: {l.dispatched_qty})
-          </span>
-          <ErpInput
-            id={`trf-recv-qty-${l.id}`}
-            name={`received_qty_${l.id}`}
-            noMargin
-            mono
-            sizeVariant="compact"
-            aria-label={`Received quantity for ${l.sku ?? l.id}`}
-            type="number"
-            min="0"
-            step="0.01"
-            autoComplete="off"
-            value={qtyMap[l.id] ?? String(l.dispatched_qty)}
-            onChange={(e) => setQtyMap((prev) => ({ ...prev, [l.id]: e.target.value }))}
-            className="w-28 text-right text-xs"
-          />
-        </div>
-      ))}
-      <div className="grid gap-2.5 sm:grid-cols-2">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line/70 pb-2.5">
+        <p className="text-xs font-semibold tracking-tight text-ink">
+          Confirm Destination Receipt
+        </p>
+        <p className="font-mono text-[11px] text-muted">{transfer.transfer_number}</p>
+      </div>
+
+      <div className="divide-y divide-line/60">
+        {transfer.lines.map((l) => (
+          <div
+            key={l.id}
+            className="flex flex-wrap items-center justify-between gap-3 py-2 first:pt-0 last:pb-0 text-xs"
+          >
+            <div className="min-w-0">
+              <p className="truncate font-medium text-ink">
+                <span className="font-mono text-[11px] font-semibold text-accent">
+                  {l.sku ?? "—"}
+                </span>
+                {l.product_name ? (
+                  <span className="ml-2 text-ink">{l.product_name}</span>
+                ) : null}
+              </p>
+              <p className="mt-0.5 font-mono text-[10.5px] tabular-nums text-muted">
+                Dispatched: {l.dispatched_qty}
+                {l.base_uom ? ` ${l.base_uom}` : ""}
+              </p>
+            </div>
+            <ErpInput
+              id={`trf-recv-qty-${l.id}`}
+              name={`received_qty_${l.id}`}
+              noMargin
+              mono
+              sizeVariant="compact"
+              aria-label={`Received quantity for ${l.sku ?? l.id}`}
+              type="number"
+              min="0"
+              step="0.01"
+              autoComplete="off"
+              value={qtyMap[l.id] ?? String(l.dispatched_qty)}
+              onChange={(e) => setQtyMap((prev) => ({ ...prev, [l.id]: e.target.value }))}
+              className="w-28 text-right text-xs tabular-nums"
+            />
+          </div>
+        ))}
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-2">
         <ErpFormField
           htmlFor={`trf-shortage-res-${transfer.id}`}
           label="Shortage Resolution"
@@ -123,7 +147,18 @@ export function TransferReceiveForm({
           </ErpSelect>
         </ErpFormField>
       </div>
-      <div className="flex justify-end">
+      <div className="flex items-center justify-end gap-2 pt-1">
+        {onCancel ? (
+          <ErpButton
+            type="button"
+            variant="secondary"
+            size="sm"
+            disabled={submitting}
+            onClick={onCancel}
+          >
+            Cancel
+          </ErpButton>
+        ) : null}
         <ErpButton type="submit" size="sm" disabled={submitting}>
           Confirm Receipt
         </ErpButton>

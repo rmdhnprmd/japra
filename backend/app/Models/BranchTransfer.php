@@ -82,6 +82,11 @@ class BranchTransfer extends Model
         return $this->belongsTo(User::class, 'received_by');
     }
 
+    public function resolver(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'resolved_by');
+    }
+
     public function lines(): HasMany
     {
         return $this->hasMany(BranchTransferLine::class, 'branch_transfer_id');

@@ -16,6 +16,8 @@ import {
 
 export {
   DELIVERY_RESOLUTION_LABELS,
+  DELIVERY_RESOLUTION_OPTIONS,
+  type DeliveryOrderSummary,
   type DeliveryResolutionMode,
 } from "./createDeliveryOrderFormUtils";
 
@@ -125,6 +127,7 @@ export function useCreateDeliveryOrderForm() {
       onSuccess: (res) => {
         const createdDo = res.data?.data;
         if (!createdDo) return;
+        feedback.setNotice(`Delivery Order ${createdDo.do_number} dispatched.`);
         router.push(
           `/inventory/movements?tab=delivery-orders&dispatched=${encodeURIComponent(createdDo.do_number)}`,
         );

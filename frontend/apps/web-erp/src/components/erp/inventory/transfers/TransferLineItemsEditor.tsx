@@ -1,20 +1,25 @@
 "use client";
 
 import type { ProductDto } from "@japra/api-contract";
-import { Package } from "lucide-react";
+import { ErpSplitFormSection } from "@/components/erp/shared/documents/ErpSplitCreateShell";
 import {
   ErpFormField,
   ErpInput,
   ErpSelect,
 } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import {
+  ERP_SHEET_LINE_CONTROL_CLASS,
   ErpEmptyProductCatalogCallout,
   ErpLineItemRowShell,
   ErpLineItemsEditorShell,
 } from "@/components/erp/shared/line-items/ErpLineItemPrimitives";
-import { resolveBranchStock } from "@/components/erp/shared/line-items/lineItemUtils";
-import { formatIdr } from "@/lib/workspace/formatters";
-import { MAX_TRANSFER_LINES, type TransferLineState } from "./useCreateTransferForm";
+import { cn } from "@/lib/utils";
+import { formatGroupedNumber, formatIdr } from "@/lib/workspace/formatters";
+import {
+  evaluateTransferLine,
+  MAX_TRANSFER_LINES,
+  type TransferLineState,
+} from "./useCreateTransferForm";
 
 interface TransferLineItemsEditorProps {
   lines: TransferLineState[];
@@ -27,6 +32,10 @@ interface TransferLineItemsEditorProps {
   onRemoveLine: (key: string) => void;
 }
 
+const SECTION_TITLE = "Transfer Line Items";
+const SECTION_DESCRIPTION =
+  "Select one or more SKUs and specify the quantities requested from the origin branch.";
+
 export function TransferLineItemsEditor({
   lines,
   products,
@@ -37,126 +46,133 @@ export function TransferLineItemsEditor({
   onUpdateLine,
   onRemoveLine,
 }: TransferLineItemsEditorProps) {
+  if (products.length === 0) {
+    return (
+      <ErpSplitFormSection title={SECTION_TITLE} description={SECTION_DESCRIPTION}>
+        <ErpEmptyProductCatalogCallout />
+      </ErpSplitFormSection>
+    );
+  }
+
   return (
     <ErpLineItemsEditorShell
-      icon={Package}
-      headerBorder
-      title="Transfer Line Items"
-      description="Select one or more SKUs and specify the quantities requested from the origin branch."
+      variant="sheet"
+      title={`${SECTION_TITLE} (${lines.length})`}
+      description={SECTION_DESCRIPTION}
       addLabel="Add Item"
       addDisabled={submitting || products.length === 0 || lines.length >= MAX_TRANSFER_LINES}
       onAdd={onAddLine}
     >
-      {products.length === 0 ? (
-        <ErpEmptyProductCatalogCallout />
-      ) : (
-        lines.map((line, index) => {
-          const selectedProduct = line.product_id ? productMap.get(line.product_id) : undefined;
-          const originStock = resolveBranchStock(selectedProduct, originBranchId);
+      {lines.map((line, index) => {
+        const selectedProduct = line.product_id ? productMap.get(line.product_id) : undefined;
+        const { availableQty, avgUnitCost, lineValue, exceedsStock } = evaluateTransferLine(
+          line,
+          selectedProduct,
+          originBranchId,
+        );
+        const canRemove = lines.length > 1;
 
-          return (
-            <ErpLineItemRowShell
-              key={line.key}
-              itemLabel={`Item #${index + 1}`}
-              canRemove={lines.length > 1}
-              disabled={submitting}
-              removeAriaLabel={`Remove transfer item ${index + 1}`}
-              removeTitle="Remove item"
-              onRemove={() => onRemoveLine(line.key)}
-              footer={
-                selectedProduct ? (
-                  <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted">
-                    <span>
-                      Origin Available:{" "}
-                      <strong className="font-mono text-ink">
-                        {originStock ? originStock.available_qty : 0} {selectedProduct.base_uom}
-                      </strong>
-                    </span>
-                    <span>
-                      Avg Cost (0% Markup):{" "}
-                      <strong className="font-mono text-ink">
-                        {formatIdr(originStock?.avg_unit_cost ?? 0)}
-                      </strong>
-                    </span>
-                  </div>
-                ) : null
-              }
-            >
-              <div className="grid gap-3 sm:grid-cols-12">
-                <ErpFormField
-                  htmlFor={`${line.key}-product`}
-                  label="SKU / Product"
+        const headerMeta = selectedProduct ? (
+          <span className="font-mono text-[10.5px] text-muted tabular-nums">
+            <span className={cn(exceedsStock && "font-medium text-warning-ink")}>
+              Avail: {formatGroupedNumber(availableQty)} {selectedProduct.base_uom}
+              {exceedsStock ? " · Exceeds origin stock" : ""}
+            </span>
+            <span> · MAC {formatIdr(avgUnitCost)}</span>
+          </span>
+        ) : null;
+
+        return (
+          <ErpLineItemRowShell
+            key={line.key}
+            variant="sheet"
+            itemLabel={`Item ${String(index + 1).padStart(2, "0")}`}
+            headerMeta={headerMeta}
+            lineTotal={selectedProduct && lineValue > 0 ? lineValue : undefined}
+            canRemove={canRemove}
+            disabled={submitting}
+            removeAriaLabel={`Remove transfer item ${index + 1}`}
+            removeTitle={!canRemove ? "At least one item is required" : "Remove item"}
+            onRemove={() => onRemoveLine(line.key)}
+          >
+            <div className="grid gap-3 sm:grid-cols-12 sm:items-end">
+              <ErpFormField
+                htmlFor={`${line.key}-product`}
+                label="SKU / Product"
+                required
+                size="compact"
+                labelTone="muted"
+                className="sm:col-span-6"
+              >
+                <ErpSelect
+                  id={`${line.key}-product`}
+                  name={`lines[${index}].product_id`}
                   required
-                  size="compact"
-                  labelTone="muted"
-                  className="sm:col-span-6"
+                  disabled={submitting}
+                  value={line.product_id}
+                  onChange={(e) => onUpdateLine(line.key, { product_id: e.target.value })}
+                  className={ERP_SHEET_LINE_CONTROL_CLASS}
                 >
-                  <ErpSelect
-                    id={`${line.key}-product`}
-                    name={`lines[${index}].product_id`}
-                    sizeVariant="compact"
-                    required
-                    value={line.product_id}
-                    onChange={(e) => onUpdateLine(line.key, { product_id: e.target.value })}
-                    className="text-xs"
-                  >
-                    <option value="">Select product...</option>
-                    {products.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.sku} — {p.name} ({p.base_uom})
-                      </option>
-                    ))}
-                  </ErpSelect>
-                </ErpFormField>
+                  <option value="">Select product...</option>
+                  {products.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.sku} — {p.name} ({p.base_uom})
+                    </option>
+                  ))}
+                </ErpSelect>
+              </ErpFormField>
 
-                <ErpFormField
-                  htmlFor={`${line.key}-qty`}
-                  label={`Requested Qty ${selectedProduct ? `(${selectedProduct.base_uom})` : ""}`}
+              <ErpFormField
+                htmlFor={`${line.key}-qty`}
+                label={`Requested Qty ${selectedProduct ? `(${selectedProduct.base_uom})` : ""}`}
+                required
+                size="compact"
+                labelTone="muted"
+                className="sm:col-span-3"
+              >
+                <ErpInput
+                  id={`${line.key}-qty`}
+                  name={`lines[${index}].requested_qty`}
+                  mono
+                  autoComplete="off"
+                  type="number"
+                  min="0.01"
+                  step="any"
                   required
-                  size="compact"
-                  labelTone="muted"
-                  className="sm:col-span-3"
-                >
-                  <ErpInput
-                    id={`${line.key}-qty`}
-                    name={`lines[${index}].requested_qty`}
-                    sizeVariant="compact"
-                    mono
-                    autoComplete="off"
-                    type="number"
-                    min="0.01"
-                    step="any"
-                    required
-                    value={line.requested_qty}
-                    onChange={(e) => onUpdateLine(line.key, { requested_qty: e.target.value })}
-                    className="text-xs"
-                  />
-                </ErpFormField>
+                  disabled={submitting}
+                  value={line.requested_qty}
+                  onChange={(e) => onUpdateLine(line.key, { requested_qty: e.target.value })}
+                  className={cn(
+                    ERP_SHEET_LINE_CONTROL_CLASS,
+                    "tabular-nums",
+                    exceedsStock && "border-warning focus:border-warning",
+                  )}
+                />
+              </ErpFormField>
 
-                <ErpFormField
-                  htmlFor={`${line.key}-notes`}
-                  label="Line Notes"
-                  size="compact"
-                  labelTone="muted"
-                  className="sm:col-span-3"
-                >
-                  <ErpInput
-                    id={`${line.key}-notes`}
-                    name={`lines[${index}].notes`}
-                    sizeVariant="compact"
-                    autoComplete="off"
-                    maxLength={300}
-                    placeholder="Optional"
-                    value={line.notes}
-                    onChange={(e) => onUpdateLine(line.key, { notes: e.target.value })}
-                    className="text-xs"
-                  />
-                </ErpFormField>
-              </div>
-            </ErpLineItemRowShell>
-          );
-        })
-      )}
+              <ErpFormField
+                htmlFor={`${line.key}-notes`}
+                label="Line Notes"
+                size="compact"
+                labelTone="muted"
+                className="sm:col-span-3"
+              >
+                <ErpInput
+                  id={`${line.key}-notes`}
+                  name={`lines[${index}].notes`}
+                  autoComplete="off"
+                  maxLength={300}
+                  disabled={submitting}
+                  placeholder="Optional"
+                  value={line.notes}
+                  onChange={(e) => onUpdateLine(line.key, { notes: e.target.value })}
+                  className={ERP_SHEET_LINE_CONTROL_CLASS}
+                />
+              </ErpFormField>
+            </div>
+          </ErpLineItemRowShell>
+        );
+      })}
     </ErpLineItemsEditorShell>
   );
 }

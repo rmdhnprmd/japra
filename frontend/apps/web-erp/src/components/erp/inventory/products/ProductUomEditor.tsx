@@ -1,20 +1,24 @@
 "use client";
 
-import { Layers, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
+import { ErpSplitFormSection } from "@/components/erp/shared/documents/ErpSplitCreateShell";
 import {
   ErpButton,
   ErpFormField,
-  ErpFormSectionCard,
   ErpInput,
 } from "@/components/erp/shared/forms/ErpFormPrimitives";
-import { ErpLineItemRowShell } from "@/components/erp/shared/line-items/ErpLineItemPrimitives";
-import { ErpStatusBox } from "@/components/erp/shared/ui/ErpStatusBox";
+import {
+  ERP_SHEET_LINE_CONTROL_CLASS,
+  ErpLineItemRowShell,
+} from "@/components/erp/shared/line-items/ErpLineItemPrimitives";
+import { cn } from "@/lib/utils";
 import { MAX_ALT_UOMS, type UomConversionRow } from "./productFormTypes";
 
 interface ProductUomEditorProps {
   uoms: UomConversionRow[];
   baseUom: string;
   disabled?: boolean;
+  sectionClassName?: string;
   onAdd: () => void;
   onUpdate: (key: string, patch: Partial<UomConversionRow>) => void;
   onRemove: (key: string) => void;
@@ -24,24 +28,27 @@ export function ProductUomEditor({
   uoms,
   baseUom,
   disabled = false,
+  sectionClassName,
   onAdd,
   onUpdate,
   onRemove,
 }: ProductUomEditorProps) {
   const normalizedBase = baseUom.trim() || "Pcs";
+  const description = `Alternative packaging units (e.g. 1 Box = 12 ${normalizedBase}). Max ${MAX_ALT_UOMS} units.`;
 
   return (
-    <ErpFormSectionCard
-      icon={Layers}
-      title="Multi-UoM Conversions (Optional)"
-      description={`Alternative packaging units (e.g. 1 Box = 12 ${normalizedBase}). Max ${MAX_ALT_UOMS} units.`}
+    <ErpSplitFormSection
+      title="Multi-UoM Conversions"
+      description={description}
+      className={sectionClassName}
       actions={
         <ErpButton
           variant="secondary"
           size="sm"
+          rounded="lg"
           disabled={disabled || uoms.length >= MAX_ALT_UOMS}
           onClick={onAdd}
-          className="min-h-8"
+          className="h-8 px-3 text-xs"
         >
           <Plus className="size-3.5" aria-hidden />
           <span>Add UoM</span>
@@ -49,21 +56,16 @@ export function ProductUomEditor({
       }
     >
       {uoms.length === 0 ? (
-        <ErpStatusBox
-          variant="dashed"
-          className="mt-4 bg-bg/50"
-          message={
-            <>
-              No alternative units added. This product uses only base UoM{" "}
-              <span className="font-mono font-semibold text-ink">{normalizedBase}</span>.
-            </>
-          }
-        />
+        <div className="rounded-xl border border-line bg-bg/45 px-4 py-3.5 text-xs text-muted">
+          No alternative units added. This product currently uses only base UoM{" "}
+          <span className="font-mono font-semibold text-ink">{normalizedBase}</span>.
+        </div>
       ) : (
-        <div className="mt-4 space-y-3">
+        <div className="divide-y divide-line">
           {uoms.map((row, idx) => (
             <ErpLineItemRowShell
               key={row.key}
+              variant="sheet"
               itemLabel={`Alt UoM #${idx + 1}${
                 row.uom_name.trim() && Number(row.conversion_to_base) > 0
                   ? ` · 1 ${row.uom_name.trim()} = ${row.conversion_to_base} ${normalizedBase}`
@@ -86,12 +88,13 @@ export function ProductUomEditor({
                   <ErpInput
                     id={`${row.key}-name`}
                     sizeVariant="compact"
+                    noMargin
                     autoComplete="off"
                     maxLength={30}
                     placeholder="Box / Carton"
                     value={row.uom_name}
                     onChange={(e) => onUpdate(row.key, { uom_name: e.target.value })}
-                    className="text-xs"
+                    className={ERP_SHEET_LINE_CONTROL_CLASS}
                   />
                 </ErpFormField>
                 <ErpFormField
@@ -104,6 +107,7 @@ export function ProductUomEditor({
                   <ErpInput
                     id={`${row.key}-conv`}
                     sizeVariant="compact"
+                    noMargin
                     mono
                     type="number"
                     min="0.0001"
@@ -112,7 +116,7 @@ export function ProductUomEditor({
                     placeholder="12"
                     value={row.conversion_to_base}
                     onChange={(e) => onUpdate(row.key, { conversion_to_base: e.target.value })}
-                    className="text-xs"
+                    className={cn(ERP_SHEET_LINE_CONTROL_CLASS, "tabular-nums")}
                   />
                 </ErpFormField>
                 <ErpFormField
@@ -124,13 +128,14 @@ export function ProductUomEditor({
                   <ErpInput
                     id={`${row.key}-barcode`}
                     sizeVariant="compact"
+                    noMargin
                     mono
                     autoComplete="off"
                     maxLength={100}
                     placeholder="Optional"
                     value={row.barcode}
                     onChange={(e) => onUpdate(row.key, { barcode: e.target.value })}
-                    className="text-xs"
+                    className={ERP_SHEET_LINE_CONTROL_CLASS}
                   />
                 </ErpFormField>
                 <ErpFormField
@@ -142,6 +147,7 @@ export function ProductUomEditor({
                   <ErpInput
                     id={`${row.key}-price`}
                     sizeVariant="compact"
+                    noMargin
                     mono
                     type="number"
                     min="0"
@@ -150,7 +156,7 @@ export function ProductUomEditor({
                     placeholder="Default"
                     value={row.sell_price_override}
                     onChange={(e) => onUpdate(row.key, { sell_price_override: e.target.value })}
-                    className="text-xs"
+                    className={cn(ERP_SHEET_LINE_CONTROL_CLASS, "tabular-nums")}
                   />
                 </ErpFormField>
               </div>
@@ -158,6 +164,6 @@ export function ProductUomEditor({
           ))}
         </div>
       )}
-    </ErpFormSectionCard>
+    </ErpSplitFormSection>
   );
 }
