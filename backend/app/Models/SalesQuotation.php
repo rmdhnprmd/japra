@@ -29,6 +29,10 @@ class SalesQuotation extends Model
         'status',
         'valid_until',
         'total_amount',
+        'currency_code',
+        'exchange_rate',
+        'foreign_amount',
+        'base_amount',
         'notes',
         'rejection_reason',
         'converted_sales_order_id',
@@ -84,4 +88,3 @@ class SalesQuotation extends Model
         return $this->belongsTo(SalesOrder::class, 'converted_sales_order_id');
     }
 }
-

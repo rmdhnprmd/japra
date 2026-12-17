@@ -14,17 +14,22 @@ use App\Models\PosOrderAnomalyAudit;
 use App\Services\Accounting\LedgerPostingService;
 use App\Services\Accounting\SystemCoaCatalog;
 use App\Services\Auth\TenantSessionService;
+use App\Services\Notifications\NotificationDispatcher;
 use App\Services\Payment\XenditPayoutWebhookReconciler;
+use App\Services\Payment\XenditSubscriptionWebhookReconciler;
 use App\Services\Pos\PosStockAndLedgerHelper;
 use App\Services\SecurityAuditLogger;
 use App\Services\Shared\DocumentNumberGenerator;
+use App\Support\Jobs\JobFailureSanitizer;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Symfony\Component\Uid\Uuid;
+use Throwable;
 
 /**
  * Asynchronous Xendit Webhook processor implementing:
@@ -36,11 +41,83 @@ final class ProcessXenditWebhookJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
+    public int $tries = 5;
+
+    /** @var list<int> */
+    public array $backoff = [10, 30, 60, 180, 600];
+
+    public int $timeout = 60;
+
+    public int $maxExceptions = 5;
+
     public function __construct(
         public readonly string $webhookEventId,
     ) {
         $this->afterCommit();
         $this->onQueue('webhooks');
+    }
+
+    public function failed(?Throwable $exception): void
+    {
+        $sanitized = JobFailureSanitizer::sanitize($exception, 'Xendit webhook job exhausted retries.');
+        $resolvedTenantId = null;
+
+        try {
+            $row = DB::connection('pgsql_write')
+                ->table('payment_webhook_events')
+                ->where('id', $this->webhookEventId)
+                ->first(['resolved_tenant_id', 'status']);
+
+            $resolvedTenantId = $row?->resolved_tenant_id ? (string) $row->resolved_tenant_id : null;
+
+            if ($row !== null && $row->status !== 'PROCESSED') {
+                DB::connection('pgsql_write')
+                    ->table('payment_webhook_events')
+                    ->where('id', $this->webhookEventId)
+                    ->where('status', '!=', 'PROCESSED')
+                    ->update([
+                        'status' => 'FAILED',
+                        'failure_reason' => $sanitized,
+                        'processed_at' => now(),
+                    ]);
+            }
+        } catch (Throwable) {
+            // Never let dead-letter DB update mask the failure log
+        }
+
+        Log::error('ProcessXenditWebhookJob exhausted retries (dead-letter)', JobFailureSanitizer::safeContext($exception, [
+            'webhook_event_id' => $this->webhookEventId,
+            'resolved_tenant_id' => $resolvedTenantId,
+        ]));
+
+        if ($resolvedTenantId !== null && $resolvedTenantId !== '') {
+            try {
+                app(TenantSessionService::class)->runAsTenant($resolvedTenantId, function () use ($resolvedTenantId): void {
+                    $notifications = app(NotificationDispatcher::class);
+                    $adminIds = $notifications->tenantAdminUserIds($resolvedTenantId);
+                    if ($adminIds === []) {
+                        return;
+                    }
+
+                    $shortId = substr($this->webhookEventId, 0, 8);
+                    $notifications->notifyUsers($resolvedTenantId, $adminIds, [
+                        'category' => 'SYSTEM',
+                        'severity' => 'DANGER',
+                        'title' => "Webhook Pembayaran Gagal (#{$shortId})",
+                        'body' => 'Pemrosesan webhook pembayaran masuk gagal setelah beberapa percobaan dan masuk antrean dead-letter.',
+                        'action_url' => '/workspace/billing',
+                        'target_type' => 'payment_webhook_event',
+                        'target_id' => $this->webhookEventId,
+                        'metadata' => [
+                            'scope' => NotificationDispatcher::SCOPE_ROLE,
+                            'dead_letter' => true,
+                        ],
+                    ]);
+                });
+            } catch (Throwable) {
+                // Notification failure must never throw inside failed()
+            }
+        }
     }
 
     public function handle(
@@ -50,6 +127,7 @@ final class ProcessXenditWebhookJob implements ShouldQueue
         DocumentNumberGenerator $numberGenerator,
         SecurityAuditLogger $auditLogger,
         XenditPayoutWebhookReconciler $payoutReconciler,
+        XenditSubscriptionWebhookReconciler $subscriptionReconciler,
     ): void {
         $event = PaymentWebhookEvent::on('pgsql_write')->find($this->webhookEventId);
         if (! $event instanceof PaymentWebhookEvent || $event->status === 'PROCESSED') {
@@ -74,6 +152,11 @@ final class ProcessXenditWebhookJob implements ShouldQueue
 
         $tenantId = $resolved?->tenant_id ? (string) $resolved->tenant_id : null;
         if ($tenantId === null) {
+            Log::warning('webhook.xendit.unmatched_tenant', [
+                'webhook_event_id' => $this->webhookEventId,
+                'event_id' => $event->event_id,
+            ]);
+
             $event->forceFill([
                 'status' => 'UNMATCHED_TENANT',
                 'failure_reason' => 'Could not resolve tenant via resolve_xendit_webhook_tenant().',
@@ -96,6 +179,7 @@ final class ProcessXenditWebhookJob implements ShouldQueue
             $numberGenerator,
             $auditLogger,
             $payoutReconciler,
+            $subscriptionReconciler,
         ): void {
             $tx = PaymentTransaction::query()
                 ->where('tenant_id', $tenantId)
@@ -116,11 +200,21 @@ final class ProcessXenditWebhookJob implements ShouldQueue
                     externalId: $externalId !== null ? (string) $externalId : null,
                     providerTxId: $providerTxId !== null ? (string) $providerTxId : null,
                     data: $data,
+                    webhookEventId: $event->event_id,
                 );
 
+                $reconciledSubscription = ! $reconciledPayout && $subscriptionReconciler->tryReconcile(
+                    tenantId: $tenantId,
+                    externalId: $externalId !== null ? (string) $externalId : null,
+                    providerTxId: $providerTxId !== null ? (string) $providerTxId : null,
+                    data: $data,
+                );
+
+                $reconciled = $reconciledPayout || $reconciledSubscription;
+
                 $event->forceFill([
-                    'status' => $reconciledPayout ? 'PROCESSED' : 'IGNORED',
-                    'failure_reason' => $reconciledPayout ? null : 'No matching payment_transactions or payout_batch_items row found.',
+                    'status' => $reconciled ? 'PROCESSED' : 'IGNORED',
+                    'failure_reason' => $reconciled ? null : 'No matching payment_transactions, payout_batch_items, or platform_subscription_invoices row found.',
                     'processed_at' => now(),
                 ])->save();
 
@@ -131,6 +225,14 @@ final class ProcessXenditWebhookJob implements ShouldQueue
             if (in_array($incomingStatus, ['EXPIRED', 'INACTIVE'], true)) {
                 if ($tx->status === 'PENDING') {
                     $tx->forceFill(['status' => 'EXPIRED', 'raw_response' => $data])->save();
+                    if ($tx->device_id !== null && $tx->reference_type === 'POS_CHECKOUT_INTENT') {
+                        event(new PosPaymentReceivedEvent(
+                            tenantId: $tenantId,
+                            deviceId: (string) $tx->device_id,
+                            intentId: $tx->reference_id,
+                            paymentStatus: 'EXPIRED',
+                        ));
+                    }
                 }
                 $event->forceFill(['status' => 'PROCESSED', 'processed_at' => now()])->save();
 
@@ -140,6 +242,14 @@ final class ProcessXenditWebhookJob implements ShouldQueue
             if ($incomingStatus === 'FAILED') {
                 if ($tx->status === 'PENDING') {
                     $tx->forceFill(['status' => 'FAILED', 'raw_response' => $data])->save();
+                    if ($tx->device_id !== null && $tx->reference_type === 'POS_CHECKOUT_INTENT') {
+                        event(new PosPaymentReceivedEvent(
+                            tenantId: $tenantId,
+                            deviceId: (string) $tx->device_id,
+                            intentId: $tx->reference_id,
+                            paymentStatus: 'FAILED',
+                        ));
+                    }
                 }
                 $event->forceFill(['status' => 'PROCESSED', 'processed_at' => now()])->save();
 
@@ -219,6 +329,13 @@ final class ProcessXenditWebhookJob implements ShouldQueue
                     auditMetadata: ['case' => 'CASE_A', 'qris_intent_id' => $tx->reference_id, 'gross_amount' => $gross],
                 );
 
+                Log::warning('payment.xendit.qris_late_settlement_conflict', [
+                    'tenant_id' => $tenantId,
+                    'branch_id' => $fallbackCashOrder->branch_id,
+                    'pos_order_id' => $fallbackCashOrder->id,
+                    'webhook_event_id' => $this->webhookEventId,
+                ]);
+
                 $event->forceFill(['status' => 'PROCESSED', 'processed_at' => now()])->save();
 
                 if ($tx->device_id !== null) {
@@ -263,6 +380,15 @@ final class ProcessXenditWebhookJob implements ShouldQueue
                 }
 
                 $receiptNo = (string) ($snap['receipt_number'] ?? $numberGenerator->next($tenantId, 'pos_orders', 'receipt_number', 'POS'));
+                $netPayable = (float) ($snap['total_amount'] ?? $gross);
+                $snapPayments = is_array($snap['payments'] ?? null) ? $snap['payments'] : [];
+                if ($snapPayments === []) {
+                    $snapPayments = [[
+                        'pos_payment_channel_id' => $snap['qris_channel_id'] ?? null,
+                        'payment_method' => 'QRIS',
+                        'amount' => $gross,
+                    ]];
+                }
                 $commit = $helper->commitImmutableOrder(
                     tenantId: $tenantId,
                     branch: $branch,
@@ -273,13 +399,20 @@ final class ProcessXenditWebhookJob implements ShouldQueue
                     orderMeta: [
                         'client_generated_uuid' => $tx->reference_id,
                         'receipt_number' => $receiptNo,
-                        'payment_method' => 'QRIS',
-                        'subtotal_amount' => (float) ($snap['subtotal_amount'] ?? $gross),
+                        'payment_method' => count($snapPayments) > 1 ? 'SPLIT' : 'QRIS',
+                        'pos_payment_channel_id' => $snap['qris_channel_id'] ?? null,
+                        'payments' => $snapPayments,
+                        'subtotal_amount' => (float) ($snap['subtotal_amount'] ?? $netPayable),
                         'discount_amount' => (float) ($snap['discount_amount'] ?? 0),
                         'tax_amount' => (float) ($snap['tax_amount'] ?? 0),
                         'service_charge_amount' => (float) ($snap['service_charge_amount'] ?? 0),
-                        'total_amount' => $gross,
+                        'total_amount' => $netPayable,
                         'fee_amount' => $fee,
+                        'voucher_code' => $snap['voucher_code'] ?? null,
+                        'voucher_discount_amount' => (float) ($snap['voucher_discount_amount'] ?? 0),
+                        'redeemed_points' => (int) ($snap['redeemed_points'] ?? 0),
+                        'loyalty_redeem_amount' => (float) ($snap['loyalty_redeem_amount'] ?? 0),
+                        'gross_for_voucher' => (float) ($snap['gross_for_voucher'] ?? ($snap['subtotal_amount'] ?? $netPayable)),
                         'transaction_timestamp' => now(),
                         'cashier_user_id' => $actorId,
                         'customer_id' => $snap['customer_id'] ?? null,
@@ -312,6 +445,13 @@ final class ProcessXenditWebhookJob implements ShouldQueue
             }
 
             $event->forceFill(['status' => 'PROCESSED', 'processed_at' => now()])->save();
+
+            Log::info('webhook.xendit.processed', [
+                'tenant_id' => $tenantId,
+                'webhook_event_id' => $this->webhookEventId,
+                'event_id' => $event->event_id,
+                'payment_status' => $tx->status,
+            ]);
         });
     }
 }

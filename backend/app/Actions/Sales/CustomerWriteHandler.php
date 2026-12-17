@@ -8,6 +8,7 @@ use App\Data\StructuredBlockPayload;
 use App\Models\ApprovalItem;
 use App\Models\Branch;
 use App\Models\Customer;
+use App\Models\CustomerGroup;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Approvals\ApprovalWorkflowService;
@@ -39,6 +40,11 @@ final class CustomerWriteHandler
         $avatarResolution = $this->support->resolveAvatarInput($data);
         if (! $avatarResolution['ok']) {
             return $avatarResolution;
+        }
+
+        $groupError = $this->validateCustomerGroup($tenant->id, $data);
+        if ($groupError !== null) {
+            return $groupError;
         }
 
         try {
@@ -92,6 +98,11 @@ final class CustomerWriteHandler
         $avatarResolution = $this->support->resolveAvatarInput($data);
         if (! $avatarResolution['ok']) {
             return $avatarResolution;
+        }
+
+        $groupError = $this->validateCustomerGroup($tenant->id, $data);
+        if ($groupError !== null) {
+            return $groupError;
         }
 
         return DB::transaction(function () use ($tenant, $branch, $actor, $customer, $data, $avatarResolution, $ipAddress): array {
@@ -198,6 +209,34 @@ final class CustomerWriteHandler
         $creditApprovalItem->forceFill(['action_payload' => ['proposed_credit_limit' => $proposedLimit]])->save();
 
         return ['ok' => true, 'item' => $creditApprovalItem];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return ?array{ok: false, status: int, error: string, message: string}
+     */
+    private function validateCustomerGroup(string $tenantId, array $data): ?array
+    {
+        $groupId = $this->support->cleanText($data['customer_group_id'] ?? null);
+        if ($groupId === null) {
+            return null;
+        }
+
+        $exists = CustomerGroup::query()
+            ->where('tenant_id', $tenantId)
+            ->where('id', $groupId)
+            ->exists();
+
+        if (! $exists) {
+            return [
+                'ok' => false,
+                'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                'error' => 'CUSTOMER_GROUP_NOT_FOUND',
+                'message' => 'Customer Group does not belong to this tenant.',
+            ];
+        }
+
+        return null;
     }
 
     /**

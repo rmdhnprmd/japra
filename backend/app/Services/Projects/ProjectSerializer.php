@@ -9,12 +9,17 @@ use App\Models\ProjectMember;
 use App\Models\ProjectMilestone;
 use App\Models\ProjectTimesheet;
 use App\Models\ProjectTimesheetEntry;
+use App\Services\Shared\Documents\DocumentSlaBuilder;
 
 /**
  * Consistent JSON serializers for Projects & Timesheets entities.
  */
 final class ProjectSerializer
 {
+    public function __construct(
+        private readonly ?DocumentSlaBuilder $slaBuilder = null,
+    ) {}
+
     /**
      * @return array<string, mixed>
      */
@@ -35,6 +40,7 @@ final class ProjectSerializer
             'contract_reference' => $project->contract_reference,
             'description' => $project->description,
             'budget_hours' => (float) $project->budget_hours,
+            'cost_budget_amount' => (float) ($project->cost_budget_amount ?? 0),
             'contract_value' => (float) $project->contract_value,
             'default_hourly_rate' => (float) $project->default_hourly_rate,
             'start_date' => $project->start_date?->toDateString(),
@@ -67,6 +73,7 @@ final class ProjectSerializer
             'email' => $member->user?->email,
             'role_label' => $member->role_label,
             'hourly_billing_rate' => $member->hourly_billing_rate !== null ? (float) $member->hourly_billing_rate : null,
+            'cost_rate_per_hour' => $member->cost_rate_per_hour !== null ? (float) $member->cost_rate_per_hour : null,
             'created_at' => $member->created_at?->toIso8601String(),
         ];
     }
@@ -100,6 +107,9 @@ final class ProjectSerializer
             'approval_status' => $milestone->approvalItem?->status,
             'approval_tier_level' => $milestone->approvalItem?->tier_level,
             'approval_rule_code' => $milestone->approvalItem?->rule_code,
+            'approval_sla' => $milestone->relationLoaded('approvalItem') && $milestone->approvalItem !== null
+                ? ($this->slaBuilder ?? new DocumentSlaBuilder)->fromApprovalItem($milestone->approvalItem)
+                : null,
             'approved_by_name' => $milestone->approver?->full_name,
             'approved_at' => $milestone->approved_at?->toIso8601String(),
             'sales_invoice_id' => $milestone->sales_invoice_id,
@@ -145,6 +155,9 @@ final class ProjectSerializer
             'approval_status' => $timesheet->approvalItem?->status,
             'approval_tier_level' => $timesheet->approvalItem?->tier_level,
             'approval_rule_code' => $timesheet->approvalItem?->rule_code,
+            'approval_sla' => $timesheet->relationLoaded('approvalItem') && $timesheet->approvalItem !== null
+                ? ($this->slaBuilder ?? new DocumentSlaBuilder)->fromApprovalItem($timesheet->approvalItem)
+                : null,
             'sales_invoice_id' => $timesheet->sales_invoice_id,
             'entries' => $timesheet->relationLoaded('entries')
                 ? $timesheet->entries->map(fn (ProjectTimesheetEntry $e): array => $this->serializeEntry($e))->values()->all()

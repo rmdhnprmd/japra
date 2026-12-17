@@ -64,7 +64,8 @@ final class UpsertEmployeeAction
             }
         }
 
-        $salaryProvided = array_key_exists('monthly_base_salary', $data) && $data['monthly_base_salary'] !== null;
+        $salaryProvided = (array_key_exists('monthly_base_salary', $data) && $data['monthly_base_salary'] !== null)
+            || (array_key_exists('fixed_allowance_amount', $data) && $data['fixed_allowance_amount'] !== null);
         if ($salaryProvided) {
             if (! $this->hrAccess->canMutateSalaryFor($actor)) {
                 return [
@@ -132,12 +133,17 @@ final class UpsertEmployeeAction
                 'bank_code' => $data['bank_code'] ?? null,
                 'bank_account_number' => $data['bank_account_number'] ?? null,
                 'bank_account_holder' => $data['bank_account_holder'] ?? null,
-                'monthly_base_salary' => $salaryProvided ? number_format((float) $data['monthly_base_salary'], 4, '.', '') : '0.0000',
+                'monthly_base_salary' => isset($data['monthly_base_salary']) ? number_format((float) $data['monthly_base_salary'], 4, '.', '') : '0.0000',
+                'fixed_allowance_amount' => isset($data['fixed_allowance_amount']) ? number_format((float) $data['fixed_allowance_amount'], 4, '.', '') : '0.0000',
+                'bpjs_kes_number' => $data['bpjs_kes_number'] ?? null,
+                'bpjs_tk_number' => $data['bpjs_tk_number'] ?? null,
                 'is_executive' => $targetIsExecOrOwner,
                 'tax_id_vault_ref' => $vaultRef,
                 'nik_masked' => $this->taxVault->maskValue($data['nik'] ?? null),
                 'npwp_masked' => $this->taxVault->maskValue($data['npwp'] ?? null),
                 'joined_at' => $data['joined_at'] ?? now()->toDateString(),
+                'resigned_at' => $data['resigned_at'] ?? null,
+                'birth_date' => $data['birth_date'] ?? null,
                 'annual_leave_quota' => (int) ($data['annual_leave_quota'] ?? 12),
                 'annual_leave_used' => 0,
                 'status' => 'ACTIVE',
@@ -185,7 +191,9 @@ final class UpsertEmployeeAction
             ];
         }
 
-        if (array_key_exists('monthly_base_salary', $data) && $data['monthly_base_salary'] !== null) {
+        $salaryUpdateProvided = (array_key_exists('monthly_base_salary', $data) && $data['monthly_base_salary'] !== null)
+            || (array_key_exists('fixed_allowance_amount', $data) && $data['fixed_allowance_amount'] !== null);
+        if ($salaryUpdateProvided) {
             if (! $this->hrAccess->canMutateSalaryFor($actor, $employee)) {
                 return [
                     'ok' => false,
@@ -200,7 +208,7 @@ final class UpsertEmployeeAction
 
         DB::transaction(function () use ($tenant, $actor, $employee, $data, $ipAddress): void {
             $updates = [];
-            foreach (['full_name', 'contact_email', 'phone_number', 'position_title', 'department', 'bank_code', 'bank_account_number', 'bank_account_holder', 'joined_at'] as $field) {
+            foreach (['full_name', 'contact_email', 'phone_number', 'position_title', 'department', 'bank_code', 'bank_account_number', 'bank_account_holder', 'bpjs_kes_number', 'bpjs_tk_number', 'joined_at', 'resigned_at', 'birth_date'] as $field) {
                 if (array_key_exists($field, $data)) {
                     $updates[$field] = $data[$field];
                 }
@@ -222,6 +230,9 @@ final class UpsertEmployeeAction
             }
             if (array_key_exists('monthly_base_salary', $data) && $data['monthly_base_salary'] !== null) {
                 $updates['monthly_base_salary'] = number_format((float) $data['monthly_base_salary'], 4, '.', '');
+            }
+            if (array_key_exists('fixed_allowance_amount', $data) && $data['fixed_allowance_amount'] !== null) {
+                $updates['fixed_allowance_amount'] = number_format((float) $data['fixed_allowance_amount'], 4, '.', '');
             }
 
             if (! empty($data['nik']) || ! empty($data['npwp'])) {

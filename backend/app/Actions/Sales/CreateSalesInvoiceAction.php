@@ -10,6 +10,7 @@ use App\Models\SalesInvoice;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Accounting\LedgerPostingService;
+use App\Services\Finance\TransactionCurrencyResolver;
 use App\Services\Sales\SalesDocumentSupportService;
 use App\Services\SecurityAuditLogger;
 use App\Services\Shared\DocumentNumberGenerator;
@@ -56,6 +57,7 @@ final class CreateSalesInvoiceAction
         ?SalesInvoiceSupport $invoiceSupport = null,
         ?SalesInvoiceCreationHandler $creationHandler = null,
         ?SalesInvoiceIssuanceHandler $issuanceHandler = null,
+        ?TransactionCurrencyResolver $currencyResolver = null,
     ) {
         $this->lineCalculator = $lineCalculator ?? new SalesInvoiceLineCalculator($this->support);
         $this->invoiceSupport = $invoiceSupport ?? new SalesInvoiceSupport(
@@ -68,6 +70,7 @@ final class CreateSalesInvoiceAction
             $this->auditLogger,
             $this->invoiceSupport,
             $this->lineCalculator,
+            $currencyResolver ?? app(TransactionCurrencyResolver::class),
         );
         $this->issuanceHandler = $issuanceHandler ?? new SalesInvoiceIssuanceHandler(
             $this->invoiceSupport,

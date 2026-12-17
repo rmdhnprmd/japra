@@ -70,4 +70,3 @@ class DeliveryOrder extends Model
         return $this->hasMany(DeliveryOrderLine::class, 'delivery_order_id');
     }
 }
-

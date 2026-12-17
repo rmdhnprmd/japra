@@ -11,7 +11,7 @@ use App\Models\PosShift;
 use App\Models\PosSyncInbox;
 use App\Models\PosVoid;
 use App\Models\User;
-use App\Services\Inventory\MovingAverageValuationService;
+use App\Services\Inventory\InventoryValuationStrategy;
 use App\Services\Shared\DocumentNumberGenerator;
 use Illuminate\Support\Carbon;
 use Symfony\Component\Uid\Uuid;
@@ -23,7 +23,7 @@ use Symfony\Component\Uid\Uuid;
 final class PosOfflineVoidService
 {
     public function __construct(
-        private readonly MovingAverageValuationService $valuation,
+        private readonly InventoryValuationStrategy $valuation,
         private readonly PosOrderJournalPoster $journalPoster,
         private readonly DocumentNumberGenerator $numberGenerator,
         private readonly PosSyncAuditAndQuarantineService $auditService,

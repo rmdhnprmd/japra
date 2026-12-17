@@ -59,4 +59,3 @@ class TaxAmendmentRecord extends Model
         return $this->belongsTo(User::class, 'filed_by');
     }
 }
-

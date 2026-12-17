@@ -54,4 +54,3 @@ class BusinessUnit extends Model
         return $this->hasMany(Branch::class, 'business_unit_id');
     }
 }
-

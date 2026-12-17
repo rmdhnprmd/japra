@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Models\WorkCalendar;
 use App\Services\Auth\BuiltInRoles;
 use App\Services\Auth\HandoffTicketService;
+use App\Services\Security\PasswordPolicy;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -26,6 +27,7 @@ final class SignupTrialTenantAction
 {
     public function __construct(
         private readonly HandoffTicketService $handoffTickets,
+        private readonly PasswordPolicy $passwordPolicy,
     ) {}
 
     /**
@@ -34,6 +36,20 @@ final class SignupTrialTenantAction
      */
     public function execute(array $input): array
     {
+        if ($passwordError = $this->passwordPolicy->validate($input['password'], isAdmin: true)) {
+            return [
+                'http_status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                'body' => [
+                    'status' => 'error',
+                    'code' => $passwordError['code'],
+                    'message' => $passwordError['message'],
+                    'errors' => [
+                        'password' => [$passwordError['message']],
+                    ],
+                ],
+            ];
+        }
+
         $normalizedEmail = strtolower(trim($input['email']));
 
         // 1. Pre-RLS global uniqueness check via app_auth_lookup (1 Email = 1 Tenant; explicit column for least-privilege grant)

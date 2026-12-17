@@ -17,10 +17,12 @@ use App\Models\CreditNote;
 use App\Models\DeliveryOrder;
 use App\Models\Tenant;
 use App\Services\Inventory\DeliveryOrderPdfGenerator;
+use App\Services\Inventory\InventoryExportCsvGenerator;
 use App\Services\Pdf\A4PdfHelper;
 use App\Services\Rbac\OperationalAccessGuard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Uid\Uuid;
 
@@ -39,9 +41,29 @@ final class DeliveryOrderController extends Controller
         private readonly ManageCreditNoteAction $creditNoteAction,
         private readonly DeliveryOrderPdfGenerator $pdfGenerator,
         private readonly DeliveryOrderResource $resource,
+        private readonly InventoryExportCsvGenerator $csvGenerator,
     ) {}
 
     public function index(Request $request): JsonResponse
+    {
+        $ctx = $this->authorizeList($request);
+
+        return $ctx instanceof JsonResponse ? $ctx : response()->json($this->resource->indexPayload($request, $ctx[0], $ctx[1]));
+    }
+
+    public function exportCsv(Request $request): HttpResponse|JsonResponse
+    {
+        $ctx = $this->authorizeList($request);
+        if ($ctx instanceof JsonResponse) {
+            return $ctx;
+        }
+        [$tenant, $branch] = $ctx;
+
+        return $this->csvGenerator->deliveryOrdersResponse($this->resource->exportRows($request, $tenant, $branch), $branch);
+    }
+
+    /** @return array{0: Tenant, 1: ?Branch}|JsonResponse */
+    private function authorizeList(Request $request): array|JsonResponse
     {
         [$actor, $tenant] = $this->resolveTenant($request);
         $auth = $this->accessGuard->authorize(
@@ -57,7 +79,7 @@ final class DeliveryOrderController extends Controller
             return $this->respondFailure($auth, $request, $actor, 'delivery_order');
         }
 
-        return response()->json($this->resource->indexPayload($request, $tenant, $auth['branch']));
+        return [$tenant, $auth['branch'] instanceof Branch ? $auth['branch'] : null];
     }
 
     public function show(Request $request, string $deliveryOrderId): JsonResponse

@@ -24,6 +24,9 @@ class JournalEntryLine extends Model
         'tenant_id',
         'journal_entry_id',
         'coa_id',
+        'cost_center_id',
+        'department_id',
+        'project_id',
         'debit',
         'credit',
         'memo',
@@ -51,5 +54,20 @@ class JournalEntryLine extends Model
     public function account(): BelongsTo
     {
         return $this->belongsTo(ChartOfAccount::class, 'coa_id');
+    }
+
+    public function costCenter(): BelongsTo
+    {
+        return $this->belongsTo(CostCenter::class, 'cost_center_id');
+    }
+
+    public function department(): BelongsTo
+    {
+        return $this->belongsTo(Department::class, 'department_id');
+    }
+
+    public function project(): BelongsTo
+    {
+        return $this->belongsTo(Project::class, 'project_id');
     }
 }

@@ -297,4 +297,3 @@ it('rolls back main pgsql_write transaction on 422 while preserving pgsql_audit 
     );
     expect($supportAuditCount)->toBe(1);
 });
-

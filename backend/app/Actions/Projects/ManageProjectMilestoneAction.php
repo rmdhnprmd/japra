@@ -124,7 +124,7 @@ final class ManageProjectMilestoneAction
             $milestone->forceFill($updates)->save();
         }
 
-        $milestone->load(['approvalItem', 'salesInvoice', 'deliverableUploader', 'billingRequester', 'approver', 'invoicer']);
+        $milestone->load(['approvalItem', 'approvalItem.branch:id,timezone', 'salesInvoice', 'deliverableUploader', 'billingRequester', 'approver', 'invoicer']);
 
         return ['ok' => true, 'milestone' => $this->serializer->serializeMilestone($milestone)];
     }
@@ -214,7 +214,7 @@ final class ManageProjectMilestoneAction
             ipAddress: $ipAddress,
         );
 
-        $milestone->load(['approvalItem', 'salesInvoice', 'deliverableUploader', 'billingRequester', 'approver', 'invoicer']);
+        $milestone->load(['approvalItem', 'approvalItem.branch:id,timezone', 'salesInvoice', 'deliverableUploader', 'billingRequester', 'approver', 'invoicer']);
 
         return ['ok' => true, 'milestone' => $this->serializer->serializeMilestone($milestone)];
     }
@@ -356,7 +356,7 @@ final class ManageProjectMilestoneAction
             ipAddress: $ipAddress,
         );
 
-        $milestone->load(['approvalItem', 'salesInvoice', 'deliverableUploader', 'billingRequester', 'approver', 'invoicer']);
+        $milestone->load(['approvalItem', 'approvalItem.branch:id,timezone', 'salesInvoice', 'deliverableUploader', 'billingRequester', 'approver', 'invoicer']);
 
         return [
             'ok' => true,
@@ -429,7 +429,7 @@ final class ManageProjectMilestoneAction
             return $res;
         }
 
-        $milestone->refresh()->load(['approvalItem', 'salesInvoice', 'deliverableUploader', 'billingRequester', 'approver', 'invoicer']);
+        $milestone->refresh()->load(['approvalItem', 'approvalItem.branch:id,timezone', 'salesInvoice', 'deliverableUploader', 'billingRequester', 'approver', 'invoicer']);
 
         return [
             'ok' => true,
@@ -451,7 +451,8 @@ final class ManageProjectMilestoneAction
                 'project:id,project_code,name,customer_id,status',
                 'project.customer:id,code,name',
                 'branch:id,code,name',
-                'approvalItem:id,status,tier_level,rule_code,amount',
+                'approvalItem:id,branch_id,subject_type,status,tier_level,rule_code,amount,first_submitted_at,created_at,sla_due_at,sla_paused_at,decided_at',
+                'approvalItem.branch:id,timezone',
                 'salesInvoice:id,invoice_number,status,total_amount,paid_amount',
                 'billingRequester:id,full_name',
                 'approver:id,full_name',

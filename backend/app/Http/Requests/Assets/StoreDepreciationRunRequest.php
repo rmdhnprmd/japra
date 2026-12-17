@@ -23,6 +23,7 @@ final class StoreDepreciationRunRequest extends FormRequest
             'period_year_month' => ['required', 'regex:/^\d{4}-(0[1-9]|1[0-2])$/'],
             'posting_date' => ['nullable', 'date_format:Y-m-d'],
             'verify_immediately' => ['nullable', 'boolean'],
+            'units_by_asset' => ['nullable', 'array'],
             'notes' => ['nullable', 'string', 'max:2000'],
         ];
     }

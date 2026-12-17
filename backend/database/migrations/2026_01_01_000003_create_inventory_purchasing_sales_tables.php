@@ -307,4 +307,3 @@ DROP TABLE IF EXISTS suppliers CASCADE;
 SQL);
     }
 };
-

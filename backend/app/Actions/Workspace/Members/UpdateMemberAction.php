@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Actions\Workspace\Members;
 
+use App\Data\StructuredBlockPayload;
 use App\Models\Branch;
 use App\Models\Role;
 use App\Models\Tenant;
@@ -26,7 +27,7 @@ final class UpdateMemberAction
 
     /**
      * @param  array<string, mixed>  $validated
-     * @return array{ok: true, body: array<string, mixed>}|array{ok: false, http_status: int, block?: \App\Data\StructuredBlockPayload, body: array<string, mixed>}
+     * @return array{ok: true, body: array<string, mixed>}|array{ok: false, http_status: int, block?: StructuredBlockPayload, body: array<string, mixed>}
      */
     public function execute(Tenant $tenant, User $actor, User $member, array $validated, ?string $ipAddress = null): array
     {
@@ -248,4 +249,3 @@ final class UpdateMemberAction
         ];
     }
 }
-

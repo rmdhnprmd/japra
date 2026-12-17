@@ -25,6 +25,10 @@ class GoodsReceivedNoteLine extends Model
         'goods_received_note_id',
         'purchase_order_line_id',
         'product_id',
+        'batch_id',
+        'bin_id',
+        'batch_number',
+        'expiry_date',
         'uom_name',
         'conversion_to_base',
         'received_qty',
@@ -44,6 +48,7 @@ class GoodsReceivedNoteLine extends Model
     protected function casts(): array
     {
         return [
+            'expiry_date' => 'date',
             'is_sample_data' => 'boolean',
         ];
     }
@@ -61,5 +66,15 @@ class GoodsReceivedNoteLine extends Model
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class, 'product_id')->withTrashed();
+    }
+
+    public function batch(): BelongsTo
+    {
+        return $this->belongsTo(InventoryBatch::class, 'batch_id');
+    }
+
+    public function bin(): BelongsTo
+    {
+        return $this->belongsTo(WarehouseBin::class, 'bin_id');
     }
 }

@@ -6,6 +6,7 @@ namespace App\Http\Requests\Sales;
 
 use App\Services\Shared\PaymentProofStorageService;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Validator;
 
 final class CreateCustomerReceiptRequest extends FormRequest
 {
@@ -46,6 +47,13 @@ final class CreateCustomerReceiptRequest extends FormRequest
             'payment_date' => ['nullable', 'date'],
             'transfer_reference' => ['required', 'string', 'max:120'],
             'received_amount' => ['required', 'numeric', 'gt:0'],
+            'pph_withheld_amount' => ['nullable', 'numeric', 'min:0'],
+            'pph_tax_category' => ['nullable', 'string', 'in:PPH_23,PPH_4_2'],
+            'pph_tax_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'pph_certificate_number' => ['nullable', 'string', 'max:100'],
+            'pph_certificate_date' => ['nullable', 'date'],
+            'currency_code' => ['nullable', 'string', 'size:3'],
+            'exchange_rate' => ['nullable', 'numeric', 'gt:0'],
             'receipt_type' => ['nullable', 'string', 'in:INVOICE_PAYMENT,MULTI_INVOICE,CUSTOMER_DEPOSIT'],
             'sales_order_id' => ['nullable', 'uuid'],
             'allow_overpayment' => ['nullable', 'boolean'],
@@ -55,5 +63,21 @@ final class CreateCustomerReceiptRequest extends FormRequest
             'allocations.*.amount' => ['required_with:allocations', 'numeric', 'gt:0'],
             'payment_proof' => PaymentProofStorageService::VALIDATION_RULES,
         ];
+    }
+
+    public function withValidator(Validator $validator): void
+    {
+        $validator->after(function (Validator $validator): void {
+            $pphAmount = (float) ($this->input('pph_withheld_amount') ?? 0);
+            if ($pphAmount > 0.0001) {
+                $cat = strtoupper(trim((string) ($this->input('pph_tax_category') ?? '')));
+                if (! in_array($cat, ['PPH_23', 'PPH_4_2'], true)) {
+                    $validator->errors()->add('pph_tax_category', 'Tax category (PPH_23 or PPH_4_2) is required when PPh withholding amount is greater than 0.');
+                }
+                if (trim((string) ($this->input('pph_certificate_number') ?? '')) === '') {
+                    $validator->errors()->add('pph_certificate_number', 'Bukti Potong number is required when PPh withholding amount is greater than 0.');
+                }
+            }
+        });
     }
 }

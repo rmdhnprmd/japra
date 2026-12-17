@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use App\Services\Accounting\SystemCoaCatalog;
+use App\Models\User;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -87,7 +87,7 @@ function seedTenantForCrm(string $slug, string $email, string $tier = 'BUSINESS'
         'phone_number' => '081234567890',
     ]);
 
-    $user = \App\Models\User::on('pgsql_super_admin')->findOrFail($userId);
+    $user = User::on('pgsql_super_admin')->findOrFail($userId);
     $token = $user->createToken('crm-test')->plainTextToken;
 
     return compact('tenantId', 'buId', 'branchId', 'userId', 'customerId', 'token');

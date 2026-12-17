@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Actions\Inventory;
 
+use App\Data\StructuredBlockPayload;
+use App\Models\ApprovalItem;
 use App\Models\Branch;
 use App\Models\BranchProductStock;
 use App\Models\StockOpname;
@@ -152,7 +154,7 @@ final class ManageStockOpnameAction
     /**
      * Submits an IN_PROGRESS Stock Opname into the multi-tier Approval Inbox.
      *
-     * @return array{ok: true, opname: StockOpname, approval_item: \App\Models\ApprovalItem}|array{ok: false, status: int, block?: \App\Data\StructuredBlockPayload, error?: string, message?: string}
+     * @return array{ok: true, opname: StockOpname, approval_item: ApprovalItem}|array{ok: false, status: int, block?: StructuredBlockPayload, error?: string, message?: string}
      */
     public function submit(Tenant $tenant, Branch $branch, User $actor, StockOpname $opname, ?string $ipAddress = null): array
     {

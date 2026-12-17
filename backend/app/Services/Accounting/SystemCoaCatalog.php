@@ -36,6 +36,10 @@ final class SystemCoaCatalog
 
     public const VAT_INPUT = '1150';
 
+    public const PREPAID_PPH_23 = '1152';
+
+    public const PREPAID_PPH_4_2 = '1153';
+
     public const INTERBRANCH_DUE_FROM = '1190';
 
     public const FIXED_ASSET = '1501';
@@ -60,9 +64,17 @@ final class SystemCoaCatalog
 
     public const BPJS_PAYABLE = '2122';
 
+    public const PPH23_PAYABLE = '2123';
+
+    public const PPH4_2_PAYABLE = '2124';
+
+    public const PPH22_PAYABLE = '2125';
+
     public const INTERBRANCH_DUE_TO = '2190';
 
     public const PAID_IN_CAPITAL = '3101';
+
+    public const RETAINED_EARNINGS = '3201';
 
     public const OPENING_BALANCE_EQUITY = '3999';
 
@@ -89,6 +101,8 @@ final class SystemCoaCatalog
     public const MANUFACTURING_SCRAP_EXPENSE = '5104';
 
     public const MANUFACTURING_OVERHEAD_APPLIED = '5105';
+
+    public const PURCHASE_PRICE_VARIANCE = '5106';
 
     public const BANK_ADMIN_EXPENSE = '6101';
 
@@ -118,6 +132,13 @@ final class SystemCoaCatalog
      */
     private const ON_DEMAND_ADDON_CODES = [
         self::SUPPLIER_OVERPAYMENT_RECEIVABLE,
+        self::PREPAID_PPH_23,
+        self::PREPAID_PPH_4_2,
+        self::PPH23_PAYABLE,
+        self::PPH4_2_PAYABLE,
+        self::PPH22_PAYABLE,
+        self::PURCHASE_PRICE_VARIANCE,
+        self::RETAINED_EARNINGS,
         self::FIXED_ASSET,
         self::ACCUMULATED_DEPRECIATION,
         self::ASSET_DISPOSAL_GAIN,
@@ -144,6 +165,8 @@ final class SystemCoaCatalog
             self::EMPLOYEE_RECEIVABLE => ['name' => 'Piutang Karyawan (Klaim Kasir)', 'type' => 'ASSET', 'interbranch' => false],
             self::POS_DEVICE_LOSS_SUSPENSE => ['name' => 'Unreconciled POS Device Loss / Suspense', 'type' => 'ASSET', 'interbranch' => false],
             self::VAT_INPUT => ['name' => 'PPN Masukan', 'type' => 'ASSET', 'interbranch' => false],
+            self::PREPAID_PPH_23 => ['name' => 'PPh 23 Dibayar Dimuka', 'type' => 'ASSET', 'interbranch' => false],
+            self::PREPAID_PPH_4_2 => ['name' => 'PPh Final 4(2) Dibayar Dimuka', 'type' => 'ASSET', 'interbranch' => false],
             self::INTERBRANCH_DUE_FROM => ['name' => 'Piutang Antar Cabang (Due From)', 'type' => 'ASSET', 'interbranch' => true],
             self::FIXED_ASSET => ['name' => 'Aset Tetap', 'type' => 'ASSET', 'interbranch' => false],
             self::ACCUMULATED_DEPRECIATION => ['name' => 'Akumulasi Penyusutan Aset Tetap', 'type' => 'ASSET', 'interbranch' => false],
@@ -156,8 +179,12 @@ final class SystemCoaCatalog
             self::PAYROLL_PAYABLE => ['name' => 'Hutang Gaji Tertunda', 'type' => 'LIABILITY', 'interbranch' => false],
             self::PPH21_PAYABLE => ['name' => 'Hutang PPh 21 Karyawan', 'type' => 'LIABILITY', 'interbranch' => false],
             self::BPJS_PAYABLE => ['name' => 'Hutang Iuran BPJS', 'type' => 'LIABILITY', 'interbranch' => false],
+            self::PPH23_PAYABLE => ['name' => 'Utang PPh Pasal 23', 'type' => 'LIABILITY', 'interbranch' => false],
+            self::PPH4_2_PAYABLE => ['name' => 'Utang PPh Final Pasal 4(2)', 'type' => 'LIABILITY', 'interbranch' => false],
+            self::PPH22_PAYABLE => ['name' => 'Utang PPh Pasal 22', 'type' => 'LIABILITY', 'interbranch' => false],
             self::INTERBRANCH_DUE_TO => ['name' => 'Utang Antar Cabang (Due To)', 'type' => 'LIABILITY', 'interbranch' => true],
             self::PAID_IN_CAPITAL => ['name' => 'Modal Disetor', 'type' => 'EQUITY', 'interbranch' => false],
+            self::RETAINED_EARNINGS => ['name' => 'Laba Ditahan (Retained Earnings)', 'type' => 'EQUITY', 'interbranch' => false],
             self::OPENING_BALANCE_EQUITY => ['name' => 'Opening Balance Equity', 'type' => 'EQUITY', 'interbranch' => false],
             self::SALES_REVENUE => ['name' => 'Pendapatan Penjualan', 'type' => 'REVENUE', 'interbranch' => false],
             self::SALES_RETURNS => ['name' => 'Retur & Potongan Penjualan', 'type' => 'REVENUE', 'interbranch' => false],
@@ -171,6 +198,7 @@ final class SystemCoaCatalog
             self::INVENTORY_SHRINKAGE => ['name' => 'Selisih & Susut Persediaan', 'type' => 'COGS', 'interbranch' => false],
             self::MANUFACTURING_SCRAP_EXPENSE => ['name' => 'Beban Limbah & Scrap Produksi', 'type' => 'COGS', 'interbranch' => false],
             self::MANUFACTURING_OVERHEAD_APPLIED => ['name' => 'Alokasi Overhead & Tenaga Kerja Produksi', 'type' => 'COGS', 'interbranch' => false],
+            self::PURCHASE_PRICE_VARIANCE => ['name' => 'Selisih Harga Beli / Varians Standar', 'type' => 'EXPENSE', 'interbranch' => false],
             self::BANK_ADMIN_EXPENSE => ['name' => 'Beban Administrasi Bank & MDR', 'type' => 'EXPENSE', 'interbranch' => false],
             self::OPERATING_EXPENSE => ['name' => 'Beban Operasional Umum', 'type' => 'EXPENSE', 'interbranch' => false],
             self::BAD_DEBT_EXPENSE => ['name' => 'Beban Piutang Tak Tertagih', 'type' => 'EXPENSE', 'interbranch' => false],

@@ -34,6 +34,7 @@ final class PlatformSupportController extends Controller
         $validated = $request->validate([
             'tenant_id' => ['required', 'uuid'],
             'reason' => ['required', 'string', 'min:10', 'max:1000'],
+            'requested_duration_minutes' => ['nullable', 'integer', 'min:15', 'max:60'],
         ]);
 
         return response()->json([
@@ -42,6 +43,7 @@ final class PlatformSupportController extends Controller
                 tenantId: (string) $validated['tenant_id'],
                 reason: (string) $validated['reason'],
                 ipAddress: $request->ip(),
+                requestedDurationMinutes: (int) ($validated['requested_duration_minutes'] ?? 60),
             ),
         ], Response::HTTP_CREATED);
     }

@@ -34,4 +34,3 @@ it('delegates OnboardingCatalogService::detectRoleConflicts to canonical RoleCom
     expect($lightConflicts)->toHaveCount(1)
         ->and($lightConflicts[0]['severity'])->toBe('WARNING');
 });
-

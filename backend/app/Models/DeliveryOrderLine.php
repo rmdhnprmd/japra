@@ -25,11 +25,15 @@ class DeliveryOrderLine extends Model
         'delivery_order_id',
         'sales_order_line_id',
         'product_id',
+        'batch_id',
+        'bin_id',
+        'batch_allocations_json',
         'uom_name',
         'conversion_to_base',
         'requested_qty',
         'dispatched_qty',
         'backorder_qty',
+        'invoiced_qty',
         'unit_cost_snapshot',
         'is_sample_data',
     ];
@@ -43,6 +47,7 @@ class DeliveryOrderLine extends Model
     protected function casts(): array
     {
         return [
+            'batch_allocations_json' => 'array',
             'is_sample_data' => 'boolean',
         ];
     }
@@ -51,5 +56,19 @@ class DeliveryOrderLine extends Model
     {
         return $this->belongsTo(Product::class, 'product_id')->withTrashed();
     }
-}
 
+    public function salesOrderLine(): BelongsTo
+    {
+        return $this->belongsTo(SalesOrderLine::class, 'sales_order_line_id');
+    }
+
+    public function batch(): BelongsTo
+    {
+        return $this->belongsTo(InventoryBatch::class, 'batch_id');
+    }
+
+    public function bin(): BelongsTo
+    {
+        return $this->belongsTo(WarehouseBin::class, 'bin_id');
+    }
+}

@@ -18,6 +18,32 @@ final class PasswordPolicy
             && preg_match('/[^A-Za-z0-9]/', $password) === 1;
     }
 
+    public function isStrongPlatformPassword(string $password): bool
+    {
+        return strlen($password) >= 12
+            && preg_match('/[A-Z]/', $password) === 1
+            && preg_match('/[a-z]/', $password) === 1
+            && preg_match('/\d/', $password) === 1
+            && preg_match('/[^A-Za-z0-9]/', $password) === 1;
+    }
+
+    /**
+     * Validates password strength for internal Platform Console operators (>= 12 chars + upper/lower/number/symbol).
+     *
+     * @return array{code: string, message: string}|null
+     */
+    public function validatePlatformPassword(string $password): ?array
+    {
+        if (! $this->isStrongPlatformPassword($password)) {
+            return [
+                'code' => 'WEAK_PLATFORM_PASSWORD',
+                'message' => 'Platform Admin passwords must be at least 12 characters and include uppercase, lowercase, number, and symbol.',
+            ];
+        }
+
+        return null;
+    }
+
     public function isValidBranchPassword(string $password): bool
     {
         return strlen($password) >= 8
@@ -53,4 +79,3 @@ final class PasswordPolicy
         return null;
     }
 }
-

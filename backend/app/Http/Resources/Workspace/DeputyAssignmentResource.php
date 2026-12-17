@@ -40,4 +40,3 @@ class DeputyAssignmentResource extends JsonResource
         ];
     }
 }
-

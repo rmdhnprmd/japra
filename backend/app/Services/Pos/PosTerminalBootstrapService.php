@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Pos;
 
+use App\Actions\Crm\ManageVoucherAction;
+use App\Actions\Pos\ManagePosPaymentChannelAction;
 use App\Models\Branch;
 use App\Models\PosDevice;
 use App\Models\PosShift;
@@ -24,6 +26,8 @@ final class PosTerminalBootstrapService
         private readonly BrandIdentityResolver $brandResolver,
         private readonly PosPinVerifierPackBuilder $pinPackBuilder,
         private readonly PosBootstrapCatalogBuilder $catalogBuilder,
+        private readonly ManagePosPaymentChannelAction $channelAction,
+        private readonly ManageVoucherAction $voucherAction,
     ) {}
 
     /**
@@ -51,6 +55,8 @@ final class PosTerminalBootstrapService
 
         $crmEnabled = $this->quotaService->isAddonAllowed($tenant, 'CRM')
             && in_array('CRM', (array) ($branch->active_modules ?? []), true);
+        $paymentChannels = $this->channelAction->listForBootstrap($tenant, $branch);
+        $crmVouchers = $crmEnabled ? $this->voucherAction->list($tenant, activeOnly: true) : [];
 
         return [
             'server_time_utc' => now()->toIso8601String(),
@@ -104,6 +110,8 @@ final class PosTerminalBootstrapService
             'cashier_pin_verifiers' => $pinPack['cashier_pin_verifiers'],
             'categories' => $catalogPack['categories'],
             'catalog' => $catalogPack['catalog'],
+            'payment_channels' => $paymentChannels,
+            'crm_vouchers' => $crmVouchers,
             'active_shift' => $activeShift ? [
                 'id' => $activeShift->id,
                 'shift_number' => $activeShift->shift_number,

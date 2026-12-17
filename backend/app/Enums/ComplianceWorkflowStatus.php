@@ -14,4 +14,3 @@ enum ComplianceWorkflowStatus: string
     case APPROVED_FOR_DISBURSEMENT = 'APPROVED_FOR_DISBURSEMENT';
     case REJECTED_BY_AUDITOR = 'REJECTED_BY_AUDITOR';
 }
-

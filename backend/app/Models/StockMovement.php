@@ -24,7 +24,10 @@ class StockMovement extends Model
         'tenant_id',
         'branch_id',
         'product_id',
+        'batch_id',
+        'bin_id',
         'movement_type',
+        'valuation_method',
         'reference_type',
         'reference_id',
         'qty',
@@ -56,5 +59,15 @@ class StockMovement extends Model
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class, 'product_id')->withTrashed();
+    }
+
+    public function batch(): BelongsTo
+    {
+        return $this->belongsTo(InventoryBatch::class, 'batch_id');
+    }
+
+    public function bin(): BelongsTo
+    {
+        return $this->belongsTo(WarehouseBin::class, 'bin_id');
     }
 }

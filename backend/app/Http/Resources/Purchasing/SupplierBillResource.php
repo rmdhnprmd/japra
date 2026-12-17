@@ -36,6 +36,7 @@ final class SupplierBillResource
             'approver:id,full_name',
             'payer:id,full_name',
             'lines',
+            'fixedAssets:id,supplier_bill_id,supplier_bill_line_id,asset_code,asset_tag,name,status,acquisition_cost',
         ];
     }
 
@@ -185,14 +186,30 @@ final class SupplierBillResource
             'bill_number' => $b->bill_number,
             'vendor_invoice_no' => $b->vendor_invoice_no,
             'tax_invoice_no' => $b->tax_invoice_no,
+            'is_vat_creditable' => (bool) ($b->is_vat_creditable ?? true),
             'attachment_key' => $b->attachment_key,
             'status' => $b->status,
             'total_amount' => (float) $b->total_amount,
+            'currency_code' => $b->currency_code ?? 'IDR',
+            'exchange_rate' => (float) ($b->exchange_rate ?? 1.0),
+            'foreign_amount' => (float) ($b->foreign_amount ?? $b->total_amount),
+            'base_amount' => (float) ($b->base_amount ?? $b->total_amount),
+            'cost_center_id' => $b->cost_center_id,
+            'department_id' => $b->department_id,
+            'project_id' => $b->project_id,
             'paid_amount' => (float) $b->paid_amount,
             'debited_amount' => (float) $b->debited_amount,
-            'open_amount' => $b->status === 'CANCELLED'
-                ? 0.0
-                : max(0.0, round((float) $b->total_amount - (float) $b->paid_amount - (float) $b->debited_amount, 4)),
+            'pph_tax_mapping_id' => $b->pph_tax_mapping_id,
+            'pph_tax_category' => $b->pph_tax_category,
+            'pph_tax_object_code' => $b->pph_tax_object_code,
+            'pph_tax_rate' => $b->pph_tax_rate !== null ? (float) $b->pph_tax_rate : null,
+            'pph_dpp_amount' => (float) ($b->pph_dpp_amount ?? 0.0),
+            'pph_withheld_amount' => (float) ($b->pph_withheld_amount ?? 0.0),
+            'net_payable_amount' => $b->netPayableAmount(),
+            'pph_certificate_number' => $b->pph_certificate_number,
+            'pph_certificate_date' => $b->pph_certificate_date?->toDateString(),
+            'withholding_tax_certificate_id' => $b->withholding_tax_certificate_id,
+            'open_amount' => $b->openBalance(),
             'due_date' => $b->due_date?->toDateString(),
             'notes' => $b->notes,
             'created_by_name' => $b->creator?->full_name,
@@ -210,12 +227,29 @@ final class SupplierBillResource
                 'id' => $l->id,
                 'purchase_order_line_id' => $l->purchase_order_line_id,
                 'product_id' => $l->product_id,
+                'project_id' => $l->project_id,
+                'line_category' => $l->line_category ?? 'INVENTORY',
+                'is_asset_capex' => (bool) ($l->is_asset_capex ?? false),
+                'capex_asset_coa_code' => $l->capex_asset_coa_code,
                 'description' => $l->description,
                 'qty' => (float) $l->qty,
                 'unit_price' => (float) $l->unit_price,
                 'tax_rate' => (float) $l->tax_rate,
                 'line_total' => (float) $l->line_total,
             ])->values()->all(),
+            'capex_lines_count' => $b->lines->filter(static fn ($l): bool => (bool) ($l->is_asset_capex ?? false) || $l->line_category === 'ASSET_CAPEX')->count(),
+            'capitalized_assets_count' => $b->relationLoaded('fixedAssets') ? $b->fixedAssets->count() : 0,
+            'capitalized_assets' => $b->relationLoaded('fixedAssets')
+                ? $b->fixedAssets->map(static fn ($fa): array => [
+                    'id' => $fa->id,
+                    'supplier_bill_line_id' => $fa->supplier_bill_line_id,
+                    'asset_code' => $fa->asset_code,
+                    'asset_tag' => $fa->asset_tag,
+                    'name' => $fa->name,
+                    'status' => $fa->status,
+                    'acquisition_cost' => round((float) $fa->acquisition_cost, 4),
+                ])->values()->all()
+                : [],
         ];
     }
 }

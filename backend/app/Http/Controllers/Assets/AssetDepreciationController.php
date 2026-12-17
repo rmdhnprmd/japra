@@ -43,13 +43,22 @@ final class AssetDepreciationController extends Controller
 
         $validated = $request->validate([
             'period_year_month' => ['nullable', 'regex:/^\d{4}-(0[1-9]|1[0-2])$/'],
+            'units_by_asset' => ['nullable', 'array'],
         ]);
         $period = (string) ($validated['period_year_month'] ?? now()->format('Y-m'));
+        $unitsMap = [];
+        if (is_array($validated['units_by_asset'] ?? null)) {
+            foreach ($validated['units_by_asset'] as $k => $v) {
+                if (is_string($k) && is_numeric($v)) {
+                    $unitsMap[$k] = max(0.0, (float) $v);
+                }
+            }
+        }
 
         /** @var ?Branch $branch */
         $branch = $auth['branch'];
 
-        return response()->json($this->depreciationAction->preview($tenant, $branch, $period));
+        return response()->json($this->depreciationAction->preview($tenant, $branch, $period, $unitsMap));
     }
 
     public function index(Request $request): JsonResponse

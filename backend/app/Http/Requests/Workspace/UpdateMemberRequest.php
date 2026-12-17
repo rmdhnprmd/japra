@@ -57,4 +57,3 @@ class UpdateMemberRequest extends FormRequest
         ];
     }
 }
-

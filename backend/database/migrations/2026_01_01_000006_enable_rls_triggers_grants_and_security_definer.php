@@ -397,4 +397,3 @@ DROP FUNCTION IF EXISTS enforce_no_truncate() CASCADE;
 SQL);
     }
 };
-

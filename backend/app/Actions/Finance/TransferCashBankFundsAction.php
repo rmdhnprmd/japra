@@ -170,6 +170,9 @@ final class TransferCashBankFundsAction
                         ['coa_id' => $source->coa_id, 'credit' => $amount, 'memo' => "Transfer out to {$dest->name}"],
                     ],
                     postingDate: $transferDate,
+                    defaultCostCenterId: isset($data['cost_center_id']) && $data['cost_center_id'] !== '' ? (string) $data['cost_center_id'] : null,
+                    defaultDepartmentId: isset($data['department_id']) && $data['department_id'] !== '' ? (string) $data['department_id'] : null,
+                    defaultProjectId: isset($data['project_id']) && $data['project_id'] !== '' ? (string) $data['project_id'] : null,
                 );
 
                 $this->auditLogger->logTenantEvent(

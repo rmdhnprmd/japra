@@ -49,4 +49,3 @@ class BusinessUnitResource extends JsonResource
         ];
     }
 }
-

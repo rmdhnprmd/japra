@@ -9,12 +9,14 @@ use App\Models\BranchTransfer;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Inventory\InventoryDocumentTraceService;
+use Illuminate\Http\Request;
 
 final class BranchTransferResource
 {
     public function __construct(
         private readonly InventoryDocumentTraceService $traceService,
     ) {}
+
     /** @return list<string> */
     public static function listRelations(): array
     {
@@ -25,6 +27,9 @@ final class BranchTransferResource
             'dispatcher:id,full_name',
             'receiver:id,full_name',
             'lines.product:id,sku,name,base_uom',
+            'lines.batch:id,batch_number,expiry_date',
+            'lines.bin:id,bin_code,name',
+            'lines.destinationBin:id,bin_code,name',
         ];
     }
 
@@ -41,6 +46,9 @@ final class BranchTransferResource
             'receiver:id,full_name,avatar_data_url',
             'resolver:id,full_name,avatar_data_url',
             'lines.product:id,sku,name,base_uom',
+            'lines.batch:id,batch_number,expiry_date',
+            'lines.bin:id,bin_code,name',
+            'lines.destinationBin:id,bin_code,name',
         ];
     }
 
@@ -80,6 +88,46 @@ final class BranchTransferResource
             'destination_branches' => $destinationBranches,
             'data' => $transfers->map(fn (BranchTransfer $t): array => $this->formatTransfer($t))->values()->all(),
         ];
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function exportRows(Request $request, Tenant $tenant, ?Branch $branch): array
+    {
+        $status = strtoupper(trim((string) $request->query('status', '')));
+        $q = trim((string) $request->query('q', ''));
+
+        $transfers = BranchTransfer::query()
+            ->with(self::listRelations())
+            ->where('tenant_id', $tenant->id)
+            ->when($branch instanceof Branch, static function ($query) use ($branch): void {
+                $query->where(static function ($sub) use ($branch): void {
+                    $sub->where('origin_branch_id', $branch->id)
+                        ->orWhere('destination_branch_id', $branch->id);
+                });
+            })
+            ->when($status !== '' && $status !== 'ALL', static function ($query) use ($status): void {
+                if ($status === 'EXCEPTION') {
+                    $query->whereIn('status', ['SHORTAGE_ESCALATED', 'OVER_RECEIVED']);
+                } else {
+                    $query->where('status', $status);
+                }
+            })
+            ->when($q !== '', static function ($query) use ($q): void {
+                $pattern = '%'.addcslashes($q, '%_\\').'%';
+                $query->where(static function ($sub) use ($pattern): void {
+                    $sub->where('transfer_number', 'ilike', $pattern)
+                        ->orWhere('transfer_scope', 'ilike', $pattern)
+                        ->orWhere('notes', 'ilike', $pattern)
+                        ->orWhereHas('originBranch', static fn ($b) => $b->where('name', 'ilike', $pattern)->orWhere('code', 'ilike', $pattern))
+                        ->orWhereHas('destinationBranch', static fn ($b) => $b->where('name', 'ilike', $pattern)->orWhere('code', 'ilike', $pattern))
+                        ->orWhereHas('lines.product', static fn ($p) => $p->where('sku', 'ilike', $pattern)->orWhere('name', 'ilike', $pattern));
+                });
+            })
+            ->orderByDesc('created_at')
+            ->limit(5000)
+            ->get();
+
+        return $transfers->map(fn (BranchTransfer $t): array => $this->formatTransfer($t))->values()->all();
     }
 
     /** @return array<string, mixed> */
@@ -122,6 +170,13 @@ final class BranchTransferResource
                     'sku' => $l->product?->sku,
                     'product_name' => $l->product?->name,
                     'base_uom' => $l->product?->base_uom,
+                    'batch_id' => $l->batch_id,
+                    'batch_number' => $l->batch_number ?? $l->batch?->batch_number,
+                    'expiry_date' => $l->expiry_date ?? $l->batch?->expiry_date?->toDateString(),
+                    'bin_id' => $l->bin_id,
+                    'bin_code' => $l->bin?->bin_code,
+                    'destination_bin_id' => $l->destination_bin_id,
+                    'destination_bin_code' => $l->destinationBin?->bin_code,
                     'requested_qty' => (float) $l->requested_qty,
                     'dispatched_qty' => (float) $l->dispatched_qty,
                     'received_qty' => (float) $l->received_qty,

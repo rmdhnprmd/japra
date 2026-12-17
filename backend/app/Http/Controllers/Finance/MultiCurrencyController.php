@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Services\Finance\FinanceDocumentPdfGenerator;
 use App\Services\Finance\FinanceExportCsvGenerator;
 use App\Services\Finance\MultiCurrencyEntitlementGuard;
+use App\Services\Finance\TransactionCurrencyResolver;
 use App\Services\Rbac\OperationalAccessGuard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -31,6 +32,7 @@ final class MultiCurrencyController extends Controller
         private readonly FinanceExportCsvGenerator $csvGenerator,
         private readonly FinanceDocumentPdfGenerator $pdfGenerator,
         private readonly SyncBiJisdorRatesAction $syncBiJisdorAction,
+        private readonly TransactionCurrencyResolver $currencyResolver,
     ) {}
 
     public function overview(Request $request): JsonResponse
@@ -51,6 +53,42 @@ final class MultiCurrencyController extends Controller
         }
 
         return response()->json(['data' => $this->currencyAction->listCurrencies($ctx['tenant']->id)]);
+    }
+
+    public function resolveRate(Request $request): JsonResponse
+    {
+        [$actor, $tenant] = $this->resolveTenant($request);
+        $auth = $this->accessGuard->authorize(
+            $tenant,
+            $actor,
+            ['finance.view', 'finance.export', 'finance.journal_create', 'sales.create_order', 'purchasing.create_po'],
+            null,
+            false,
+            false,
+        );
+        if (! $auth['ok']) {
+            return $this->respondFailure($auth, $request, $actor, 'multi_currency');
+        }
+
+        $validated = $request->validate([
+            'currency_code' => ['required', 'string', 'size:3'],
+            'transaction_date' => ['nullable', 'date_format:Y-m-d'],
+            'override_rate' => ['nullable', 'numeric', 'gt:0'],
+        ]);
+
+        $res = $this->currencyResolver->resolve(
+            tenantId: $tenant->id,
+            currencyCode: (string) $validated['currency_code'],
+            transactionDate: isset($validated['transaction_date']) ? (string) $validated['transaction_date'] : null,
+            overrideRate: isset($validated['override_rate']) ? (float) $validated['override_rate'] : null,
+            persistFetchedRate: false,
+        );
+
+        if (! $res['ok']) {
+            return response()->json(['error' => $res['error'], 'message' => $res['message']], $res['status']);
+        }
+
+        return response()->json(['data' => $res]);
     }
 
     public function storeCurrency(StoreTenantCurrencyRequest $request): JsonResponse

@@ -64,10 +64,26 @@ final class FinancialReportService
     /**
      * @return array<string, mixed>
      */
-    public function profitAndLoss(string $tenantId, ?Branch $branch, ?string $dateFrom = null, ?string $dateTo = null): array
-    {
+    public function profitAndLoss(
+        string $tenantId,
+        ?Branch $branch,
+        ?string $dateFrom = null,
+        ?string $dateTo = null,
+        ?string $costCenterId = null,
+        ?string $departmentId = null,
+        ?string $projectId = null,
+    ): array {
         $isConsolidated = $branch === null;
-        $rows = $this->aggregateAccountBalances($tenantId, $branch?->id, $dateFrom, $dateTo);
+        $rows = $this->aggregateAccountBalances(
+            tenantId: $tenantId,
+            branchId: $branch?->id,
+            dateFrom: $dateFrom,
+            dateTo: $dateTo,
+            excludeYearEndClosing: true,
+            costCenterId: $costCenterId,
+            departmentId: $departmentId,
+            projectId: $projectId,
+        );
 
         $revenueItems = [];
         $cogsItems = [];
@@ -104,6 +120,11 @@ final class FinancialReportService
             'branch_id' => $branch?->id,
             'branch_name' => $branch?->name ?? 'All Branches (Consolidated)',
             'elimination_applied' => $isConsolidated,
+            'filters' => [
+                'cost_center_id' => $costCenterId !== '' ? $costCenterId : null,
+                'department_id' => $departmentId !== '' ? $departmentId : null,
+                'project_id' => $projectId !== '' ? $projectId : null,
+            ],
             'sections' => [
                 'revenue' => $revenueItems,
                 'cogs' => $cogsItems,
@@ -259,15 +280,34 @@ final class FinancialReportService
     /**
      * @return list<array{coa_id: string, code: string, name: string, account_type: string, is_interbranch_clearing: bool, debit: float, credit: float, net_balance: float}>
      */
-    private function aggregateAccountBalances(string $tenantId, ?string $branchId, ?string $dateFrom, ?string $dateTo): array
-    {
+    private function aggregateAccountBalances(
+        string $tenantId,
+        ?string $branchId,
+        ?string $dateFrom,
+        ?string $dateTo,
+        bool $excludeYearEndClosing = false,
+        ?string $costCenterId = null,
+        ?string $departmentId = null,
+        ?string $projectId = null,
+    ): array {
         $rows = DB::table('journal_entry_lines as jel')
             ->join('journal_entries as je', 'je.id', '=', 'jel.journal_entry_id')
             ->join('chart_of_accounts as coa', 'coa.id', '=', 'jel.coa_id')
+            ->when($excludeYearEndClosing, static function ($q): void {
+                $q->leftJoin('journal_entries as parent_je', 'parent_je.id', '=', 'je.reversal_of_journal_id')
+                    ->whereNotIn('je.source_type', ['YEAR_END_CLOSING', 'YEAR_END_CLOSING_REVERSAL'])
+                    ->where(static function ($sub): void {
+                        $sub->whereNull('parent_je.id')
+                            ->orWhere('parent_je.source_type', '<>', 'YEAR_END_CLOSING');
+                    });
+            })
             ->where('je.tenant_id', $tenantId)
             ->when($branchId !== null, static fn ($q) => $q->where('je.branch_id', $branchId))
             ->when($dateFrom !== null && $dateFrom !== '', static fn ($q) => $q->where('je.posting_date', '>=', $dateFrom))
             ->when($dateTo !== null && $dateTo !== '', static fn ($q) => $q->where('je.posting_date', '<=', $dateTo))
+            ->when($costCenterId !== null && $costCenterId !== '', static fn ($q) => $q->where('jel.cost_center_id', $costCenterId))
+            ->when($departmentId !== null && $departmentId !== '', static fn ($q) => $q->where('jel.department_id', $departmentId))
+            ->when($projectId !== null && $projectId !== '', static fn ($q) => $q->where('jel.project_id', $projectId))
             ->groupBy('coa.id', 'coa.code', 'coa.name', 'coa.account_type', 'coa.is_interbranch_clearing')
             ->orderBy('coa.code')
             ->selectRaw('

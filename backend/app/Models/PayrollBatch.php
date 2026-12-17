@@ -26,6 +26,9 @@ class PayrollBatch extends Model
         'run_group_id',
         'batch_number',
         'period_year_month',
+        'run_type',
+        'thr_holiday_date',
+        'is_year_end_reconciliation',
         'batch_scope',
         'status',
         'requires_auditor_oversight',
@@ -36,6 +39,7 @@ class PayrollBatch extends Model
         'secondary_oversight_token',
         'auditor_decision_reason',
         'total_gross_amount',
+        'total_thr_amount',
         'total_pph21_amount',
         'total_bpjs_employee',
         'total_bpjs_employer',
@@ -53,6 +57,9 @@ class PayrollBatch extends Model
         'reversal_journal_entry_id',
         'approval_item_id',
         'notes',
+        'cost_center_id',
+        'department_id',
+        'project_id',
         'idempotency_key',
         'is_sample_data',
     ];
@@ -67,6 +74,8 @@ class PayrollBatch extends Model
     {
         return [
             'requires_auditor_oversight' => 'boolean',
+            'is_year_end_reconciliation' => 'boolean',
+            'thr_holiday_date' => 'date',
             'auditor_challenge_expires_at' => 'datetime',
             'auditor_challenge_consumed_at' => 'datetime',
             'auditor_signed_at' => 'datetime',
@@ -110,5 +119,25 @@ class PayrollBatch extends Model
     public function payoutBatch(): HasOne
     {
         return $this->hasOne(PayoutBatch::class, 'payroll_batch_id')->orderByDesc('created_at');
+    }
+
+    public function payslipDistributions(): HasMany
+    {
+        return $this->hasMany(PayslipDistribution::class, 'payroll_batch_id');
+    }
+
+    public function costCenter(): BelongsTo
+    {
+        return $this->belongsTo(CostCenter::class, 'cost_center_id');
+    }
+
+    public function department(): BelongsTo
+    {
+        return $this->belongsTo(Department::class, 'department_id');
+    }
+
+    public function project(): BelongsTo
+    {
+        return $this->belongsTo(Project::class, 'project_id');
     }
 }

@@ -25,4 +25,3 @@ class StoreCoaAccountRequest extends FormRequest
         ];
     }
 }
-

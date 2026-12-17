@@ -7,6 +7,7 @@ namespace App\Actions\Crm;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\SecurityAuditLogger;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\Response;
@@ -102,7 +103,7 @@ final class ManageVoucherAction
      *
      * @return array{ok: true, voucher_id: string, code: string, discount_amount: float, net_amount: float}|array{ok: false, status: int, error: string, message: string}
      */
-    public function validateVoucher(Tenant $tenant, string $code, float $orderAmount, ?string $customerId = null): array
+    public function validateVoucher(Tenant $tenant, string $code, float $orderAmount, ?string $customerId = null, ?CarbonInterface $referenceTime = null): array
     {
         $voucher = DB::table('crm_vouchers')
             ->where('tenant_id', $tenant->id)
@@ -113,7 +114,7 @@ final class ManageVoucherAction
             return ['ok' => false, 'status' => Response::HTTP_NOT_FOUND, 'error' => 'VOUCHER_NOT_FOUND', 'message' => 'Voucher not found or inactive.'];
         }
 
-        $now = Carbon::now();
+        $now = $referenceTime !== null ? Carbon::instance($referenceTime) : Carbon::now();
         if ($voucher->starts_at !== null && $now->lt(Carbon::parse((string) $voucher->starts_at))) {
             return ['ok' => false, 'status' => Response::HTTP_UNPROCESSABLE_ENTITY, 'error' => 'VOUCHER_NOT_STARTED', 'message' => 'Voucher is not active yet.'];
         }
@@ -183,9 +184,35 @@ final class ManageVoucherAction
         $orderAmount = round((float) $data['order_amount'], 4);
         $customerId = isset($data['customer_id']) && is_string($data['customer_id']) && $data['customer_id'] !== '' ? $data['customer_id'] : null;
         $branchId = isset($data['branch_id']) && is_string($data['branch_id']) && $data['branch_id'] !== '' ? $data['branch_id'] : null;
+        $sourceType = strtoupper((string) ($data['source_type'] ?? 'POS_ORDER'));
+        $sourceId = isset($data['source_id']) && is_string($data['source_id']) && $data['source_id'] !== '' ? $data['source_id'] : null;
+        $referenceTime = ($data['reference_time'] ?? null) instanceof CarbonInterface ? $data['reference_time'] : null;
 
-        return DB::transaction(function () use ($tenant, $actor, $code, $orderAmount, $customerId, $branchId, $data): array {
-            $check = $this->validateVoucher($tenant, $code, $orderAmount, $customerId);
+        return DB::transaction(function () use ($tenant, $actor, $code, $orderAmount, $customerId, $branchId, $sourceType, $sourceId, $referenceTime): array {
+            if ($sourceId !== null && in_array($sourceType, ['POS_ORDER', 'SALES_INVOICE'], true)) {
+                $existing = DB::table('crm_voucher_redemptions as r')
+                    ->join('crm_vouchers as v', 'v.id', '=', 'r.voucher_id')
+                    ->where('r.tenant_id', $tenant->id)
+                    ->where('r.source_type', $sourceType)
+                    ->where('r.source_id', $sourceId)
+                    ->select(['r.*', 'v.code'])
+                    ->first();
+                if ($existing !== null) {
+                    return [
+                        'ok' => true,
+                        'redemption' => [
+                            'id' => (string) $existing->id,
+                            'voucher_id' => (string) $existing->voucher_id,
+                            'code' => (string) $existing->code,
+                            'order_amount' => (float) $existing->order_amount,
+                            'discount_applied' => (float) $existing->discount_applied,
+                            'net_amount' => round(max(0.0, (float) $existing->order_amount - (float) $existing->discount_applied), 4),
+                        ],
+                    ];
+                }
+            }
+
+            $check = $this->validateVoucher($tenant, $code, $orderAmount, $customerId, $referenceTime);
             if (! $check['ok']) {
                 return $check;
             }
@@ -197,8 +224,8 @@ final class ManageVoucherAction
                 'voucher_id' => $check['voucher_id'],
                 'customer_id' => $customerId,
                 'branch_id' => $branchId,
-                'source_type' => strtoupper((string) ($data['source_type'] ?? 'POS_ORDER')),
-                'source_id' => $data['source_id'] ?? null,
+                'source_type' => $sourceType,
+                'source_id' => $sourceId,
                 'order_amount' => $orderAmount,
                 'discount_applied' => $check['discount_amount'],
                 'redeemed_by' => $actor->id,

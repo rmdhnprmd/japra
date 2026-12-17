@@ -39,6 +39,9 @@ final class GrnLedgerAndPoStatusSynchronizer
         return $nextPoStatus;
     }
 
+    /**
+     * @param  array<string, float>  $capexDebitsByCoa
+     */
     public function postReceiptJournal(
         string $tenantId,
         string $branchId,
@@ -47,8 +50,11 @@ final class GrnLedgerAndPoStatusSynchronizer
         float $inventoryValue,
         float $cogsVariance,
         float $clearingCredit,
+        float $purchasePriceVariance = 0.0,
+        array $capexDebitsByCoa = [],
     ): void {
-        if ($clearingCredit < 0.0001 && abs($inventoryValue) < 0.0001) {
+        $capexTotal = round(array_sum($capexDebitsByCoa), 4);
+        if ($clearingCredit < 0.0001 && abs($inventoryValue) < 0.0001 && abs($purchasePriceVariance) < 0.0001 && $capexTotal < 0.0001) {
             return;
         }
 
@@ -56,10 +62,21 @@ final class GrnLedgerAndPoStatusSynchronizer
         if ($inventoryValue >= 0.0001) {
             $lines[] = ['coa_code' => SystemCoaCatalog::INVENTORY, 'debit' => $inventoryValue, 'memo' => "Inventory receipt {$grn->grn_number}"];
         }
+        foreach ($capexDebitsByCoa as $coaCode => $capexAmt) {
+            $roundedCapex = round((float) $capexAmt, 4);
+            if ($roundedCapex >= 0.0001) {
+                $lines[] = ['coa_code' => (string) $coaCode, 'debit' => $roundedCapex, 'memo' => "CapEx Asset receipt {$grn->grn_number}"];
+            }
+        }
         if ($cogsVariance > 0.0001) {
             $lines[] = ['coa_code' => SystemCoaCatalog::COGS_VARIANCE, 'debit' => $cogsVariance, 'memo' => "Negative-stock COGS variance {$grn->grn_number}"];
         } elseif ($cogsVariance < -0.0001) {
             $lines[] = ['coa_code' => SystemCoaCatalog::COGS_VARIANCE, 'credit' => abs($cogsVariance), 'memo' => "Negative-stock COGS variance {$grn->grn_number}"];
+        }
+        if ($purchasePriceVariance > 0.0001) {
+            $lines[] = ['coa_code' => SystemCoaCatalog::PURCHASE_PRICE_VARIANCE, 'debit' => $purchasePriceVariance, 'memo' => "Standard cost purchase price variance {$grn->grn_number}"];
+        } elseif ($purchasePriceVariance < -0.0001) {
+            $lines[] = ['coa_code' => SystemCoaCatalog::PURCHASE_PRICE_VARIANCE, 'credit' => abs($purchasePriceVariance), 'memo' => "Standard cost purchase price variance {$grn->grn_number}"];
         }
         if ($clearingCredit >= 0.0001) {
             $lines[] = ['coa_code' => SystemCoaCatalog::GRN_CLEARING, 'credit' => $clearingCredit, 'memo' => "Unbilled AP clearing {$grn->grn_number}"];

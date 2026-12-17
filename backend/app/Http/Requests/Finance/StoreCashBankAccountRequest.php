@@ -24,8 +24,8 @@ class StoreCashBankAccountRequest extends FormRequest
             'account_type' => ['required', 'string', 'in:CASH,BANK,XENDIT_CLEARING'],
             'bank_name' => ['nullable', 'string', 'max:100'],
             'account_number' => ['nullable', 'string', 'max:60'],
+            'currency_code' => ['nullable', 'string', 'size:3'],
             'opening_balance' => ['nullable', 'numeric', 'min:0'],
         ];
     }
 }
-

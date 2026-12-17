@@ -9,6 +9,7 @@ use App\Actions\Approvals\ResubmitApprovalAction;
 use App\Actions\Approvals\SubmitApprovalAction;
 use App\Data\StructuredBlockPayload;
 use App\Enums\RuleCode;
+use App\Events\Approvals\ApprovalItemUpdatedEvent;
 use App\Models\ApprovalItem;
 use App\Models\ApprovalRule;
 use App\Models\Branch;
@@ -38,13 +39,22 @@ final class ApprovalWorkflowService
 
     public function resolveRule(string $tenantId, string $transactionType): ?ApprovalRule
     {
-        $exact = ApprovalRule::query()
-            ->where('tenant_id', $tenantId)
-            ->where('transaction_type', strtoupper($transactionType))
-            ->first();
+        $normalized = strtoupper(trim($transactionType));
+        $canonical = ApprovalRuleRegistry::ruleTypeForSubject($normalized);
+        $candidates = array_values(array_unique([$normalized, $canonical]));
 
-        if ($exact instanceof ApprovalRule) {
-            return $exact;
+        $rules = ApprovalRule::query()
+            ->where('tenant_id', $tenantId)
+            ->whereIn('transaction_type', $candidates)
+            ->get()
+            ->keyBy(static fn (ApprovalRule $rule): string => strtoupper((string) $rule->transaction_type));
+
+        if ($rules->has($normalized)) {
+            return $rules->get($normalized);
+        }
+
+        if ($rules->has($canonical)) {
+            return $rules->get($canonical);
         }
 
         return ApprovalRule::query()
@@ -139,8 +149,9 @@ final class ApprovalWorkflowService
             return ['eligible' => false, 'reason' => 'Single-owner override items require individual PIN confirmation.'];
         }
 
-        if (strtoupper((string) $item->subject_type) === 'CUSTOMER_REFUND') {
-            return ['eligible' => false, 'reason' => 'Customer credit refunds require individual review.'];
+        $exclusionReason = ApprovalRuleRegistry::bulkExclusionReason((string) $item->subject_type);
+        if ($exclusionReason !== null) {
+            return ['eligible' => false, 'reason' => $exclusionReason];
         }
 
         return ['eligible' => true];
@@ -155,9 +166,11 @@ final class ApprovalWorkflowService
         $newLimit = (float) $rule->manager_limit;
         $taSlaDays = (int) $rule->ta_sla_business_days;
 
+        $governedSubjectTypes = ApprovalRuleRegistry::subjectTypesForRule((string) $rule->transaction_type);
+
         $affected = ApprovalItem::query()
             ->where('tenant_id', $tenant->id)
-            ->where('subject_type', $rule->transaction_type)
+            ->whereIn('subject_type', $governedSubjectTypes)
             ->where('tier_level', 1)
             ->where('status', 'PENDING')
             ->where('amount', '>', $newLimit)
@@ -182,19 +195,38 @@ final class ApprovalWorkflowService
                     'at' => $now->toIso8601String(),
                 ]);
 
+                $newSlaDue = $this->slaCalculator->addBusinessDays(
+                    $tenant,
+                    $taSlaDays,
+                    $tenant->default_timezone ?: 'Asia/Jakarta',
+                    $now,
+                );
+                $slaThresholds = $this->slaCalculator->computeSlaThresholds($now, $newSlaDue);
+
                 $item->forceFill([
                     'tier_level' => 2,
                     'status' => 'ESCALATED',
                     'rule_code' => RuleCode::MANAGER_LIMIT_EXCEEDED->value,
-                    'sla_due_at' => $this->slaCalculator->addBusinessDays(
-                        $tenant,
-                        $taSlaDays,
-                        $tenant->default_timezone ?: 'Asia/Jakarta',
-                        $now,
-                    ),
+                    'sla_due_at' => $newSlaDue,
+                    'sla_warning_at' => $slaThresholds['sla_warning_at'],
+                    'sla_breach_at' => $slaThresholds['sla_breach_at'],
+                    'sla_warning_sent_at' => null,
+                    'sla_breached_at' => null,
                     'version' => (int) $item->version + 1,
                     'timeline' => $timeline,
                 ])->save();
+
+                ApprovalItemUpdatedEvent::dispatch(
+                    tenantId: (string) $item->tenant_id,
+                    approvalItemId: (string) $item->id,
+                    branchId: (string) $item->branch_id,
+                    makerUserId: (string) $item->maker_user_id,
+                    tierLevel: (int) $item->tier_level,
+                    status: (string) $item->status,
+                    eventAction: 'ESCALATED',
+                    version: (int) $item->version,
+                    updatedAt: ($item->updated_at ?? $now)->toIso8601String(),
+                );
 
                 $this->auditLogger->logTenantEvent(
                     tenantId: $tenant->id,

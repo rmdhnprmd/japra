@@ -103,6 +103,9 @@ final class JournalController extends Controller
                 'branch:id,code,name',
                 'creator:id,full_name',
                 'lines.account:id,code,name,account_type',
+                'lines.costCenter:id,code,name,center_type',
+                'lines.department:id,code,name',
+                'lines.project:id,project_code,name',
                 'reversalEntry:id,journal_number,posting_date,created_at',
                 'parentEntry:id,journal_number,posting_date,created_at',
             ])
@@ -144,6 +147,9 @@ final class JournalController extends Controller
                 'branch.businessUnit',
                 'creator:id,full_name',
                 'lines.account:id,code,name,account_type',
+                'lines.costCenter:id,code,name,center_type',
+                'lines.department:id,code,name',
+                'lines.project:id,project_code,name',
                 'reversalEntry:id,journal_number,posting_date,created_at',
                 'parentEntry:id,journal_number,posting_date,created_at',
             ])

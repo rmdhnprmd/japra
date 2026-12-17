@@ -24,6 +24,9 @@ class TransferCashBankFundsRequest extends FormRequest
             'transfer_date' => ['nullable', 'date'],
             'reference' => ['nullable', 'string', 'max:120'],
             'notes' => ['nullable', 'string', 'max:500'],
+            'cost_center_id' => ['nullable', 'uuid'],
+            'department_id' => ['nullable', 'uuid'],
+            'project_id' => ['nullable', 'uuid'],
         ];
     }
 }

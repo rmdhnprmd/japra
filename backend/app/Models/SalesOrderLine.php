@@ -28,6 +28,7 @@ class SalesOrderLine extends Model
         'conversion_to_base',
         'ordered_qty',
         'delivered_qty',
+        'invoiced_qty',
         'unit_price',
         'discount_amount',
         'tax_rate',
@@ -53,4 +54,3 @@ class SalesOrderLine extends Model
         return $this->belongsTo(Product::class, 'product_id')->withTrashed();
     }
 }
-

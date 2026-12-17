@@ -82,4 +82,3 @@ class MemberResource extends JsonResource
         ];
     }
 }
-

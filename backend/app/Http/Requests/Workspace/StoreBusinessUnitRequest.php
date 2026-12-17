@@ -25,4 +25,3 @@ class StoreBusinessUnitRequest extends FormRequest
         ];
     }
 }
-

@@ -22,4 +22,3 @@ class FileTaxAmendmentRequest extends FormRequest
         ];
     }
 }
-

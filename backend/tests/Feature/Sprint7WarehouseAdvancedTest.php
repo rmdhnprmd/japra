@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Models\User;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -87,7 +88,7 @@ function seedTenantForWarehouse(string $slug, string $email, string $tier = 'BUS
         'default_sell_price' => 25000,
     ]);
 
-    $user = \App\Models\User::on('pgsql_super_admin')->findOrFail($userId);
+    $user = User::on('pgsql_super_admin')->findOrFail($userId);
     $token = $user->createToken('warehouse-test')->plainTextToken;
 
     return [

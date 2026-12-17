@@ -303,15 +303,20 @@ final class DocumentResponsibilityResolver
             return false;
         }
 
+        $allowTestFallback = app()->environment('testing')
+            && (bool) config('japra.allow_test_permission_fallback', true);
+
         foreach ($user->roles as $role) {
             $dbCodes = $role->permissions->pluck('code')->all();
             if (array_intersect($requiredPermissions, $dbCodes) !== []) {
                 return true;
             }
 
-            $defaults = PermissionCatalog::defaultPermissionsForRole((string) $role->code);
-            if (array_intersect($requiredPermissions, $defaults) !== []) {
-                return true;
+            if ($allowTestFallback) {
+                $defaults = PermissionCatalog::defaultPermissionsForRole((string) $role->code);
+                if (array_intersect($requiredPermissions, $defaults) !== []) {
+                    return true;
+                }
             }
         }
 
@@ -323,14 +328,20 @@ final class DocumentResponsibilityResolver
      */
     private function matchingPermissionRoleLabel(User $user, array $requiredPermissions): string
     {
+        $allowTestFallback = app()->environment('testing')
+            && (bool) config('japra.allow_test_permission_fallback', true);
+
         foreach ($user->roles as $role) {
             $dbCodes = $role->permissions->pluck('code')->all();
-            $defaults = PermissionCatalog::defaultPermissionsForRole((string) $role->code);
-            if (
-                array_intersect($requiredPermissions, $dbCodes) !== []
-                || array_intersect($requiredPermissions, $defaults) !== []
-            ) {
+            if (array_intersect($requiredPermissions, $dbCodes) !== []) {
                 return $this->formatRole($role);
+            }
+
+            if ($allowTestFallback) {
+                $defaults = PermissionCatalog::defaultPermissionsForRole((string) $role->code);
+                if (array_intersect($requiredPermissions, $defaults) !== []) {
+                    return $this->formatRole($role);
+                }
             }
         }
 

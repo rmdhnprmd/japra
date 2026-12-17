@@ -25,4 +25,3 @@ class MatchBankReconciliationRequest extends FormRequest
         ];
     }
 }
-

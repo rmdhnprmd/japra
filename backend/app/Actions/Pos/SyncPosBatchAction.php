@@ -13,6 +13,7 @@ use App\Models\PosSyncInbox;
 use App\Models\Tenant;
 use App\Models\User;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Log;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Uid\Uuid;
 
@@ -44,6 +45,12 @@ final class SyncPosBatchAction
     ): array {
         // 1. Decommissioned device quarantine (commits quarantine write before returning 403!)
         if ($device->status === 'DECOMMISSIONED') {
+            Log::warning('pos.sync.decommissioned_device_quarantined', [
+                'tenant_id' => $tenant->id,
+                'branch_id' => $device->branch_id,
+                'device_id' => $device->id,
+            ]);
+
             return $this->quarantineAction->handle($tenant, $actor, $device, $payload, $ipAddress);
         }
 
@@ -54,6 +61,13 @@ final class SyncPosBatchAction
             ->first();
 
         if ($existing instanceof PosSyncInbox) {
+            Log::info('pos.sync.duplicate_batch_ignored', [
+                'tenant_id' => $tenant->id,
+                'branch_id' => $device->branch_id,
+                'device_id' => $device->id,
+                'batch_id' => $existing->id,
+            ]);
+
             $reconcile = $this->statusQuery->reconcileBatch($existing);
             $event = new StructuredBlockPayload(
                 ruleCode: RuleCode::POS_SYNC_DUPLICATE_BATCH,
@@ -88,6 +102,13 @@ final class SyncPosBatchAction
             $clientTime = Carbon::parse((string) $payload['client_time_utc']);
             $drift = abs(now()->diffInSeconds($clientTime, false));
             if ($drift > 900) {
+                Log::warning('pos.sync.clock_tampered', [
+                    'tenant_id' => $tenant->id,
+                    'branch_id' => $device->branch_id,
+                    'device_id' => $device->id,
+                    'drift_seconds' => $drift,
+                ]);
+
                 $block = new StructuredBlockPayload(
                     ruleCode: SecurityErrorCode::DEVICE_CLOCK_TAMPERED,
                     responseCategory: 'BLOCK',
@@ -122,6 +143,14 @@ final class SyncPosBatchAction
         } else {
             ProcessPosSyncBatchJob::dispatch($tenant->id, $inbox->id);
         }
+
+        Log::info('pos.sync.batch_accepted', [
+            'tenant_id' => $tenant->id,
+            'branch_id' => $device->branch_id,
+            'device_id' => $device->id,
+            'batch_id' => $inbox->id,
+            'receipt_count' => count((array) ($payload['orders'] ?? [])),
+        ]);
 
         return [
             'http_status' => Response::HTTP_ACCEPTED,

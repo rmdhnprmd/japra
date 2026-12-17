@@ -33,4 +33,3 @@ class OnboardingStep5Request extends FormRequest
         ];
     }
 }
-

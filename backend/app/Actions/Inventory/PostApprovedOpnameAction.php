@@ -8,7 +8,7 @@ use App\Models\StockOpname;
 use App\Models\User;
 use App\Services\Accounting\LedgerPostingService;
 use App\Services\Accounting\SystemCoaCatalog;
-use App\Services\Inventory\MovingAverageValuationService;
+use App\Services\Inventory\InventoryValuationStrategy;
 use App\Services\Notifications\NotificationDispatcher;
 
 /**
@@ -18,7 +18,7 @@ use App\Services\Notifications\NotificationDispatcher;
 final class PostApprovedOpnameAction
 {
     public function __construct(
-        private readonly MovingAverageValuationService $valuation,
+        private readonly InventoryValuationStrategy $valuation,
         private readonly LedgerPostingService $ledger,
         private readonly NotificationDispatcher $notifications,
     ) {}

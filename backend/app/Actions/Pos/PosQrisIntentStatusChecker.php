@@ -6,6 +6,7 @@ namespace App\Actions\Pos;
 
 use App\Contracts\Payment\PaymentGatewayInterface;
 use App\Enums\PaymentStatus;
+use App\Jobs\Payment\ProcessXenditWebhookJob;
 use App\Models\PaymentTransaction;
 use App\Models\PaymentWebhookEvent;
 use App\Models\PosOrder;
@@ -64,7 +65,7 @@ final class PosQrisIntentStatusChecker
                 ]);
 
                 DB::afterCommit(static function () use ($event): void {
-                    \App\Jobs\Payment\ProcessXenditWebhookJob::dispatch($event->id);
+                    ProcessXenditWebhookJob::dispatch($event->id);
                 });
             } elseif ($tx->expires_at !== null && $tx->expires_at->isPast()) {
                 $tx->forceFill(['status' => 'EXPIRED'])->save();

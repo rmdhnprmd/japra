@@ -29,4 +29,3 @@ class OnboardingStep3Request extends FormRequest
         ];
     }
 }
-

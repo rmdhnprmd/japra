@@ -63,6 +63,12 @@ final class SalesInvoiceIssuanceHandler
                     );
                 }
 
+                [$subtotal, $taxTotal, $grandTotal] = $this->lineCalculator->summarizePersistedLines($locked->lines);
+                $voucherDiscount = round((float) ($locked->voucher_discount_amount ?? 0), 4);
+                $loyaltyRedeem = round((float) ($locked->loyalty_redeem_amount ?? 0), 4);
+                $netGrandTotal = max(0.0, round($grandTotal - $voucherDiscount - $loyaltyRedeem, 4));
+                $netSubtotal = max(0.0, round($subtotal - $voucherDiscount, 4));
+
                 if ($locked->sales_order_id !== null) {
                     if (! $lockedSo instanceof SalesOrder || $lockedSo->id !== $locked->sales_order_id) {
                         $lockedSo = SalesOrder::query()
@@ -79,29 +85,47 @@ final class SalesInvoiceIssuanceHandler
                         return $this->invoiceSupport->soNotInvoicableError($lockedSo);
                     }
 
-                    $existingIssuedInvoice = SalesInvoice::query()
+                    $otherInvoicedTotal = (float) SalesInvoice::query()
                         ->where('tenant_id', $tenant->id)
                         ->where('sales_order_id', $lockedSo->id)
                         ->where('id', '!=', $locked->id)
-                        ->whereIn('status', ['ISSUED', 'PARTIALLY_PAID', 'PAID'])
-                        ->exists();
+                        ->where('status', '!=', 'VOIDED')
+                        ->sum('total_amount');
 
-                    if ($existingIssuedInvoice) {
+                    $soTotal = round((float) $lockedSo->total_amount, 4);
+                    if (($otherInvoicedTotal + $grandTotal) > ($soTotal + 0.01)) {
                         return $this->invoiceSupport->fail(
                             Response::HTTP_UNPROCESSABLE_ENTITY,
-                            'SO_INVOICE_ALREADY_EXISTS',
-                            "Sales Order {$lockedSo->so_number} has already been invoiced.",
+                            'SO_OVER_INVOICING',
+                            "Issuing invoice {$locked->invoice_number} would exceed Sales Order {$lockedSo->so_number} total.",
                         );
                     }
                 } else {
                     $lockedSo = null;
                 }
 
-                [$subtotal, $taxTotal, $grandTotal] = $this->lineCalculator->summarizePersistedLines($locked->lines);
+                $nsfpErr = $this->invoiceSupport->allocateNsfpOnIssuanceIfNeeded(
+                    tenantId: $tenant->id,
+                    branchId: $branch->id,
+                    invoice: $locked,
+                    taxTotal: $taxTotal,
+                    preferredAllocationId: $locked->nsfp_allocation_id,
+                    overrideTransactionCode: $locked->tax_transaction_code,
+                );
+                if ($nsfpErr !== null) {
+                    return $nsfpErr;
+                }
+
+                $rate = strtoupper((string) ($locked->currency_code ?: 'IDR')) === 'IDR'
+                    ? 1.0
+                    : max(0.000001, (float) ($locked->exchange_rate ?: 1.0));
+                $baseGrandTotal = round($netGrandTotal * $rate, 4);
 
                 $locked->forceFill([
                     'status' => 'ISSUED',
-                    'total_amount' => number_format($grandTotal, 4, '.', ''),
+                    'total_amount' => number_format($netGrandTotal, 4, '.', ''),
+                    'foreign_amount' => number_format($netGrandTotal, 4, '.', ''),
+                    'base_amount' => number_format($baseGrandTotal, 4, '.', ''),
                 ])->save();
 
                 $this->invoiceSupport->finalizeIssuedInvoice(
@@ -111,9 +135,9 @@ final class SalesInvoiceIssuanceHandler
                     invoice: $locked,
                     customerName: $locked->customer?->name ?? 'Customer',
                     lockedSo: $lockedSo,
-                    subtotal: $subtotal,
+                    subtotal: $netSubtotal,
                     taxTotal: $taxTotal,
-                    grandTotal: $grandTotal,
+                    grandTotal: $netGrandTotal,
                     ipAddress: $ipAddress,
                 );
 

@@ -193,4 +193,3 @@ class DeputyController extends Controller
         ]);
     }
 }
-

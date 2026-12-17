@@ -30,4 +30,3 @@ class StoreOpeningBalanceRequest extends FormRequest
         ];
     }
 }
-

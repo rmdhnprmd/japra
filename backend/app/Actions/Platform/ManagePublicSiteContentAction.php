@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Platform;
 
 use App\Models\PlatformUser;
+use Illuminate\Database\ConnectionInterface;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\Uid\Uuid;
 
@@ -172,7 +173,7 @@ final class ManagePublicSiteContentAction
      * @param  array<string, mixed>  $metadata
      */
     private function logCmsAudit(
-        \Illuminate\Database\ConnectionInterface $conn,
+        ConnectionInterface $conn,
         string $platformUserId,
         string $action,
         string $targetId,

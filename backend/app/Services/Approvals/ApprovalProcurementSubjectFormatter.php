@@ -8,6 +8,7 @@ use App\Models\ApprovalItem;
 use App\Models\DebitNote;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseRequisition;
+use App\Models\StockAdjustment;
 use App\Models\Supplier;
 use App\Models\SupplierBill;
 use App\Services\Accounting\ApSodRoutingService;
@@ -184,6 +185,33 @@ final class ApprovalProcurementSubjectFormatter
                 'qty_requested' => (float) $line->qty_requested,
                 'estimated_unit_price' => (float) $line->estimated_unit_price,
                 'estimated_line_total' => (float) $line->estimated_line_total,
+            ])->values()->all(),
+        ];
+    }
+
+    /** @return ?array<string, mixed> */
+    public function formatStockAdjustment(?StockAdjustment $adjustment): ?array
+    {
+        if (! $adjustment instanceof StockAdjustment) {
+            return null;
+        }
+
+        return [
+            'kind' => 'STOCK_ADJUSTMENT',
+            'adjustment_number' => $adjustment->adjustment_number,
+            'adjustment_date' => $adjustment->adjustment_date?->toDateString(),
+            'reason_code' => $adjustment->reason_code,
+            'branch_name' => $adjustment->branch?->name,
+            'total_value_impact' => (float) $adjustment->total_value_impact,
+            'notes' => $adjustment->notes,
+            'creator_name' => $adjustment->creator?->full_name,
+            'lines' => $adjustment->lines->map(static fn ($line): array => [
+                'sku' => $line->product?->sku,
+                'product_name' => $line->product?->name,
+                'base_uom' => $line->product?->base_uom,
+                'qty_delta' => (float) $line->qty_delta,
+                'unit_cost' => (float) $line->unit_cost,
+                'value_impact' => (float) $line->value_impact,
             ])->values()->all(),
         ];
     }

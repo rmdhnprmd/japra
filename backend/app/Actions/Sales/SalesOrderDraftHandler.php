@@ -9,7 +9,9 @@ use App\Models\Customer;
 use App\Models\SalesOrder;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Finance\TransactionCurrencyResolver;
 use App\Services\Rbac\DigitalSignaturePolicy;
+use App\Services\Sales\PriceResolutionService;
 use App\Services\Sales\SalesDocumentSupportService;
 use App\Services\Shared\DocumentNumberGenerator;
 use Illuminate\Support\Facades\DB;
@@ -21,11 +23,17 @@ use Symfony\Component\Uid\Uuid;
  */
 final class SalesOrderDraftHandler
 {
+    private readonly PriceResolutionService $priceResolver;
+
     public function __construct(
         private readonly DocumentNumberGenerator $numberGenerator,
         private readonly SalesDocumentSupportService $support,
         private readonly SalesOrderSupport $orderSupport,
-    ) {}
+        private readonly TransactionCurrencyResolver $currencyResolver,
+        ?PriceResolutionService $priceResolver = null,
+    ) {
+        $this->priceResolver = $priceResolver ?? app(PriceResolutionService::class);
+    }
 
     /**
      * @param  array<string, mixed>  $data
@@ -56,7 +64,28 @@ final class SalesOrderDraftHandler
         }
         $products = $prefetched['products'];
 
-        $order = DB::transaction(function () use ($tenant, $branch, $actor, $customer, $data, $products, $validIdempotencyKey, $ipAddress): SalesOrder {
+        $resolvedCurrency = $this->currencyResolver->resolve(
+            tenantId: $tenant->id,
+            currencyCode: isset($data['currency_code']) ? (string) $data['currency_code'] : 'IDR',
+            transactionDate: now($branch->timezone ?: $tenant->default_timezone)->toDateString(),
+            overrideRate: isset($data['exchange_rate']) ? (float) $data['exchange_rate'] : null,
+        );
+        if (! $resolvedCurrency['ok']) {
+            return $resolvedCurrency;
+        }
+
+        $resolvedLines = $this->priceResolver->fillLineUnitPrices(
+            tenantId: $tenant->id,
+            lines: $data['lines'],
+            products: $products,
+            customerId: $customer->id,
+            branchId: $branch->id,
+            currencyCode: $resolvedCurrency['currency_code'],
+            qtyField: 'ordered_qty',
+            forceResolve: (bool) ($data['auto_resolve_price'] ?? false),
+        );
+
+        $order = DB::transaction(function () use ($tenant, $branch, $actor, $customer, $data, $resolvedLines, $products, $resolvedCurrency, $validIdempotencyKey, $ipAddress): SalesOrder {
             $existing = $this->orderSupport->findByIdempotencyKey($tenant->id, $validIdempotencyKey);
             if ($existing instanceof SalesOrder) {
                 return $existing;
@@ -73,6 +102,10 @@ final class SalesOrderDraftHandler
                 'discount_amount' => '0.0000',
                 'has_special_discount' => (bool) ($data['has_special_discount'] ?? false),
                 'total_amount' => '0.0000',
+                'currency_code' => $resolvedCurrency['currency_code'],
+                'exchange_rate' => number_format($resolvedCurrency['exchange_rate'], 6, '.', ''),
+                'foreign_amount' => '0.0000',
+                'base_amount' => '0.0000',
                 'notes' => $data['notes'] ?? null,
                 'idempotency_key' => $validIdempotencyKey,
                 'created_by' => $actor->id,
@@ -81,9 +114,12 @@ final class SalesOrderDraftHandler
                 'is_sample_data' => false,
             ]);
 
-            [$total, $discountSum] = $this->orderSupport->syncLines($tenant->id, $so, $data['lines'], $products);
+            [$total, $discountSum] = $this->orderSupport->syncLines($tenant->id, $so, $resolvedLines, $products);
+            $baseAmount = round($total * $resolvedCurrency['exchange_rate'], 4);
             $so->forceFill([
                 'total_amount' => number_format($total, 4, '.', ''),
+                'foreign_amount' => number_format($total, 4, '.', ''),
+                'base_amount' => number_format($baseAmount, 4, '.', ''),
                 'discount_amount' => number_format($discountSum, 4, '.', ''),
                 'has_special_discount' => $so->has_special_discount || $discountSum > 0.0,
             ])->save();
@@ -137,8 +173,19 @@ final class SalesOrderDraftHandler
                     return $prefetched;
                 }
 
+                $resolvedLines = $this->priceResolver->fillLineUnitPrices(
+                    tenantId: $tenant->id,
+                    lines: $data['lines'],
+                    products: $prefetched['products'],
+                    customerId: $lockedSo->customer_id,
+                    branchId: $lockedSo->branch_id,
+                    currencyCode: (string) ($data['currency_code'] ?? $lockedSo->currency_code ?? 'IDR'),
+                    qtyField: 'ordered_qty',
+                    forceResolve: (bool) ($data['auto_resolve_price'] ?? false),
+                );
+
                 $lockedSo->lines()->delete();
-                [$total, $discountSum] = $this->orderSupport->syncLines($tenant->id, $lockedSo, $data['lines'], $prefetched['products']);
+                [$total, $discountSum] = $this->orderSupport->syncLines($tenant->id, $lockedSo, $resolvedLines, $prefetched['products']);
                 $updates['total_amount'] = number_format($total, 4, '.', '');
                 $updates['discount_amount'] = number_format($discountSum, 4, '.', '');
                 if ($discountSum > 0.0) {

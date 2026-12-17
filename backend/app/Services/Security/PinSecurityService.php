@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Security;
 
 use App\Models\User;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Hash;
 
 /**
@@ -109,7 +110,7 @@ final class PinSecurityService
      *     pos_pin_pbkdf2_hash: string,
      *     pos_pin_pbkdf2_salt: string,
      *     pos_pin_pbkdf2_iterations: int,
-     *     pos_pin_rotated_at: \Illuminate\Support\Carbon
+     *     pos_pin_rotated_at: Carbon
      * }
      */
     public function makePosPinAttributes(string $pin): array
@@ -136,4 +137,3 @@ final class PinSecurityService
         return Hash::check($pin, (string) $user->pos_pin_hash);
     }
 }
-

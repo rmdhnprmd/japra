@@ -88,4 +88,3 @@ class DeputyAssignment extends Model
             && $this->ends_at->gte($now);
     }
 }
-

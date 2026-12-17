@@ -32,7 +32,7 @@ final class ApPaymentContextService
             ->orderByRaw('due_date ASC NULLS LAST')
             ->orderBy('created_at')
             ->get()
-            ->filter(static fn (SupplierBill $bill): bool => round((float) $bill->total_amount - (float) $bill->paid_amount - (float) $bill->debited_amount, 4) > 0.0001)
+            ->filter(static fn (SupplierBill $bill): bool => $bill->openBalance() > 0.0001)
             ->values();
 
         $activeOrders = PurchaseOrder::query()
@@ -49,6 +49,7 @@ final class ApPaymentContextService
         return [
             'branch_id' => $branch->id,
             'supplier_id' => $supplier->id,
+            'supplier_has_npwp' => trim((string) ($supplier->npwp ?? $supplier->tax_id ?? '')) !== '',
             'available_credit_balance' => (float) $creditStats['available_credit'],
             'open_bills' => $openBills->map(static fn (SupplierBill $bill): array => [
                 'id' => $bill->id,
@@ -56,13 +57,15 @@ final class ApPaymentContextService
                 'po_number' => $bill->purchaseOrder?->po_number,
                 'status' => $bill->status,
                 'branch_id' => $bill->branch_id,
+                'currency_code' => $bill->currency_code ?? 'IDR',
+                'exchange_rate' => (float) ($bill->exchange_rate ?? 1.0),
+                'subtotal_amount' => (float) $bill->subtotal_amount,
                 'total_amount' => (float) $bill->total_amount,
+                'pph_withheld_amount' => (float) ($bill->pph_withheld_amount ?? 0.0),
+                'net_payable_amount' => $bill->netPayableAmount(),
                 'paid_amount' => (float) $bill->paid_amount,
                 'debited_amount' => (float) $bill->debited_amount,
-                'remaining_balance' => max(
-                    0.0,
-                    round((float) $bill->total_amount - (float) $bill->paid_amount - (float) $bill->debited_amount, 4),
-                ),
+                'remaining_balance' => $bill->openBalance(),
                 'due_date' => $bill->due_date?->toDateString(),
                 'created_by' => $bill->created_by,
             ])->all(),

@@ -8,6 +8,7 @@ use App\Services\Accounting\LedgerPostingService;
 use App\Services\Accounting\SystemCoaCatalog;
 use App\Services\Auth\TenantSessionService;
 use App\Services\Channels\ChannelAdapterRegistry;
+use App\Support\Jobs\JobFailureSanitizer;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -34,6 +35,8 @@ final class ProcessChannelWebhookJob implements ShouldQueue
 
     public int $timeout = 60;
 
+    public int $maxExceptions = 5;
+
     public function __construct(
         public readonly string $webhookEventId,
     ) {
@@ -43,20 +46,36 @@ final class ProcessChannelWebhookJob implements ShouldQueue
 
     public function failed(?Throwable $exception): void
     {
-        DB::connection('pgsql_write')
-            ->table('channel_webhook_events')
-            ->where('id', $this->webhookEventId)
-            ->where('status', '!=', 'PROCESSED')
-            ->update([
-                'status' => 'FAILED',
-                'failure_reason' => mb_substr($exception?->getMessage() ?? 'Webhook job exhausted retries.', 0, 500),
-                'processed_at' => now(),
-            ]);
+        $sanitized = JobFailureSanitizer::sanitize($exception, 'Webhook job exhausted retries.');
+        $resolvedTenantId = null;
 
-        Log::error('ProcessChannelWebhookJob exhausted retries (dead-letter)', [
+        try {
+            $row = DB::connection('pgsql_write')
+                ->table('channel_webhook_events')
+                ->where('id', $this->webhookEventId)
+                ->first(['resolved_tenant_id', 'status']);
+
+            $resolvedTenantId = $row?->resolved_tenant_id ? (string) $row->resolved_tenant_id : null;
+
+            if ($row !== null && $row->status !== 'PROCESSED') {
+                DB::connection('pgsql_write')
+                    ->table('channel_webhook_events')
+                    ->where('id', $this->webhookEventId)
+                    ->where('status', '!=', 'PROCESSED')
+                    ->update([
+                        'status' => 'FAILED',
+                        'failure_reason' => $sanitized,
+                        'processed_at' => now(),
+                    ]);
+            }
+        } catch (Throwable) {
+            // Ignore DB update error in failed()
+        }
+
+        Log::error('ProcessChannelWebhookJob exhausted retries (dead-letter)', JobFailureSanitizer::safeContext($exception, [
             'webhook_event_id' => $this->webhookEventId,
-            'exception' => $exception?->getMessage(),
-        ]);
+            'resolved_tenant_id' => $resolvedTenantId,
+        ]));
     }
 
     public function handle(
@@ -84,6 +103,11 @@ final class ProcessChannelWebhookJob implements ShouldQueue
         );
 
         if ($resolved === null || empty($resolved->tenant_id)) {
+            Log::warning('webhook.channel.unmatched_shop', [
+                'provider' => (string) $event->provider,
+                'webhook_event_id' => $this->webhookEventId,
+            ]);
+
             DB::connection('pgsql_write')
                 ->table('channel_webhook_events')
                 ->where('id', $this->webhookEventId)
@@ -129,13 +153,25 @@ final class ProcessChannelWebhookJob implements ShouldQueue
                     'status' => 'PROCESSED',
                     'processed_at' => now(),
                 ]);
+
+            Log::info('webhook.channel.processed', [
+                'tenant_id' => $tenantId,
+                'provider' => (string) $event->provider,
+                'webhook_event_id' => $this->webhookEventId,
+                'event_type' => $normalized['event_type'],
+            ]);
         } catch (Throwable $e) {
+            Log::error('webhook.channel.failed', JobFailureSanitizer::safeContext($e, [
+                'tenant_id' => $tenantId,
+                'provider' => (string) $event->provider,
+                'webhook_event_id' => $this->webhookEventId,
+            ]));
             DB::connection('pgsql_write')
                 ->table('channel_webhook_events')
                 ->where('id', $this->webhookEventId)
                 ->update([
                     'status' => 'FAILED',
-                    'failure_reason' => mb_substr($e->getMessage(), 0, 500),
+                    'failure_reason' => JobFailureSanitizer::sanitize($e),
                     'processed_at' => now(),
                 ]);
 

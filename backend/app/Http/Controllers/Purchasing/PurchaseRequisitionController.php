@@ -60,7 +60,7 @@ final class PurchaseRequisitionController extends Controller
 
         return ! $resolved['ok']
             ? $this->respondFailure($resolved, $request, $actor, 'purchase_requisition', $prId)
-            : response()->json($this->resource->detailPayload($resolved['requisition'], $tenant));
+            : response()->json($this->resource->detailPayload($resolved['requisition'], $tenant, $actor));
     }
 
     public function downloadPdf(Request $request, string $prId): HttpResponse|JsonResponse

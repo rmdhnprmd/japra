@@ -288,4 +288,3 @@ class RoleController extends Controller
         return ['permissions' => $permissions];
     }
 }
-

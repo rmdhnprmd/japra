@@ -34,4 +34,3 @@ class StoreMemberRequest extends FormRequest
         ];
     }
 }
-

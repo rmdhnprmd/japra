@@ -22,4 +22,3 @@ class ReverseJournalRequest extends FormRequest
         ];
     }
 }
-

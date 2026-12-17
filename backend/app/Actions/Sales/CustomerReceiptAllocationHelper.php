@@ -13,6 +13,7 @@ use App\Models\Customer;
 use App\Models\SalesInvoice;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Crm\B2bLoyaltyVoucherService;
 use App\Services\Sales\SalesDocumentSupportService;
 use App\Services\Sod\SodRuleEngine;
 use Illuminate\Support\Carbon;
@@ -25,14 +26,18 @@ use Symfony\Component\Uid\Uuid;
  */
 final class CustomerReceiptAllocationHelper
 {
+    private readonly B2bLoyaltyVoucherService $b2bLoyalty;
+
     public function __construct(
         private readonly ArVerificationSupport $arSupport,
         private readonly SalesDocumentSupportService $support,
         private readonly SodRuleEngine $sodEngine,
-    ) {}
+        ?B2bLoyaltyVoucherService $b2bLoyalty = null,
+    ) {
+        $this->b2bLoyalty = $b2bLoyalty ?? app(B2bLoyaltyVoucherService::class);
+    }
 
     /**
-     * @param  mixed  $rawAllocations
      * @return array{ok: true, items: list<array{sales_invoice_id: string, amount: float}>, allocated_total: float}|array{ok: false, failure: array{ok: false, status: int, error: string, message: string}}
      */
     public function normalizeAllocations(mixed $rawAllocations): array
@@ -188,6 +193,10 @@ final class CustomerReceiptAllocationHelper
 
             if ($inv->sales_order_id !== null) {
                 $affectedSalesOrderIds[$inv->sales_order_id] = $inv->sales_order_id;
+            }
+
+            if ($fullyPaid) {
+                $this->b2bLoyalty->earnOnInvoicePaid($tenant, $branch, $actor, $inv);
             }
 
             $summary[] = ['sales_invoice_id' => $inv->id, 'invoice_number' => $inv->invoice_number, 'allocated_amount' => $allocAmount];

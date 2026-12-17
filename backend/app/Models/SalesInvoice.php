@@ -29,12 +29,30 @@ class SalesInvoice extends Model
         'customer_id',
         'invoice_number',
         'tax_invoice_no',
+        'nsfp_allocation_id',
+        'tax_invoice_date',
+        'tax_transaction_code',
+        'invoice_mode',
+        'progress_percent',
+        'progress_label',
         'status',
         'total_amount',
+        'currency_code',
+        'exchange_rate',
+        'foreign_amount',
+        'base_amount',
         'paid_amount',
         'credited_amount',
+        'voucher_code',
+        'voucher_discount_amount',
+        'loyalty_points_redeemed',
+        'loyalty_redeem_amount',
+        'loyalty_points_earned',
         'due_date',
         'notes',
+        'cost_center_id',
+        'department_id',
+        'project_id',
         'idempotency_key',
         'created_by',
         'ar_verified_by',
@@ -54,6 +72,7 @@ class SalesInvoice extends Model
     {
         return [
             'due_date' => 'date',
+            'tax_invoice_date' => 'date',
             'ar_verified_at' => 'datetime',
             'is_sample_data' => 'boolean',
         ];
@@ -72,6 +91,16 @@ class SalesInvoice extends Model
     public function salesOrder(): BelongsTo
     {
         return $this->belongsTo(SalesOrder::class, 'sales_order_id');
+    }
+
+    public function deliveryOrder(): BelongsTo
+    {
+        return $this->belongsTo(DeliveryOrder::class, 'delivery_order_id');
+    }
+
+    public function nsfpAllocation(): BelongsTo
+    {
+        return $this->belongsTo(NsfpAllocation::class, 'nsfp_allocation_id');
     }
 
     public function creator(): BelongsTo
@@ -103,5 +132,19 @@ class SalesInvoice extends Model
     {
         return $this->hasMany(ArCreditApplication::class, 'sales_invoice_id');
     }
-}
 
+    public function costCenter(): BelongsTo
+    {
+        return $this->belongsTo(CostCenter::class, 'cost_center_id');
+    }
+
+    public function department(): BelongsTo
+    {
+        return $this->belongsTo(Department::class, 'department_id');
+    }
+
+    public function project(): BelongsTo
+    {
+        return $this->belongsTo(Project::class, 'project_id');
+    }
+}

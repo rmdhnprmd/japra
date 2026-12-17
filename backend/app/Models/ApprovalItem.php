@@ -34,6 +34,10 @@ class ApprovalItem extends Model
         'version',
         'first_submitted_at',
         'sla_due_at',
+        'sla_warning_at',
+        'sla_breach_at',
+        'sla_warning_sent_at',
+        'sla_breached_at',
         'sla_paused_at',
         'decided_by',
         'decided_at',
@@ -64,6 +68,10 @@ class ApprovalItem extends Model
             'version' => 'integer',
             'first_submitted_at' => 'datetime',
             'sla_due_at' => 'datetime',
+            'sla_warning_at' => 'datetime',
+            'sla_breach_at' => 'datetime',
+            'sla_warning_sent_at' => 'datetime',
+            'sla_breached_at' => 'datetime',
             'sla_paused_at' => 'datetime',
             'decided_at' => 'datetime',
             'has_anomaly_flag' => 'boolean',
@@ -91,4 +99,3 @@ class ApprovalItem extends Model
         return $this->belongsTo(User::class, 'decided_by');
     }
 }
-

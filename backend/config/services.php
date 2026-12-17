@@ -41,25 +41,31 @@ return [
 
     'xendit' => [
         'secret_key' => env('XENDIT_SECRET_KEY'),
-        'callback_token' => env('XENDIT_CALLBACK_TOKEN', 'japra_xendit_dev_callback_token'),
+        'callback_token' => env('XENDIT_CALLBACK_TOKEN'),
         'base_url' => env('XENDIT_BASE_URL', 'https://api.xendit.co'),
     ],
 
     'channels' => [
         'shopee' => [
-            'webhook_secret' => env('SHOPEE_WEBHOOK_SECRET', 'japra_shopee_dev_secret'),
+            'webhook_secret' => env('SHOPEE_WEBHOOK_SECRET'),
         ],
         'tokopedia' => [
-            'webhook_secret' => env('TOKOPEDIA_WEBHOOK_SECRET', 'japra_tokopedia_dev_secret'),
+            'webhook_secret' => env('TOKOPEDIA_WEBHOOK_SECRET'),
         ],
         'tiktok_shop' => [
-            'webhook_secret' => env('TIKTOK_SHOP_WEBHOOK_SECRET', 'japra_tiktok_shop_dev_secret'),
+            'webhook_secret' => env('TIKTOK_SHOP_WEBHOOK_SECRET'),
         ],
     ],
 
     'bi_jisdor' => [
         'endpoint' => env('BI_JISDOR_ENDPOINT', 'https://www.bi.go.id/biwebservice/wskursbi.asmx/getSubKursJisdor1'),
         'timeout_seconds' => (int) env('BI_JISDOR_TIMEOUT_SECONDS', 10),
+    ],
+
+    'whatsapp' => [
+        'endpoint' => env('WHATSAPP_GATEWAY_URL'),
+        'token' => env('WHATSAPP_GATEWAY_TOKEN'),
+        'sender' => env('WHATSAPP_SENDER_NUMBER'),
     ],
 
 ];

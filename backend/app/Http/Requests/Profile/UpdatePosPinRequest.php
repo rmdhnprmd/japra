@@ -25,4 +25,3 @@ class UpdatePosPinRequest extends FormRequest
         ];
     }
 }
-

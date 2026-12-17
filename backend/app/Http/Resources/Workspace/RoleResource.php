@@ -60,4 +60,3 @@ class RoleResource extends JsonResource
         ];
     }
 }
-

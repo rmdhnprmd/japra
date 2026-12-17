@@ -12,6 +12,7 @@ use App\Http\Requests\Pos\PairPosDeviceRequest;
 use App\Models\Branch;
 use App\Models\PosDevice;
 use App\Models\Tenant;
+use App\Models\User;
 use App\Services\Pos\PosDeviceQueryService;
 use App\Services\Rbac\OperationalAccessGuard;
 use Illuminate\Http\JsonResponse;
@@ -145,7 +146,7 @@ final class PosDeviceController extends Controller
     /** @param list<string> $permissions */
     private function resolveAdminOrManagerBranch(
         Tenant $tenant,
-        \App\Models\User $actor,
+        User $actor,
         ?string $requestedBranchId,
         array $permissions,
         Request $request,

@@ -6,6 +6,7 @@ namespace App\Services\Approvals;
 
 use App\Data\StructuredBlockPayload;
 use App\Enums\RuleCode;
+use App\Events\Approvals\ApprovalItemUpdatedEvent;
 use App\Exceptions\DomainBlockException;
 use App\Models\ApprovalItem;
 use App\Models\ApprovalRule;
@@ -87,6 +88,17 @@ final class ApprovalDecisionRecorder
             );
 
             $this->notifications->notifyApprovalDecided($tenant->id, $locked, $actor, $newStatus, $notes);
+            ApprovalItemUpdatedEvent::dispatch(
+                tenantId: (string) $locked->tenant_id,
+                approvalItemId: (string) $locked->id,
+                branchId: (string) $locked->branch_id,
+                makerUserId: (string) $locked->maker_user_id,
+                tierLevel: (int) $locked->tier_level,
+                status: (string) $locked->status,
+                eventAction: $newStatus,
+                version: (int) $locked->version,
+                updatedAt: ($locked->updated_at ?? $now)->toIso8601String(),
+            );
         });
 
         return $conflict ?? ['ok' => true, 'item' => $item->fresh(['branch', 'maker', 'decider'])];
@@ -102,9 +114,10 @@ final class ApprovalDecisionRecorder
         $now = now();
         $taSlaDays = $rule !== null ? (int) $rule->ta_sla_business_days : 1;
         $newSlaDue = $this->slaCalculator->addBusinessDays($tenant, $taSlaDays, $tenant->default_timezone ?: 'Asia/Jakarta', $now);
+        $slaThresholds = $this->slaCalculator->computeSlaThresholds($now, $newSlaDue);
 
         $conflict = $this->runLockedTransition($tenant, $item, $expectedVersion, function (ApprovalItem $locked) use (
-            $tenant, $actor, $newSlaDue, $now, $amount, $managerLimit, $ipAddress,
+            $tenant, $actor, $newSlaDue, $slaThresholds, $now, $amount, $managerLimit, $ipAddress,
         ): void {
             $timeline = $this->timelineRecorder->append($locked, [
                 'action' => 'ESCALATED',
@@ -121,6 +134,10 @@ final class ApprovalDecisionRecorder
                 'status' => 'ESCALATED',
                 'rule_code' => RuleCode::MANAGER_LIMIT_EXCEEDED->value,
                 'sla_due_at' => $newSlaDue,
+                'sla_warning_at' => $slaThresholds['sla_warning_at'],
+                'sla_breach_at' => $slaThresholds['sla_breach_at'],
+                'sla_warning_sent_at' => null,
+                'sla_breached_at' => null,
                 'version' => (int) $locked->version + 1,
                 'timeline' => $timeline,
             ])->save();
@@ -138,6 +155,17 @@ final class ApprovalDecisionRecorder
             );
 
             $this->notifications->notifyApprovalPending($tenant->id, $locked, $actor, isInFlightEscalation: true);
+            ApprovalItemUpdatedEvent::dispatch(
+                tenantId: (string) $locked->tenant_id,
+                approvalItemId: (string) $locked->id,
+                branchId: (string) $locked->branch_id,
+                makerUserId: (string) $locked->maker_user_id,
+                tierLevel: (int) $locked->tier_level,
+                status: (string) $locked->status,
+                eventAction: 'ESCALATED',
+                version: (int) $locked->version,
+                updatedAt: ($locked->updated_at ?? $now)->toIso8601String(),
+            );
         });
 
         return $conflict ?? ['ok' => true, 'item' => $item->fresh(['branch', 'maker', 'decider']), 'escalated' => true];
@@ -204,6 +232,17 @@ final class ApprovalDecisionRecorder
                 );
 
                 $this->notifications->notifyApprovalDecided($tenant->id, $locked, $actor, 'APPROVED', $notes);
+                ApprovalItemUpdatedEvent::dispatch(
+                    tenantId: (string) $locked->tenant_id,
+                    approvalItemId: (string) $locked->id,
+                    branchId: (string) $locked->branch_id,
+                    makerUserId: (string) $locked->maker_user_id,
+                    tierLevel: (int) $locked->tier_level,
+                    status: (string) $locked->status,
+                    eventAction: 'APPROVED',
+                    version: (int) $locked->version,
+                    updatedAt: ($locked->updated_at ?? $now)->toIso8601String(),
+                );
             });
         } catch (DomainBlockException $e) {
             return ['ok' => false, 'status' => $e->httpStatus, 'block' => $e->payload];

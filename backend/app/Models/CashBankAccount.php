@@ -28,6 +28,7 @@ class CashBankAccount extends Model
         'account_type',
         'bank_name',
         'account_number',
+        'currency_code',
         'balance',
         'is_active',
         'last_reconciled_at',
@@ -58,4 +59,3 @@ class CashBankAccount extends Model
         return $this->belongsTo(ChartOfAccount::class, 'coa_id');
     }
 }
-

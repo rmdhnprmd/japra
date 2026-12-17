@@ -32,4 +32,3 @@ class Permission extends Model
         return Uuid::v7()->toRfc4122();
     }
 }
-

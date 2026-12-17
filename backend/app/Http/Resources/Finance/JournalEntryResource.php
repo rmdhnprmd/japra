@@ -23,7 +23,14 @@ final class JournalEntryResource
         ?string $dateTo,
     ): array {
         $entries = JournalEntry::query()
-            ->with(['branch:id,code,name', 'creator:id,full_name', 'lines.account:id,code,name,account_type'])
+            ->with([
+                'branch:id,code,name',
+                'creator:id,full_name',
+                'lines.account:id,code,name,account_type',
+                'lines.costCenter:id,code,name,center_type',
+                'lines.department:id,code,name',
+                'lines.project:id,project_code,name',
+            ])
             ->where('tenant_id', $tenantId)
             ->when($branch instanceof Branch, static fn ($q) => $q->where('branch_id', $branch->id))
             ->when($sourceType !== null, static fn ($q) => $q->where('source_type', $sourceType))
@@ -85,6 +92,15 @@ final class JournalEntryResource
                 'coa_id' => $l->coa_id,
                 'coa_code' => $l->account?->code,
                 'coa_name' => $l->account?->name,
+                'cost_center_id' => $l->cost_center_id,
+                'cost_center_code' => $l->costCenter?->code,
+                'cost_center_name' => $l->costCenter?->name,
+                'department_id' => $l->department_id,
+                'department_code' => $l->department?->code,
+                'department_name' => $l->department?->name,
+                'project_id' => $l->project_id,
+                'project_code' => $l->project?->project_code,
+                'project_name' => $l->project?->name,
                 'debit' => (float) $l->debit,
                 'credit' => (float) $l->credit,
                 'memo' => $l->memo,
@@ -118,6 +134,15 @@ final class JournalEntryResource
                 'coa_code' => $l->account?->code,
                 'coa_name' => $l->account?->name,
                 'account_type' => $l->account?->account_type,
+                'cost_center_id' => $l->cost_center_id,
+                'cost_center_code' => $l->costCenter?->code,
+                'cost_center_name' => $l->costCenter?->name,
+                'department_id' => $l->department_id,
+                'department_code' => $l->department?->code,
+                'department_name' => $l->department?->name,
+                'project_id' => $l->project_id,
+                'project_code' => $l->project?->project_code,
+                'project_name' => $l->project?->name,
                 'debit' => (float) $l->debit,
                 'credit' => (float) $l->credit,
                 'memo' => $l->memo,

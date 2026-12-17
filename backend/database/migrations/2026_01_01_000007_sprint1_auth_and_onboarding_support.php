@@ -146,4 +146,3 @@ ALTER TABLE tenants
 SQL);
     }
 };
-

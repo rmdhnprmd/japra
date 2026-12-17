@@ -27,9 +27,14 @@ class PurchaseOrder extends Model
         'supplier_id',
         'purchase_requisition_id',
         'purchase_rfq_id',
+        'project_id',
         'po_number',
         'status',
         'total_amount',
+        'currency_code',
+        'exchange_rate',
+        'foreign_amount',
+        'base_amount',
         'expected_delivery_date',
         'notes',
         'idempotency_key',
@@ -109,5 +114,10 @@ class PurchaseOrder extends Model
     public function purchaseRfq(): BelongsTo
     {
         return $this->belongsTo(PurchaseRfq::class, 'purchase_rfq_id');
+    }
+
+    public function project(): BelongsTo
+    {
+        return $this->belongsTo(Project::class, 'project_id');
     }
 }

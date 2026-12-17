@@ -10,6 +10,7 @@ use App\Models\DebitNote;
 use App\Models\Supplier;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Purchasing\PurchasingDebitNoteTraceBuilder;
 use App\Services\Shared\Documents\DocumentAuditTimelineLoader;
 use App\Services\Shared\Pagination\OffsetPaginator;
 use App\Services\Shared\Pagination\PageRequest;
@@ -21,6 +22,7 @@ final class DebitNoteResource
     public function __construct(
         private readonly OffsetPaginator $paginator,
         private readonly DocumentAuditTimelineLoader $auditTimelineLoader,
+        private readonly PurchasingDebitNoteTraceBuilder $traceBuilder,
     ) {}
 
     /** @return list<string> */
@@ -66,11 +68,12 @@ final class DebitNoteResource
     }
 
     /** @return array<string, mixed> */
-    public function detailPayload(DebitNote $dn, Tenant $tenant): array
+    public function detailPayload(DebitNote $dn, Tenant $tenant, ?User $actor = null): array
     {
         return [
             'data' => [
                 ...$this->formatDebitNote($dn),
+                'trace' => $this->traceBuilder->build($dn, $actor, $tenant),
                 'audit_timeline' => $this->auditTimelineLoader->loadForSubject(
                     $tenant->id,
                     ['DEBIT_NOTE'],

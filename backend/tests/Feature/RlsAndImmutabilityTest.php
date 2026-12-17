@@ -266,4 +266,3 @@ it('enforces FORCE ROW LEVEL SECURITY isolation across tenants and 9 PostgreSQL 
     );
     expect($spoofed->tenant_id)->toBeNull();
 });
-

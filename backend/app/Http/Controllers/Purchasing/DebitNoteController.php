@@ -52,7 +52,7 @@ final class DebitNoteController extends Controller
     {
         $resolved = $this->authorizeAndFind($request, $dnId, self::VIEW_PERMISSIONS, false, DebitNoteResource::relations());
 
-        return $resolved instanceof JsonResponse ? $resolved : response()->json($this->resource->detailPayload($resolved[2], $resolved[1]));
+        return $resolved instanceof JsonResponse ? $resolved : response()->json($this->resource->detailPayload($resolved[2], $resolved[1], $resolved[0]));
     }
 
     public function downloadPdf(Request $request, string $dnId): HttpResponse|JsonResponse

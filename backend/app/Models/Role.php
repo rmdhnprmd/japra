@@ -62,4 +62,3 @@ class Role extends Model
         return $this->permissions->pluck('code')->values()->all();
     }
 }
-

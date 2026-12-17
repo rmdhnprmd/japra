@@ -8,6 +8,7 @@ use App\Actions\Pos\ManagePosShiftAction;
 use App\Models\Branch;
 use App\Models\PosShift;
 use App\Models\Tenant;
+use Illuminate\Support\Facades\DB;
 
 final class PosShiftQueryService
 {
@@ -28,8 +29,59 @@ final class PosShiftQueryService
             ->get();
 
         $expectedCashMap = $this->manageShift->computeExpectedClosingCashMap($tenant->id, $shifts);
+        $shiftIds = $shifts->pluck('id')->all();
 
-        return $shifts->map(function (PosShift $s) use ($expectedCashMap): array {
+        $breakdownMap = [];
+        if ($shiftIds !== []) {
+            $channelRows = DB::table('pos_order_payments as pop')
+                ->leftJoin('pos_payment_channels as ppc', 'ppc.id', '=', 'pop.pos_payment_channel_id')
+                ->where('pop.tenant_id', $tenant->id)
+                ->whereIn('pop.pos_shift_id', $shiftIds)
+                ->whereNotExists(static function ($sub) use ($tenant): void {
+                    $sub->selectRaw('1')
+                        ->from('pos_voids as pv')
+                        ->whereColumn('pv.pos_order_id', 'pop.pos_order_id')
+                        ->where('pv.tenant_id', $tenant->id);
+                })
+                ->groupBy([
+                    'pop.pos_shift_id',
+                    'pop.pos_payment_channel_id',
+                    'ppc.code',
+                    'ppc.name',
+                    'ppc.bank_name',
+                    'pop.payment_method',
+                    'pop.card_type',
+                ])
+                ->selectRaw('
+                    pop.pos_shift_id,
+                    pop.pos_payment_channel_id,
+                    ppc.code as channel_code,
+                    ppc.name as channel_name,
+                    ppc.bank_name,
+                    pop.payment_method,
+                    pop.card_type,
+                    COUNT(*) as tx_count,
+                    SUM(pop.amount) as gross_amount,
+                    SUM(pop.mdr_amount) as mdr_amount
+                ')
+                ->get();
+
+            foreach ($channelRows as $row) {
+                $breakdownMap[$row->pos_shift_id][] = [
+                    'pos_payment_channel_id' => $row->pos_payment_channel_id !== null ? (string) $row->pos_payment_channel_id : null,
+                    'channel_code' => $row->channel_code !== null ? (string) $row->channel_code : null,
+                    'channel_name' => $row->channel_name !== null ? (string) $row->channel_name : (string) $row->payment_method,
+                    'bank_name' => $row->bank_name !== null ? (string) $row->bank_name : null,
+                    'payment_method' => (string) $row->payment_method,
+                    'card_type' => $row->card_type !== null ? (string) $row->card_type : null,
+                    'tx_count' => (int) $row->tx_count,
+                    'gross_amount' => round((float) $row->gross_amount, 4),
+                    'mdr_amount' => round((float) $row->mdr_amount, 4),
+                ];
+            }
+        }
+
+        return $shifts->map(function (PosShift $s) use ($expectedCashMap, $breakdownMap): array {
             $expectedCash = $s->status === 'OPEN'
                 ? ($expectedCashMap[$s->id] ?? (float) $s->opening_cash_float)
                 : (float) ($s->expected_closing_cash ?? 0);
@@ -55,6 +107,7 @@ final class PosShiftQueryService
                 'opened_at' => $s->opened_at?->toIso8601String(),
                 'closed_at' => $s->closed_at?->toIso8601String(),
                 'closed_by_name' => $s->closer?->full_name,
+                'channel_breakdown' => $breakdownMap[$s->id] ?? [],
                 'events' => $s->events->map(static fn ($e): array => [
                     'id' => $e->id,
                     'event_type' => $e->event_type,

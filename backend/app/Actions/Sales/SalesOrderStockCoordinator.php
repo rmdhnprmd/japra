@@ -6,7 +6,7 @@ namespace App\Actions\Sales;
 
 use App\Models\SalesOrder;
 use App\Models\SalesOrderLine;
-use App\Services\Inventory\MovingAverageValuationService;
+use App\Services\Inventory\InventoryValuationStrategy;
 use Illuminate\Support\Collection;
 
 /**
@@ -15,7 +15,7 @@ use Illuminate\Support\Collection;
 final class SalesOrderStockCoordinator
 {
     public function __construct(
-        private readonly MovingAverageValuationService $valuation,
+        private readonly InventoryValuationStrategy $valuation,
     ) {}
 
     public function reserveCommittedStock(string $tenantId, string $branchId, SalesOrder $so): void

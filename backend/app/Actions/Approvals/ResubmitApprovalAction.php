@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Approvals;
 
 use App\Enums\RuleCode;
+use App\Events\Approvals\ApprovalItemUpdatedEvent;
 use App\Models\ApprovalItem;
 use App\Models\Tenant;
 use App\Models\User;
@@ -123,6 +124,7 @@ final class ResubmitApprovalAction
             $slaDueAt = $tierLevel === 2
                 ? $this->slaCalculator->addBusinessDays($tenant, $taSlaDays, $tenant->default_timezone ?: 'Asia/Jakarta', $now)
                 : $this->slaCalculator->addBusinessDays($tenant, $branchSlaDays, $lockedItem->branch?->timezone ?: 'Asia/Jakarta', $now);
+            $slaThresholds = $this->slaCalculator->computeSlaThresholds($now, $slaDueAt);
 
             $timeline = $this->timelineRecorder->append($lockedItem, [
                 'action' => $newResubmitCount >= 2 ? 'RESUBMIT_ESCALATED' : 'RESUBMITTED',
@@ -143,6 +145,10 @@ final class ResubmitApprovalAction
                 'rule_code' => $ruleCode,
                 'requires_single_owner_override' => $requiresSingleOwnerOverride,
                 'sla_due_at' => $slaDueAt,
+                'sla_warning_at' => $slaThresholds['sla_warning_at'],
+                'sla_breach_at' => $slaThresholds['sla_breach_at'],
+                'sla_warning_sent_at' => null,
+                'sla_breached_at' => null,
                 'sla_paused_at' => null,
                 'decided_by' => null,
                 'decided_at' => null,
@@ -168,6 +174,17 @@ final class ResubmitApprovalAction
             );
 
             $this->notifications->notifyApprovalPending($tenant->id, $lockedItem, $maker, isResubmit: true);
+            ApprovalItemUpdatedEvent::dispatch(
+                tenantId: (string) $lockedItem->tenant_id,
+                approvalItemId: (string) $lockedItem->id,
+                branchId: (string) $lockedItem->branch_id,
+                makerUserId: (string) $lockedItem->maker_user_id,
+                tierLevel: (int) $lockedItem->tier_level,
+                status: (string) $lockedItem->status,
+                eventAction: $newResubmitCount >= 2 ? 'RESUBMIT_ESCALATED' : 'RESUBMITTED',
+                version: (int) $lockedItem->version,
+                updatedAt: ($lockedItem->updated_at ?? $now)->toIso8601String(),
+            );
 
             return ['ok' => true, 'item' => $lockedItem->fresh(['branch', 'maker', 'decider'])];
         });

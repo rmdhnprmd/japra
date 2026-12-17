@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Onboarding;
 
+use App\Services\Approvals\ApprovalRuleRegistry;
 use App\Services\Sod\RoleCombinationEvaluator;
 
 /**
@@ -15,14 +16,9 @@ final class OnboardingCatalogService
     public function __construct(
         private readonly RoleCombinationEvaluator $roleEvaluator,
     ) {}
+
     /** @var list<string> */
-    public const APPROVAL_TRANSACTION_TYPES = [
-        'PURCHASE_ORDER',
-        'SUPPLIER_BILL',
-        'B2B_SALES',
-        'POS_VOID',
-        'STOCK_ADJUSTMENT',
-    ];
+    public const APPROVAL_TRANSACTION_TYPES = ApprovalRuleRegistry::CANONICAL_RULE_TYPES;
 
     /** @var array<string, array{manager_limit: string, hard_cap: string, label: string}> */
     public const MANAGER_LIMIT_PRESETS = [
@@ -117,4 +113,3 @@ final class OnboardingCatalogService
         return "{$hardWhole}.{$hardFrac}";
     }
 }
-

@@ -197,7 +197,7 @@ final class BatchAllocationService
                 );
             }
 
-            return [
+                return [
                 'http_status' => Response::HTTP_OK,
                 'body' => [
                     'strategy' => $strategy,
@@ -207,5 +207,343 @@ final class BatchAllocationService
                 ],
             ];
         });
+    }
+
+    /**
+     * Validates an active bin in the given branch (throws InvalidArgumentException if invalid).
+     */
+    public function assertValidBranchBin(string $tenantId, string $branchId, string $binId): void
+    {
+        $exists = DB::table('warehouse_bins')
+            ->where('tenant_id', $tenantId)
+            ->where('branch_id', $branchId)
+            ->where('id', $binId)
+            ->where('is_active', true)
+            ->exists();
+
+        if (! $exists) {
+            throw new \InvalidArgumentException('Target warehouse bin does not exist or is inactive in this branch.');
+        }
+    }
+
+    /**
+     * Receives inbound quantity into a batch (creating or topping up `inventory_batches`)
+     * and records an `IN` row in `inventory_batch_movements`. Must be called inside a DB transaction.
+     *
+     * @return array{batch_id: string, batch_number: string, bin_id: ?string}
+     */
+    public function receiveIntoBatch(
+        string $tenantId,
+        string $branchId,
+        string $productId,
+        float $qty,
+        float $unitCost,
+        string $batchNumber,
+        ?string $expiryDate,
+        ?string $binId,
+        string $sourceType,
+        string $sourceId,
+        ?string $actorId = null,
+        ?string $notes = null,
+    ): array {
+        $normalizedBatch = strtoupper(trim($batchNumber));
+        if ($normalizedBatch === '') {
+            throw new \InvalidArgumentException('Batch number cannot be empty.');
+        }
+        if ($qty <= 0.0) {
+            throw new \InvalidArgumentException('Batch receive quantity must be positive.');
+        }
+
+        if ($binId !== null && $binId !== '') {
+            $this->assertValidBranchBin($tenantId, $branchId, $binId);
+        } else {
+            $binId = null;
+        }
+
+        $now = now();
+        $existing = DB::table('inventory_batches')
+            ->where('tenant_id', $tenantId)
+            ->where('branch_id', $branchId)
+            ->where('product_id', $productId)
+            ->where('batch_number', $normalizedBatch)
+            ->lockForUpdate()
+            ->first();
+
+        if ($existing !== null) {
+            $batchId = (string) $existing->id;
+            $newOnHand = round((float) $existing->qty_on_hand + $qty, 4);
+            $newInitial = round((float) $existing->qty_initial + $qty, 4);
+            DB::table('inventory_batches')
+                ->where('id', $batchId)
+                ->update([
+                    'qty_initial' => $newInitial,
+                    'qty_on_hand' => $newOnHand,
+                    'bin_id' => $binId ?? $existing->bin_id,
+                    'expiry_date' => $expiryDate ?? $existing->expiry_date,
+                    'status' => $existing->status === 'DEPLETED' ? 'ACTIVE' : $existing->status,
+                    'updated_at' => $now,
+                ]);
+            $balanceAfter = $newOnHand;
+            $effectiveBinId = $binId ?? ($existing->bin_id ? (string) $existing->bin_id : null);
+        } else {
+            $batchId = (string) Str::uuid7();
+            $balanceAfter = round($qty, 4);
+            $effectiveBinId = $binId;
+            $validSource = in_array($sourceType, ['GRN', 'MFG_FG', 'TRANSFER_IN', 'MANUAL'], true) ? $sourceType : 'MANUAL';
+
+            DB::table('inventory_batches')->insert([
+                'id' => $batchId,
+                'tenant_id' => $tenantId,
+                'branch_id' => $branchId,
+                'product_id' => $productId,
+                'bin_id' => $effectiveBinId,
+                'batch_number' => $normalizedBatch,
+                'manufactured_date' => null,
+                'expiry_date' => $expiryDate,
+                'received_at' => $now,
+                'qty_initial' => $balanceAfter,
+                'qty_on_hand' => $balanceAfter,
+                'qty_reserved' => 0,
+                'unit_cost' => round(max(0.0, $unitCost), 4),
+                'status' => 'ACTIVE',
+                'source_type' => $validSource,
+                'source_id' => $sourceId,
+                'notes' => $notes,
+                'is_sample_data' => false,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+        }
+
+        DB::table('inventory_batch_movements')->insert([
+            'id' => (string) Str::uuid7(),
+            'tenant_id' => $tenantId,
+            'branch_id' => $branchId,
+            'batch_id' => $batchId,
+            'product_id' => $productId,
+            'movement_type' => 'IN',
+            'allocation_strategy' => 'MANUAL',
+            'from_bin_id' => null,
+            'to_bin_id' => $effectiveBinId,
+            'qty_delta' => round($qty, 4),
+            'balance_after' => $balanceAfter,
+            'reference_type' => $sourceType,
+            'reference_id' => $sourceId,
+            'notes' => $notes,
+            'created_by' => $actorId,
+            'is_sample_data' => false,
+            'created_at' => $now,
+        ]);
+
+        return [
+            'batch_id' => $batchId,
+            'batch_number' => $normalizedBatch,
+            'bin_id' => $effectiveBinId,
+        ];
+    }
+
+    /**
+     * Reverses an inbound batch receipt (e.g. ReverseGrnAction). Must be called inside a DB transaction.
+     */
+    public function reverseBatchInbound(
+        string $tenantId,
+        string $branchId,
+        string $productId,
+        string $batchId,
+        float $qty,
+        string $referenceType,
+        string $referenceId,
+        ?string $actorId = null,
+        ?string $notes = null,
+    ): void {
+        $batch = DB::table('inventory_batches')
+            ->where('tenant_id', $tenantId)
+            ->where('branch_id', $branchId)
+            ->where('product_id', $productId)
+            ->where('id', $batchId)
+            ->lockForUpdate()
+            ->first();
+
+        if ($batch === null) {
+            return;
+        }
+
+        $avail = round((float) $batch->qty_on_hand - (float) $batch->qty_reserved, 4);
+        if ($avail + 0.0001 < $qty) {
+            throw new \DomainException(sprintf(
+                'Cannot reverse GRN: batch %s only has %.4f remaining unreserved units (need %.4f).',
+                (string) $batch->batch_number,
+                $avail,
+                $qty,
+            ));
+        }
+
+        $now = now();
+        $newOnHand = max(0.0, round((float) $batch->qty_on_hand - $qty, 4));
+        $newStatus = $newOnHand <= 0.00001 ? 'DEPLETED' : (string) $batch->status;
+
+        DB::table('inventory_batches')
+            ->where('id', $batchId)
+            ->update([
+                'qty_on_hand' => $newOnHand,
+                'status' => $newStatus,
+                'updated_at' => $now,
+            ]);
+
+        DB::table('inventory_batch_movements')->insert([
+            'id' => (string) Str::uuid7(),
+            'tenant_id' => $tenantId,
+            'branch_id' => $branchId,
+            'batch_id' => $batchId,
+            'product_id' => $productId,
+            'movement_type' => 'OUT',
+            'allocation_strategy' => 'MANUAL',
+            'from_bin_id' => $batch->bin_id,
+            'to_bin_id' => null,
+            'qty_delta' => -round($qty, 4),
+            'balance_after' => $newOnHand,
+            'reference_type' => $referenceType,
+            'reference_id' => $referenceId,
+            'notes' => $notes,
+            'created_by' => $actorId,
+            'is_sample_data' => false,
+            'created_at' => $now,
+        ]);
+    }
+
+    /**
+     * Allocates outbound batch stock inside an existing DB transaction for DO, Transfer, Stock Adjustment, or POS.
+     *
+     * @return list<array{batch_id: string, batch_number: string, bin_id: ?string, expiry_date: ?string, qty: float, unit_cost: float}>
+     */
+    public function allocateForTransaction(
+        string $tenantId,
+        string $branchId,
+        string $productId,
+        float $qty,
+        string $referenceType,
+        string $referenceId,
+        ?string $actorId = null,
+        string $strategy = 'FEFO',
+        ?string $preferredBatchId = null,
+        ?string $preferredBinId = null,
+        bool $excludeExpired = true,
+        bool $allowShortfall = false,
+        ?string $notes = null,
+    ): array {
+        $requestedQty = round($qty, 4);
+        if ($requestedQty <= 0.0) {
+            return [];
+        }
+
+        $strategyNorm = strtoupper($strategy) === 'FIFO' ? 'FIFO' : 'FEFO';
+
+        $query = DB::table('inventory_batches as b')
+            ->where('b.tenant_id', $tenantId)
+            ->where('b.branch_id', $branchId)
+            ->where('b.product_id', $productId)
+            ->where('b.status', 'ACTIVE')
+            ->whereRaw('(b.qty_on_hand - b.qty_reserved) > 0');
+
+        if ($preferredBatchId !== null && $preferredBatchId !== '') {
+            $query->where('b.id', $preferredBatchId);
+        }
+        if ($preferredBinId !== null && $preferredBinId !== '') {
+            $query->where('b.bin_id', $preferredBinId);
+        }
+
+        if ($excludeExpired) {
+            $query->where(static function ($q): void {
+                $q->whereNull('b.expiry_date')
+                    ->orWhere('b.expiry_date', '>=', now()->toDateString());
+            });
+        }
+
+        if ($strategyNorm === 'FIFO') {
+            $query->orderBy('b.received_at', 'asc')
+                ->orderByRaw('b.expiry_date ASC NULLS LAST')
+                ->orderBy('b.id', 'asc');
+        } else {
+            $query->orderByRaw('b.expiry_date ASC NULLS LAST')
+                ->orderBy('b.received_at', 'asc')
+                ->orderBy('b.id', 'asc');
+        }
+
+        $candidates = $query->lockForUpdate()->get([
+            'b.id',
+            'b.batch_number',
+            'b.bin_id',
+            'b.expiry_date',
+            'b.qty_on_hand',
+            'b.qty_reserved',
+            'b.unit_cost',
+        ]);
+
+        $remaining = $requestedQty;
+        $allocations = [];
+        $now = now();
+
+        foreach ($candidates as $batch) {
+            if ($remaining <= 0.00001) {
+                break;
+            }
+            $available = round((float) $batch->qty_on_hand - (float) $batch->qty_reserved, 4);
+            if ($available <= 0.0) {
+                continue;
+            }
+            $take = round(min($available, $remaining), 4);
+            $newOnHand = max(0.0, round((float) $batch->qty_on_hand - $take, 4));
+            $newStatus = $newOnHand <= 0.00001 ? 'DEPLETED' : 'ACTIVE';
+
+            DB::table('inventory_batches')
+                ->where('tenant_id', $tenantId)
+                ->where('id', $batch->id)
+                ->update([
+                    'qty_on_hand' => $newOnHand,
+                    'status' => $newStatus,
+                    'updated_at' => $now,
+                ]);
+
+            DB::table('inventory_batch_movements')->insert([
+                'id' => (string) Str::uuid7(),
+                'tenant_id' => $tenantId,
+                'branch_id' => $branchId,
+                'batch_id' => $batch->id,
+                'product_id' => $productId,
+                'movement_type' => 'OUT',
+                'allocation_strategy' => $preferredBatchId ? 'MANUAL' : $strategyNorm,
+                'from_bin_id' => $batch->bin_id,
+                'to_bin_id' => null,
+                'qty_delta' => -$take,
+                'balance_after' => $newOnHand,
+                'reference_type' => $referenceType,
+                'reference_id' => $referenceId,
+                'notes' => $notes,
+                'created_by' => $actorId,
+                'is_sample_data' => false,
+                'created_at' => $now,
+            ]);
+
+            $allocations[] = [
+                'batch_id' => (string) $batch->id,
+                'batch_number' => (string) $batch->batch_number,
+                'bin_id' => $batch->bin_id ? (string) $batch->bin_id : null,
+                'expiry_date' => $batch->expiry_date ? (string) $batch->expiry_date : null,
+                'qty' => $take,
+                'unit_cost' => round((float) $batch->unit_cost, 4),
+            ];
+
+            $remaining = round($remaining - $take, 4);
+        }
+
+        if ($remaining > 0.0001 && ! $allowShortfall) {
+            throw new \DomainException(sprintf(
+                'Insufficient eligible non-expired batch stock for %s allocation (shortfall: %.4f).',
+                $strategyNorm,
+                $remaining,
+            ));
+        }
+
+        return $allocations;
     }
 }

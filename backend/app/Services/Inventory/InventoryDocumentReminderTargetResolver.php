@@ -6,6 +6,7 @@ namespace App\Services\Inventory;
 
 use App\Models\ApprovalItem;
 use App\Models\BranchTransfer;
+use App\Models\StockAdjustment;
 use App\Models\StockOpname;
 use App\Models\Tenant;
 use App\Models\User;
@@ -27,6 +28,7 @@ final class InventoryDocumentReminderTargetResolver implements DocumentReminderT
     private const SUPPORTED_TYPES = [
         'BRANCH_TRANSFER',
         'STOCK_OPNAME',
+        'STOCK_ADJUSTMENT',
     ];
 
     /** @var list<string> */
@@ -76,6 +78,10 @@ final class InventoryDocumentReminderTargetResolver implements DocumentReminderT
 
         if ($type === 'STOCK_OPNAME') {
             return $this->resolveForStockOpname($tenant, $actor, $documentId, $stage);
+        }
+
+        if ($type === 'STOCK_ADJUSTMENT') {
+            return $this->resolveForStockAdjustment($tenant, $actor, $documentId, $stage);
         }
 
         return DocumentReminderTargetResult::failure(
@@ -216,6 +222,73 @@ final class InventoryDocumentReminderTargetResolver implements DocumentReminderT
         }
 
         return $this->invalidStageKey('Invalid stage key for Stock Opname reminder.');
+    }
+
+    private function resolveForStockAdjustment(
+        Tenant $tenant,
+        User $actor,
+        string $adjustmentId,
+        string $stageKey,
+    ): DocumentReminderTargetResult {
+        $adjustment = StockAdjustment::query()
+            ->where('tenant_id', $tenant->id)
+            ->find($adjustmentId);
+
+        if (! $adjustment instanceof StockAdjustment) {
+            return $this->documentNotFound('Stock adjustment was not found.');
+        }
+
+        $actor->loadMissing('roles');
+        $requestedBranchId = $actor->isTenantAdmin() ? null : $adjustment->branch_id;
+
+        if ($authError = $this->authorizeOversight(
+            $tenant,
+            $actor,
+            self::OPNAME_VIEW_PERMISSIONS,
+            $requestedBranchId,
+            'You are not authorized to send a reminder for this stock adjustment.',
+        )) {
+            return $authError;
+        }
+
+        if ($stageKey === 'draft') {
+            $resp = $this->stageResolver->resolveStockAdjustmentDraftStage($tenant, $adjustment, $actor);
+            if ($resp === null) {
+                return $this->stageNotActionable('This stock adjustment is no longer in draft.');
+            }
+
+            return $this->buildTarget(
+                documentType: 'STOCK_ADJUSTMENT',
+                documentId: $adjustment->id,
+                documentNumber: $adjustment->adjustment_number,
+                stageKey: 'draft',
+                branchId: $adjustment->branch_id,
+                actionUrl: '/inventory/adjustments/'.$adjustment->id,
+                responsibility: $resp,
+            );
+        }
+
+        if ($stageKey === 'approval') {
+            $activeApprovals = $this->stageResolver->loadActiveApprovals($tenant->id, [$adjustment->id]);
+            $resp = $this->stageResolver->resolveStockAdjustmentApprovalStage($tenant, $adjustment, $actor, $activeApprovals);
+            if ($resp === null) {
+                return $this->stageNotActionable('This stock adjustment is not currently awaiting approval.');
+            }
+
+            $approval = $activeApprovals['STOCK_ADJUSTMENT:'.$adjustment->id] ?? null;
+
+            return $this->buildTarget(
+                documentType: 'STOCK_ADJUSTMENT',
+                documentId: $adjustment->id,
+                documentNumber: $adjustment->adjustment_number,
+                stageKey: 'approval',
+                branchId: $adjustment->branch_id,
+                actionUrl: $approval instanceof ApprovalItem ? '/approvals/'.$approval->id : '/inventory/adjustments/'.$adjustment->id,
+                responsibility: $resp,
+            );
+        }
+
+        return $this->invalidStageKey('Invalid stage key for Stock Adjustment reminder.');
     }
 
     private function buildTarget(

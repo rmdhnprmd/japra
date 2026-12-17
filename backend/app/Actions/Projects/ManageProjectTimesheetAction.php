@@ -53,7 +53,8 @@ final class ManageProjectTimesheetAction
                 'worker:id,full_name',
                 'submitter:id,full_name',
                 'approver:id,full_name',
-                'approvalItem:id,status,tier_level,rule_code',
+                'approvalItem:id,branch_id,subject_type,status,tier_level,rule_code,first_submitted_at,created_at,sla_due_at,sla_paused_at,decided_at',
+                'approvalItem.branch:id,timezone',
                 'entries.milestone:id,milestone_code,title',
             ])
             ->where('tenant_id', $tenant->id)
@@ -464,7 +465,7 @@ final class ManageProjectTimesheetAction
             ipAddress: $ipAddress,
         );
 
-        $timesheet->refresh()->load(['branch:id,code,name', 'project:id,project_code,name', 'worker:id,full_name', 'submitter:id,full_name', 'approvalItem:id,status,tier_level,rule_code', 'entries.milestone:id,milestone_code,title']);
+        $timesheet->refresh()->load(['branch:id,code,name', 'project:id,project_code,name', 'worker:id,full_name', 'submitter:id,full_name', 'approvalItem:id,branch_id,subject_type,status,tier_level,rule_code,first_submitted_at,created_at,sla_due_at,sla_paused_at,decided_at', 'approvalItem.branch:id,timezone', 'entries.milestone:id,milestone_code,title']);
 
         return [
             'ok' => true,
@@ -553,7 +554,7 @@ final class ManageProjectTimesheetAction
                     return $res;
                 }
 
-                $timesheet->refresh()->load(['branch:id,code,name', 'project:id,project_code,name', 'worker:id,full_name', 'submitter:id,full_name', 'approver:id,full_name', 'approvalItem:id,status,tier_level,rule_code', 'entries.milestone:id,milestone_code,title']);
+                $timesheet->refresh()->load(['branch:id,code,name', 'project:id,project_code,name', 'worker:id,full_name', 'submitter:id,full_name', 'approver:id,full_name', 'approvalItem:id,branch_id,subject_type,status,tier_level,rule_code,first_submitted_at,created_at,sla_due_at,sla_paused_at,decided_at', 'approvalItem.branch:id,timezone', 'entries.milestone:id,milestone_code,title']);
 
                 return ['ok' => true, 'timesheet' => $this->serializer->serializeTimesheet($timesheet)];
             }
@@ -589,7 +590,7 @@ final class ManageProjectTimesheetAction
                 ->update(['status' => $targetStatus, 'updated_at' => now()]);
         });
 
-        $timesheet->refresh()->load(['branch:id,code,name', 'project:id,project_code,name', 'worker:id,full_name', 'submitter:id,full_name', 'approver:id,full_name', 'approvalItem:id,status,tier_level,rule_code', 'entries.milestone:id,milestone_code,title']);
+        $timesheet->refresh()->load(['branch:id,code,name', 'project:id,project_code,name', 'worker:id,full_name', 'submitter:id,full_name', 'approver:id,full_name', 'approvalItem:id,branch_id,subject_type,status,tier_level,rule_code,first_submitted_at,created_at,sla_due_at,sla_paused_at,decided_at', 'approvalItem.branch:id,timezone', 'entries.milestone:id,milestone_code,title']);
 
         return ['ok' => true, 'timesheet' => $this->serializer->serializeTimesheet($timesheet)];
     }

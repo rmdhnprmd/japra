@@ -38,6 +38,7 @@ final class ManageLoyaltyTierAction
                 'earn_rate_per_10k' => (float) $row->earn_rate_per_10k,
                 'point_value_idr' => (float) $row->point_value_idr,
                 'discount_pct' => (float) $row->discount_pct,
+                'points_expiry_days' => $row->points_expiry_days !== null ? (int) $row->points_expiry_days : null,
                 'sort_order' => (int) $row->sort_order,
                 'is_active' => (bool) $row->is_active,
             ])
@@ -64,6 +65,7 @@ final class ManageLoyaltyTierAction
             'earn_rate_per_10k' => round((float) ($data['earn_rate_per_10k'] ?? 1), 4),
             'point_value_idr' => round((float) ($data['point_value_idr'] ?? 100), 4),
             'discount_pct' => round((float) ($data['discount_pct'] ?? 0), 4),
+            'points_expiry_days' => isset($data['points_expiry_days']) && $data['points_expiry_days'] !== null ? (int) $data['points_expiry_days'] : null,
             'sort_order' => (int) ($data['sort_order'] ?? 0),
             'is_active' => (bool) ($data['is_active'] ?? true),
             'created_at' => now(),
@@ -99,7 +101,7 @@ final class ManageLoyaltyTierAction
         }
 
         $updates = ['updated_at' => now()];
-        foreach (['name', 'min_lifetime_spend', 'min_points', 'earn_rate_per_10k', 'point_value_idr', 'discount_pct', 'sort_order', 'is_active'] as $field) {
+        foreach (['name', 'min_lifetime_spend', 'min_points', 'earn_rate_per_10k', 'point_value_idr', 'discount_pct', 'points_expiry_days', 'sort_order', 'is_active'] as $field) {
             if (array_key_exists($field, $data)) {
                 $updates[$field] = $data[$field];
             }
@@ -142,6 +144,7 @@ final class ManageLoyaltyTierAction
             'earn_rate_per_10k' => (float) $row->earn_rate_per_10k,
             'point_value_idr' => (float) $row->point_value_idr,
             'discount_pct' => (float) $row->discount_pct,
+            'points_expiry_days' => $row->points_expiry_days !== null ? (int) $row->points_expiry_days : null,
             'sort_order' => (int) $row->sort_order,
             'is_active' => (bool) $row->is_active,
         ];

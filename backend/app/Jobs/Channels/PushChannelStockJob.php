@@ -7,6 +7,7 @@ namespace App\Jobs\Channels;
 use App\Services\Auth\TenantSessionService;
 use App\Services\Channels\ChannelAdapterRegistry;
 use App\Services\Channels\ChannelTokenCipher;
+use App\Support\Jobs\JobFailureSanitizer;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -36,6 +37,8 @@ final class PushChannelStockJob implements ShouldBeUnique, ShouldQueue, ShouldQu
 
     public int $timeout = 60;
 
+    public int $maxExceptions = 5;
+
     public function __construct(
         public readonly string $tenantId,
         public readonly string $branchId,
@@ -48,12 +51,11 @@ final class PushChannelStockJob implements ShouldBeUnique, ShouldQueue, ShouldQu
 
     public function failed(?Throwable $exception): void
     {
-        Log::error('PushChannelStockJob exhausted retries (dead-letter)', [
+        Log::error('PushChannelStockJob exhausted retries (dead-letter)', JobFailureSanitizer::safeContext($exception, [
             'tenant_id' => $this->tenantId,
             'branch_id' => $this->branchId,
             'product_id' => $this->productId,
-            'exception' => $exception?->getMessage(),
-        ]);
+        ]));
     }
 
     public function uniqueId(): string

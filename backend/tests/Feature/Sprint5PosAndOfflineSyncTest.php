@@ -5,7 +5,6 @@ declare(strict_types=1);
 use App\Events\Pos\PosBatchCommittedEvent;
 use App\Events\Pos\PosDeviceKeyRotatedEvent;
 use App\Events\Pos\PosPaymentReceivedEvent;
-use App\Models\PosDevice;
 use App\Services\Auth\TotpService;
 use App\Services\Pos\PosDeviceAuthService;
 use Illuminate\Support\Facades\Artisan;

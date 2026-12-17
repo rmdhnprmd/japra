@@ -12,9 +12,14 @@ use App\Http\Resources\Inventory\StockOpnameResource;
 use App\Models\Branch;
 use App\Models\StockOpname;
 use App\Models\Tenant;
+use App\Models\User;
+use App\Services\Inventory\InventoryExportCsvGenerator;
+use App\Services\Inventory\StockOpnamePdfGenerator;
+use App\Services\Pdf\A4PdfHelper;
 use App\Services\Rbac\OperationalAccessGuard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Uid\Uuid;
 
@@ -30,9 +35,56 @@ final class StockOpnameController extends Controller
         private readonly OperationalAccessGuard $accessGuard,
         private readonly ManageStockOpnameAction $manageOpname,
         private readonly StockOpnameResource $resource,
+        private readonly InventoryExportCsvGenerator $csvGenerator,
+        private readonly StockOpnamePdfGenerator $pdfGenerator,
     ) {}
 
     public function index(Request $request): JsonResponse
+    {
+        $ctx = $this->authorizeList($request);
+
+        return $ctx instanceof JsonResponse ? $ctx : response()->json($this->resource->indexPayload($ctx[0], $ctx[1]));
+    }
+
+    public function exportCsv(Request $request): HttpResponse|JsonResponse
+    {
+        $ctx = $this->authorizeList($request);
+        if ($ctx instanceof JsonResponse) {
+            return $ctx;
+        }
+        [$tenant, $branch] = $ctx;
+
+        return $this->csvGenerator->opnamesResponse($this->resource->exportRows($request, $tenant, $branch), $branch);
+    }
+
+    public function show(Request $request, string $opnameId): JsonResponse
+    {
+        $resolved = $this->authorizeShow($request, $opnameId, StockOpnameResource::detailRelations());
+        if ($resolved instanceof JsonResponse) {
+            return $resolved;
+        }
+
+        return response()->json($this->resource->detailPayload($resolved['opname'], $resolved['actor']));
+    }
+
+    public function downloadPdf(Request $request, string $opnameId): HttpResponse|JsonResponse
+    {
+        $resolved = $this->authorizeShow($request, $opnameId, ['branch.businessUnit', 'creator', 'approver', 'lines.product']);
+        if ($resolved instanceof JsonResponse) {
+            return $resolved;
+        }
+
+        $bytes = $this->pdfGenerator->generate($resolved['tenant'], $resolved['opname']);
+        $filename = A4PdfHelper::sanitizePdfFilename((string) $resolved['opname']->opname_number, 'stock-opname');
+
+        return response($bytes, Response::HTTP_OK, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+        ]);
+    }
+
+    /** @return array{0: Tenant, 1: ?Branch}|JsonResponse */
+    private function authorizeList(Request $request): array|JsonResponse
     {
         [$actor, $tenant] = $this->resolveTenant($request);
         $auth = $this->accessGuard->authorize(
@@ -48,13 +100,17 @@ final class StockOpnameController extends Controller
             return $this->respondFailure($auth, $request, $actor, 'stock_opname');
         }
 
-        return response()->json($this->resource->indexPayload($tenant, $auth['branch']));
+        return [$tenant, $auth['branch'] instanceof Branch ? $auth['branch'] : null];
     }
 
-    public function show(Request $request, string $opnameId): JsonResponse
+    /**
+     * @param  list<string>  $relations
+     * @return array{tenant: Tenant, actor: User, opname: StockOpname}|JsonResponse
+     */
+    private function authorizeShow(Request $request, string $opnameId, array $relations): array|JsonResponse
     {
         [$actor, $tenant] = $this->resolveTenant($request);
-        $opname = $this->findOpname($tenant, $opnameId, StockOpnameResource::detailRelations());
+        $opname = $this->findOpname($tenant, $opnameId, $relations);
         if (! $opname instanceof StockOpname) {
             return $this->opnameNotFound();
         }
@@ -75,7 +131,7 @@ final class StockOpnameController extends Controller
             return $this->respondFailure($auth, $request, $actor, 'stock_opname', $opname->id);
         }
 
-        return response()->json($this->resource->detailPayload($opname, $actor));
+        return ['tenant' => $tenant, 'actor' => $actor, 'opname' => $opname];
     }
 
     public function store(StoreStockOpnameRequest $request): JsonResponse

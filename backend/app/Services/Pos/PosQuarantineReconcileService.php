@@ -14,7 +14,6 @@ use App\Models\User;
 use App\Services\Approvals\ApprovalWorkflowService;
 use App\Services\Rbac\BranchRoleDirectoryService;
 use App\Services\Sod\SodRuleEngine;
-use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -55,10 +54,8 @@ final class PosQuarantineReconcileService
         $hasAccountant = $this->roleDirectory->hasActiveAccountant($tenant->id, $branch->id);
 
         // Tech 02 §5: Accountant (<= Manager Limit); 0-Accountant branches or > Manager Limit escalate to TA
-        $managerLimit = (float) (DB::table('approval_rules')
-            ->where('tenant_id', $tenant->id)
-            ->where('transaction_type', 'POS_QUARANTINE_RECONCILE')
-            ->value('manager_limit') ?? 10000000.0);
+        $rule = $this->approvalWorkflow->resolveRule($tenant->id, 'POS_QUARANTINE_RECONCILE');
+        $managerLimit = $rule !== null ? (float) $rule->manager_limit : ApprovalWorkflowService::DEFAULT_MANAGER_LIMIT;
 
         if (! $isTa && (! $hasAccountant || ! $actor->hasRole('ACCOUNTANT') || (float) $batch->total_amount > $managerLimit)) {
             $approval = $this->approvalWorkflow->submit($tenant, $actor, $branch, [

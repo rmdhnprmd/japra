@@ -195,6 +195,9 @@ final class FixedAssetController extends Controller
             'category' => ['nullable', 'string', 'max:80'],
             'location_label' => ['nullable', 'string', 'max:150'],
             'serial_number' => ['nullable', 'string', 'max:120'],
+            'total_units' => ['nullable', 'numeric', 'gt:0'],
+            'fiscal_group' => ['nullable', 'string', 'in:KEL_1,KEL_2,KEL_3,KEL_4,BANGUNAN_PERMANEN,BANGUNAN_NON_PERMANEN'],
+            'fiscal_depreciation_method' => ['nullable', 'string', 'in:FISCAL_STRAIGHT_LINE,FISCAL_DECLINING_BALANCE'],
             'notes' => ['nullable', 'string', 'max:2000'],
         ]);
 
@@ -240,5 +243,94 @@ final class FixedAssetController extends Controller
         }
 
         return response()->json($res['detail']);
+    }
+
+    public function dualBook(Request $request, string $assetId): JsonResponse
+    {
+        [$actor, $tenant] = $this->resolveTenant($request);
+        if ($block = $this->access->checkEntitlement($tenant)) {
+            return response()->json($block['body'], $block['http_status']);
+        }
+
+        $asset = FixedAsset::query()->where('tenant_id', $tenant->id)->find($assetId);
+        if (! $asset instanceof FixedAsset) {
+            return response()->json(['error' => 'ASSET_NOT_FOUND', 'message' => 'Fixed asset not found.'], Response::HTTP_NOT_FOUND);
+        }
+
+        $auth = $this->access->authorizeAny(
+            tenant: $tenant,
+            actor: $actor,
+            anyPermissions: ['assets.view', 'assets.manage', 'assets.verify_depreciation'],
+            requestedBranchId: $asset->branch_id,
+            isMutation: false,
+            requireBranch: true,
+        );
+        if (! $auth['ok']) {
+            return $this->respondFailure($auth, $request, $actor, 'fixed_asset', $asset->id);
+        }
+
+        return response()->json($this->assetAction->dualBook($asset));
+    }
+
+    public function fiscalReconciliation(Request $request): JsonResponse
+    {
+        [$actor, $tenant] = $this->resolveTenant($request);
+        if ($block = $this->access->checkEntitlement($tenant)) {
+            return response()->json($block['body'], $block['http_status']);
+        }
+
+        $requestedBranchId = $this->access->resolveRequestedBranchId($request);
+        $auth = $this->access->authorizeAny(
+            tenant: $tenant,
+            actor: $actor,
+            anyPermissions: ['assets.view', 'assets.manage', 'assets.verify_depreciation'],
+            requestedBranchId: $requestedBranchId,
+            isMutation: false,
+            requireBranch: false,
+        );
+        if (! $auth['ok']) {
+            return $this->respondFailure($auth, $request, $actor, 'fixed_asset');
+        }
+
+        $validated = $request->validate([
+            'fiscal_year' => ['nullable', 'integer', 'min:1990', 'max:2200'],
+        ]);
+        $fiscalYear = (int) ($validated['fiscal_year'] ?? now()->year);
+        $branchScope = $auth['branch'] instanceof Branch ? $auth['branch']->id : $requestedBranchId;
+
+        return response()->json($this->assetAction->fiscalReconciliation($tenant, $branchScope, $fiscalYear));
+    }
+
+    public function exportFiscalReconciliation(Request $request): Response
+    {
+        [$actor, $tenant] = $this->resolveTenant($request);
+        if ($block = $this->access->checkEntitlement($tenant)) {
+            return response()->json($block['body'], $block['http_status']);
+        }
+
+        $requestedBranchId = $this->access->resolveRequestedBranchId($request);
+        $auth = $this->access->authorizeAny(
+            tenant: $tenant,
+            actor: $actor,
+            anyPermissions: ['assets.view', 'assets.manage', 'assets.verify_depreciation'],
+            requestedBranchId: $requestedBranchId,
+            isMutation: false,
+            requireBranch: false,
+        );
+        if (! $auth['ok']) {
+            return $this->respondFailure($auth, $request, $actor, 'fixed_asset');
+        }
+
+        $validated = $request->validate([
+            'fiscal_year' => ['nullable', 'integer', 'min:1990', 'max:2200'],
+        ]);
+        $fiscalYear = (int) ($validated['fiscal_year'] ?? now()->year);
+        $branchScope = $auth['branch'] instanceof Branch ? $auth['branch']->id : $requestedBranchId;
+        $csv = $this->assetAction->exportFiscalReconciliationCsv($tenant, $branchScope, $fiscalYear);
+
+        return response($csv, Response::HTTP_OK, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => sprintf('attachment; filename="rekonsiliasi-penyusutan-fiskal-%d.csv"', $fiscalYear),
+        ]);
     }
 }

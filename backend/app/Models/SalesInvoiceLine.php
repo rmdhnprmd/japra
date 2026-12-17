@@ -24,6 +24,7 @@ class SalesInvoiceLine extends Model
         'tenant_id',
         'sales_invoice_id',
         'sales_order_line_id',
+        'delivery_order_line_id',
         'product_id',
         'description',
         'qty',
@@ -55,5 +56,9 @@ class SalesInvoiceLine extends Model
     {
         return $this->belongsTo(SalesOrderLine::class, 'sales_order_line_id');
     }
-}
 
+    public function deliveryOrderLine(): BelongsTo
+    {
+        return $this->belongsTo(DeliveryOrderLine::class, 'delivery_order_line_id');
+    }
+}

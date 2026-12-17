@@ -25,6 +25,9 @@ final class PurgeSampleDataAction
         'pos_refund_lines',
         'pos_refunds',
         'pos_voids',
+        'pos_settlement_batch_items',
+        'pos_settlement_batches',
+        'pos_order_payments',
         'pos_order_anomaly_audits',
         'opname_concurrent_offline_reviews',
         'pos_quarantined_items',
@@ -34,6 +37,7 @@ final class PurgeSampleDataAction
         'payment_transactions',
         'pos_order_lines',
         'pos_orders',
+        'pos_payment_channels',
         'pos_shift_events',
         'pos_shifts',
         'pos_devices',
@@ -79,6 +83,7 @@ final class PurgeSampleDataAction
         'project_members',
         'projects',
         'asset_disposals',
+        'asset_fiscal_schedules',
         'asset_depreciation_lines',
         'asset_depreciation_runs',
         'asset_maintenance_tickets',
@@ -164,4 +169,3 @@ final class PurgeSampleDataAction
         ];
     }
 }
-

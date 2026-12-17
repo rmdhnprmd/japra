@@ -130,7 +130,7 @@ final class SupplierResource
                 SUM(CASE WHEN status IN ('PENDING_VERIFICATION', 'VERIFIED', 'APPROVED', 'PARTIALLY_PAID') THEN 1 ELSE 0 END) as open_bills_count,
                 COALESCE(SUM(CASE WHEN status <> 'CANCELLED' THEN total_amount ELSE 0 END), 0) as total_billed_amount,
                 COALESCE(SUM(CASE WHEN status <> 'CANCELLED' THEN paid_amount ELSE 0 END), 0) as total_paid_amount,
-                COALESCE(SUM(CASE WHEN status IN ('PENDING_VERIFICATION', 'VERIFIED', 'APPROVED', 'PARTIALLY_PAID') THEN GREATEST(total_amount - paid_amount - debited_amount, 0) ELSE 0 END), 0) as open_ap_balance
+                COALESCE(SUM(CASE WHEN status IN ('PENDING_VERIFICATION', 'VERIFIED', 'APPROVED', 'PARTIALLY_PAID') THEN GREATEST(total_amount - COALESCE(pph_withheld_amount, 0) - paid_amount - debited_amount, 0) ELSE 0 END), 0) as open_ap_balance
             ")
             ->first();
 

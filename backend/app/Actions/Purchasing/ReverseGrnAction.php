@@ -12,9 +12,10 @@ use App\Models\PurchaseOrder;
 use App\Models\PurchaseOrderLine;
 use App\Models\Tenant;
 use App\Models\User;
-use App\Services\Inventory\MovingAverageValuationService;
+use App\Services\Inventory\InventoryValuationStrategy;
 use App\Services\SecurityAuditLogger;
 use App\Services\Sod\SodRuleEngine;
+use App\Services\Warehouse\BatchAllocationService;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -28,7 +29,8 @@ use Symfony\Component\HttpFoundation\Response;
 final class ReverseGrnAction
 {
     public function __construct(
-        private readonly MovingAverageValuationService $valuation,
+        private readonly InventoryValuationStrategy $valuation,
+        private readonly BatchAllocationService $batchAllocation,
         private readonly GrnLedgerAndPoStatusSynchronizer $grnLedgerAndStatus,
         private readonly ReverseGrnBillGuard $billGuard,
         private readonly SodRuleEngine $sodEngine,
@@ -134,6 +136,7 @@ final class ReverseGrnAction
                     }
 
                     $poLine = $poLinesById[$line->purchase_order_line_id] ?? null;
+                    $isCapex = $poLine instanceof PurchaseOrderLine && ((bool) $poLine->is_asset_capex || $poLine->line_category === 'ASSET_CAPEX');
                     if ($poLine instanceof PurchaseOrderLine) {
                         $nextReceived = max(0.0, round((float) $poLine->received_qty - $goodQty, 4));
                         $poLine->forceFill([
@@ -141,8 +144,26 @@ final class ReverseGrnAction
                         ])->save();
                     }
 
+                    if ($isCapex) {
+                        continue;
+                    }
+
                     $conversion = max(0.0001, (float) $line->conversion_to_base);
                     $baseGoodQty = round($goodQty * $conversion, 4);
+
+                    if ($line->batch_id !== null) {
+                        $this->batchAllocation->reverseBatchInbound(
+                            tenantId: $tenant->id,
+                            branchId: $branch->id,
+                            productId: $line->product_id,
+                            batchId: $line->batch_id,
+                            qty: $baseGoodQty,
+                            referenceType: 'GOODS_RECEIVED_NOTE',
+                            referenceId: $lockedGrn->id,
+                            actorId: $actor->id,
+                            notes: "GRN Reversal: {$cleanReason}",
+                        );
+                    }
 
                     $rev = $this->valuation->recordInboundReversal(
                         tenantId: $tenant->id,
@@ -153,6 +174,9 @@ final class ReverseGrnAction
                         movementType: 'GRN_REVERSAL',
                         referenceType: 'GOODS_RECEIVED_NOTE',
                         referenceId: $lockedGrn->id,
+                        batchId: $line->batch_id,
+                        binId: $line->bin_id,
+                        sourceLineId: $line->id,
                     );
                     $inventoryValueRemovedTotal += $rev['inventory_value_removed'];
                 }

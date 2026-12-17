@@ -8,6 +8,7 @@ use App\Models\ApprovalItem;
 use App\Models\ApprovalRule;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Approvals\ApprovalRuleRegistry;
 use App\Services\Approvals\ApprovalWorkflowService;
 
 /**
@@ -68,7 +69,10 @@ final class BulkApproveAction
                 continue;
             }
 
-            $rule = $rulesByType->get(strtoupper($item->subject_type)) ?? $fallbackRule;
+            $normalizedSubject = strtoupper(trim((string) $item->subject_type));
+            $rule = $rulesByType->get($normalizedSubject)
+                ?? $rulesByType->get(ApprovalRuleRegistry::ruleTypeForSubject($normalizedSubject))
+                ?? $fallbackRule;
             $managerLimit = $rule instanceof ApprovalRule
                 ? (float) $rule->manager_limit
                 : ApprovalWorkflowService::DEFAULT_MANAGER_LIMIT;

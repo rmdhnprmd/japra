@@ -6,6 +6,7 @@ namespace App\Services\Inventory;
 
 use App\Models\ApprovalItem;
 use App\Models\BranchTransfer;
+use App\Models\StockAdjustment;
 use App\Models\StockOpname;
 use App\Models\Tenant;
 use App\Models\User;
@@ -23,6 +24,7 @@ final class InventoryStageResponsibilityResolver
     private const INVENTORY_APPROVAL_SUBJECT_TYPES = [
         'BRANCH_TRANSFER',
         'STOCK_OPNAME',
+        'STOCK_ADJUSTMENT',
     ];
 
     /** @var list<string> */
@@ -179,6 +181,58 @@ final class InventoryStageResponsibilityResolver
             tenant: $tenant,
             branchId: $opname->branch_id,
             actionLabel: 'Approve Stock Opname',
+            approvalTier: $tier,
+            excludedUserIds: $excludedUserIds,
+            viewer: $viewer,
+            isMutation: true,
+            fallbackRoleLabels: [$tier <= 1 ? 'Branch Manager' : 'Tenant Admin'],
+        );
+    }
+
+    public function resolveStockAdjustmentDraftStage(
+        Tenant $tenant,
+        StockAdjustment $adjustment,
+        ?User $viewer,
+    ): ?DocumentResponsibilityResult {
+        if ($adjustment->status !== 'DRAFT') {
+            return null;
+        }
+
+        return $this->responsibilityResolver->resolve(
+            tenant: $tenant,
+            branchId: $adjustment->branch_id,
+            actionLabel: 'Submit Stock Adjustment',
+            requiredPermissions: ['inventory.stock_opname'],
+            viewer: $viewer,
+            isMutation: true,
+            fallbackRoleLabels: ['Warehouse Staff', 'Branch Manager'],
+        );
+    }
+
+    /**
+     * @param  array<string, ApprovalItem>  $activeApprovals
+     */
+    public function resolveStockAdjustmentApprovalStage(
+        Tenant $tenant,
+        StockAdjustment $adjustment,
+        ?User $viewer,
+        array $activeApprovals = [],
+    ): ?DocumentResponsibilityResult {
+        $approval = $activeApprovals['STOCK_ADJUSTMENT:'.$adjustment->id] ?? null;
+
+        if ($adjustment->status !== 'PENDING_APPROVAL' && ! $approval instanceof ApprovalItem) {
+            return null;
+        }
+
+        $tier = max(1, (int) ($approval?->tier_level ?? 1));
+        $excludedUserIds = array_values(array_filter([
+            $approval?->maker_user_id ?? $adjustment->created_by,
+        ]));
+
+        return $this->responsibilityResolver->resolve(
+            tenant: $tenant,
+            branchId: $adjustment->branch_id,
+            actionLabel: 'Approve Stock Adjustment',
             approvalTier: $tier,
             excludedUserIds: $excludedUserIds,
             viewer: $viewer,

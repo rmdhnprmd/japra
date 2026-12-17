@@ -123,6 +123,9 @@ final class FinancialReportController extends Controller
             branch: $resolved['branch'],
             dateFrom: $resolved['date_from'],
             dateTo: $resolved['date_to'],
+            costCenterId: $resolved['cost_center_id'],
+            departmentId: $resolved['department_id'],
+            projectId: $resolved['project_id'],
         ));
     }
 
@@ -140,6 +143,9 @@ final class FinancialReportController extends Controller
             branch: $branch,
             dateFrom: $resolved['date_from'],
             dateTo: $resolved['date_to'],
+            costCenterId: $resolved['cost_center_id'],
+            departmentId: $resolved['department_id'],
+            projectId: $resolved['project_id'],
         );
 
         $bytes = $this->pdfGenerator->generateProfitAndLoss(
@@ -175,6 +181,9 @@ final class FinancialReportController extends Controller
             branch: $branch,
             dateFrom: $resolved['date_from'],
             dateTo: $resolved['date_to'],
+            costCenterId: $resolved['cost_center_id'],
+            departmentId: $resolved['department_id'],
+            projectId: $resolved['project_id'],
         );
 
         $csv = $this->csvGenerator->generateProfitAndLoss($report);
@@ -345,7 +354,7 @@ final class FinancialReportController extends Controller
 
     /**
      * @param  list<string>  $permissions
-     * @return JsonResponse|array{tenant: Tenant, branch: ?Branch, date_from: ?string, date_to: ?string}
+     * @return JsonResponse|array{tenant: Tenant, branch: ?Branch, date_from: ?string, date_to: ?string, cost_center_id: ?string, department_id: ?string, project_id: ?string}
      */
     private function authorizeAndValidateRange(Request $request, array $permissions = ['finance.view']): JsonResponse|array
     {
@@ -368,6 +377,9 @@ final class FinancialReportController extends Controller
             'date_to' => $request->filled('date_from')
                 ? ['nullable', 'date_format:Y-m-d', 'after_or_equal:date_from']
                 : ['nullable', 'date_format:Y-m-d'],
+            'cost_center_id' => ['nullable', 'uuid'],
+            'department_id' => ['nullable', 'uuid'],
+            'project_id' => ['nullable', 'uuid'],
         ]);
 
         return [
@@ -375,6 +387,9 @@ final class FinancialReportController extends Controller
             'branch' => $auth['branch'],
             'date_from' => isset($validated['date_from']) ? (string) $validated['date_from'] : null,
             'date_to' => isset($validated['date_to']) ? (string) $validated['date_to'] : null,
+            'cost_center_id' => isset($validated['cost_center_id']) && $validated['cost_center_id'] !== '' ? (string) $validated['cost_center_id'] : null,
+            'department_id' => isset($validated['department_id']) && $validated['department_id'] !== '' ? (string) $validated['department_id'] : null,
+            'project_id' => isset($validated['project_id']) && $validated['project_id'] !== '' ? (string) $validated['project_id'] : null,
         ];
     }
 

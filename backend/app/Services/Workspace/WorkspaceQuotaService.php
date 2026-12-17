@@ -102,6 +102,7 @@ final class WorkspaceQuotaService
     public function summaryForTenant(Tenant $tenant): array
     {
         $entitlements = $this->entitlementsForTier($tenant->subscription_tier);
+        $overrides = is_array($tenant->contract_quota_overrides) ? $tenant->contract_quota_overrides : [];
 
         $activeUnits = BusinessUnit::where('tenant_id', $tenant->id)
             ->where('status', 'ACTIVE')
@@ -111,8 +112,15 @@ final class WorkspaceQuotaService
             ->where('status', 'ACTIVE')
             ->count();
 
-        $maxUnits = $entitlements['max_business_units'];
-        $maxBranches = $entitlements['max_branches'];
+        $maxUnits = array_key_exists('max_business_units', $overrides) && is_numeric($overrides['max_business_units'])
+            ? (int) $overrides['max_business_units']
+            : $entitlements['max_business_units'];
+        $maxBranches = array_key_exists('max_branches', $overrides) && is_numeric($overrides['max_branches'])
+            ? (int) $overrides['max_branches']
+            : $entitlements['max_branches'];
+        $maxPosDevicesPerBranch = array_key_exists('max_pos_devices_per_branch', $overrides) && is_numeric($overrides['max_pos_devices_per_branch'])
+            ? (int) $overrides['max_pos_devices_per_branch']
+            : $entitlements['max_pos_devices_per_branch'];
 
         return [
             'tier' => $entitlements['tier'],
@@ -122,7 +130,7 @@ final class WorkspaceQuotaService
             'active_branches' => $activeBranches,
             'max_branches' => $maxBranches,
             'remaining_branches' => $maxBranches === null ? null : max(0, $maxBranches - $activeBranches),
-            'max_pos_devices_per_branch' => $entitlements['max_pos_devices_per_branch'],
+            'max_pos_devices_per_branch' => $maxPosDevicesPerBranch,
             'allowed_unit_types' => $entitlements['allowed_unit_types'],
             'allowed_addons' => $entitlements['allowed_addons'],
             'can_create_custom_roles' => $entitlements['can_create_custom_roles'],
@@ -161,4 +169,3 @@ final class WorkspaceQuotaService
         return in_array(strtoupper($addonCode), $entitlements['allowed_addons'], true);
     }
 }
-

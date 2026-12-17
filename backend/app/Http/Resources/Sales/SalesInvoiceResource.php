@@ -19,6 +19,7 @@ use App\Services\Sales\SalesDocumentSupportService;
 use App\Services\Sales\SalesDocumentTraceService;
 use App\Services\Shared\Documents\DocumentAuditTimelineLoader;
 use App\Services\Workspace\BrandIdentityResolver;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -108,7 +109,7 @@ final class SalesInvoiceResource
         return $query->limit(2000)->get()->map(fn (SalesInvoice $inv): array => $this->serializeInvoice($tenant, $inv))->values()->all();
     }
 
-    /** @return array{0: \Illuminate\Database\Eloquent\Builder<SalesInvoice>, 1: \Illuminate\Database\Eloquent\Builder<SalesInvoice>, 2: \Illuminate\Database\Eloquent\Builder<SalesInvoice>} */
+    /** @return array{0: Builder<SalesInvoice>, 1: Builder<SalesInvoice>, 2: Builder<SalesInvoice>} */
     private function buildFilteredQueries(Request $request, Tenant $tenant, ?Branch $branch): array
     {
         $params = $this->listSupport->extractListParams($request);
@@ -359,8 +360,26 @@ final class SalesInvoiceResource
             ...SalesDocumentSupportService::serializeCustomerParty($inv->customer, includeCode: true, includeContact: true),
             'invoice_number' => $inv->invoice_number,
             'tax_invoice_no' => $inv->tax_invoice_no,
+            'nsfp_allocation_id' => $inv->nsfp_allocation_id,
+            'tax_invoice_date' => $inv->tax_invoice_date?->toDateString(),
+            'tax_transaction_code' => $inv->tax_transaction_code ?? '01',
+            'invoice_mode' => $inv->invoice_mode ?? 'FULL',
+            'progress_percent' => $inv->progress_percent !== null ? (float) $inv->progress_percent : null,
+            'progress_label' => $inv->progress_label,
             'status' => $inv->status,
             'total_amount' => (float) $inv->total_amount,
+            'voucher_code' => $inv->voucher_code,
+            'voucher_discount_amount' => (float) ($inv->voucher_discount_amount ?? 0),
+            'loyalty_points_redeemed' => (int) ($inv->loyalty_points_redeemed ?? 0),
+            'loyalty_redeem_amount' => (float) ($inv->loyalty_redeem_amount ?? 0),
+            'loyalty_points_earned' => (int) ($inv->loyalty_points_earned ?? 0),
+            'currency_code' => $inv->currency_code ?? 'IDR',
+            'exchange_rate' => (float) ($inv->exchange_rate ?? 1.0),
+            'foreign_amount' => (float) ($inv->foreign_amount ?? $inv->total_amount),
+            'base_amount' => (float) ($inv->base_amount ?? $inv->total_amount),
+            'cost_center_id' => $inv->cost_center_id,
+            'department_id' => $inv->department_id,
+            'project_id' => $inv->project_id,
             'paid_amount' => (float) $inv->paid_amount,
             'credited_amount' => (float) $inv->credited_amount,
             'remaining_balance' => $open,
@@ -376,6 +395,8 @@ final class SalesInvoiceResource
             'created_at' => $inv->created_at?->toIso8601String(),
             'lines' => $inv->lines->map(static fn ($l): array => [
                 'id' => $l->id,
+                'sales_order_line_id' => $l->sales_order_line_id,
+                'delivery_order_line_id' => $l->delivery_order_line_id,
                 'product_id' => $l->product_id,
                 'sku' => $l->product?->sku,
                 'product_name' => $l->product?->name,

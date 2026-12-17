@@ -25,4 +25,3 @@ class UpdateRoleRequest extends FormRequest
         ];
     }
 }
-

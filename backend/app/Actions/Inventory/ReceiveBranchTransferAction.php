@@ -4,17 +4,20 @@ declare(strict_types=1);
 
 namespace App\Actions\Inventory;
 
+use App\Data\StructuredBlockPayload;
 use App\Exceptions\DomainBlockException;
 use App\Models\BranchTransfer;
 use App\Models\BranchTransferLine;
+use App\Models\Product;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Accounting\LedgerPostingService;
 use App\Services\Accounting\SystemCoaCatalog;
-use App\Services\Inventory\MovingAverageValuationService;
+use App\Services\Inventory\InventoryValuationStrategy;
 use App\Services\Notifications\NotificationDispatcher;
 use App\Services\SecurityAuditLogger;
 use App\Services\Sod\SodRuleEngine;
+use App\Services\Warehouse\BatchAllocationService;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -28,7 +31,8 @@ use Symfony\Component\HttpFoundation\Response;
 final class ReceiveBranchTransferAction
 {
     public function __construct(
-        private readonly MovingAverageValuationService $valuation,
+        private readonly InventoryValuationStrategy $valuation,
+        private readonly BatchAllocationService $batchAllocation,
         private readonly LedgerPostingService $ledger,
         private readonly SodRuleEngine $sodEngine,
         private readonly SecurityAuditLogger $auditLogger,
@@ -37,20 +41,26 @@ final class ReceiveBranchTransferAction
 
     /**
      * @param  array<string, mixed>  $data
-     * @return array{ok: true, transfer: BranchTransfer}|array{ok: false, status: int, block?: \App\Data\StructuredBlockPayload, error?: string, message?: string}
+     * @return array{ok: true, transfer: BranchTransfer}|array{ok: false, status: int, block?: StructuredBlockPayload, error?: string, message?: string}
      */
     public function execute(Tenant $tenant, User $actor, BranchTransfer $transfer, array $data, ?string $ipAddress = null): array
     {
         $receivedByLine = [];
+        $lineMetaByLine = [];
         foreach ($data['lines'] as $row) {
             $receivedByLine[$row['line_id']] = round((float) $row['received_qty'], 4);
+            $lineMetaByLine[$row['line_id']] = [
+                'bin_id' => isset($row['bin_id']) && $row['bin_id'] !== '' ? (string) $row['bin_id'] : null,
+                'batch_number' => isset($row['batch_number']) && trim((string) $row['batch_number']) !== '' ? strtoupper(trim((string) $row['batch_number'])) : null,
+                'expiry_date' => isset($row['expiry_date']) && trim((string) $row['expiry_date']) !== '' ? trim((string) $row['expiry_date']) : null,
+            ];
         }
 
         $shortageResolution = isset($data['shortage_resolution']) ? strtoupper((string) $data['shortage_resolution']) : null;
         $overResolution = isset($data['over_receive_resolution']) ? strtoupper((string) $data['over_receive_resolution']) : null;
 
         try {
-            $result = DB::transaction(function () use ($tenant, $actor, $transfer, $receivedByLine, $shortageResolution, $overResolution, $data, $ipAddress): array {
+            $result = DB::transaction(function () use ($tenant, $actor, $transfer, $receivedByLine, $lineMetaByLine, $shortageResolution, $overResolution, $data, $ipAddress): array {
                 $locked = BranchTransfer::query()
                     ->where('tenant_id', $tenant->id)
                     ->lockForUpdate()
@@ -83,7 +93,7 @@ final class ReceiveBranchTransferAction
                 }
 
                 $transfer = $locked;
-                $transfer->load('lines');
+                $transfer->load(['lines.product', 'destinationBranch']);
 
                 $hasShortage = false;
                 $hasOver = false;
@@ -109,8 +119,49 @@ final class ReceiveBranchTransferAction
                         ? $dispatched
                         : $received;
 
+                    $meta = $lineMetaByLine[$line->id] ?? ['bin_id' => null, 'batch_number' => null, 'expiry_date' => null];
+                    $destBinId = $meta['bin_id'] ?? $line->destination_bin_id;
+                    $product = $line->product;
+                    $requiresBin = (bool) ($transfer->destinationBranch?->use_bins ?? false)
+                        || ($product instanceof Product && $product->use_bins);
+
+                    if ($effectiveInbound > 0.0 && $requiresBin && ($destBinId === null || $destBinId === '')) {
+                        throw new \InvalidArgumentException(sprintf('Destination bin_id is required when receiving %s.', $product?->sku ?? $line->product_id));
+                    }
+                    if ($destBinId !== null && $destBinId !== '') {
+                        $this->batchAllocation->assertValidBranchBin($tenant->id, $transfer->destination_branch_id, $destBinId);
+                    }
+
+                    $destBatchId = null;
+                    $effectiveBatchNo = $meta['batch_number'] ?? $line->batch_number;
+                    $effectiveExpiry = $meta['expiry_date'] ?? ($line->expiry_date ? (string) $line->expiry_date : null);
+                    $usesBatch = $effectiveBatchNo !== null
+                        || ($product instanceof Product && ($product->track_batches || $product->track_batch_expiry));
+
+                    if ($effectiveInbound > 0.0 && $usesBatch && $effectiveBatchNo !== null) {
+                        $batchRes = $this->batchAllocation->receiveIntoBatch(
+                            tenantId: $tenant->id,
+                            branchId: $transfer->destination_branch_id,
+                            productId: $line->product_id,
+                            qty: $effectiveInbound,
+                            unitCost: $unitCost,
+                            batchNumber: $effectiveBatchNo,
+                            expiryDate: $effectiveExpiry,
+                            binId: $destBinId,
+                            sourceType: 'TRANSFER_IN',
+                            sourceId: $transfer->id,
+                            actorId: $actor->id,
+                            notes: "Transfer receive {$transfer->transfer_number}",
+                        );
+                        $destBatchId = $batchRes['batch_id'];
+                        $destBinId = $batchRes['bin_id'];
+                    }
+
                     $line->forceFill([
                         'received_qty' => number_format($received, 4, '.', ''),
+                        'destination_bin_id' => $destBinId,
+                        'batch_number' => $effectiveBatchNo,
+                        'expiry_date' => $effectiveExpiry,
                     ])->save();
 
                     $destStock = $this->valuation->lockOrCreateStock($tenant->id, $transfer->destination_branch_id, $line->product_id);
@@ -128,6 +179,9 @@ final class ReceiveBranchTransferAction
                             movementType: 'TRANSFER_IN',
                             referenceType: 'BRANCH_TRANSFER',
                             referenceId: $transfer->id,
+                            batchId: $destBatchId,
+                            binId: $destBinId,
+                            sourceLineId: $line->id,
                         );
                         $receivedInventoryValue += $inRes['inventory_value_added'];
                         $cogsVarianceTotal += $inRes['cogs_variance'];
@@ -218,10 +272,13 @@ final class ReceiveBranchTransferAction
                         ],
                     ], branchId: $transfer->origin_branch_id, excludeUserId: $actor->id, includeTenantAdmins: true);
                 }
+
                 return ['ok' => true, 'transfer' => $transfer->fresh(['originBranch', 'destinationBranch', 'lines.product'])];
             });
         } catch (DomainBlockException $e) {
             return ['ok' => false, 'status' => $e->httpStatus, 'block' => $e->payload];
+        } catch (\InvalidArgumentException $e) {
+            return ['ok' => false, 'status' => Response::HTTP_UNPROCESSABLE_ENTITY, 'error' => 'INVALID_WAREHOUSE_BIN', 'message' => $e->getMessage()];
         }
 
         return $result;

@@ -29,6 +29,7 @@ class Project extends Model
         'contract_reference',
         'description',
         'budget_hours',
+        'cost_budget_amount',
         'contract_value',
         'default_hourly_rate',
         'start_date',
@@ -50,6 +51,7 @@ class Project extends Model
     {
         return [
             'budget_hours' => 'decimal:2',
+            'cost_budget_amount' => 'decimal:4',
             'contract_value' => 'decimal:4',
             'default_hourly_rate' => 'decimal:4',
             'start_date' => 'date',

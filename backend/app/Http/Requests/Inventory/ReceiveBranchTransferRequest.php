@@ -24,6 +24,9 @@ final class ReceiveBranchTransferRequest extends FormRequest
             'lines' => ['required', 'array', 'min:1', 'max:100'],
             'lines.*.line_id' => ['required', 'uuid'],
             'lines.*.received_qty' => ['required', 'numeric', 'min:0'],
+            'lines.*.bin_id' => ['nullable', 'uuid'],
+            'lines.*.batch_number' => ['nullable', 'string', 'max:64'],
+            'lines.*.expiry_date' => ['nullable', 'date'],
         ];
     }
 }

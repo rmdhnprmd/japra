@@ -12,10 +12,13 @@ use App\Models\Branch;
 use App\Models\CashBankAccount;
 use App\Models\PurchaseOrder;
 use App\Models\Supplier;
+use App\Models\SupplierBill;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Approvals\ApprovalWorkflowService;
+use App\Services\Finance\TransactionCurrencyResolver;
 use App\Services\Pdf\A4PdfHelper;
+use App\Services\Purchasing\WithholdingTaxResolverService;
 use App\Services\Rbac\BranchRoleDirectoryService;
 use App\Services\SecurityAuditLogger;
 use App\Services\Shared\DocumentNumberGenerator;
@@ -37,6 +40,8 @@ final class CreateApPaymentAction
         private readonly DocumentNumberGenerator $numberGenerator,
         private readonly ApprovalWorkflowService $approvalWorkflow,
         private readonly BranchRoleDirectoryService $roleDirectory,
+        private readonly TransactionCurrencyResolver $currencyResolver,
+        private readonly WithholdingTaxResolverService $withholdingResolver,
     ) {}
 
     /**
@@ -62,20 +67,6 @@ final class CreateApPaymentAction
 
         $allocations = $normalizedAllocations['items'];
         $allocatedTotal = $normalizedAllocations['allocated_total'];
-        if ($allocatedTotal > ($paidAmount + 0.0001)) {
-            return $this->error(
-                Response::HTTP_UNPROCESSABLE_ENTITY,
-                'ALLOCATION_EXCEEDS_PAYMENT',
-                sprintf('Total bill allocations (Rp %s) exceed cash/bank paid amount (Rp %s).', number_format($allocatedTotal, 0, ',', '.'), number_format($paidAmount, 0, ',', '.')),
-            );
-        }
-
-        $unallocatedAmount = max(0.0, round($paidAmount - $allocatedTotal, 4));
-        $paymentTypeResult = $this->resolvePaymentType($data, $allocations, $unallocatedAmount);
-        if (is_array($paymentTypeResult)) {
-            return $paymentTypeResult;
-        }
-        $paymentType = $paymentTypeResult;
 
         $actor->loadMissing('roles');
         $isBm = ! $actor->isTenantAdmin() && $actor->hasRole('BRANCH_MANAGER') && ! $actor->hasRole('ACCOUNTANT');
@@ -94,7 +85,7 @@ final class CreateApPaymentAction
         try {
             return DB::transaction(function () use (
                 $tenant, $branch, $actor, $data, $allocations, $paidAmount, $allocatedTotal,
-                $unallocatedAmount, $paymentType, $purchaseOrderId, $paymentDate, $reference, $notes, $isBm, $ipAddress,
+                $purchaseOrderId, $paymentDate, $reference, $notes, $isBm, $ipAddress,
             ): array {
                 $supplier = Supplier::query()->where('tenant_id', $tenant->id)->lockForUpdate()->find($data['supplier_id']);
                 if (! $supplier instanceof Supplier) {
@@ -106,19 +97,144 @@ final class CreateApPaymentAction
                     throw new ApPaymentAbortException($this->error(Response::HTTP_UNPROCESSABLE_ENTITY, 'INVALID_CASH_BANK_ACCOUNT', 'Selected active Cash/Bank account was not found in this branch.'));
                 }
 
-                $currentBalance = round((float) $account->balance, 4);
-                if ($currentBalance + 0.0001 < $paidAmount) {
-                    throw new ApPaymentAbortException($this->error(Response::HTTP_UNPROCESSABLE_ENTITY, 'INSUFFICIENT_CASH_BANK_BALANCE', sprintf('Insufficient balance in %s (available: Rp %s, required: Rp %s).', $account->name, number_format($currentBalance, 0, ',', '.'), number_format($paidAmount, 0, ',', '.'))));
-                }
-
                 $linkedPo = $this->resolveLinkedPurchaseOrder($tenant, $branch, $actor, $supplier, $purchaseOrderId, $isBm);
                 $lockedBills = $this->allocationHelper->lockAndValidateBills($tenant, $branch, $actor, $supplier, $allocations);
 
-                $account->forceFill(['balance' => number_format(round($currentBalance - $paidAmount, 4), 4, '.', '')])->save();
+                $defaultDpp = 0.0;
+                foreach ($allocations as $item) {
+                    $b = $lockedBills->get($item['supplier_bill_id']);
+                    if ($b instanceof SupplierBill) {
+                        $billTotal = max(0.0001, (float) $b->total_amount);
+                        $defaultDpp += round($item['amount'] * ((float) $b->subtotal_amount / $billTotal), 4);
+                    }
+                }
+                $defaultDpp = $defaultDpp > 0.0001 ? round($defaultDpp, 4) : $paidAmount;
+
+                $pph = $this->withholdingResolver->resolve($tenant->id, $supplier, $data, $defaultDpp);
+                if (! $pph['ok']) {
+                    throw new ApPaymentAbortException($this->error($pph['status'], $pph['error'], $pph['message']));
+                }
+
+                $pphWithheld = (float) $pph['withheld_amount'];
+                if ($pphWithheld > 0.0001) {
+                    foreach ($lockedBills as $lockedBill) {
+                        if ((float) ($lockedBill->pph_withheld_amount ?? 0.0) > 0.0001) {
+                            throw new ApPaymentAbortException($this->error(
+                                Response::HTTP_UNPROCESSABLE_ENTITY,
+                                'PPH_ALREADY_WITHHELD_ON_BILL',
+                                sprintf('Supplier Bill %s already has PPh withholding recorded at bill recognition. Double withholding is not allowed.', $lockedBill->bill_number),
+                            ));
+                        }
+                    }
+                }
+
+                $grossSettlement = round($paidAmount + $pphWithheld, 4);
+                if ($allocatedTotal > ($grossSettlement + 0.0001)) {
+                    throw new ApPaymentAbortException($this->error(
+                        Response::HTTP_UNPROCESSABLE_ENTITY,
+                        'ALLOCATION_EXCEEDS_PAYMENT',
+                        sprintf(
+                            'Total bill allocations (Rp %s) exceed cash paid + PPh withheld (Rp %s).',
+                            number_format($allocatedTotal, 0, ',', '.'),
+                            number_format($grossSettlement, 0, ',', '.'),
+                        ),
+                    ));
+                }
+
+                $unallocatedAmount = max(0.0, round($grossSettlement - $allocatedTotal, 4));
+                $paymentTypeResult = $this->resolvePaymentType($data, $allocations, $unallocatedAmount);
+                if (is_array($paymentTypeResult)) {
+                    throw new ApPaymentAbortException($paymentTypeResult);
+                }
+                $paymentType = $paymentTypeResult;
+
+                $inferredCurrency = null;
+                foreach ($lockedBills as $bill) {
+                    $billCurr = strtoupper((string) ($bill->currency_code ?: 'IDR'));
+                    if ($inferredCurrency === null) {
+                        $inferredCurrency = $billCurr;
+                    } elseif ($inferredCurrency !== $billCurr) {
+                        $inferredCurrency = 'IDR';
+                        break;
+                    }
+                }
+                $requestedCurrency = isset($data['currency_code']) && trim((string) $data['currency_code']) !== ''
+                    ? strtoupper(trim((string) $data['currency_code']))
+                    : ($inferredCurrency ?? strtoupper((string) ($account->currency_code ?: 'IDR')));
+
+                $resolvedCurrency = $this->currencyResolver->resolve(
+                    tenantId: $tenant->id,
+                    currencyCode: $requestedCurrency,
+                    transactionDate: $paymentDate,
+                    overrideRate: isset($data['exchange_rate']) ? (float) $data['exchange_rate'] : null,
+                );
+                if (! $resolvedCurrency['ok']) {
+                    throw new ApPaymentAbortException($resolvedCurrency);
+                }
+
+                $paymentCurrency = $resolvedCurrency['currency_code'];
+                $paymentRate = $resolvedCurrency['exchange_rate'];
+                $basePaidAmount = round($paidAmount * $paymentRate, 4);
+
+                $accountCurrency = strtoupper((string) ($account->currency_code ?: 'IDR'));
+                $accountRequired = $accountCurrency === $paymentCurrency ? $paidAmount : $basePaidAmount;
+
+                $currentBalance = round((float) $account->balance, 4);
+                if ($currentBalance + 0.0001 < $accountRequired) {
+                    throw new ApPaymentAbortException($this->error(Response::HTTP_UNPROCESSABLE_ENTITY, 'INSUFFICIENT_CASH_BANK_BALANCE', sprintf('Insufficient balance in %s (available: %s, required: %s).', $account->name, number_format($currentBalance, 0, ',', '.'), number_format($accountRequired, 0, ',', '.'))));
+                }
+
+                $account->forceFill(['balance' => number_format(round($currentBalance - $accountRequired, 4), 4, '.', '')])->save();
 
                 $paymentId = Uuid::v7()->toRfc4122();
                 $paymentNumber = $this->numberGenerator->next($tenant->id, 'ap_payments', 'payment_number', 'APY');
-                $journalEntry = $this->ledgerPoster->post($tenant, $branch->id, $actor, $supplier, $account, $linkedPo, $paymentId, $paymentNumber, $paymentType, $paymentDate, $reference, $paidAmount, $unallocatedAmount, $allocations, $lockedBills);
+                $posted = $this->ledgerPoster->post(
+                    $tenant,
+                    $branch->id,
+                    $actor,
+                    $supplier,
+                    $account,
+                    $linkedPo,
+                    $paymentId,
+                    $paymentNumber,
+                    $paymentType,
+                    $paymentDate,
+                    $reference,
+                    $paidAmount,
+                    $unallocatedAmount,
+                    $allocations,
+                    $lockedBills,
+                    $paymentCurrency,
+                    $paymentRate,
+                    $pphWithheld,
+                    $pph['tax_category'],
+                    $pph['tax_mapping_id'],
+                );
+                $journalEntry = $posted['journal'];
+                $realizedFx = $posted['realized_fx_gain_loss'];
+
+                $wtc = null;
+                if ($pph['active'] && $pphWithheld > 0.0001) {
+                    $wtc = $this->withholdingResolver->issuePayableCertificate(
+                        tenantId: $tenant->id,
+                        branchId: $branch->id,
+                        actorId: $actor->id,
+                        supplier: $supplier,
+                        taxCategory: $pph['tax_category'] ?? 'PPH_23',
+                        taxMappingId: $pph['tax_mapping_id'],
+                        taxObjectCode: $pph['tax_object_code'] ?? '24-104-01',
+                        sourceType: 'AP_PAYMENT',
+                        sourceId: $paymentId,
+                        dppBaseIdr: round((float) $pph['dpp_amount'] * $paymentRate, 4),
+                        taxRate: (float) ($pph['tax_rate'] ?? 0.0),
+                        taxAmountBaseIdr: round($pphWithheld * $paymentRate, 4),
+                        certificateNumber: isset($data['pph_certificate_number']) ? (string) $data['pph_certificate_number'] : null,
+                        certificateDate: isset($data['pph_certificate_date']) && trim((string) $data['pph_certificate_date']) !== ''
+                            ? (string) $data['pph_certificate_date']
+                            : $paymentDate,
+                        notes: "AP Payment {$paymentNumber}",
+                    );
+                }
 
                 $now = now();
                 $payment = ApPayment::create([
@@ -134,6 +250,20 @@ final class CreateApPaymentAction
                     'transfer_reference' => $reference,
                     'payment_proof_attachment_key' => is_string($data['payment_proof_attachment_key'] ?? null) ? $data['payment_proof_attachment_key'] : null,
                     'paid_amount' => number_format($paidAmount, 4, '.', ''),
+                    'pph_tax_mapping_id' => $pph['tax_mapping_id'],
+                    'pph_tax_category' => $pph['tax_category'],
+                    'pph_tax_object_code' => $pph['tax_object_code'],
+                    'pph_tax_rate' => $pph['tax_rate'] !== null ? number_format((float) $pph['tax_rate'], 4, '.', '') : null,
+                    'pph_dpp_amount' => number_format((float) $pph['dpp_amount'], 4, '.', ''),
+                    'pph_withheld_amount' => number_format($pphWithheld, 4, '.', ''),
+                    'pph_certificate_number' => $wtc?->certificate_number,
+                    'pph_certificate_date' => $wtc?->certificate_date?->toDateString(),
+                    'withholding_tax_certificate_id' => $wtc?->id,
+                    'currency_code' => $paymentCurrency,
+                    'exchange_rate' => number_format($paymentRate, 6, '.', ''),
+                    'foreign_amount' => number_format($paidAmount, 4, '.', ''),
+                    'base_amount' => number_format($basePaidAmount, 4, '.', ''),
+                    'realized_fx_gain_loss' => number_format($realizedFx, 4, '.', ''),
                     'allocated_amount' => number_format($allocatedTotal, 4, '.', ''),
                     'unallocated_amount' => number_format($unallocatedAmount, 4, '.', ''),
                     'status' => 'POSTED',
@@ -164,7 +294,7 @@ final class CreateApPaymentAction
 
                 return [
                     'ok' => true,
-                    'payment' => $payment->fresh(['branch', 'supplier', 'cashBankAccount', 'payer', 'purchaseOrder:id,po_number,status,total_amount', 'journalEntry:id,journal_number,posting_date', 'allocations.supplierBill:id,bill_number,status,total_amount,paid_amount,debited_amount,due_date']),
+                    'payment' => $payment->fresh(['branch', 'supplier', 'cashBankAccount', 'payer', 'purchaseOrder:id,po_number,status,total_amount', 'journalEntry:id,journal_number,posting_date', 'allocations.supplierBill:id,bill_number,status,total_amount,pph_withheld_amount,paid_amount,debited_amount,due_date']),
                 ];
             });
         } catch (DomainBlockException $e) {

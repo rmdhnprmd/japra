@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Approvals;
 
 use App\Data\StructuredBlockPayload;
+use App\Events\Approvals\ApprovalItemUpdatedEvent;
 use App\Models\ApprovalItem;
 use App\Models\Branch;
 use App\Models\Tenant;
@@ -121,6 +122,7 @@ final class SubmitApprovalAction
         $slaDueAt = $tierLevel === 2
             ? $this->slaCalculator->addBusinessDays($tenant, $taSlaDays, $tenant->default_timezone ?: 'Asia/Jakarta', $now)
             : $this->slaCalculator->addBusinessDays($tenant, $branchSlaDays, $branch->timezone ?: 'Asia/Jakarta', $now);
+        $slaThresholds = $this->slaCalculator->computeSlaThresholds($now, $slaDueAt);
 
         $timeline = $this->timelineRecorder->initial([
             'action' => 'SUBMITTED',
@@ -146,6 +148,7 @@ final class SubmitApprovalAction
             $ruleCode,
             $now,
             $slaDueAt,
+            $slaThresholds,
             $hasAnomalyFlag,
             $requiresSingleOwnerOverride,
             $isPayrollFinal,
@@ -171,6 +174,8 @@ final class SubmitApprovalAction
                 'version' => 1,
                 'first_submitted_at' => $now,
                 'sla_due_at' => $slaDueAt,
+                'sla_warning_at' => $slaThresholds['sla_warning_at'],
+                'sla_breach_at' => $slaThresholds['sla_breach_at'],
                 'has_anomaly_flag' => $hasAnomalyFlag,
                 'requires_single_owner_override' => $requiresSingleOwnerOverride,
                 'is_payroll_final' => $isPayrollFinal,
@@ -199,6 +204,17 @@ final class SubmitApprovalAction
             );
 
             $this->notifications->notifyApprovalPending($tenant->id, $item, $maker);
+            ApprovalItemUpdatedEvent::dispatch(
+                tenantId: (string) $item->tenant_id,
+                approvalItemId: (string) $item->id,
+                branchId: (string) $item->branch_id,
+                makerUserId: (string) $item->maker_user_id,
+                tierLevel: (int) $item->tier_level,
+                status: (string) $item->status,
+                eventAction: $tierLevel === 2 ? 'ESCALATED' : 'SUBMITTED',
+                version: (int) $item->version,
+                updatedAt: ($item->updated_at ?? $now)->toIso8601String(),
+            );
 
             return $item;
         });

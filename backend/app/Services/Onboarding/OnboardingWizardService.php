@@ -416,4 +416,3 @@ final class OnboardingWizardService
         ];
     }
 }
-

@@ -28,4 +28,3 @@ class UpdateApprovalRuleRequest extends FormRequest
         ];
     }
 }
-

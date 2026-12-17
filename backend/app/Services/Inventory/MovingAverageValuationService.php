@@ -43,6 +43,8 @@ final class MovingAverageValuationService
         string $referenceType,
         string $referenceId,
         ?CarbonInterface $occurredAt = null,
+        ?string $batchId = null,
+        ?string $binId = null,
     ): array {
         if ($inQty <= 0.0) {
             throw new \InvalidArgumentException('Inbound stock quantity must be positive.');
@@ -78,7 +80,7 @@ final class MovingAverageValuationService
             'avg_unit_cost' => number_format($newAvg, 4, '.', ''),
         ])->save();
 
-        $movement = $this->createMovement($stock, $movementType, $referenceType, $referenceId, $inQty, $inUnitCost, $newQty, $occurredAt);
+        $movement = $this->createMovement($stock, $movementType, $referenceType, $referenceId, $inQty, $inUnitCost, $newQty, $occurredAt, $batchId, $binId, 'AVCO');
 
         return [
             'stock' => $stock,
@@ -105,6 +107,8 @@ final class MovingAverageValuationService
         string $referenceId,
         ?CarbonInterface $occurredAt = null,
         bool $allowNegative = false,
+        ?string $batchId = null,
+        ?string $binId = null,
     ): array {
         if ($outQty <= 0.0) {
             throw new \InvalidArgumentException('Outbound stock quantity must be positive.');
@@ -123,7 +127,7 @@ final class MovingAverageValuationService
             'on_hand_qty' => number_format($newQty, 4, '.', ''),
         ])->save();
 
-        $movement = $this->createMovement($stock, $movementType, $referenceType, $referenceId, -$outQty, $avgCost, $newQty, $occurredAt);
+        $movement = $this->createMovement($stock, $movementType, $referenceType, $referenceId, -$outQty, $avgCost, $newQty, $occurredAt, $batchId, $binId, 'AVCO');
 
         return [
             'stock' => $stock,
@@ -148,6 +152,8 @@ final class MovingAverageValuationService
         string $referenceType,
         string $referenceId,
         ?CarbonInterface $occurredAt = null,
+        ?string $batchId = null,
+        ?string $binId = null,
     ): array {
         if ($outQty <= 0.0) {
             throw new \InvalidArgumentException('Inbound reversal quantity must be positive.');
@@ -189,7 +195,7 @@ final class MovingAverageValuationService
             'avg_unit_cost' => number_format($newAvg, 4, '.', ''),
         ])->save();
 
-        $movement = $this->createMovement($stock, $movementType, $referenceType, $referenceId, -$outQty, $movementUnitCost, $newQty, $occurredAt);
+        $movement = $this->createMovement($stock, $movementType, $referenceType, $referenceId, -$outQty, $movementUnitCost, $newQty, $occurredAt, $batchId, $binId, 'AVCO');
 
         return [
             'stock' => $stock,
@@ -215,6 +221,8 @@ final class MovingAverageValuationService
         float $varianceQty,
         string $referenceId,
         ?CarbonInterface $occurredAt = null,
+        ?string $batchId = null,
+        ?string $binId = null,
     ): array {
         $stock = $this->lockOrCreateStock($tenantId, $branchId, $productId);
         $oldQty = (float) $stock->on_hand_qty;
@@ -225,13 +233,55 @@ final class MovingAverageValuationService
             'on_hand_qty' => number_format($newQty, 4, '.', ''),
         ])->save();
 
-        $movement = $this->createMovement($stock, 'OPNAME_ADJ', 'STOCK_OPNAME', $referenceId, $varianceQty, $avgCost, $newQty, $occurredAt);
+        $movement = $this->createMovement($stock, 'OPNAME_ADJ', 'STOCK_OPNAME', $referenceId, $varianceQty, $avgCost, $newQty, $occurredAt, $batchId, $binId, 'AVCO');
 
         return [
             'stock' => $stock,
             'movement' => $movement,
             'unit_cost' => $avgCost,
             'value_delta' => round($varianceQty * $avgCost, 4),
+        ];
+    }
+
+    /**
+     * Records a signed Stock Adjustment / Write-off at the branch's current moving average cost.
+     *
+     * @return array{stock: BranchProductStock, movement: StockMovement, unit_cost: float, value_delta: float}
+     */
+    public function recordStockAdjustment(
+        string $tenantId,
+        string $branchId,
+        string $productId,
+        float $qtyDelta,
+        string $referenceId,
+        ?CarbonInterface $occurredAt = null,
+        ?string $batchId = null,
+        ?string $binId = null,
+    ): array {
+        if (abs($qtyDelta) < 0.0001) {
+            throw new \InvalidArgumentException('Stock adjustment quantity delta cannot be zero.');
+        }
+
+        $stock = $this->lockOrCreateStock($tenantId, $branchId, $productId);
+        $oldQty = (float) $stock->on_hand_qty;
+        $avgCost = (float) $stock->avg_unit_cost;
+        $newQty = round($oldQty + $qtyDelta, 4);
+
+        if ($qtyDelta < 0.0 && $newQty < 0.0) {
+            throw new \DomainException(sprintf('Insufficient on-hand stock for write-off (available: %.4f, adjustment: %.4f).', $oldQty, $qtyDelta));
+        }
+
+        $stock->forceFill([
+            'on_hand_qty' => number_format($newQty, 4, '.', ''),
+        ])->save();
+
+        $movement = $this->createMovement($stock, 'STOCK_ADJ', 'STOCK_ADJUSTMENT', $referenceId, $qtyDelta, $avgCost, $newQty, $occurredAt, $batchId, $binId, 'AVCO');
+
+        return [
+            'stock' => $stock,
+            'movement' => $movement,
+            'unit_cost' => $avgCost,
+            'value_delta' => round($qtyDelta * $avgCost, 4),
         ];
     }
 
@@ -261,7 +311,7 @@ final class MovingAverageValuationService
         ]);
     }
 
-    private function createMovement(
+    public function createMovement(
         BranchProductStock $stock,
         string $movementType,
         string $referenceType,
@@ -270,13 +320,19 @@ final class MovingAverageValuationService
         float $unitCost,
         float $balanceAfter,
         ?CarbonInterface $occurredAt,
+        ?string $batchId = null,
+        ?string $binId = null,
+        ?string $valuationMethod = null,
     ): StockMovement {
         return StockMovement::create([
             'id' => Uuid::v7()->toRfc4122(),
             'tenant_id' => $stock->tenant_id,
             'branch_id' => $stock->branch_id,
             'product_id' => $stock->product_id,
+            'batch_id' => $batchId,
+            'bin_id' => $binId,
             'movement_type' => $movementType,
+            'valuation_method' => $valuationMethod,
             'reference_type' => $referenceType,
             'reference_id' => $referenceId,
             'qty' => number_format($qty, 4, '.', ''),

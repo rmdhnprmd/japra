@@ -199,7 +199,9 @@ final class BuildAuthMePayloadAction
             'connection' => $context->connectionName(),
             'is_support_session' => $context->isSupportSession(),
             'support_staff_name' => $context->supportStaffName(),
+            'support_session_expires_at' => $context->isSupportSession() && request()->hasSession()
+                ? data_get(request()->session()->get('support_session'), 'expires_at')
+                : null,
         ];
     }
 }
-

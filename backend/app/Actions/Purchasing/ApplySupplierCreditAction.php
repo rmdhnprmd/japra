@@ -106,7 +106,7 @@ final class ApplySupplierCreditAction
                     return ['ok' => false, 'status' => Response::HTTP_UNPROCESSABLE_ENTITY, 'error' => 'BILL_NOT_PAYABLE', 'message' => "Supplier Bill {$bill->bill_number} in status {$statusLabel} cannot receive supplier credit applications."];
                 }
 
-                $openBalance = max(0.0, round((float) $lockedBill->total_amount - (float) $lockedBill->paid_amount - (float) $lockedBill->debited_amount, 4));
+                $openBalance = $lockedBill->openBalance();
                 if ($openBalance <= 0.0001) {
                     return ['ok' => false, 'status' => Response::HTTP_UNPROCESSABLE_ENTITY, 'error' => 'INVALID_CREDIT_APPLICATION_AMOUNT', 'message' => "Supplier Bill {$lockedBill->bill_number} has no open AP balance remaining."];
                 }
@@ -162,7 +162,7 @@ final class ApplySupplierCreditAction
                 }
 
                 $newPaid = round((float) $lockedBill->paid_amount + $requestedAmount, 4);
-                $fullyPaid = (round($newPaid + (float) $lockedBill->debited_amount, 4) + 0.0001) >= (float) $lockedBill->total_amount;
+                $fullyPaid = (round($newPaid + (float) $lockedBill->debited_amount, 4) + 0.0001) >= $lockedBill->netPayableAmount();
 
                 $updateFields = [
                     'paid_amount' => number_format($newPaid, 4, '.', ''),

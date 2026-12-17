@@ -9,6 +9,7 @@ use App\Actions\Assets\ManageAssetDisposalAction;
 use App\Actions\Assets\ManageAssetMaintenanceAction;
 use App\Actions\Assets\RunAssetDepreciationAction;
 use App\Actions\Inventory\PostApprovedOpnameAction;
+use App\Actions\Inventory\PostApprovedStockAdjustmentAction;
 use App\Actions\Pos\ManagePosShiftAction;
 use App\Actions\Pos\PosAnomalyAndQuarantineAction;
 use App\Actions\Pos\PosSyncResolutionAction;
@@ -27,6 +28,7 @@ use App\Models\ProjectTimesheetEntry;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseRequisition;
 use App\Models\SalesOrder;
+use App\Models\StockAdjustment;
 use App\Models\StockOpname;
 use App\Models\Supplier;
 use App\Models\User;
@@ -73,6 +75,7 @@ final class ApprovalOutcomeDispatcher
         match ($type) {
             'PO', 'PURCHASE_ORDER' => $this->handlePurchaseOrder($item, $outcome, $actor),
             'STOCK_OPNAME' => $this->handleStockOpname($item, $outcome, $actor),
+            'STOCK_ADJUSTMENT' => $this->handleStockAdjustment($item, $outcome, $actor),
             'BRANCH_TRANSFER' => $this->handleBranchTransfer($item, $outcome),
             'SUPPLIER_BANK_CHANGE' => $this->handleSupplierBankChange($item, $outcome),
             'SO', 'SALES_ORDER' => $this->handleSalesOrder($item, $outcome, $actor),
@@ -135,6 +138,29 @@ final class ApprovalOutcomeDispatcher
             $opname->forceFill(['status' => 'REJECTED'])->save();
         } elseif ($outcome === 'REQUEST_CHANGES') {
             $opname->forceFill(['status' => 'IN_PROGRESS'])->save();
+        }
+    }
+
+    private function handleStockAdjustment(ApprovalItem $item, string $outcome, User $actor): void
+    {
+        $adjustment = StockAdjustment::query()
+            ->where('tenant_id', $item->tenant_id)
+            ->lockForUpdate()
+            ->find($item->subject_id);
+
+        if (! $adjustment instanceof StockAdjustment || $adjustment->status !== 'PENDING_APPROVAL') {
+            return;
+        }
+
+        if ($outcome === 'APPROVED') {
+            $this->container->make(PostApprovedStockAdjustmentAction::class)->execute($adjustment, $actor);
+        } elseif ($outcome === 'REJECTED') {
+            $adjustment->forceFill([
+                'status' => 'CANCELLED',
+                'cancelled_at' => now(),
+            ])->save();
+        } elseif ($outcome === 'REQUEST_CHANGES') {
+            $adjustment->forceFill(['status' => 'DRAFT'])->save();
         }
     }
 

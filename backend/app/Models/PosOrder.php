@@ -39,6 +39,11 @@ class PosOrder extends Model
         'tax_amount',
         'service_charge_amount',
         'total_amount',
+        'voucher_code',
+        'voucher_discount_amount',
+        'loyalty_points_redeemed',
+        'loyalty_redeem_amount',
+        'loyalty_points_earned',
         'status',
         'transaction_timestamp',
         'posting_date',
@@ -87,6 +92,11 @@ class PosOrder extends Model
     public function lines(): HasMany
     {
         return $this->hasMany(PosOrderLine::class, 'pos_order_id');
+    }
+
+    public function payments(): HasMany
+    {
+        return $this->hasMany(PosOrderPayment::class, 'pos_order_id');
     }
 
     public function voidRecord(): HasOne

@@ -29,13 +29,31 @@ class SupplierBill extends Model
         'bill_number',
         'vendor_invoice_no',
         'tax_invoice_no',
+        'is_vat_creditable',
         'attachment_key',
         'notes',
         'status',
         'total_amount',
+        'currency_code',
+        'exchange_rate',
+        'foreign_amount',
+        'base_amount',
         'paid_amount',
         'debited_amount',
+        'pph_tax_mapping_id',
+        'pph_tax_category',
+        'pph_tax_object_code',
+        'pph_tax_rate',
+        'pph_dpp_amount',
+        'pph_withheld_amount',
+        'net_payable_amount',
+        'pph_certificate_number',
+        'pph_certificate_date',
+        'withholding_tax_certificate_id',
         'due_date',
+        'cost_center_id',
+        'department_id',
+        'project_id',
         'idempotency_key',
         'created_by',
         'verified_by',
@@ -61,10 +79,12 @@ class SupplierBill extends Model
     {
         return [
             'due_date' => 'date',
+            'pph_certificate_date' => 'date',
             'submitted_at' => 'datetime',
             'verified_at' => 'datetime',
             'approved_at' => 'datetime',
             'paid_at' => 'datetime',
+            'is_vat_creditable' => 'boolean',
             'is_sample_data' => 'boolean',
         ];
     }
@@ -109,6 +129,33 @@ class SupplierBill extends Model
         return $this->hasMany(SupplierBillLine::class, 'supplier_bill_id');
     }
 
+    public function pphTaxMapping(): BelongsTo
+    {
+        return $this->belongsTo(TaxMapping::class, 'pph_tax_mapping_id');
+    }
+
+    public function withholdingTaxCertificate(): BelongsTo
+    {
+        return $this->belongsTo(WithholdingTaxCertificate::class, 'withholding_tax_certificate_id');
+    }
+
+    public function netPayableAmount(): float
+    {
+        $total = round((float) $this->total_amount, 4);
+        $pph = round((float) ($this->pph_withheld_amount ?? 0.0), 4);
+
+        return max(0.0, round($total - $pph, 4));
+    }
+
+    public function openBalance(): float
+    {
+        if ($this->status === 'CANCELLED') {
+            return 0.0;
+        }
+
+        return max(0.0, round($this->netPayableAmount() - (float) $this->paid_amount - (float) $this->debited_amount, 4));
+    }
+
     public function debitNotes(): HasMany
     {
         return $this->hasMany(DebitNote::class, 'supplier_bill_id');
@@ -122,5 +169,25 @@ class SupplierBill extends Model
     public function apCreditApplications(): HasMany
     {
         return $this->hasMany(ApCreditApplication::class, 'supplier_bill_id');
+    }
+
+    public function costCenter(): BelongsTo
+    {
+        return $this->belongsTo(CostCenter::class, 'cost_center_id');
+    }
+
+    public function department(): BelongsTo
+    {
+        return $this->belongsTo(Department::class, 'department_id');
+    }
+
+    public function project(): BelongsTo
+    {
+        return $this->belongsTo(Project::class, 'project_id');
+    }
+
+    public function fixedAssets(): HasMany
+    {
+        return $this->hasMany(FixedAsset::class, 'supplier_bill_id');
     }
 }

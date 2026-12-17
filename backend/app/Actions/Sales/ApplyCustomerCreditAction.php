@@ -59,6 +59,15 @@ final class ApplyCustomerCreditAction
             ];
         }
 
+        $selfBlock = $this->sodEngine->selfApprovalGuard($invoice->created_by, $actor->id);
+        if ($selfBlock !== null) {
+            return [
+                'ok' => false,
+                'status' => Response::HTTP_FORBIDDEN,
+                'block' => $selfBlock,
+            ];
+        }
+
         if (! in_array($invoice->status, ['ISSUED', 'PARTIALLY_PAID'], true)) {
             return [
                 'ok' => false,

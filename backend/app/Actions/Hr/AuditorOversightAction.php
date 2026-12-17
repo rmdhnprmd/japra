@@ -7,6 +7,7 @@ namespace App\Actions\Hr;
 use App\Enums\SecurityAuditEventType;
 use App\Models\PayrollBatch;
 use App\Services\SecurityAuditLogger;
+use Illuminate\Database\ConnectionInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\Response;
@@ -153,7 +154,7 @@ final class AuditorOversightAction
     /**
      * @return array<string, mixed>
      */
-    private function buildSummary(\Illuminate\Database\ConnectionInterface $conn, string $tenantId, string $batchId): array
+    private function buildSummary(ConnectionInterface $conn, string $tenantId, string $batchId): array
     {
         $conn->statement("SELECT set_config('app.current_tenant_id', ?, true)", [$tenantId]);
 

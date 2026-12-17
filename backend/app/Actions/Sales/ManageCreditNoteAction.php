@@ -11,7 +11,7 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Accounting\LedgerPostingService;
 use App\Services\Approvals\ApprovalWorkflowService;
-use App\Services\Inventory\MovingAverageValuationService;
+use App\Services\Inventory\InventoryValuationStrategy;
 use App\Services\Rbac\BranchRoleDirectoryService;
 use App\Services\Sales\SalesDocumentSupportService;
 use App\Services\SecurityAuditLogger;
@@ -51,7 +51,7 @@ final class ManageCreditNoteAction
         private readonly DocumentNumberGenerator $numberGenerator,
         private readonly SalesDocumentSupportService $support,
         private readonly ApprovalWorkflowService $approvalWorkflow,
-        private readonly MovingAverageValuationService $valuation,
+        private readonly InventoryValuationStrategy $valuation,
         private readonly LedgerPostingService $ledger,
         private readonly SodRuleEngine $sodEngine,
         private readonly BranchRoleDirectoryService $roleDirectory,

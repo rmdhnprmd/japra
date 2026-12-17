@@ -24,6 +24,8 @@ class PosOrderLine extends Model
         'tenant_id',
         'pos_order_id',
         'product_id',
+        'batch_id',
+        'bin_id',
         'uom_name',
         'qty',
         'base_qty',
@@ -57,5 +59,15 @@ class PosOrderLine extends Model
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class, 'product_id')->withTrashed();
+    }
+
+    public function batch(): BelongsTo
+    {
+        return $this->belongsTo(InventoryBatch::class, 'batch_id');
+    }
+
+    public function bin(): BelongsTo
+    {
+        return $this->belongsTo(WarehouseBin::class, 'bin_id');
     }
 }

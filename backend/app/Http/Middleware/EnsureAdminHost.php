@@ -30,4 +30,3 @@ class EnsureAdminHost
         return $next($request);
     }
 }
-

@@ -81,6 +81,7 @@ final class CustomerWriteSupport
             'tenant_id' => $tenant->id,
             'code' => $code,
             'name' => trim((string) $data['name']),
+            'customer_group_id' => $this->cleanText($data['customer_group_id'] ?? null),
             'avatar_data_url' => $avatarDataUrl,
             'pic_name' => $this->cleanText($data['pic_name'] ?? null),
             'location_name' => $this->cleanText($data['location_name'] ?? null),
@@ -114,6 +115,10 @@ final class CustomerWriteSupport
             if (array_key_exists($field, $data)) {
                 $updates[$field] = $data[$field];
             }
+        }
+
+        if (array_key_exists('customer_group_id', $data)) {
+            $updates['customer_group_id'] = $this->cleanText($data['customer_group_id']);
         }
 
         foreach (['pic_name', 'location_name'] as $field) {

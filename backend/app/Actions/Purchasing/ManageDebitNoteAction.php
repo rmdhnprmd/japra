@@ -11,7 +11,7 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Accounting\LedgerPostingService;
 use App\Services\Approvals\ApprovalWorkflowService;
-use App\Services\Inventory\MovingAverageValuationService;
+use App\Services\Inventory\InventoryValuationStrategy;
 use App\Services\SecurityAuditLogger;
 use App\Services\Shared\DocumentNumberGenerator;
 use App\Services\Sod\SodRuleEngine;
@@ -33,7 +33,7 @@ final class ManageDebitNoteAction
     public function __construct(
         private readonly DocumentNumberGenerator $numberGenerator,
         private readonly ApprovalWorkflowService $approvalWorkflow,
-        private readonly MovingAverageValuationService $valuation,
+        private readonly InventoryValuationStrategy $valuation,
         private readonly LedgerPostingService $ledger,
         private readonly SodRuleEngine $sodEngine,
         private readonly SecurityAuditLogger $auditLogger,

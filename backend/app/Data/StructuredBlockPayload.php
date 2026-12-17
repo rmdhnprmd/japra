@@ -60,4 +60,3 @@ final readonly class StructuredBlockPayload implements JsonSerializable
         return $this->toArray();
     }
 }
-

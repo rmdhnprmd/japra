@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Inventory;
 
 use App\Models\BranchTransfer;
+use App\Models\StockAdjustment;
 use App\Models\StockOpname;
 use App\Models\User;
 use App\Services\Rbac\OperationalAccessGuard;
@@ -19,6 +20,8 @@ final class InventoryDocumentTraceService extends AbstractDocumentTraceService
     private readonly BranchTransferDocumentTraceBuilder $branchTransferBuilder;
 
     private readonly StockOpnameDocumentTraceBuilder $stockOpnameBuilder;
+
+    private readonly StockAdjustmentDocumentTraceBuilder $stockAdjustmentBuilder;
 
     public function __construct(
         ?OperationalAccessGuard $accessGuard = null,
@@ -37,6 +40,11 @@ final class InventoryDocumentTraceService extends AbstractDocumentTraceService
             $stageResponsibilityResolver,
             $reminderService,
         );
+        $this->stockAdjustmentBuilder = new StockAdjustmentDocumentTraceBuilder(
+            $accessGuard,
+            $stageResponsibilityResolver,
+            $reminderService,
+        );
     }
 
     /** @return array<string, mixed> */
@@ -49,5 +57,11 @@ final class InventoryDocumentTraceService extends AbstractDocumentTraceService
     public function forStockOpname(StockOpname $opname, ?User $actor = null): array
     {
         return $this->stockOpnameBuilder->build($opname, $actor);
+    }
+
+    /** @return array<string, mixed> */
+    public function forStockAdjustment(StockAdjustment $adjustment, ?User $actor = null): array
+    {
+        return $this->stockAdjustmentBuilder->build($adjustment, $actor);
     }
 }

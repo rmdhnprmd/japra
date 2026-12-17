@@ -43,7 +43,11 @@ final class OperationalAccessGuard
             return true;
         }
 
-        // Fallback to canonical defaults if role_permission hasn't been explicitly seeded for a custom test role
+        if (! app()->environment('testing') || ! (bool) config('japra.allow_test_permission_fallback', true)) {
+            return false;
+        }
+
+        // Test-only fallback for legacy fixtures that seed role rows without role_permission bindings
         foreach ($user->roleCodes() as $roleCode) {
             $defaults = PermissionCatalog::defaultPermissionsForRole($roleCode);
             if (array_intersect($requiredPermissions, $defaults) !== []) {

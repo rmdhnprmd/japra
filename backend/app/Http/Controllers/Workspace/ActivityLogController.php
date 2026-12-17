@@ -331,4 +331,3 @@ class ActivityLogController extends Controller
         ];
     }
 }
-

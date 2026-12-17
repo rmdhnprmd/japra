@@ -11,10 +11,13 @@ use App\Models\DeliveryOrder;
 use App\Models\Product;
 use App\Models\SalesInvoice;
 use App\Models\SalesOrder;
+use App\Models\SalesOrderLine;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Accounting\LedgerPostingService;
 use App\Services\Accounting\SystemCoaCatalog;
+use App\Services\Crm\B2bLoyaltyVoucherService;
+use App\Services\Sales\NsfpAllocationService;
 use App\Services\SecurityAuditLogger;
 use App\Services\Sod\SodRuleEngine;
 use Symfony\Component\HttpFoundation\Response;
@@ -25,13 +28,28 @@ use Symfony\Component\Uid\Uuid;
  */
 final class SalesInvoiceSupport
 {
-    private const INVOICABLE_SO_STATUSES = ['CONFIRMED', 'PARTIALLY_DELIVERED', 'DELIVERED'];
+    private const INVOICABLE_SO_STATUSES = [
+        'CONFIRMED',
+        'PARTIALLY_DELIVERED',
+        'DELIVERED',
+        'INVOICED',
+        'PARTIALLY_PAID',
+    ];
+
+    private readonly NsfpAllocationService $nsfpService;
+
+    private readonly B2bLoyaltyVoucherService $b2bLoyalty;
 
     public function __construct(
         private readonly LedgerPostingService $ledger,
         private readonly SodRuleEngine $sodEngine,
         private readonly SecurityAuditLogger $auditLogger,
-    ) {}
+        ?NsfpAllocationService $nsfpService = null,
+        ?B2bLoyaltyVoucherService $b2bLoyalty = null,
+    ) {
+        $this->nsfpService = $nsfpService ?? app(NsfpAllocationService::class);
+        $this->b2bLoyalty = $b2bLoyalty ?? app(B2bLoyaltyVoucherService::class);
+    }
 
     public function validIdempotencyKey(?string $idempotencyKey): ?string
     {
@@ -71,6 +89,29 @@ final class SalesInvoiceSupport
         );
     }
 
+    public function isSalesOrderFullyInvoiced(SalesOrder $salesOrder): bool
+    {
+        $salesOrder->loadMissing('lines');
+
+        $allLinesInvoiced = $salesOrder->lines->isNotEmpty() && $salesOrder->lines->every(
+            static fn (SalesOrderLine $line): bool => ((float) $line->invoiced_qty + 0.0001) >= (float) $line->ordered_qty,
+        );
+
+        if ($allLinesInvoiced) {
+            return true;
+        }
+
+        $totalInvoiced = (float) SalesInvoice::query()
+            ->where('tenant_id', $salesOrder->tenant_id)
+            ->where('sales_order_id', $salesOrder->id)
+            ->where('status', '!=', 'VOIDED')
+            ->sum('total_amount');
+
+        $soTotal = (float) $salesOrder->total_amount;
+
+        return $soTotal > 0.0 && ($totalInvoiced + 0.01) >= $soTotal;
+    }
+
     /**
      * @param  array<string, mixed>  $data
      * @return array{ok: true, salesOrder: ?SalesOrder, customer: Customer, manualLines: list<array<string, mixed>>}|array{ok: false, status: int, block?: StructuredBlockPayload, error?: string, message?: string}
@@ -99,6 +140,10 @@ final class SalesInvoiceSupport
             if (! $this->isInvoicableSalesOrderStatus($salesOrder->status)) {
                 return $this->soNotInvoicableError($salesOrder);
             }
+
+            if ($salesOrder->status === 'INVOICED' && $this->isSalesOrderFullyInvoiced($salesOrder)) {
+                return $this->soNotInvoicableError($salesOrder);
+            }
         }
 
         $customerId = $salesOrder?->customer_id ?? (string) $data['customer_id'];
@@ -107,22 +152,53 @@ final class SalesInvoiceSupport
             return $this->fail(Response::HTTP_NOT_FOUND, 'CUSTOMER_NOT_FOUND', 'Customer not found.');
         }
 
+        $doIdsToCheck = [];
         if (! empty($data['delivery_order_id'])) {
-            $deliveryOrder = DeliveryOrder::query()
-                ->where('tenant_id', $tenant->id)
-                ->find((string) $data['delivery_order_id']);
+            $doIdsToCheck[] = (string) $data['delivery_order_id'];
+        }
+        if (is_array($data['delivery_order_ids'] ?? null)) {
+            foreach ($data['delivery_order_ids'] as $doId) {
+                if (is_string($doId) && trim($doId) !== '') {
+                    $doIdsToCheck[] = trim($doId);
+                }
+            }
+        }
+        $doIdsToCheck = array_values(array_unique($doIdsToCheck));
 
-            if (
-                ! $deliveryOrder instanceof DeliveryOrder
-                || $deliveryOrder->branch_id !== $branch->id
-                || ! $salesOrder instanceof SalesOrder
-                || $deliveryOrder->sales_order_id !== $salesOrder->id
-            ) {
+        if ($doIdsToCheck !== []) {
+            if (! $salesOrder instanceof SalesOrder) {
                 return $this->fail(
                     Response::HTTP_UNPROCESSABLE_ENTITY,
                     'INVALID_DELIVERY_ORDER',
-                    'Delivery Order does not belong to this branch and Sales Order.',
+                    'Delivery Order cannot be linked without a Sales Order.',
                 );
+            }
+
+            $deliveryOrders = DeliveryOrder::query()
+                ->where('tenant_id', $tenant->id)
+                ->whereIn('id', $doIdsToCheck)
+                ->get();
+
+            if ($deliveryOrders->count() !== count($doIdsToCheck)) {
+                return $this->fail(
+                    Response::HTTP_UNPROCESSABLE_ENTITY,
+                    'INVALID_DELIVERY_ORDER',
+                    'One or more Delivery Orders were not found.',
+                );
+            }
+
+            foreach ($deliveryOrders as $deliveryOrder) {
+                if (
+                    $deliveryOrder->branch_id !== $branch->id
+                    || $deliveryOrder->sales_order_id !== $salesOrder->id
+                    || ! in_array($deliveryOrder->status, ['PARTIAL', 'DISPATCHED'], true)
+                ) {
+                    return $this->fail(
+                        Response::HTTP_UNPROCESSABLE_ENTITY,
+                        'INVALID_DELIVERY_ORDER',
+                        'Delivery Order does not belong to this branch and Sales Order or has not been dispatched.',
+                    );
+                }
             }
         }
 
@@ -149,6 +225,58 @@ final class SalesInvoiceSupport
         ];
     }
 
+    /**
+     * Allocates the next sequential NSFP when issuing a taxable invoice (if an active pool exists or is explicitly requested).
+     *
+     * @return ?array{ok: false, status: int, error: string, message: string}
+     */
+    public function allocateNsfpOnIssuanceIfNeeded(
+        string $tenantId,
+        string $branchId,
+        SalesInvoice $invoice,
+        float $taxTotal,
+        ?bool $autoAllocateFlag = null,
+        ?string $preferredAllocationId = null,
+        ?string $overrideTransactionCode = null,
+    ): ?array {
+        if ($taxTotal <= 0.0001 || (is_string($invoice->tax_invoice_no) && trim($invoice->tax_invoice_no) !== '')) {
+            return null;
+        }
+
+        if ($autoAllocateFlag === false) {
+            return null;
+        }
+
+        $explicit = $autoAllocateFlag === true || ($preferredAllocationId !== null && trim($preferredAllocationId) !== '');
+        if (! $explicit && ! $this->nsfpService->hasAvailablePool($tenantId, $branchId)) {
+            return null;
+        }
+
+        $allocated = $this->nsfpService->allocateNext(
+            tenantId: $tenantId,
+            branchId: $branchId,
+            preferredAllocationId: $preferredAllocationId,
+            overrideTransactionCode: $overrideTransactionCode,
+        );
+
+        if ($allocated === null) {
+            return $this->fail(
+                Response::HTTP_UNPROCESSABLE_ENTITY,
+                'NSFP_POOL_EXHAUSTED',
+                'No active NSFP range with remaining numbers is available.',
+            );
+        }
+
+        $invoice->forceFill([
+            'nsfp_allocation_id' => $allocated['allocation_id'],
+            'tax_invoice_no' => $allocated['tax_invoice_no'],
+            'tax_invoice_date' => $invoice->tax_invoice_date ?? ($invoice->created_at?->toDateString() ?? now()->toDateString()),
+            'tax_transaction_code' => $allocated['transaction_code'],
+        ])->save();
+
+        return null;
+    }
+
     public function finalizeIssuedInvoice(
         Tenant $tenant,
         Branch $branch,
@@ -162,44 +290,82 @@ final class SalesInvoiceSupport
         ?string $ipAddress,
     ): void {
         if ($lockedSo instanceof SalesOrder) {
-            $lockedSo->forceFill(['status' => 'INVOICED'])->save();
+            $lockedSo->load('lines');
+            if ($this->isSalesOrderFullyInvoiced($lockedSo) && ! in_array($lockedSo->status, ['PARTIALLY_PAID', 'PAID'], true)) {
+                $lockedSo->forceFill(['status' => 'INVOICED'])->save();
+            }
         }
 
-        $grandTotal = round($grandTotal, 4);
-        $subtotal = min(round($subtotal, 4), $grandTotal);
-        $taxTotal = round($grandTotal - $subtotal, 4);
+        $currencyCode = strtoupper((string) ($invoice->currency_code ?: 'IDR'));
+        $rate = $currencyCode === 'IDR' ? 1.0 : max(0.000001, (float) ($invoice->exchange_rate ?: 1.0));
 
-        if ($grandTotal >= 0.0001) {
-            $glLines = [
-                ['coa_code' => SystemCoaCatalog::AR, 'debit' => $grandTotal, 'memo' => "AR {$invoice->invoice_number}"],
-            ];
-            if ($subtotal >= 0.0001) {
-                $glLines[] = ['coa_code' => SystemCoaCatalog::SALES_REVENUE, 'credit' => $subtotal, 'memo' => "Sales revenue {$invoice->invoice_number}"];
-            }
-            if ($taxTotal >= 0.0001) {
-                $glLines[] = ['coa_code' => SystemCoaCatalog::VAT_OUTPUT, 'credit' => $taxTotal, 'memo' => "VAT output {$invoice->invoice_number}"];
-            }
+        $grandTotal = round($grandTotal * $rate, 4);
+        $loyaltyRedeemBase = round((float) ($invoice->loyalty_redeem_amount ?? 0) * $rate, 4);
+        $subtotalBase = round($subtotal * $rate, 4);
+        $taxBase = round($taxTotal * $rate, 4);
 
-            $creditSum = 0.0;
-            for ($i = 1, $count = count($glLines); $i < $count; $i++) {
-                $creditSum += (float) ($glLines[$i]['credit'] ?? 0.0);
-            }
-            $residual = round($grandTotal - round($creditSum, 4), 4);
-            if ($residual !== 0.0 && count($glLines) > 1) {
-                $lastIdx = count($glLines) - 1;
-                $glLines[$lastIdx]['credit'] = round((float) ($glLines[$lastIdx]['credit'] ?? 0.0) + $residual, 4);
-            }
-
-            $this->ledger->post(
-                tenantId: $tenant->id,
-                branchId: $branch->id,
-                actorId: $actor->id,
-                sourceType: 'SALES_INVOICE',
-                sourceId: $invoice->id,
-                description: "Sales Invoice {$invoice->invoice_number} ({$customerName})",
-                lines: $glLines,
-            );
+        $taxShortfall = 0.0;
+        if ($grandTotal < $taxBase && $loyaltyRedeemBase > 0.0001) {
+            $taxShortfall = round(min($loyaltyRedeemBase, $taxBase - $grandTotal), 4);
         }
+
+        $revenueCredit = round(max(0.0, $grandTotal + $taxShortfall - $taxBase), 4);
+
+        if ($grandTotal >= 0.0001 || $taxShortfall >= 0.0001) {
+            $glLines = [];
+            if ($grandTotal >= 0.0001) {
+                $glLines[] = ['coa_code' => SystemCoaCatalog::AR, 'debit' => $grandTotal, 'memo' => "AR {$invoice->invoice_number} ({$currencyCode})"];
+            }
+            if ($taxShortfall >= 0.0001) {
+                $glLines[] = ['coa_code' => SystemCoaCatalog::LOYALTY_POINTS_LIABILITY, 'debit' => $taxShortfall, 'memo' => "Loyalty liability applied to output tax {$invoice->invoice_number}"];
+            }
+            if ($revenueCredit >= 0.0001) {
+                $glLines[] = ['coa_code' => SystemCoaCatalog::SALES_REVENUE, 'credit' => $revenueCredit, 'memo' => "Sales revenue {$invoice->invoice_number}"];
+            }
+            if ($taxBase >= 0.0001) {
+                $glLines[] = ['coa_code' => SystemCoaCatalog::VAT_OUTPUT, 'credit' => $taxBase, 'memo' => "VAT output {$invoice->invoice_number}"];
+            }
+
+            if (count($glLines) >= 2) {
+                $debitSum = 0.0;
+                $creditSum = 0.0;
+                foreach ($glLines as $l) {
+                    $debitSum += (float) ($l['debit'] ?? 0.0);
+                    $creditSum += (float) ($l['credit'] ?? 0.0);
+                }
+                $residual = round(round($debitSum, 4) - round($creditSum, 4), 4);
+                if ($residual !== 0.0) {
+                    $lastIdx = count($glLines) - 1;
+                    if (isset($glLines[$lastIdx]['credit'])) {
+                        $glLines[$lastIdx]['credit'] = round((float) $glLines[$lastIdx]['credit'] + $residual, 4);
+                    }
+                }
+
+                $this->ledger->post(
+                    tenantId: $tenant->id,
+                    branchId: $branch->id,
+                    actorId: $actor->id,
+                    sourceType: 'SALES_INVOICE',
+                    sourceId: $invoice->id,
+                    description: "Sales Invoice {$invoice->invoice_number} ({$customerName})",
+                    lines: $glLines,
+                    currencyCode: $currencyCode,
+                    exchangeRate: $rate,
+                    defaultCostCenterId: $invoice->cost_center_id,
+                    defaultDepartmentId: $invoice->department_id,
+                    defaultProjectId: $invoice->project_id,
+                );
+            }
+        }
+
+        $this->b2bLoyalty->applyOnInvoiceIssuance(
+            tenant: $tenant,
+            branch: $branch,
+            actor: $actor,
+            invoice: $invoice,
+            grossSubtotal: max($subtotalBase, $subtotal),
+            taxShortfall: $taxShortfall,
+        );
 
         $this->auditLogger->logTenantEvent(
             tenantId: $tenant->id,
@@ -208,7 +374,11 @@ final class SalesInvoiceSupport
             eventType: 'SALES_INVOICE_ISSUED',
             targetType: 'sales_invoice',
             targetId: $invoice->id,
-            auditMetadata: ['invoice_number' => $invoice->invoice_number, 'total_amount' => $grandTotal],
+            auditMetadata: [
+                'invoice_number' => $invoice->invoice_number,
+                'invoice_mode' => $invoice->invoice_mode ?? 'FULL',
+                'total_amount' => $grandTotal,
+            ],
             ipAddress: $ipAddress,
         );
     }
@@ -241,7 +411,7 @@ final class SalesInvoiceSupport
             return $this->fail(
                 Response::HTTP_UNPROCESSABLE_ENTITY,
                 'INVALID_PRODUCT',
-                'One or more referenced products do not exist in this workspace.',
+                'One or more invoice line products do not belong to this tenant.',
             );
         }
 

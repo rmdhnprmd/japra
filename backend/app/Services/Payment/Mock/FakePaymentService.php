@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Services\Payment\Mock;
 
 use App\Contracts\Payment\PaymentGatewayInterface;
+use App\DTO\Payment\CreateDisbursementDTO;
 use App\DTO\Payment\CreateInvoiceDTO;
 use App\DTO\Payment\CreateQrisDTO;
+use App\DTO\Payment\DisbursementResultDTO;
 use App\DTO\Payment\PaymentResultDTO;
 use App\Enums\PaymentStatus;
 use Symfony\Component\Uid\Uuid;
@@ -19,6 +21,30 @@ final class FakePaymentService implements PaymentGatewayInterface
 {
     /** @var array<string, PaymentResultDTO> */
     private array $store = [];
+
+    public function createDisbursement(CreateDisbursementDTO $dto, ?string $subAccountId = null): DisbursementResultDTO
+    {
+        if (app()->environment('production')) {
+            throw new \RuntimeException('FakePaymentService::createDisbursement is forbidden in production.');
+        }
+
+        $id = 'disb_local_'.substr(str_replace('-', '', Uuid::v7()->toRfc4122()), 0, 16);
+
+        return new DisbursementResultDTO(
+            providerId: $id,
+            externalId: $dto->externalId,
+            transferStatus: 'DISBURSED',
+            providerStatus: 'COMPLETED',
+            rawResponse: [
+                'id' => $id,
+                'external_id' => $dto->externalId,
+                'amount' => (int) round($dto->amount),
+                'bank_code' => strtoupper($dto->bankCode),
+                'status' => 'COMPLETED',
+                'for_user_id' => $subAccountId,
+            ],
+        );
+    }
 
     public function createInvoice(CreateInvoiceDTO $dto, ?string $subAccountId = null): PaymentResultDTO
     {
@@ -37,6 +63,8 @@ final class FakePaymentService implements PaymentGatewayInterface
                 'id' => $id,
                 'external_id' => $dto->externalId,
                 'for_user_id' => $subAccountId,
+                'success_redirect_url' => $dto->successRedirectUrl,
+                'failure_redirect_url' => $dto->failureRedirectUrl,
                 'status' => 'PENDING',
             ],
         );

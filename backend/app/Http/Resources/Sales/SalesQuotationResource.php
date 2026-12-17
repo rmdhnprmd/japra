@@ -14,6 +14,7 @@ use App\Services\Sales\SalesDocumentListSupport;
 use App\Services\Sales\SalesDocumentSupportService;
 use App\Services\Sales\SalesDocumentTraceService;
 use App\Services\Workspace\BrandIdentityResolver;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -73,7 +74,7 @@ final class SalesQuotationResource
         return $query->limit(2000)->get()->map(fn (SalesQuotation $sq): array => $this->serializeQuotation($tenant, $sq))->values()->all();
     }
 
-    /** @return array{0: \Illuminate\Database\Eloquent\Builder<SalesQuotation>, 1: \Illuminate\Database\Eloquent\Builder<SalesQuotation>} */
+    /** @return array{0: Builder<SalesQuotation>, 1: Builder<SalesQuotation>} */
     private function buildFilteredQueries(Request $request, Tenant $tenant, ?Branch $branch): array
     {
         $params = $this->listSupport->extractListParams($request);
@@ -177,6 +178,10 @@ final class SalesQuotationResource
             'status' => $sq->status,
             'valid_until' => $sq->valid_until?->toDateString(),
             'total_amount' => (float) $sq->total_amount,
+            'currency_code' => $sq->currency_code ?? 'IDR',
+            'exchange_rate' => (float) ($sq->exchange_rate ?? 1.0),
+            'foreign_amount' => (float) ($sq->foreign_amount ?? $sq->total_amount),
+            'base_amount' => (float) ($sq->base_amount ?? $sq->total_amount),
             'notes' => $sq->notes,
             'rejection_reason' => $sq->rejection_reason,
             'converted_sales_order_id' => $sq->converted_sales_order_id,

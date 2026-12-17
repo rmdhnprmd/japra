@@ -8,6 +8,7 @@ use App\Models\Concerns\BelongsToTenant;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Symfony\Component\Uid\Uuid;
 
 class PayrollBatchItem extends Model
@@ -25,10 +26,19 @@ class PayrollBatchItem extends Model
         'base_salary',
         'allowances_amount',
         'overtime_amount',
+        'thr_amount',
+        'bonus_amount',
         'pph21_mode',
         'pph21_gross_up_allowance',
+        'pph21_employer_borne',
         'gross_salary',
         'pph21_employee',
+        'pph21_ter_category',
+        'pph21_ter_rate_percent',
+        'pph21_taxable_gross',
+        'pph21_annual_reconciliation_adjustment',
+        'pph21_calculation_method',
+        'pph21_breakdown_json',
         'bpjs_kes_employee',
         'bpjs_jht_employee',
         'bpjs_jp_employee',
@@ -54,6 +64,7 @@ class PayrollBatchItem extends Model
     protected function casts(): array
     {
         return [
+            'pph21_breakdown_json' => 'array',
             'is_sample_data' => 'boolean',
         ];
     }
@@ -66,5 +77,10 @@ class PayrollBatchItem extends Model
     public function employee(): BelongsTo
     {
         return $this->belongsTo(Employee::class, 'employee_id');
+    }
+
+    public function payslipDistributions(): HasMany
+    {
+        return $this->hasMany(PayslipDistribution::class, 'payroll_batch_item_id');
     }
 }

@@ -20,6 +20,7 @@ class StoreCustomerRequest extends FormRequest
             'branch_id' => ['nullable', 'uuid'],
             'code' => ['required', 'string', 'max:60'],
             'name' => ['required', 'string', 'max:200'],
+            'customer_group_id' => ['nullable', 'uuid'],
             'avatar_data_url' => ['nullable', 'string', 'max:3200000'],
             'pic_name' => ['required', 'string', 'max:150'],
             'location_name' => ['nullable', 'string', 'max:100'],
@@ -32,4 +33,3 @@ class StoreCustomerRequest extends FormRequest
         ];
     }
 }
-

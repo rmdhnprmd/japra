@@ -52,4 +52,3 @@ enum RuleCode: string
         };
     }
 }
-

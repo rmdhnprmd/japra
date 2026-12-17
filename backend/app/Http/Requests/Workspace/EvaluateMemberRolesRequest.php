@@ -22,4 +22,3 @@ class EvaluateMemberRolesRequest extends FormRequest
         return SharedRules::roleSelection();
     }
 }
-

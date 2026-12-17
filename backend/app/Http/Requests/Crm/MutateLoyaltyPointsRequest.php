@@ -24,7 +24,7 @@ final class MutateLoyaltyPointsRequest extends FormRequest
             'entry_type' => ['required', 'string', 'in:EARN,REDEEM,ADJUST_ADD,ADJUST_DEDUCT,EXPIRE'],
             'points' => ['nullable', 'integer', 'min:1'],
             'order_amount' => ['nullable', 'numeric', 'min:0'],
-            'source_type' => ['nullable', 'string', 'in:POS_ORDER,SALES_INVOICE,MANUAL,PROMO'],
+            'source_type' => ['nullable', 'string', 'in:POS_ORDER,SALES_INVOICE,AR_RECEIPT,MANUAL,PROMO,EXPIRY_JOB'],
             'source_id' => ['nullable', 'uuid'],
             'notes' => ['nullable', 'string', 'max:500'],
         ];

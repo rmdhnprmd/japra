@@ -32,6 +32,7 @@ class Branch extends Model
         'active_modules',
         'active_roles',
         'offline_sales_limit_hours',
+        'use_bins',
         'status',
     ];
 
@@ -47,6 +48,7 @@ class Branch extends Model
     {
         return [
             'is_tax_inclusive' => 'boolean',
+            'use_bins' => 'boolean',
             'active_modules' => 'array',
             'active_roles' => 'array',
             'offline_sales_limit_hours' => 'integer',
@@ -63,4 +65,3 @@ class Branch extends Model
         return $this->belongsTo(BusinessUnit::class, 'business_unit_id');
     }
 }
-

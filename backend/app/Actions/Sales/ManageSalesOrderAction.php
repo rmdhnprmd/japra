@@ -10,7 +10,8 @@ use App\Models\SalesOrder;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Approvals\ApprovalWorkflowService;
-use App\Services\Inventory\MovingAverageValuationService;
+use App\Services\Finance\TransactionCurrencyResolver;
+use App\Services\Inventory\InventoryValuationStrategy;
 use App\Services\Sales\SalesDocumentSupportService;
 use App\Services\SecurityAuditLogger;
 use App\Services\Shared\DocumentNumberGenerator;
@@ -31,13 +32,14 @@ final class ManageSalesOrderAction
     public function __construct(
         private readonly DocumentNumberGenerator $numberGenerator,
         private readonly SalesDocumentSupportService $support,
-        private readonly MovingAverageValuationService $valuation,
+        private readonly InventoryValuationStrategy $valuation,
         private readonly ApprovalWorkflowService $approvalWorkflow,
         private readonly SecurityAuditLogger $auditLogger,
         ?SalesOrderSupport $orderSupport = null,
         ?SalesOrderStockCoordinator $stockCoordinator = null,
         ?SalesOrderDraftHandler $draftHandler = null,
         ?SalesOrderSubmissionHandler $submissionHandler = null,
+        ?TransactionCurrencyResolver $currencyResolver = null,
     ) {
         $this->orderSupport = $orderSupport ?? new SalesOrderSupport($this->support, $this->auditLogger);
         $this->stockCoordinator = $stockCoordinator ?? new SalesOrderStockCoordinator($this->valuation);
@@ -45,6 +47,7 @@ final class ManageSalesOrderAction
             $this->numberGenerator,
             $this->support,
             $this->orderSupport,
+            $currencyResolver ?? app(TransactionCurrencyResolver::class),
         );
         $this->submissionHandler = $submissionHandler ?? new SalesOrderSubmissionHandler(
             $this->support,

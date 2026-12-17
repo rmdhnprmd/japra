@@ -152,6 +152,7 @@ final class IssueProjectInvoiceAction
                     'credited_amount' => '0.0000',
                     'due_date' => $dueDate,
                     'notes' => $data['notes'] ?? "Project {$project->project_code} · Milestone {$lockedMs->milestone_code}",
+                    'project_id' => $project->id,
                     'idempotency_key' => $validIdempotencyKey,
                     'created_by' => $actor->id,
                     'is_sample_data' => false,
@@ -188,6 +189,7 @@ final class IssueProjectInvoiceAction
                     description: "Project Invoice {$invoice->invoice_number} ({$project->project_code} · {$lockedMs->milestone_code})",
                     lines: $glLines,
                     postingDate: Carbon::parse($invoiceDate),
+                    defaultProjectId: $project->id,
                 );
 
                 $now = now();
@@ -265,7 +267,7 @@ final class IssueProjectInvoiceAction
                     ipAddress: $ipAddress,
                 );
 
-                $lockedMs->load(['approvalItem', 'salesInvoice', 'deliverableUploader', 'billingRequester', 'approver', 'invoicer']);
+                $lockedMs->load(['approvalItem', 'approvalItem.branch:id,timezone', 'salesInvoice', 'deliverableUploader', 'billingRequester', 'approver', 'invoicer']);
 
                 return [
                     'ok' => true,

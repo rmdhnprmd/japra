@@ -8,13 +8,17 @@ use App\Models\Branch;
 use App\Models\JournalEntry;
 use App\Models\PosOrder;
 use App\Models\PosOrderLine;
+use App\Models\PosOrderPayment;
 use App\Models\Product;
+use App\Models\Tenant;
+use App\Models\User;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use Symfony\Component\Uid\Uuid;
 
 /**
- * Atomically inserts immutable POS orders & lines, delegates stock deduction & GL posting,
+ * Atomically inserts immutable POS orders, lines, and split-tender `pos_order_payments`,
+ * delegates stock deduction, multi-channel GL posting, CRM Loyalty/Voucher triggers,
  * and flags concurrent Stock Opname & locked-period tax amendments.
  */
 final class PosOrderCommitService
@@ -23,6 +27,7 @@ final class PosOrderCommitService
         private readonly PosOrderLineProcessor $lineProcessor,
         private readonly PosOrderJournalPoster $journalPoster,
         private readonly PosPeriodAndTaxService $periodAndTax,
+        private readonly PosOrderPaymentResolver $paymentResolver,
     ) {}
 
     /**
@@ -38,7 +43,7 @@ final class PosOrderCommitService
      *   note?: ?string
      * }>  $resolvedLines
      * @param  array<string, mixed>  $orderMeta
-     * @return array{order: PosOrder, journal: JournalEntry, negative_stock_skus: list<string>, concurrent_opname_count: int}
+     * @return array{order: PosOrder, journal: ?JournalEntry, negative_stock_skus: list<string>, concurrent_opname_count: int}
      */
     public function commitImmutableOrder(
         string $tenantId,
@@ -60,13 +65,18 @@ final class PosOrderCommitService
         $serviceCharge = round((float) ($orderMeta['service_charge_amount'] ?? 0), 4);
         $totalAmount = round((float) $orderMeta['total_amount'], 4);
         $feeAmount = round((float) ($orderMeta['fee_amount'] ?? 0), 4);
-        $rawMethod = strtoupper(trim((string) ($orderMeta['payment_method'] ?? 'CASH')));
-        $paymentMethod = match ($rawMethod) {
-            'CASH', 'QRIS', 'CARD', 'DEBIT_CARD', 'TRANSFER', 'EWALLET', 'SPLIT' => $rawMethod,
-            'DEBIT' => 'DEBIT_CARD',
-            'BANK_TRANSFER' => 'TRANSFER',
-            default => 'CASH',
-        };
+
+        $voucherCode = isset($orderMeta['voucher_code']) && is_string($orderMeta['voucher_code']) && trim($orderMeta['voucher_code']) !== ''
+            ? strtoupper(trim($orderMeta['voucher_code']))
+            : null;
+        $voucherDiscount = round(max(0.0, (float) ($orderMeta['voucher_discount_amount'] ?? 0)), 4);
+        $redeemedPoints = max(0, (int) ($orderMeta['redeemed_points'] ?? 0));
+        $loyaltyRedeemAmount = round(max(0.0, (float) ($orderMeta['loyalty_redeem_amount'] ?? 0)), 4);
+        $grossForVoucher = round(max($subtotal, (float) ($orderMeta['gross_for_voucher'] ?? $subtotal)), 4);
+
+        $paymentResolution = $this->paymentResolver->resolve($tenantId, $branch->id, $orderMeta);
+        $paymentMethod = $paymentResolution['order_payment_method'];
+        $resolvedPayments = $paymentResolution['payments'];
 
         $resolvedPeriod = $this->periodAndTax->resolvePostingDate($tenantId, $branch->id, $txTime);
         $postingDate = $resolvedPeriod['posting_date'];
@@ -74,6 +84,10 @@ final class PosOrderCommitService
 
         $processed = $this->lineProcessor->processLines($tenantId, $branch->id, $orderId, $resolvedLines, $txTime);
         $negativeSkus = $processed['negative_skus'];
+
+        $taxShortfall = ($totalAmount < $taxAmount && $loyaltyRedeemAmount > 0.0001)
+            ? round(min($loyaltyRedeemAmount, $taxAmount - $totalAmount), 4)
+            : 0.0;
 
         $je = $this->journalPoster->postSaleJournal(
             tenantId: $tenantId,
@@ -88,6 +102,8 @@ final class PosOrderCommitService
             totalCogs: $processed['total_cogs'],
             postingDate: $postingDate,
             idempotencyKey: isset($orderMeta['client_generated_uuid']) ? (string) $orderMeta['client_generated_uuid'] : null,
+            resolvedPayments: $resolvedPayments,
+            loyaltyRedeemAmount: $loyaltyRedeemAmount,
         );
 
         $snapshot = is_array($orderMeta['snapshot'] ?? null) ? $orderMeta['snapshot'] : [];
@@ -96,6 +112,28 @@ final class PosOrderCommitService
             $snapshot['negative_stock_skus'] = $negativeSkus;
         }
 
+        $tenant = Tenant::query()->findOrFail($tenantId);
+        $actor = User::query()->where('tenant_id', $tenantId)->findOrFail($actorId);
+        $customerId = isset($orderMeta['customer_id']) && is_string($orderMeta['customer_id']) && trim($orderMeta['customer_id']) !== ''
+            ? trim($orderMeta['customer_id'])
+            : null;
+
+        $crmResult = $this->lineProcessor->processCrmLoyaltyAndVoucher(
+            tenant: $tenant,
+            branch: $branch,
+            actor: $actor,
+            orderId: $orderId,
+            receiptNumber: (string) $orderMeta['receipt_number'],
+            customerId: $customerId,
+            grossOrderAmountForVoucher: $grossForVoucher,
+            netPayableAmount: $totalAmount,
+            voucherCode: $voucherCode,
+            redeemedPoints: $redeemedPoints,
+            loyaltyRedeemAmount: $loyaltyRedeemAmount,
+            txTime: $txTime,
+            taxShortfall: $taxShortfall,
+        );
+
         $order = PosOrder::create([
             'id' => $orderId,
             'tenant_id' => $tenantId,
@@ -103,8 +141,8 @@ final class PosOrderCommitService
             'pos_shift_id' => $shiftId,
             'device_id' => $deviceId,
             'cashier_user_id' => $orderMeta['cashier_user_id'] ?? $actorId,
-            'customer_id' => $orderMeta['customer_id'] ?? null,
-            'journal_entry_id' => $je->id,
+            'customer_id' => $customerId,
+            'journal_entry_id' => $je?->id,
             'client_generated_uuid' => (string) $orderMeta['client_generated_uuid'],
             'aborted_qris_intent_id' => $orderMeta['aborted_qris_intent_id'] ?? null,
             'receipt_number' => (string) $orderMeta['receipt_number'],
@@ -114,6 +152,11 @@ final class PosOrderCommitService
             'tax_amount' => number_format($taxAmount, 4, '.', ''),
             'service_charge_amount' => number_format($serviceCharge, 4, '.', ''),
             'total_amount' => number_format($totalAmount, 4, '.', ''),
+            'voucher_code' => $voucherCode,
+            'voucher_discount_amount' => number_format(max($voucherDiscount, $crmResult['voucher_discount_amount']), 4, '.', ''),
+            'loyalty_points_redeemed' => $crmResult['loyalty_points_redeemed'] ?: $redeemedPoints,
+            'loyalty_redeem_amount' => number_format($crmResult['loyalty_redeem_amount'] ?: $loyaltyRedeemAmount, 4, '.', ''),
+            'loyalty_points_earned' => $crmResult['loyalty_points_earned'],
             'status' => 'COMMITTED',
             'transaction_timestamp' => $txTime,
             'posting_date' => $postingDate->toDateString(),
@@ -124,6 +167,31 @@ final class PosOrderCommitService
 
         foreach ($processed['line_payloads'] as $lp) {
             PosOrderLine::create($lp);
+        }
+
+        foreach ($resolvedPayments as $rp) {
+            PosOrderPayment::create([
+                'id' => Uuid::v7()->toRfc4122(),
+                'tenant_id' => $tenantId,
+                'branch_id' => $branch->id,
+                'pos_shift_id' => $shiftId,
+                'pos_order_id' => $order->id,
+                'pos_payment_channel_id' => $rp['pos_payment_channel_id'],
+                'payment_method' => $rp['payment_method'],
+                'card_type' => $rp['card_type'],
+                'amount' => number_format((float) $rp['amount'], 4, '.', ''),
+                'tendered_amount' => $rp['tendered_amount'] !== null ? number_format((float) $rp['tendered_amount'], 4, '.', '') : null,
+                'change_amount' => number_format((float) $rp['change_amount'], 4, '.', ''),
+                'mdr_rate_pct' => number_format((float) $rp['mdr_rate_pct'], 4, '.', ''),
+                'mdr_amount' => number_format((float) $rp['mdr_amount'], 4, '.', ''),
+                'is_mdr_booked_at_sale' => (bool) $rp['is_mdr_booked_at_sale'],
+                'approval_code' => $rp['approval_code'],
+                'rrn' => $rp['rrn'],
+                'last4' => $rp['last4'],
+                'reference_code' => $rp['reference_code'],
+                'clearing_coa_id' => $rp['clearing_coa_id'],
+                'is_sample_data' => false,
+            ]);
         }
 
         $concurrentCount = 0;
@@ -150,7 +218,7 @@ final class PosOrderCommitService
         );
 
         return [
-            'order' => $order->load('lines'),
+            'order' => $order->load(['lines', 'payments.channel']),
             'journal' => $je,
             'negative_stock_skus' => $negativeSkus,
             'concurrent_opname_count' => $concurrentCount,

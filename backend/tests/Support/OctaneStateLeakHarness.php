@@ -82,4 +82,3 @@ final class OctaneStateLeakHarness
             ->and(config('session.cookie'))->toBe(config('japra.cookies.erp'));
     }
 }
-

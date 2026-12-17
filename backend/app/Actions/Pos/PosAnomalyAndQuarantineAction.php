@@ -128,11 +128,30 @@ final class PosAnomalyAndQuarantineAction
             ->leftJoin('crm_loyalty_tiers as t', 't.id', '=', 'a.tier_id')
             ->where('a.tenant_id', $tenant->id)
             ->whereIn('a.customer_id', $customers->pluck('id')->all())
-            ->select(['a.customer_id', 'a.points_balance', 'a.lifetime_spend', 't.name as tier_name', 't.code as tier_code'])
+            ->select([
+                'a.customer_id',
+                'a.points_balance',
+                'a.lifetime_spend',
+                'a.status as loyalty_status',
+                't.name as tier_name',
+                't.code as tier_code',
+                't.point_value_idr',
+                't.earn_rate_per_10k',
+            ])
             ->get()
             ->keyBy('customer_id');
 
-        $rows = $customers->map(static function (Customer $c) use ($tenant, $loyaltyMap): array {
+        $baseTier = DB::table('crm_loyalty_tiers')
+            ->where('tenant_id', $tenant->id)
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->orderBy('min_lifetime_spend')
+            ->first(['point_value_idr', 'earn_rate_per_10k']);
+
+        $defaultPointValue = (float) ($baseTier->point_value_idr ?? 100.0);
+        $defaultEarnRate = (float) ($baseTier->earn_rate_per_10k ?? 1.0);
+
+        $rows = $customers->map(static function (Customer $c) use ($tenant, $loyaltyMap, $defaultPointValue, $defaultEarnRate): array {
             $loyalty = $loyaltyMap->get($c->id);
             $spent = $loyalty !== null
                 ? (float) $loyalty->lifetime_spend
@@ -146,9 +165,12 @@ final class PosAnomalyAndQuarantineAction
                 'code' => $c->code,
                 'name' => $c->name,
                 'phone_number' => $c->phone_number,
-                'loyalty_points' => $loyalty !== null ? (int) $loyalty->points_balance : (int) floor($spent / 10000),
+                'loyalty_points' => $loyalty !== null ? (int) $loyalty->points_balance : 0,
                 'loyalty_tier_code' => $loyalty !== null && $loyalty->tier_code !== null ? (string) $loyalty->tier_code : null,
                 'loyalty_tier_name' => $loyalty !== null && $loyalty->tier_name !== null ? (string) $loyalty->tier_name : null,
+                'point_value_idr' => $loyalty !== null && $loyalty->point_value_idr !== null ? (float) $loyalty->point_value_idr : $defaultPointValue,
+                'earn_rate_per_10k' => $loyalty !== null && $loyalty->earn_rate_per_10k !== null ? (float) $loyalty->earn_rate_per_10k : $defaultEarnRate,
+                'loyalty_status' => $loyalty !== null ? (string) $loyalty->loyalty_status : 'ACTIVE',
                 'lifetime_pos_spend' => $spent,
             ];
         })->values()->all();

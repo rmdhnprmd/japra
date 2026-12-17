@@ -26,4 +26,3 @@ test('migrations never declare ON DELETE RESTRICT to keep Tiered Hard Purge dead
 
     expect($offenders)->toBe([]);
 });
-

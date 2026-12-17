@@ -28,6 +28,7 @@ class AssetDepreciationLine extends Model
         'depreciation_amount',
         'closing_accumulated_depreciation',
         'closing_net_book_value',
+        'units_produced',
         'is_sample_data',
     ];
 
@@ -44,6 +45,7 @@ class AssetDepreciationLine extends Model
             'depreciation_amount' => 'decimal:4',
             'closing_accumulated_depreciation' => 'decimal:4',
             'closing_net_book_value' => 'decimal:4',
+            'units_produced' => 'decimal:4',
             'is_sample_data' => 'boolean',
         ];
     }

@@ -33,6 +33,8 @@ final class GrnResource
             'receiver:id,full_name,avatar_data_url',
             'reverser:id,full_name,avatar_data_url',
             'lines.product:id,sku,name,base_uom',
+            'lines.batch:id,batch_number,expiry_date',
+            'lines.bin:id,bin_code,name',
         ];
     }
 
@@ -189,13 +191,19 @@ final class GrnResource
             'reversed_by_avatar_data_url' => $g->reverser?->avatar_data_url,
             'reversed_at' => $g->reversed_at?->toIso8601String(),
             'reversal_reason' => $g->reversal_reason,
-            'lines' => $g->lines->map(static fn ($l): array => [
+            'lines' => $g->lines->map(static fn (GoodsReceivedNoteLine $l): array => [
                 'id' => $l->id,
                 'purchase_order_line_id' => $l->purchase_order_line_id,
                 'product_id' => $l->product_id,
                 'sku' => $l->product?->sku,
                 'product_name' => $l->product?->name,
                 'uom_name' => $l->uom_name,
+                'batch_id' => $l->batch_id,
+                'batch_number' => $l->batch_number ?? $l->batch?->batch_number,
+                'expiry_date' => $l->expiry_date?->toDateString() ?? $l->batch?->expiry_date?->toDateString(),
+                'bin_id' => $l->bin_id,
+                'bin_code' => $l->bin?->bin_code,
+                'bin_name' => $l->bin?->name,
                 'received_qty' => (float) $l->received_qty,
                 'damaged_qty' => (float) $l->damaged_qty,
                 'unit_cost' => (float) $l->unit_cost,

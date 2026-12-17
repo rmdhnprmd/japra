@@ -32,6 +32,10 @@ class SalesOrder extends Model
         'discount_amount',
         'has_special_discount',
         'total_amount',
+        'currency_code',
+        'exchange_rate',
+        'foreign_amount',
+        'base_amount',
         'notes',
         'idempotency_key',
         'created_by',
@@ -103,4 +107,3 @@ class SalesOrder extends Model
         return $this->hasMany(SalesInvoice::class, 'sales_order_id');
     }
 }
-

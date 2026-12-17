@@ -6,7 +6,6 @@ namespace App\Actions\Assets;
 
 use App\Data\StructuredBlockPayload;
 use App\Enums\RuleCode;
-use App\Exceptions\DomainBlockException;
 use App\Models\ApprovalItem;
 use App\Models\AssetDisposal;
 use App\Models\Branch;
@@ -48,7 +47,7 @@ final class ManageAssetDisposalAction
     public function listDisposals(Tenant $tenant, ?string $branchId = null): array
     {
         return AssetDisposal::query()
-            ->with(['branch:id,name', 'asset:id,asset_code,asset_tag,name', 'approvalItem:id,status,tier_level,rule_code', 'journalEntry:id,journal_number', 'requester:id,full_name', 'verifier:id,full_name', 'approver:id,full_name'])
+            ->with(['branch:id,name', 'asset:id,asset_code,asset_tag,name', 'approvalItem:id,branch_id,subject_type,status,tier_level,rule_code,first_submitted_at,created_at,sla_due_at,sla_paused_at,decided_at', 'approvalItem.branch:id,timezone', 'journalEntry:id,journal_number', 'requester:id,full_name', 'verifier:id,full_name', 'approver:id,full_name'])
             ->where('tenant_id', $tenant->id)
             ->when($branchId !== null && $branchId !== '' && strtoupper($branchId) !== 'ALL', static fn ($q) => $q->where('branch_id', $branchId))
             ->orderByDesc('created_at')
@@ -338,7 +337,7 @@ final class ManageAssetDisposalAction
             'approval_item_id' => $item->id,
         ])->save();
 
-        $disposal->load(['branch:id,name', 'asset:id,asset_code,asset_tag,name', 'approvalItem:id,status,tier_level,rule_code', 'journalEntry:id,journal_number', 'requester:id,full_name', 'verifier:id,full_name']);
+        $disposal->load(['branch:id,name', 'asset:id,asset_code,asset_tag,name', 'approvalItem:id,branch_id,subject_type,status,tier_level,rule_code,first_submitted_at,created_at,sla_due_at,sla_paused_at,decided_at', 'approvalItem.branch:id,timezone', 'journalEntry:id,journal_number', 'requester:id,full_name', 'verifier:id,full_name']);
 
         return [
             'ok' => true,
@@ -392,7 +391,7 @@ final class ManageAssetDisposalAction
             return $res;
         }
 
-        $disposal->refresh()->load(['branch:id,name', 'asset:id,asset_code,asset_tag,name', 'approvalItem:id,status,tier_level,rule_code', 'journalEntry:id,journal_number', 'requester:id,full_name', 'verifier:id,full_name', 'approver:id,full_name']);
+        $disposal->refresh()->load(['branch:id,name', 'asset:id,asset_code,asset_tag,name', 'approvalItem:id,branch_id,subject_type,status,tier_level,rule_code,first_submitted_at,created_at,sla_due_at,sla_paused_at,decided_at', 'approvalItem.branch:id,timezone', 'journalEntry:id,journal_number', 'requester:id,full_name', 'verifier:id,full_name', 'approver:id,full_name']);
 
         return [
             'ok' => true,

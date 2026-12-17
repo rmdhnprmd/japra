@@ -11,6 +11,7 @@ use App\Models\SupplierBill;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Accounting\ApSodRoutingService;
+use App\Services\Assets\CapitalizeSupplierBillAssetsService;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Support\Facades\DB;
 
@@ -47,6 +48,9 @@ final class ApApprovalOutcomeHandler
                     'approved_by' => $actor->id,
                     'approved_at' => now(),
                 ])->save();
+
+                $this->container->make(CapitalizeSupplierBillAssetsService::class)
+                    ->autoCapitalizeOnBillApproval($bill, $actor, $ipAddress);
 
                 $settlement = isset($input['settlement']) && is_array($input['settlement']) ? $input['settlement'] : null;
                 if ($settlement !== null) {
@@ -119,6 +123,9 @@ final class ApApprovalOutcomeHandler
                 'approved_by' => $actor->id,
                 'approved_at' => now(),
             ])->save();
+
+            $this->container->make(CapitalizeSupplierBillAssetsService::class)
+                ->autoCapitalizeOnBillApproval($bill, $actor, $ipAddress);
 
             $settlement = isset($input['settlement']) && is_array($input['settlement']) ? $input['settlement'] : null;
             if ($settlement !== null) {

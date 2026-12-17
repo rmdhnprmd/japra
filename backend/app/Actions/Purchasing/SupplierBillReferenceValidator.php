@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace App\Actions\Purchasing;
 
+use App\Models\ChartOfAccount;
 use App\Models\Product;
+use App\Models\Project;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseOrderLine;
 use App\Models\Supplier;
+use App\Services\Accounting\SystemCoaCatalog;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -37,7 +40,18 @@ final class SupplierBillReferenceValidator
         ?string $purchaseOrderId,
         bool $validatePo,
         ?array $lines,
+        ?string $headerProjectId = null,
     ): ?array {
+        if ($headerProjectId !== null && $headerProjectId !== '') {
+            if (! Project::query()->where('tenant_id', $tenantId)->where('id', $headerProjectId)->exists()) {
+                return [
+                    'ok' => false,
+                    'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                    'error' => 'INVALID_PROJECT',
+                    'message' => 'Selected project was not found in this tenant.',
+                ];
+            }
+        }
         if ($supplierId !== null) {
             $supplier = Supplier::query()
                 ->where('tenant_id', $tenantId)
@@ -91,12 +105,20 @@ final class SupplierBillReferenceValidator
 
         $poLineIds = [];
         $productIds = [];
+        $projectIds = [];
+        $coaCodes = [];
         foreach ($lines as $line) {
             if (! empty($line['purchase_order_line_id'])) {
                 $poLineIds[] = (string) $line['purchase_order_line_id'];
             }
             if (! empty($line['product_id'])) {
                 $productIds[] = (string) $line['product_id'];
+            }
+            if (! empty($line['project_id'])) {
+                $projectIds[] = (string) $line['project_id'];
+            }
+            if (! empty($line['capex_asset_coa_code'])) {
+                $coaCodes[] = strtoupper(trim((string) $line['capex_asset_coa_code']));
             }
         }
 
@@ -141,6 +163,45 @@ final class SupplierBillReferenceValidator
                     'error' => 'PRODUCT_NOT_FOUND',
                     'message' => 'One or more bill lines reference a product that was not found.',
                 ];
+            }
+        }
+
+        $uniqueProjectIds = array_values(array_unique($projectIds));
+        if ($uniqueProjectIds !== []) {
+            $validProjectCount = Project::query()
+                ->where('tenant_id', $tenantId)
+                ->whereIn('id', $uniqueProjectIds)
+                ->count();
+
+            if ($validProjectCount !== count($uniqueProjectIds)) {
+                return [
+                    'ok' => false,
+                    'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                    'error' => 'INVALID_PROJECT',
+                    'message' => 'One or more bill lines reference a project that does not belong to this tenant.',
+                ];
+            }
+        }
+
+        $uniqueCoaCodes = array_values(array_unique($coaCodes));
+        if ($uniqueCoaCodes !== []) {
+            $validCoaCodes = ChartOfAccount::query()
+                ->where('tenant_id', $tenantId)
+                ->whereIn('code', $uniqueCoaCodes)
+                ->where('account_type', 'ASSET')
+                ->pluck('code')
+                ->map(static fn ($c): string => strtoupper((string) $c))
+                ->all();
+
+            foreach ($uniqueCoaCodes as $code) {
+                if ($code !== SystemCoaCatalog::FIXED_ASSET && ! in_array($code, $validCoaCodes, true)) {
+                    return [
+                        'ok' => false,
+                        'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                        'error' => 'INVALID_CAPEX_COA',
+                        'message' => "CapEx asset account code [{$code}] was not found as an ASSET account in Chart of Accounts.",
+                    ];
+                }
             }
         }
 

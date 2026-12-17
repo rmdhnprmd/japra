@@ -4,15 +4,18 @@ declare(strict_types=1);
 
 namespace App\Actions\Inventory;
 
+use App\Data\StructuredBlockPayload;
 use App\Exceptions\DomainBlockException;
 use App\Models\BranchTransfer;
+use App\Models\Product;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Accounting\LedgerPostingService;
 use App\Services\Accounting\SystemCoaCatalog;
-use App\Services\Inventory\MovingAverageValuationService;
+use App\Services\Inventory\InventoryValuationStrategy;
 use App\Services\Notifications\NotificationDispatcher;
 use App\Services\SecurityAuditLogger;
+use App\Services\Warehouse\BatchAllocationService;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -23,14 +26,15 @@ use Symfony\Component\HttpFoundation\Response;
 final class DispatchBranchTransferAction
 {
     public function __construct(
-        private readonly MovingAverageValuationService $valuation,
+        private readonly InventoryValuationStrategy $valuation,
+        private readonly BatchAllocationService $batchAllocation,
         private readonly LedgerPostingService $ledger,
         private readonly SecurityAuditLogger $auditLogger,
         private readonly NotificationDispatcher $notifications,
     ) {}
 
     /**
-     * @return array{ok: true, transfer: BranchTransfer}|array{ok: false, status: int, block?: \App\Data\StructuredBlockPayload, error?: string, message?: string}
+     * @return array{ok: true, transfer: BranchTransfer}|array{ok: false, status: int, block?: StructuredBlockPayload, error?: string, message?: string}
      */
     public function execute(Tenant $tenant, User $actor, BranchTransfer $transfer, ?string $ipAddress = null): array
     {
@@ -59,33 +63,92 @@ final class DispatchBranchTransferAction
                     ];
                 }
 
-                $locked->load('lines');
+                $locked->load(['lines.product', 'originBranch']);
                 $totalTransferValue = 0.0;
 
                 foreach ($locked->lines as $line) {
                     $qty = (float) $line->requested_qty;
-                    $out = $this->valuation->recordOutbound(
-                        tenantId: $tenant->id,
-                        branchId: $locked->origin_branch_id,
-                        productId: $line->product_id,
-                        outQty: $qty,
-                        movementType: 'TRANSFER_OUT',
-                        referenceType: 'BRANCH_TRANSFER',
-                        referenceId: $locked->id,
-                        allowNegative: false,
-                    );
+                    $product = $line->product;
+                    $usesBatch = ($product instanceof Product && ($product->track_batches || $product->track_batch_expiry))
+                        || $line->batch_id !== null;
+
+                    $lineBatchId = $line->batch_id;
+                    $lineBinId = $line->bin_id;
+                    $lineBatchNumber = $line->batch_number;
+                    $lineExpiryDate = $line->expiry_date;
+
+                    if ($usesBatch) {
+                        $allocs = $this->batchAllocation->allocateForTransaction(
+                            tenantId: $tenant->id,
+                            branchId: $locked->origin_branch_id,
+                            productId: $line->product_id,
+                            qty: $qty,
+                            referenceType: 'BRANCH_TRANSFER',
+                            referenceId: $locked->id,
+                            actorId: $actor->id,
+                            strategy: 'FEFO',
+                            preferredBatchId: $line->batch_id,
+                            preferredBinId: $line->bin_id,
+                            excludeExpired: true,
+                            allowShortfall: false,
+                            notes: "Transfer dispatch {$locked->transfer_number}",
+                        );
+                        $lineBatchId = $allocs[0]['batch_id'] ?? $lineBatchId;
+                        $lineBinId = $allocs[0]['bin_id'] ?? $lineBinId;
+                        $lineBatchNumber = $allocs[0]['batch_number'] ?? $lineBatchNumber;
+                        $lineExpiryDate = $allocs[0]['expiry_date'] ?? $lineExpiryDate;
+
+                        $lineTotalCost = 0.0;
+                        foreach ($allocs as $alloc) {
+                            $out = $this->valuation->recordOutbound(
+                                tenantId: $tenant->id,
+                                branchId: $locked->origin_branch_id,
+                                productId: $line->product_id,
+                                outQty: $alloc['qty'],
+                                movementType: 'TRANSFER_OUT',
+                                referenceType: 'BRANCH_TRANSFER',
+                                referenceId: $locked->id,
+                                allowNegative: false,
+                                batchId: $alloc['batch_id'],
+                                binId: $alloc['bin_id'],
+                            );
+                            $lineTotalCost += $out['total_cost'];
+                        }
+                        $unitCostSnapshot = $qty > 0.0 ? round($lineTotalCost / $qty, 4) : 0.0;
+                        $totalTransferValue += $lineTotalCost;
+                    } else {
+                        if ($lineBinId !== null) {
+                            $this->batchAllocation->assertValidBranchBin($tenant->id, $locked->origin_branch_id, $lineBinId);
+                        }
+                        $out = $this->valuation->recordOutbound(
+                            tenantId: $tenant->id,
+                            branchId: $locked->origin_branch_id,
+                            productId: $line->product_id,
+                            outQty: $qty,
+                            movementType: 'TRANSFER_OUT',
+                            referenceType: 'BRANCH_TRANSFER',
+                            referenceId: $locked->id,
+                            allowNegative: false,
+                            batchId: null,
+                            binId: $lineBinId,
+                        );
+                        $unitCostSnapshot = $out['unit_cost'];
+                        $totalTransferValue += $out['total_cost'];
+                    }
 
                     $line->forceFill([
+                        'batch_id' => $lineBatchId,
+                        'bin_id' => $lineBinId,
+                        'batch_number' => $lineBatchNumber,
+                        'expiry_date' => $lineExpiryDate,
                         'dispatched_qty' => number_format($qty, 4, '.', ''),
-                        'unit_cost_snapshot' => number_format($out['unit_cost'], 4, '.', ''),
+                        'unit_cost_snapshot' => number_format($unitCostSnapshot, 4, '.', ''),
                     ])->save();
 
                     $destStock = $this->valuation->lockOrCreateStock($tenant->id, $locked->destination_branch_id, $line->product_id);
                     $destStock->forceFill([
                         'in_transit_qty' => number_format((float) $destStock->in_transit_qty + $qty, 4, '.', ''),
                     ])->save();
-
-                    $totalTransferValue += $out['total_cost'];
                 }
 
                 $locked->forceFill([

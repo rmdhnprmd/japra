@@ -143,7 +143,7 @@ final class ManageCurrencyAndRateAction
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
      */
-    public function upsertCurrency(string $tenantId, string $actorId, array $data): array
+    public function upsertCurrency(string $tenantId, ?string $actorId, array $data): array
     {
         $code = strtoupper(trim((string) $data['currency_code']));
         $now = now();

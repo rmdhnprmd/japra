@@ -61,4 +61,3 @@ final class HighRiskActionGate
         return null;
     }
 }
-

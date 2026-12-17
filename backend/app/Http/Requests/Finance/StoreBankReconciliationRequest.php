@@ -31,4 +31,3 @@ class StoreBankReconciliationRequest extends FormRequest
         ];
     }
 }
-

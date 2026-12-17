@@ -10,12 +10,14 @@ use App\Models\StockOpname;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Inventory\InventoryDocumentTraceService;
+use Illuminate\Http\Request;
 
 final class StockOpnameResource
 {
     public function __construct(
         private readonly InventoryDocumentTraceService $documentTrace,
     ) {}
+
     /** @return list<string> */
     public static function listRelations(): array
     {
@@ -53,6 +55,34 @@ final class StockOpnameResource
         return [
             'data' => $opnames->map(fn (StockOpname $o): array => $this->formatOpname($o))->values()->all(),
         ];
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function exportRows(Request $request, Tenant $tenant, ?Branch $branch): array
+    {
+        $status = strtoupper(trim((string) $request->query('status', '')));
+        $q = trim((string) $request->query('q', ''));
+
+        $opnames = StockOpname::query()
+            ->with(self::listRelations())
+            ->where('tenant_id', $tenant->id)
+            ->when($branch instanceof Branch, static fn ($query) => $query->where('branch_id', $branch->id))
+            ->when($status !== '' && $status !== 'ALL', static fn ($query) => $query->where('status', $status))
+            ->when($q !== '', static function ($query) use ($q): void {
+                $pattern = '%'.addcslashes($q, '%_\\').'%';
+                $query->where(static function ($sub) use ($pattern): void {
+                    $sub->where('opname_number', 'ilike', $pattern)
+                        ->orWhere('notes', 'ilike', $pattern)
+                        ->orWhereHas('branch', static fn ($b) => $b->where('name', 'ilike', $pattern)->orWhere('code', 'ilike', $pattern))
+                        ->orWhereHas('creator', static fn ($u) => $u->where('full_name', 'ilike', $pattern))
+                        ->orWhereHas('lines.product', static fn ($p) => $p->where('sku', 'ilike', $pattern)->orWhere('name', 'ilike', $pattern));
+                });
+            })
+            ->orderByDesc('created_at')
+            ->limit(5000)
+            ->get();
+
+        return $opnames->map(fn (StockOpname $o): array => $this->formatOpname($o))->values()->all();
     }
 
     /** @return array<string, mixed> */

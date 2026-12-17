@@ -133,4 +133,3 @@ final class MemberGuardService
         DB::table('personal_access_tokens')->where('tokenable_id', $memberId)->delete();
     }
 }
-

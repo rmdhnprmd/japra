@@ -23,7 +23,9 @@ class RetryFailedPayoutsRequest extends FormRequest
             'updates.*.payout_item_id' => ['required_with:updates', 'uuid'],
             'updates.*.bank_code' => ['nullable', 'string', 'max:40'],
             'updates.*.bank_account_number' => ['nullable', 'string', 'max:60'],
+            'updates.*.account_number' => ['nullable', 'string', 'max:60'],
             'updates.*.bank_account_holder' => ['nullable', 'string', 'max:150'],
+            'updates.*.account_holder_name' => ['nullable', 'string', 'max:150'],
             'notes' => ['nullable', 'string', 'max:500'],
         ];
     }

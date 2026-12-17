@@ -36,9 +36,20 @@ class ArReceipt extends Model
         'transfer_reference',
         'payment_proof_attachment_key',
         'received_amount',
+        'currency_code',
+        'exchange_rate',
+        'foreign_amount',
+        'base_amount',
+        'realized_fx_gain_loss',
         'allocated_amount',
         'refunded_amount',
         'unallocated_amount',
+        'pph_withheld_amount',
+        'pph_tax_category',
+        'pph_tax_rate',
+        'pph_certificate_number',
+        'pph_certificate_date',
+        'withholding_tax_certificate_id',
         'status',
         'journal_entry_id',
         'approval_item_id',
@@ -58,6 +69,7 @@ class ArReceipt extends Model
     {
         return [
             'payment_date' => 'date',
+            'pph_certificate_date' => 'date',
             'verified_at' => 'datetime',
             'is_sample_data' => 'boolean',
         ];
@@ -101,5 +113,10 @@ class ArReceipt extends Model
     public function allocations(): HasMany
     {
         return $this->hasMany(ArAllocation::class, 'ar_receipt_id');
+    }
+
+    public function withholdingTaxCertificate(): BelongsTo
+    {
+        return $this->belongsTo(WithholdingTaxCertificate::class, 'withholding_tax_certificate_id');
     }
 }

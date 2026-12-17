@@ -18,6 +18,7 @@ class UpdateCustomerRequest extends FormRequest
     {
         return [
             'name' => ['sometimes', 'required', 'string', 'max:200'],
+            'customer_group_id' => ['nullable', 'uuid'],
             'avatar_data_url' => ['nullable', 'string', 'max:3200000'],
             'pic_name' => ['sometimes', 'required', 'string', 'max:150'],
             'location_name' => ['nullable', 'string', 'max:100'],
@@ -30,4 +31,3 @@ class UpdateCustomerRequest extends FormRequest
         ];
     }
 }
-

@@ -17,6 +17,7 @@ use App\Models\PurchaseOrder;
 use App\Models\PurchaseRequisition;
 use App\Models\SalesInvoice;
 use App\Models\SalesOrder;
+use App\Models\StockAdjustment;
 use App\Models\Supplier;
 use App\Models\SupplierBill;
 use App\Services\Sales\CustomerCreditPoolService;
@@ -46,6 +47,7 @@ final class ApprovalSubjectBatchLoader
      *     bills: Collection<string, SupplierBill>,
      *     debit_notes: Collection<string, DebitNote>,
      *     purchase_requisitions: Collection<string, PurchaseRequisition>,
+     *     stock_adjustments: Collection<string, StockAdjustment>,
      *     sales_orders: Collection<string, SalesOrder>,
      *     credit_notes: Collection<string, CreditNote>,
      *     sales_invoices: Collection<string, SalesInvoice>,
@@ -65,6 +67,7 @@ final class ApprovalSubjectBatchLoader
         $billIds = $this->pluckSubjectIds($items, ['SUPPLIER_BILL', 'SUPPLIER_BILL_VERIFY', 'AP_SETTLEMENT']);
         $debitNoteIds = $this->pluckSubjectIds($items, ['DEBIT_NOTE']);
         $prIds = $this->pluckSubjectIds($items, ['PURCHASE_REQUISITION']);
+        $stockAdjustmentIds = $this->pluckSubjectIds($items, ['STOCK_ADJUSTMENT']);
         $soIds = $this->pluckSubjectIds($items, ['SO', 'SALES_ORDER']);
         $creditNoteIds = $this->pluckSubjectIds($items, ['CREDIT_NOTE']);
         $invoiceIds = $this->pluckSubjectIds($items, ['AR_VERIFICATION']);
@@ -114,6 +117,13 @@ final class ApprovalSubjectBatchLoader
         $purchaseRequisitions = $prIds === [] ? collect() : PurchaseRequisition::query()
             ->with(['requester:id,full_name', 'lines.product:id,sku,name,base_uom'])
             ->where('tenant_id', $tenantId)->whereIn('id', $prIds)
+            ->get()
+            ->keyBy('id');
+
+        /** @var Collection<string, StockAdjustment> $stockAdjustments */
+        $stockAdjustments = $stockAdjustmentIds === [] ? collect() : StockAdjustment::query()
+            ->with(['branch:id,code,name', 'creator:id,full_name', 'lines.product:id,sku,name,base_uom'])
+            ->where('tenant_id', $tenantId)->whereIn('id', $stockAdjustmentIds)
             ->get()
             ->keyBy('id');
 
@@ -247,6 +257,7 @@ final class ApprovalSubjectBatchLoader
             'bills' => $bills,
             'debit_notes' => $debitNotes,
             'purchase_requisitions' => $purchaseRequisitions,
+            'stock_adjustments' => $stockAdjustments,
             'sales_orders' => $salesOrders,
             'credit_notes' => $creditNotes,
             'sales_invoices' => $salesInvoices,

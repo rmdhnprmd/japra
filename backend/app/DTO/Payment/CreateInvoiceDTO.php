@@ -12,5 +12,7 @@ final readonly class CreateInvoiceDTO
         public string $payerEmail,
         public string $description,
         public int $invoiceDurationSeconds = 86400,
+        public ?string $successRedirectUrl = null,
+        public ?string $failureRedirectUrl = null,
     ) {}
 }

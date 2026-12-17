@@ -29,4 +29,3 @@ class StoreDeputyRequest extends FormRequest
         ];
     }
 }
-

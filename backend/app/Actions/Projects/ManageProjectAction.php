@@ -12,6 +12,7 @@ use App\Models\ProjectMilestone;
 use App\Models\SalesOrder;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Projects\ProjectProfitabilityQuery;
 use App\Services\Projects\ProjectSerializer;
 use App\Services\SecurityAuditLogger;
 use App\Services\Shared\DocumentNumberGenerator;
@@ -27,6 +28,7 @@ final class ManageProjectAction
     public function __construct(
         private readonly DocumentNumberGenerator $numberGenerator,
         private readonly ProjectSerializer $serializer,
+        private readonly ProjectProfitabilityQuery $profitabilityQuery,
         private readonly SecurityAuditLogger $auditLogger,
     ) {}
 
@@ -208,7 +210,8 @@ final class ManageProjectAction
                 'salesOrder:id,so_number',
                 'creator:id,full_name',
                 'members.user:id,full_name,email',
-                'milestones.approvalItem:id,status,tier_level,rule_code',
+                'milestones.approvalItem:id,branch_id,subject_type,status,tier_level,rule_code,first_submitted_at,created_at,sla_due_at,sla_paused_at,decided_at',
+                'milestones.approvalItem.branch:id,timezone',
                 'milestones.salesInvoice:id,invoice_number,status,total_amount',
                 'milestones.deliverableUploader:id,full_name',
                 'milestones.billingRequester:id,full_name',
@@ -216,7 +219,8 @@ final class ManageProjectAction
                 'milestones.invoicer:id,full_name',
                 'timesheets.worker:id,full_name',
                 'timesheets.approver:id,full_name',
-                'timesheets.approvalItem:id,status,tier_level,rule_code',
+                'timesheets.approvalItem:id,branch_id,subject_type,status,tier_level,rule_code,first_submitted_at,created_at,sla_due_at,sla_paused_at,decided_at',
+                'timesheets.approvalItem.branch:id,timezone',
             ])
             ->where('tenant_id', $tenant->id)
             ->find($projectId);
@@ -255,7 +259,16 @@ final class ManageProjectAction
             'members' => $project->members->map(fn (ProjectMember $m): array => $this->serializer->serializeMember($m))->values()->all(),
             'milestones' => $milestones->map(fn (ProjectMilestone $ms): array => $this->serializer->serializeMilestone($ms))->values()->all(),
             'timesheets' => $project->timesheets->map(fn ($ts): array => $this->serializer->serializeTimesheet($ts))->values()->all(),
+            'profitability' => $this->profitabilityQuery->execute($project),
         ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function profitability(Project $project): array
+    {
+        return $this->profitabilityQuery->execute($project);
     }
 
     /**
@@ -303,6 +316,7 @@ final class ManageProjectAction
                 'contract_reference' => isset($data['contract_reference']) ? trim((string) $data['contract_reference']) ?: null : null,
                 'description' => isset($data['description']) ? trim((string) $data['description']) ?: null : null,
                 'budget_hours' => number_format((float) ($data['budget_hours'] ?? 0), 2, '.', ''),
+                'cost_budget_amount' => number_format((float) ($data['cost_budget_amount'] ?? 0), 4, '.', ''),
                 'contract_value' => number_format((float) ($data['contract_value'] ?? 0), 4, '.', ''),
                 'default_hourly_rate' => number_format((float) ($data['default_hourly_rate'] ?? 0), 4, '.', ''),
                 'start_date' => $data['start_date'] ?? null,
@@ -317,6 +331,7 @@ final class ManageProjectAction
                     if (empty($m['user_id'])) {
                         continue;
                     }
+                    $rawCostRate = $m['cost_rate_per_hour'] ?? $m['internal_cost_rate'] ?? null;
                     ProjectMember::create([
                         'id' => Uuid::v7()->toRfc4122(),
                         'tenant_id' => $tenant->id,
@@ -326,6 +341,9 @@ final class ManageProjectAction
                         'role_label' => trim((string) ($m['role_label'] ?? 'MEMBER')) ?: 'MEMBER',
                         'hourly_billing_rate' => isset($m['hourly_billing_rate']) && $m['hourly_billing_rate'] !== ''
                             ? number_format((float) $m['hourly_billing_rate'], 4, '.', '')
+                            : null,
+                        'cost_rate_per_hour' => $rawCostRate !== null && $rawCostRate !== ''
+                            ? number_format((float) $rawCostRate, 4, '.', '')
                             : null,
                         'is_sample_data' => false,
                     ]);
@@ -392,6 +410,9 @@ final class ManageProjectAction
         if (array_key_exists('budget_hours', $data)) {
             $updates['budget_hours'] = number_format((float) $data['budget_hours'], 2, '.', '');
         }
+        if (array_key_exists('cost_budget_amount', $data)) {
+            $updates['cost_budget_amount'] = number_format((float) $data['cost_budget_amount'], 4, '.', '');
+        }
         if (array_key_exists('contract_value', $data)) {
             $updates['contract_value'] = number_format((float) $data['contract_value'], 4, '.', '');
         }
@@ -436,12 +457,17 @@ final class ManageProjectAction
         $rate = isset($data['hourly_billing_rate']) && $data['hourly_billing_rate'] !== ''
             ? number_format((float) $data['hourly_billing_rate'], 4, '.', '')
             : null;
+        $rawCostRate = $data['cost_rate_per_hour'] ?? $data['internal_cost_rate'] ?? null;
+        $costRate = $rawCostRate !== null && $rawCostRate !== ''
+            ? number_format((float) $rawCostRate, 4, '.', '')
+            : null;
         $roleLabel = trim((string) ($data['role_label'] ?? 'MEMBER')) ?: 'MEMBER';
 
         if ($member instanceof ProjectMember) {
             $member->forceFill([
                 'role_label' => $roleLabel,
                 'hourly_billing_rate' => $rate,
+                'cost_rate_per_hour' => $costRate,
             ])->save();
         } else {
             $member = ProjectMember::create([
@@ -452,6 +478,7 @@ final class ManageProjectAction
                 'user_id' => $targetUser->id,
                 'role_label' => $roleLabel,
                 'hourly_billing_rate' => $rate,
+                'cost_rate_per_hour' => $costRate,
                 'is_sample_data' => false,
             ]);
         }

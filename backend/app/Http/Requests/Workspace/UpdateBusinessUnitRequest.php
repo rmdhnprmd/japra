@@ -26,4 +26,3 @@ class UpdateBusinessUnitRequest extends FormRequest
         ];
     }
 }
-

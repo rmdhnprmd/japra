@@ -106,6 +106,7 @@ class BranchController extends Controller
                 'tax_scheme' => $validated['tax_scheme'] ?? 'PPN',
                 'service_charge_rate' => $validated['service_charge_rate'] ?? '0.0000',
                 'is_tax_inclusive' => (bool) ($validated['is_tax_inclusive'] ?? false),
+                'use_bins' => (bool) ($validated['use_bins'] ?? false),
                 'active_modules' => $requestedModules,
                 'active_roles' => $activeRoles,
                 'offline_sales_limit_hours' => 72,
@@ -250,4 +251,3 @@ class BranchController extends Controller
         return null;
     }
 }
-

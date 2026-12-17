@@ -71,6 +71,7 @@ function phase2Credit_loginAs(mixed $test, string $email, ?string $mfaSecret = n
  *     accountant_email: string,
  *     accountant2_email: string,
  *     accountant_b2_email: string,
+ *     accountant2_b2_email: string,
  *     sales_email: string,
  *     bm_email: string,
  *     customer_id: string,
@@ -214,6 +215,19 @@ function phase2Credit_bootstrapWorkspace(mixed $test, string $tag = 'p2'): array
     ]);
     $accB2User->roles()->attach($accRole->id, ['tenant_id' => $tenantId]);
 
+    $acc2B2Email = "acc2b2-{$tag}-{$run}@japra-test.id";
+    $acc2B2User = User::create([
+        'id' => Uuid::v7()->toRfc4122(),
+        'tenant_id' => $tenantId,
+        'branch_id' => $branch2->id,
+        'full_name' => 'Accountant Maker BDG',
+        'email' => $acc2B2Email,
+        'password_hash' => Hash::make('StrongPass#2026'),
+        'status' => 'ACTIVE',
+        'is_sample_data' => false,
+    ]);
+    $acc2B2User->roles()->attach($accRole->id, ['tenant_id' => $tenantId]);
+
     $salesEmail = "sales-{$tag}-{$run}@japra-test.id";
     $salesUser = User::create([
         'id' => Uuid::v7()->toRfc4122(),
@@ -305,6 +319,7 @@ function phase2Credit_bootstrapWorkspace(mixed $test, string $tag = 'p2'): array
         'accountant_email' => $accEmail,
         'accountant2_email' => $acc2Email,
         'accountant_b2_email' => $accB2Email,
+        'accountant2_b2_email' => $acc2B2Email,
         'sales_email' => $salesEmail,
         'bm_email' => $bmEmail,
         'customer_id' => $customer->id,
@@ -725,10 +740,10 @@ it('enforces branch isolation for customer 2115 credit and blocks refunds exceed
         'reason' => 'Test insufficient cash balance',
     ])->assertUnprocessable()->assertJsonPath('error', 'INSUFFICIENT_CASH_BANK_BALANCE');
 
-    // Create Invoice in Branch 2 as Accountant BDG -> should NOT be able to apply or refund Branch 1's 2115 credit
+    // Create Invoice in Branch 2 as Accountant Maker BDG -> Accountant BDG should NOT be able to apply or refund Branch 1's 2115 credit
     $invB2 = phase2Credit_createAndIssueInvoice(
         $this,
-        $ctx['accountant_b2_email'],
+        $ctx['accountant2_b2_email'],
         $ctx['customer_id'],
         $ctx['product_id'],
         1,
@@ -736,6 +751,7 @@ it('enforces branch isolation for customer 2115 credit and blocks refunds exceed
         'p2-iso-inv2',
     );
 
+    phase2Credit_loginAs($this, $ctx['accountant_b2_email']);
     $this->withHeaders([
         'Host' => 'app.japra.com',
         'Idempotency-Key' => 'p2-iso-b2-apply',

@@ -25,6 +25,9 @@ final class StoreGrnRequest extends FormRequest
             'lines.*.purchase_order_line_id' => ['required', 'uuid'],
             'lines.*.received_qty' => ['required', 'numeric', 'min:0'],
             'lines.*.damaged_qty' => ['nullable', 'numeric', 'min:0'],
+            'lines.*.batch_number' => ['nullable', 'string', 'max:64'],
+            'lines.*.expiry_date' => ['nullable', 'date'],
+            'lines.*.bin_id' => ['nullable', 'uuid'],
             'lines.*.notes' => ['nullable', 'string', 'max:300'],
         ];
     }

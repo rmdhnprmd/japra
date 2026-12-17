@@ -14,6 +14,7 @@ use App\Services\Sales\SalesDocumentListSupport;
 use App\Services\Sales\SalesDocumentSupportService;
 use App\Services\Sales\SalesDocumentTraceService;
 use App\Services\Shared\Documents\DocumentAuditTimelineLoader;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -53,7 +54,7 @@ final class CreditNoteResource
         return $query->limit(2000)->get()->map(fn (CreditNote $cn): array => $this->serializeCreditNote($cn))->values()->all();
     }
 
-    /** @return array{0: \Illuminate\Database\Eloquent\Builder<CreditNote>, 1: \Illuminate\Database\Eloquent\Builder<CreditNote>} */
+    /** @return array{0: Builder<CreditNote>, 1: Builder<CreditNote>} */
     private function buildFilteredQueries(Request $request, Tenant $tenant, ?Branch $branch): array
     {
         $params = $this->listSupport->extractListParams($request);

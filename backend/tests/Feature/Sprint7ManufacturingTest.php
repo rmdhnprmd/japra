@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Models\User;
 use App\Services\Accounting\SystemCoaCatalog;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
@@ -131,7 +132,7 @@ function seedTenantForMfg(string $slug, string $email, string $tier = 'BUSINESS'
         ],
     ]);
 
-    $user = \App\Models\User::on('pgsql_super_admin')->findOrFail($userId);
+    $user = User::on('pgsql_super_admin')->findOrFail($userId);
     $token = $user->createToken('mfg-test')->plainTextToken;
 
     return [

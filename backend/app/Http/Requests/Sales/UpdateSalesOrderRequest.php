@@ -21,12 +21,15 @@ class UpdateSalesOrderRequest extends FormRequest
         return [
             'payment_terms_type' => ['sometimes', 'string', 'in:CASH,CREDIT'],
             'has_special_discount' => ['sometimes', 'boolean'],
+            'currency_code' => ['sometimes', 'nullable', 'string', 'size:3'],
+            'exchange_rate' => ['sometimes', 'nullable', 'numeric', 'gt:0'],
             'notes' => ['nullable', 'string', 'max:1000'],
+            'auto_resolve_price' => ['nullable', 'boolean'],
             'lines' => ['sometimes', 'array', 'min:1'],
             'lines.*.product_id' => ['required_with:lines', 'uuid'],
             'lines.*.uom_name' => ['nullable', 'string', 'max:30'],
             'lines.*.ordered_qty' => ['required_with:lines', 'numeric', 'gt:0'],
-            'lines.*.unit_price' => ['required_with:lines', 'numeric', 'min:0'],
+            'lines.*.unit_price' => ['nullable', 'numeric', 'min:0'],
             'lines.*.discount_amount' => ['nullable', 'numeric', 'min:0'],
             'lines.*.tax_rate' => ['nullable', 'numeric', 'min:0', 'max:1'],
         ];

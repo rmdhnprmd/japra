@@ -23,4 +23,3 @@ class EnableMfaRequest extends FormRequest
         ];
     }
 }
-

@@ -60,4 +60,3 @@ class ActivityLog extends Model
         return $this->belongsTo(User::class, 'actor_id');
     }
 }
-

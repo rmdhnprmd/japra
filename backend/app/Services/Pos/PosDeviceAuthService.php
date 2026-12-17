@@ -13,6 +13,7 @@ use App\Models\Tenant;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Uid\Uuid;
 
 /**
  * Enforces Device-Bound POS Token, X-POS-Device-Id, ECDSA P-256 DPoP signature verification,
@@ -51,7 +52,7 @@ final class PosDeviceAuthService
     ): array {
         $deviceId = trim((string) ($explicitDeviceId ?: $request->header('X-POS-Device-Id', '')));
 
-        if ($deviceId === '' || ! \Symfony\Component\Uid\Uuid::isValid($deviceId)) {
+        if ($deviceId === '' || ! Uuid::isValid($deviceId)) {
             return [
                 'ok' => false,
                 'status' => Response::HTTP_FORBIDDEN,

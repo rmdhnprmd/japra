@@ -3,10 +3,12 @@
 declare(strict_types=1);
 
 use App\Services\Auth\TotpService;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
 use Symfony\Component\Uid\Uuid;
 use Tests\Support\RlsAndSodTestHarness;
 
@@ -708,13 +710,37 @@ it('executes Multi-Sub-Batch Payroll Auto-Split, BM 0-HR/0-Accountant Fallback, 
         ])
         ->assertStatus(200);
 
-    // Step 4: Accountant disburses with simulated bank rejection on Reg 2 -> PARTIALLY_FAILED_DISBURSEMENT + Reversal GL to 2120
+    // Step 4: Accountant disburses via Live Xendit Payouts (Http::fake) with Reg 2 rejected by bank -> PARTIALLY_FAILED_DISBURSEMENT + Reversal GL to 2120
+    config([
+        'services.xendit.secret_key' => 'xnd_test_s4_key',
+        'services.xendit.callback_token' => 'test_xendit_callback_token',
+    ]);
+
+    Http::fake([
+        'https://api.xendit.co/disbursements' => static function (Request $req) {
+            $body = $req->data();
+            $accNo = (string) ($body['account_number'] ?? '');
+            if ($accNo === '9998887776') {
+                return Http::response([
+                    'error_code' => 'RECIPIENT_ACCOUNT_INVALID',
+                    'message' => 'Bank rejected account number 9998887776.',
+                ], 400);
+            }
+
+            return Http::response([
+                'id' => 'disb_s4_'.substr(md5((string) ($body['external_id'] ?? '')), 0, 10),
+                'external_id' => $body['external_id'] ?? '',
+                'status' => 'COMPLETED',
+                'amount' => $body['amount'] ?? 0,
+            ], 200);
+        },
+    ]);
+
     loginS4($this, $env['acc_email']);
     $disbRes = $this->withHeaders(['Host' => 'app.japra.com', 'Idempotency-Key' => Uuid::v7()->toRfc4122()])
         ->postJson("https://app.japra.com/api/hr/payroll/batches/{$regBatchId}/disburse", [
             'cash_bank_account_id' => $bankAccountId,
             'payment_channel' => 'XENPAYOUTS',
-            'failed_employee_ids' => [$reg2EmpId],
         ]);
     $disbRes->assertStatus(200)
         ->assertJsonPath('data.status', 'PARTIALLY_FAILED_DISBURSEMENT');

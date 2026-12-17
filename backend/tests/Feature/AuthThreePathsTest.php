@@ -309,4 +309,3 @@ it('isolates Path 3 Super Admin on admin.japra.com via app_platform_auth with ma
     $locked->assertStatus(401)
         ->assertJsonPath('error', 'PLATFORM_SESSION_LOCKED');
 });
-

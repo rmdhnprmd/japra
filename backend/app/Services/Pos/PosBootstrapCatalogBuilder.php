@@ -114,7 +114,7 @@ final class PosBootstrapCatalogBuilder
         return PosOrder::query()
             ->where('tenant_id', $tenant->id)
             ->where('pos_shift_id', $activeShift->id)
-            ->with(['lines.product:id,sku,name', 'voidRecord'])
+            ->with(['lines.product:id,sku,name', 'payments.channel:id,code,name,bank_name,card_type', 'voidRecord'])
             ->orderByDesc('transaction_timestamp')
             ->limit(100)
             ->get()
@@ -138,8 +138,31 @@ final class PosBootstrapCatalogBuilder
                     'tax_amount' => (float) $o->tax_amount,
                     'service_charge_amount' => (float) $o->service_charge_amount,
                     'total_amount' => (float) $o->total_amount,
+                    'voucher_code' => $o->voucher_code,
+                    'voucher_discount_amount' => (float) ($o->voucher_discount_amount ?? 0),
+                    'loyalty_points_redeemed' => (int) ($o->loyalty_points_redeemed ?? 0),
+                    'loyalty_redeem_amount' => (float) ($o->loyalty_redeem_amount ?? 0),
+                    'loyalty_points_earned' => (int) ($o->loyalty_points_earned ?? 0),
                     'transaction_timestamp' => $o->transaction_timestamp?->toIso8601String(),
                     'is_voided' => $o->voidRecord !== null,
+                    'payments' => $o->payments->map(static fn ($p): array => [
+                        'id' => $p->id,
+                        'pos_payment_channel_id' => $p->pos_payment_channel_id,
+                        'channel_code' => $p->channel?->code,
+                        'channel_name' => $p->channel?->name ?? $p->payment_method,
+                        'bank_name' => $p->channel?->bank_name,
+                        'payment_method' => $p->payment_method,
+                        'card_type' => $p->card_type,
+                        'amount' => (float) $p->amount,
+                        'tendered_amount' => $p->tendered_amount !== null ? (float) $p->tendered_amount : null,
+                        'change_amount' => (float) $p->change_amount,
+                        'mdr_rate_pct' => (float) $p->mdr_rate_pct,
+                        'mdr_amount' => (float) $p->mdr_amount,
+                        'approval_code' => $p->approval_code,
+                        'rrn' => $p->rrn,
+                        'last4' => $p->last4,
+                        'reference_code' => $p->reference_code,
+                    ])->values()->all(),
                     'lines' => $o->lines->map(static fn ($l): array => [
                         'id' => $l->id,
                         'product_id' => $l->product_id,

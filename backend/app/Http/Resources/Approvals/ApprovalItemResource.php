@@ -8,6 +8,7 @@ use App\Models\ApprovalItem;
 use App\Models\DeputyAssignment;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Approvals\ApprovalRuleRegistry;
 use App\Services\Shared\Documents\DocumentSlaBuilder;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -77,7 +78,7 @@ class ApprovalItemResource extends JsonResource
         $periodReopenRequiresTa = ! $this->isTa
             && ($item->is_period_reopen || strtoupper((string) $item->subject_type) === 'PERIOD_REOPEN');
         $deputyBankSettlementLocked = $isDeputy
-            && strtoupper((string) $item->subject_type) === 'AP_SETTLEMENT'
+            && ApprovalRuleRegistry::requiresDeputyBankSettlementGrant((string) $item->subject_type)
             && ! $this->deputy->grant_bank_settlement;
 
         $actorBulkIneligibleReason = match (true) {
@@ -120,6 +121,10 @@ class ApprovalItemResource extends JsonResource
             'first_submitted_at' => $item->first_submitted_at?->toIso8601String(),
             'cumulative_age_hours' => $cumulativeAgeHours,
             'sla_due_at' => $item->sla_due_at?->toIso8601String(),
+            'sla_warning_at' => $item->sla_warning_at?->toIso8601String(),
+            'sla_breach_at' => $item->sla_breach_at?->toIso8601String(),
+            'sla_warning_sent_at' => $item->sla_warning_sent_at?->toIso8601String(),
+            'sla_breached_at' => $item->sla_breached_at?->toIso8601String(),
             'sla_paused_at' => $item->sla_paused_at?->toIso8601String(),
             'is_overdue' => $isOverdue,
             'sla' => (new DocumentSlaBuilder)->fromApprovalItem(

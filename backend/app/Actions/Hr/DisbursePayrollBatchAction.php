@@ -4,23 +4,31 @@ declare(strict_types=1);
 
 namespace App\Actions\Hr;
 
+use App\Contracts\Payment\PaymentGatewayInterface;
 use App\Data\StructuredBlockPayload;
+use App\DTO\Payment\CreateDisbursementDTO;
+use App\DTO\Payment\DisbursementResultDTO;
 use App\Enums\RuleCode;
 use App\Enums\SecurityErrorCode;
 use App\Exceptions\DomainBlockException;
 use App\Models\Branch;
 use App\Models\CashBankAccount;
 use App\Models\EmployeeShortageClaim;
-use App\Models\PayrollBatch;
 use App\Models\PayoutBatch;
 use App\Models\PayoutBatchItem;
+use App\Models\PayrollBatch;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Accounting\AccountingPeriodGuard;
 use App\Services\Accounting\LedgerPostingService;
 use App\Services\Accounting\SystemCoaCatalog;
 use App\Services\Approvals\ApprovalWorkflowService;
+use App\Services\Hr\BankPayrollExportService;
 use App\Services\Hr\HrAccessService;
+use App\Services\Hr\PayoutIdempotencyKey;
+use App\Services\Hr\PayrollPayoutReversalService;
+use App\Services\Payment\Mock\FakePaymentService;
+use App\Services\Payment\Xendit\XenditPaymentService;
 use App\Services\Rbac\BranchRoleDirectoryService;
 use App\Services\SecurityAuditLogger;
 use App\Services\Sod\SodRuleEngine;
@@ -31,8 +39,9 @@ use Symfony\Component\Uid\Uuid;
 
 /**
  * Step 4 Payroll Disbursement: enforces AUDITOR_SIGN_OFF_REQUIRED, Deputy/Self guards,
- * posts balanced GL entries, deducts Cash/Bank & Shortage Claims, and supports
- * XenPayouts partial-failure reversal journals (PRD 05 §6.7.3-5, Tech 09 §4).
+ * posts balanced GL entries, deducts Cash/Bank & Shortage Claims, dispatches live
+ * Xendit Disbursements HTTP requests or stages Indonesian Bank Mass Transfer files,
+ * and triggers GL reversal journals to PAYROLL_PAYABLE (2120) on failures.
  */
 final class DisbursePayrollBatchAction
 {
@@ -44,6 +53,9 @@ final class DisbursePayrollBatchAction
         private readonly AccountingPeriodGuard $periodGuard,
         private readonly SodRuleEngine $sodEngine,
         private readonly SecurityAuditLogger $auditLogger,
+        private readonly PaymentGatewayInterface $paymentGateway,
+        private readonly BankPayrollExportService $bankExportService,
+        private readonly PayrollPayoutReversalService $reversalService,
     ) {}
 
     /**
@@ -66,17 +78,27 @@ final class DisbursePayrollBatchAction
 
         $branchId = $batch->branch_id;
         $postingDate = ! empty($data['posting_date']) ? Carbon::parse((string) $data['posting_date']) : now();
-        $failedEmpIds = array_map('strval', (array) ($data['failed_employee_ids'] ?? []));
+        $channel = strtoupper(trim((string) ($data['payment_channel'] ?? 'BANK_TRANSFER')));
+        $bankExportFormat = isset($data['bank_export_format']) && trim((string) $data['bank_export_format']) !== ''
+            ? strtoupper(trim((string) $data['bank_export_format']))
+            : null;
+
+        $gateway = $channel === 'XENPAYOUTS' ? $this->resolveProductionSafeXenditGateway() : null;
 
         try {
-            [$updatedBatch, $payoutBatch] = DB::transaction(function () use (
+            if ($channel === 'BANK_FILE_EXPORT' && $bankExportFormat !== null && ! in_array($bankExportFormat, BankPayrollExportService::SUPPORTED_FORMATS, true)) {
+                throw new \InvalidArgumentException('Unsupported bank_export_format specified.');
+            }
+
+            [$updatedBatch, $payoutBatch, $dispatchedDtos, $effectiveBranchId] = DB::transaction(function () use (
                 $tenant,
                 $actor,
                 $batch,
                 $branchId,
                 $data,
                 $postingDate,
-                $failedEmpIds,
+                $channel,
+                $bankExportFormat,
                 $idempotencyKey,
                 $ipAddress,
             ): array {
@@ -111,10 +133,24 @@ final class DisbursePayrollBatchAction
 
                 $totalGross = round((float) $lockedBatch->total_gross_amount, 4);
                 $totalPph21 = round((float) $lockedBatch->total_pph21_amount, 4);
+                $totalPph21EmployerBorne = round((float) $lockedBatch->items->sum('pph21_employer_borne'), 4);
                 $totalBpjsEmp = round((float) $lockedBatch->total_bpjs_employee, 4);
                 $totalBpjsEr = round((float) $lockedBatch->total_bpjs_employer, 4);
                 $totalShortage = round((float) $lockedBatch->total_shortage_deduction, 4);
                 $totalNet = round((float) $lockedBatch->total_net_amount, 4);
+
+                if ($channel === 'BANK_FILE_EXPORT') {
+                    $this->bankExportService->validateRecipientAccounts(
+                        $lockedBatch->items->map(static fn ($item): array => [
+                            'employee_id' => $item->employee_id,
+                            'employee_code' => $item->employee?->employee_code ?: $item->employee_id,
+                            'bank_code' => $item->employee?->bank_code,
+                            'account_number' => $item->employee?->bank_account_number,
+                            'account_holder_name' => $item->employee?->bank_account_holder ?: $item->employee?->full_name,
+                            'amount' => (float) $item->net_take_home_pay,
+                        ]),
+                    );
+                }
 
                 $currentBal = round((float) $account->balance, 4);
                 if ($currentBal + 0.0001 < $totalNet) {
@@ -133,11 +169,16 @@ final class DisbursePayrollBatchAction
                 $journalLines = [
                     ['coa_code' => SystemCoaCatalog::SALARY_EXPENSE, 'debit' => $totalGross, 'memo' => "Payroll gross ({$lockedBatch->batch_number})"],
                 ];
+                if ($totalPph21EmployerBorne > 0.0) {
+                    $journalLines[] = ['coa_code' => SystemCoaCatalog::SALARY_EXPENSE, 'debit' => $totalPph21EmployerBorne, 'memo' => 'PPh 21 borne by employer (NETT)'];
+                }
                 if ($totalBpjsEr > 0.0) {
                     $journalLines[] = ['coa_code' => SystemCoaCatalog::BPJS_EMPLOYER_EXPENSE, 'debit' => $totalBpjsEr, 'memo' => 'BPJS Employer contributions'];
                 }
                 if ($totalPph21 > 0.0) {
                     $journalLines[] = ['coa_code' => SystemCoaCatalog::PPH21_PAYABLE, 'credit' => $totalPph21, 'memo' => 'PPh 21 withheld'];
+                } elseif ($totalPph21 < 0.0) {
+                    $journalLines[] = ['coa_code' => SystemCoaCatalog::PPH21_PAYABLE, 'debit' => abs($totalPph21), 'memo' => 'PPh 21 year-end over-withholding refund'];
                 }
                 $totalBpjsAll = round($totalBpjsEmp + $totalBpjsEr, 4);
                 if ($totalBpjsAll > 0.0) {
@@ -159,137 +200,282 @@ final class DisbursePayrollBatchAction
                     description: "Payroll Disbursement {$lockedBatch->batch_number} ({$lockedBatch->period_year_month})",
                     lines: $journalLines,
                     postingDate: $postingDate,
+                    defaultCostCenterId: $lockedBatch->cost_center_id,
+                    defaultDepartmentId: $lockedBatch->department_id,
+                    defaultProjectId: $lockedBatch->project_id,
                 );
 
-                // 3. Create PayoutBatch & PayoutBatchItems (detecting failed bank rejections)
+                // 3. Create PayoutBatch & PayoutBatchItems (channel-aware)
                 $payoutBatchId = Uuid::v7()->toRfc4122();
+                $isImmediateManual = $channel === 'BANK_TRANSFER';
                 $payoutBatch = PayoutBatch::create([
                     'id' => $payoutBatchId,
                     'tenant_id' => $tenant->id,
                     'branch_id' => $effectiveBranchId,
                     'payroll_batch_id' => $lockedBatch->id,
                     'cash_bank_account_id' => $account->id,
+                    'channel' => $channel,
+                    'bank_export_format' => $bankExportFormat,
                     'batch_reference' => 'POUT-'.Uuid::v7()->toRfc4122(),
                     'source_type' => 'PAYROLL',
                     'total_recipients' => $lockedBatch->items->count(),
                     'total_amount' => number_format($totalNet, 4, '.', ''),
                     'total_fee' => '0.0000',
-                    'status' => 'PROCESSING',
+                    'status' => $isImmediateManual ? 'COMPLETED' : 'PROCESSING',
                     'authorized_by_user_id' => $actor->id,
                     'secondary_oversight_token' => $lockedBatch->secondary_oversight_token,
-                    'idempotency_key' => $idempotencyKey !== null && Uuid::isValid($idempotencyKey) ? $idempotencyKey : null,
+                    'idempotency_key' => $idempotencyKey !== null && Uuid::isValid($idempotencyKey)
+                        ? $idempotencyKey
+                        : PayoutIdempotencyKey::forBatch($lockedBatch->id, $channel),
                     'is_sample_data' => false,
                 ]);
 
-                $failedTotal = 0.0;
-                $failedCount = 0;
-                $channel = strtoupper((string) ($data['payment_channel'] ?? 'BANK_TRANSFER'));
+                /** @var list<array{payout_item_id: string, dto: CreateDisbursementDTO}> $dispatchedDtos */
+                $dispatchedDtos = [];
 
                 foreach ($lockedBatch->items as $item) {
                     $emp = $item->employee;
                     $netAmt = round((float) $item->net_take_home_pay, 4);
                     $bankCode = strtoupper(trim((string) ($emp?->bank_code ?: 'BCA')));
                     $accNum = trim((string) ($emp?->bank_account_number ?: '0000000000'));
-                    $isFailed = $channel === 'XENPAYOUTS'
-                        && (in_array($item->employee_id, $failedEmpIds, true) || in_array($bankCode, ['FAILED', 'INVALID'], true));
+                    $accHolder = trim((string) ($emp?->bank_account_holder ?: $emp?->full_name ?: 'Employee'));
+                    $itemIdemKey = PayoutIdempotencyKey::forItem($lockedBatch->id, $item->id, 0);
+                    $payoutItemId = Uuid::v7()->toRfc4122();
 
-                    if ($isFailed) {
-                        $failedTotal = round($failedTotal + $netAmt, 4);
-                        $failedCount++;
-                    }
-
-                    PayoutBatchItem::create([
-                        'id' => Uuid::v7()->toRfc4122(),
+                    $payoutItem = PayoutBatchItem::create([
+                        'id' => $payoutItemId,
                         'payout_batch_id' => $payoutBatch->id,
                         'tenant_id' => $tenant->id,
                         'payroll_batch_item_id' => $item->id,
                         'recipient_reference_id' => $item->employee_id,
+                        'channel' => $channel,
                         'bank_code' => $bankCode,
                         'account_number' => $accNum,
-                        'account_holder_name' => (string) ($emp?->bank_account_holder ?: $emp?->full_name ?: 'Employee'),
+                        'account_holder_name' => $accHolder,
                         'amount' => number_format($netAmt, 4, '.', ''),
-                        'xendit_disbursement_id' => $isFailed ? null : 'xdisb-'.substr(Uuid::v7()->toRfc4122(), 0, 12),
-                        'status' => $isFailed ? 'FAILED' : 'COMPLETED',
-                        'failure_code' => $isFailed ? 'RECIPIENT_ACCOUNT_INVALID' : null,
-                        'idempotency_key' => Uuid::v7()->toRfc4122(),
+                        'xendit_disbursement_id' => null,
+                        'external_reference' => $isImmediateManual ? $payoutBatch->batch_reference : $payoutItemId,
+                        'status' => $isImmediateManual ? 'COMPLETED' : 'PENDING',
+                        'transfer_status' => $isImmediateManual ? 'DISBURSED' : 'PENDING',
+                        'provider_status' => $isImmediateManual ? 'MANUAL_BANK_CONFIRMED' : 'AWAITING_DISPATCH',
+                        'provider_updated_at' => now(),
+                        'failure_code' => null,
+                        'failure_reason' => null,
+                        'idempotency_key' => $itemIdemKey,
                         'retry_count' => 0,
-                        'disbursed_at' => $isFailed ? null : now(),
+                        'disbursed_at' => $isImmediateManual ? now() : null,
                         'is_sample_data' => false,
                     ]);
+
+                    if ($channel === 'XENPAYOUTS' && $netAmt > 0.0) {
+                        $emailList = [];
+                        if ($emp?->contact_email && trim($emp->contact_email) !== '') {
+                            $emailList[] = trim($emp->contact_email);
+                        }
+                        $dispatchedDtos[] = [
+                            'payout_item_id' => $payoutItem->id,
+                            'dto' => new CreateDisbursementDTO(
+                                externalId: $payoutItem->id,
+                                bankCode: $bankCode,
+                                accountNumber: $accNum,
+                                accountHolderName: $accHolder,
+                                amount: $netAmt,
+                                description: "Payroll {$lockedBatch->batch_number} ({$lockedBatch->period_year_month})",
+                                idempotencyKey: $itemIdemKey,
+                                emailTo: $emailList,
+                            ),
+                        ];
+                    }
                 }
 
-                // 4. Handle partial XenPayouts failure reversal journal or mark DISBURSED
-                $reversalJeId = null;
-                if ($failedCount > 0 && $failedTotal > 0.0) {
-                    $netCashOut = round($totalNet - $failedTotal, 4);
-                    $account->forceFill([
-                        'balance' => number_format(round($currentBal - $netCashOut, 4), 4, '.', ''),
-                    ])->save();
-
-                    $reversalJe = $this->ledger->post(
-                        tenantId: $tenant->id,
-                        branchId: $effectiveBranchId,
-                        actorId: $actor->id,
-                        sourceType: 'PAYROLL_REVERSAL',
-                        sourceId: $lockedBatch->id,
-                        description: "Partial Payout Failure Reversal to Pending Payroll Payable ({$lockedBatch->batch_number})",
-                        lines: [
-                            ['coa_id' => $account->coa_id, 'debit' => $failedTotal, 'memo' => "Failed bank transfer returned to {$account->name}"],
-                            ['coa_code' => SystemCoaCatalog::PAYROLL_PAYABLE, 'credit' => $failedTotal, 'memo' => 'Hutang Gaji Tertunda awaiting payout retry'],
-                        ],
-                        postingDate: $postingDate,
-                        reversalOfJournalId: $je->id,
-                    );
-                    $reversalJeId = $reversalJe->id;
-
-                    $payoutBatch->forceFill(['status' => 'PARTIALLY_FAILED'])->save();
-                    $lockedBatch->forceFill(['status' => 'PARTIALLY_FAILED_DISBURSEMENT'])->save();
-                } else {
-                    $account->forceFill([
-                        'balance' => number_format(round($currentBal - $totalNet, 4), 4, '.', ''),
-                    ])->save();
-
-                    $payoutBatch->forceFill(['status' => 'COMPLETED'])->save();
-                    $lockedBatch->forceFill(['status' => 'DISBURSED'])->save();
-                }
+                // 4. Deduct full net cash out upfront; failures reverse cleanly back to 2120
+                $account->forceFill([
+                    'balance' => number_format(round($currentBal - $totalNet, 4), 4, '.', ''),
+                ])->save();
 
                 $lockedBatch->forceFill([
+                    'status' => 'DISBURSED',
                     'disbursed_by' => $actor->id,
                     'disbursed_at' => now(),
                     'cash_bank_account_id' => $account->id,
                     'disbursement_journal_entry_id' => $je->id,
-                    'reversal_journal_entry_id' => $reversalJeId,
                 ])->save();
 
-                $this->auditLogger->logTenantEvent(
-                    tenantId: $tenant->id,
-                    branchId: $effectiveBranchId,
-                    actorId: $actor->id,
-                    eventType: $failedCount > 0 ? 'PAYROLL_PARTIALLY_FAILED_DISBURSEMENT' : 'PAYROLL_DISBURSED',
-                    targetType: 'payroll_batch',
-                    targetId: $lockedBatch->id,
-                    auditMetadata: [
-                        'batch_number' => $lockedBatch->batch_number,
-                        'total_net_amount' => $totalNet,
-                        'failed_count' => $failedCount,
-                        'failed_amount' => $failedTotal,
-                        'channel' => $channel,
-                    ],
-                    ipAddress: $ipAddress,
-                );
+                if ($channel !== 'XENPAYOUTS') {
+                    $this->auditLogger->logTenantEvent(
+                        tenantId: $tenant->id,
+                        branchId: $effectiveBranchId,
+                        actorId: $actor->id,
+                        eventType: 'PAYROLL_DISBURSED',
+                        targetType: 'payroll_batch',
+                        targetId: $lockedBatch->id,
+                        auditMetadata: [
+                            'batch_number' => $lockedBatch->batch_number,
+                            'total_net_amount' => $totalNet,
+                            'failed_count' => 0,
+                            'failed_amount' => 0.0,
+                            'channel' => $channel,
+                            'bank_export_format' => $bankExportFormat,
+                        ],
+                        ipAddress: $ipAddress,
+                    );
+                }
 
                 return [
                     $lockedBatch->fresh(['branch', 'creator', 'verifier', 'approver', 'disburser', 'items.employee', 'payoutBatch.items']),
                     $payoutBatch->fresh('items'),
+                    $dispatchedDtos,
+                    $effectiveBranchId,
                 ];
             });
+
+            if ($channel === 'XENPAYOUTS' && $gateway !== null) {
+                $subAccountId = trim((string) ($tenant->xendit_sub_account_id ?? ''));
+                $subAccountArg = $subAccountId !== '' ? $subAccountId : null;
+
+                /** @var list<array{payout_item_id: string, result: DisbursementResultDTO}> $responses */
+                $responses = [];
+                foreach ($dispatchedDtos as $entry) {
+                    $responses[] = [
+                        'payout_item_id' => $entry['payout_item_id'],
+                        'result' => $gateway->createDisbursement($entry['dto'], $subAccountArg),
+                    ];
+                }
+
+                [$updatedBatch, $payoutBatch] = DB::transaction(function () use (
+                    $tenant,
+                    $actor,
+                    $updatedBatch,
+                    $payoutBatch,
+                    $responses,
+                    $postingDate,
+                    $effectiveBranchId,
+                    $ipAddress,
+                ): array {
+                    /** @var PayrollBatch $lockedBatch */
+                    $lockedBatch = PayrollBatch::query()
+                        ->where('tenant_id', $tenant->id)
+                        ->lockForUpdate()
+                        ->findOrFail($updatedBatch->id);
+
+                    /** @var PayoutBatch $lockedPayout */
+                    $lockedPayout = PayoutBatch::query()
+                        ->where('tenant_id', $tenant->id)
+                        ->lockForUpdate()
+                        ->findOrFail($payoutBatch->id);
+
+                    $now = now();
+                    $failedIds = [];
+                    foreach ($responses as $entry) {
+                        /** @var PayoutBatchItem|null $pi */
+                        $pi = PayoutBatchItem::query()
+                            ->where('tenant_id', $tenant->id)
+                            ->lockForUpdate()
+                            ->find($entry['payout_item_id']);
+                        if (! $pi instanceof PayoutBatchItem) {
+                            continue;
+                        }
+
+                        $res = $entry['result'];
+                        $itemStatus = match ($res->transferStatus) {
+                            'DISBURSED' => 'COMPLETED',
+                            'FAILED' => 'FAILED',
+                            default => 'PROCESSING',
+                        };
+                        if ($res->transferStatus === 'FAILED') {
+                            $failedIds[] = $pi->id;
+                        }
+
+                        $pi->forceFill([
+                            'xendit_disbursement_id' => $res->providerId !== '' ? $res->providerId : $pi->xendit_disbursement_id,
+                            'external_reference' => $res->providerId !== '' ? $res->providerId : $res->externalId,
+                            'transfer_status' => $res->transferStatus,
+                            'status' => $itemStatus,
+                            'provider_status' => $res->providerStatus,
+                            'provider_updated_at' => $now,
+                            'failure_code' => $res->transferStatus === 'FAILED' ? $res->failureCode : null,
+                            'failure_reason' => $res->transferStatus === 'FAILED' ? $res->failureReason : null,
+                            'disbursed_at' => $res->transferStatus === 'DISBURSED' ? $now : $pi->disbursed_at,
+                        ])->save();
+                    }
+
+                    if ($failedIds !== []) {
+                        $this->reversalService->reverseUnreversedFailedItems(
+                            tenantId: $tenant->id,
+                            payoutBatch: $lockedPayout,
+                            payrollBatch: $lockedBatch,
+                            actorId: $actor->id,
+                            postingDate: $postingDate,
+                            onlyItemIds: $failedIds,
+                        );
+                    }
+
+                    $summary = $this->reversalService->syncBatchStatuses($tenant->id, $lockedPayout, $lockedBatch);
+                    $failedCount = $summary['failed'];
+                    $failedTotal = (float) PayoutBatchItem::query()
+                        ->where('tenant_id', $tenant->id)
+                        ->where('payout_batch_id', $lockedPayout->id)
+                        ->where('transfer_status', 'FAILED')
+                        ->sum('amount');
+
+                    $this->auditLogger->logTenantEvent(
+                        tenantId: $tenant->id,
+                        branchId: $effectiveBranchId,
+                        actorId: $actor->id,
+                        eventType: $failedCount > 0 ? 'PAYROLL_PARTIALLY_FAILED_DISBURSEMENT' : 'PAYROLL_DISBURSED',
+                        targetType: 'payroll_batch',
+                        targetId: $lockedBatch->id,
+                        auditMetadata: [
+                            'batch_number' => $lockedBatch->batch_number,
+                            'total_net_amount' => (float) $lockedBatch->total_net_amount,
+                            'disbursed_count' => $summary['disbursed'],
+                            'pending_count' => $summary['pending'],
+                            'failed_count' => $failedCount,
+                            'failed_amount' => $failedTotal,
+                            'channel' => 'XENPAYOUTS',
+                        ],
+                        ipAddress: $ipAddress,
+                    );
+
+                    return [
+                        $lockedBatch->fresh(['branch', 'creator', 'verifier', 'approver', 'disburser', 'items.employee', 'payoutBatch.items']),
+                        $lockedPayout->fresh('items'),
+                    ];
+                });
+            }
         } catch (DomainBlockException $e) {
             return ['ok' => false, 'status' => $e->httpStatus, 'block' => $e->payload];
         } catch (\InvalidArgumentException $e) {
-            return ['ok' => false, 'status' => Response::HTTP_UNPROCESSABLE_ENTITY, 'error' => 'PAYROLL_DISBURSEMENT_ERROR', 'message' => $e->getMessage()];
+            $msg = $e->getMessage();
+            $code = str_starts_with($msg, 'PAYROLL_BANK_ACCOUNT_INVALID:') ? 'PAYROLL_BANK_ACCOUNT_INVALID' : 'PAYROLL_DISBURSEMENT_ERROR';
+
+            return ['ok' => false, 'status' => Response::HTTP_UNPROCESSABLE_ENTITY, 'error' => $code, 'message' => $msg];
         }
 
         return ['ok' => true, 'batch' => $updatedBatch, 'payout_batch' => $payoutBatch];
+    }
+
+    private function resolveProductionSafeXenditGateway(): PaymentGatewayInterface
+    {
+        $secret = trim((string) config('services.xendit.secret_key', ''));
+        $callbackToken = trim((string) config('services.xendit.callback_token', ''));
+
+        if (app()->environment('production') && ($secret === '' || $callbackToken === '')) {
+            throw new \RuntimeException('Xendit disbursement credentials (XENDIT_SECRET_KEY and XENDIT_CALLBACK_TOKEN) are required in production.');
+        }
+
+        if ($secret !== '' && $this->paymentGateway instanceof FakePaymentService) {
+            return new XenditPaymentService(
+                secretKey: $secret,
+                baseUrl: (string) config('services.xendit.base_url', 'https://api.xendit.co'),
+            );
+        }
+
+        if (app()->environment('production') && $this->paymentGateway instanceof FakePaymentService) {
+            throw new \RuntimeException('FakePaymentService is forbidden in production for payroll disbursements.');
+        }
+
+        return $this->paymentGateway;
     }
 
     /**

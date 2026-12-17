@@ -39,7 +39,7 @@ final class ApPaymentResource
         'payer:id,full_name',
         'purchaseOrder:id,po_number,status,total_amount',
         'journalEntry:id,journal_number,posting_date',
-        'allocations.supplierBill:id,bill_number,status,total_amount,paid_amount,debited_amount,due_date',
+        'allocations.supplierBill:id,bill_number,status,total_amount,pph_withheld_amount,paid_amount,debited_amount,due_date',
     ];
 
     public function __construct(
@@ -155,8 +155,10 @@ final class ApPaymentResource
                 'bill_number' => $bill?->bill_number ?? '—',
                 'bill_status' => $bill?->status,
                 'bill_total' => $bill !== null ? (float) $bill->total_amount : null,
+                'bill_pph_withheld' => $bill !== null ? (float) ($bill->pph_withheld_amount ?? 0.0) : null,
+                'bill_net_payable' => $bill !== null ? $bill->netPayableAmount() : null,
                 'bill_remaining_balance' => $bill !== null
-                    ? max(0.0, round((float) $bill->total_amount - (float) $bill->paid_amount - (float) $bill->debited_amount, 4))
+                    ? $bill->openBalance()
                     : null,
                 'due_date' => $bill?->due_date?->toDateString(),
                 'allocated_amount' => (float) $alloc->allocated_amount,
@@ -217,6 +219,21 @@ final class ApPaymentResource
             'transfer_reference' => $payment->transfer_reference,
             'has_payment_proof' => is_string($payment->payment_proof_attachment_key) && $payment->payment_proof_attachment_key !== '',
             'paid_amount' => (float) $payment->paid_amount,
+            'pph_tax_mapping_id' => $payment->pph_tax_mapping_id,
+            'pph_tax_category' => $payment->pph_tax_category,
+            'pph_tax_object_code' => $payment->pph_tax_object_code,
+            'pph_tax_rate' => $payment->pph_tax_rate !== null ? (float) $payment->pph_tax_rate : null,
+            'pph_dpp_amount' => $payment->pph_dpp_amount !== null ? (float) $payment->pph_dpp_amount : null,
+            'pph_withheld_amount' => (float) ($payment->pph_withheld_amount ?? 0.0),
+            'gross_settlement_amount' => round((float) $payment->paid_amount + (float) ($payment->pph_withheld_amount ?? 0.0), 4),
+            'pph_certificate_number' => $payment->pph_certificate_number,
+            'pph_certificate_date' => $payment->pph_certificate_date?->toDateString(),
+            'withholding_tax_certificate_id' => $payment->withholding_tax_certificate_id,
+            'currency_code' => $payment->currency_code ?? 'IDR',
+            'exchange_rate' => (float) ($payment->exchange_rate ?? 1.0),
+            'foreign_amount' => (float) ($payment->foreign_amount ?? $payment->paid_amount),
+            'base_amount' => (float) ($payment->base_amount ?? $payment->paid_amount),
+            'realized_fx_gain_loss' => (float) ($payment->realized_fx_gain_loss ?? 0.0),
             'allocated_amount' => (float) $payment->allocated_amount,
             'unallocated_amount' => (float) $payment->unallocated_amount,
             'journal_entry_id' => $payment->journal_entry_id,

@@ -8,6 +8,8 @@ use App\Models\PlatformUser;
 use App\Services\Auth\TotpService;
 use App\Services\SecurityAuditLogger;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Symfony\Component\HttpFoundation\Response;
@@ -103,18 +105,48 @@ final class AuthenticatePlatformUserAction
         }
 
         if (! $platformUser->is_mfa_enabled || empty($platformUser->mfa_secret)) {
+            RateLimiter::clear($rateKey);
+
+            $secret = $this->totp->generateSecret();
+            $recoveryCodes = $this->totp->generateRecoveryCodes();
+            $otpAuthUri = $this->totp->buildOtpAuthUri($secret, (string) $platformUser->email, 'JapraERP Platform');
+
+            $request->session()->forget('platform_mfa_pending_user_id');
+            $request->session()->put('platform_mfa_setup_pending', [
+                'user_id' => $platformUser->id,
+                'secret' => $secret,
+                'recovery_codes' => $recoveryCodes,
+                'issued_at' => now()->toIso8601String(),
+            ]);
+
+            $this->auditLogger->logPlatformEvent(
+                platformUserId: $platformUser->id,
+                action: 'PLATFORM_MFA_SETUP_INITIATED',
+                ipAddress: $request->ip(),
+            );
+
             return [
-                'http_status' => Response::HTTP_FORBIDDEN,
+                'http_status' => Response::HTTP_OK,
                 'body' => [
-                    'status' => 'error',
-                    'code' => 'MFA_SETUP_REQUIRED',
-                    'message' => 'Platform accounts require 100% mandatory 2FA/Passkey provisioning.',
+                    'status' => 'platform_mfa_setup_required',
+                    'setup' => [
+                        'email' => $platformUser->email,
+                        'full_name' => $platformUser->full_name,
+                        'platform_role' => $platformUser->platform_role,
+                        'totp_secret' => $secret,
+                        'otpauth_uri' => $otpAuthUri,
+                        'issuer_account' => "JapraERP Platform:{$platformUser->email}",
+                        'recovery_codes' => $recoveryCodes,
+                        'session_cookie_name' => (string) config('japra.cookies.admin', 'japra_admin_session'),
+                        'idle_timeout_minutes' => (int) config('japra.idle_timeout_minutes.platform', 15),
+                    ],
                 ],
             ];
         }
 
         RateLimiter::clear($rateKey);
 
+        $request->session()->forget('platform_mfa_setup_pending');
         $request->session()->put('platform_mfa_pending_user_id', $platformUser->id);
 
         return [
@@ -133,7 +165,128 @@ final class AuthenticatePlatformUserAction
     }
 
     /**
-     * Step 2: Verify mandatory 2FA TOTP or backup recovery code and establish japra_admin_session.
+     * Step 2a (First-Login Enrollment): Verify initial TOTP code, persist MFA secret + hashed recovery codes, and establish session.
+     *
+     * @return array{http_status: int, body: array<string, mixed>}
+     */
+    public function activateMfa(Request $request, string $code): array
+    {
+        $pending = $request->session()->get('platform_mfa_setup_pending');
+        if (
+            ! is_array($pending)
+            || ! isset($pending['user_id'], $pending['secret'], $pending['recovery_codes'], $pending['issued_at'])
+            || ! is_string($pending['user_id'])
+            || ! is_string($pending['secret'])
+            || ! is_array($pending['recovery_codes'])
+            || Carbon::parse((string) $pending['issued_at'])->addMinutes(15)->isPast()
+        ) {
+            return [
+                'http_status' => Response::HTTP_UNAUTHORIZED,
+                'body' => [
+                    'status' => 'error',
+                    'code' => 'PLATFORM_MFA_SETUP_SESSION_EXPIRED',
+                    'message' => '2FA setup session has expired. Please sign in again.',
+                ],
+            ];
+        }
+
+        if (! $this->totp->verifyCode($pending['secret'], $code)) {
+            $this->auditLogger->logPlatformEvent(
+                platformUserId: $pending['user_id'],
+                action: 'PLATFORM_MFA_SETUP_FAILED',
+                ipAddress: $request->ip(),
+            );
+
+            return [
+                'http_status' => Response::HTTP_UNAUTHORIZED,
+                'body' => [
+                    'status' => 'error',
+                    'code' => 'INVALID_MFA_CODE',
+                    'message' => 'Verification code does not match your authenticator secret.',
+                ],
+            ];
+        }
+
+        $hashedCodes = $this->totp->hashRecoveryCodes($pending['recovery_codes']);
+
+        /** @var array{status: string, platform_user?: PlatformUser} $outcome */
+        $outcome = DB::connection('pgsql_platform_auth')->transaction(static function () use ($pending, $hashedCodes): array {
+            $lockedUser = PlatformUser::on('pgsql_platform_auth')
+                ->where('id', $pending['user_id'])
+                ->lockForUpdate()
+                ->first();
+
+            if ($lockedUser === null || $lockedUser->status !== 'ACTIVE') {
+                return ['status' => 'unauthenticated'];
+            }
+
+            if ($lockedUser->is_mfa_enabled && ! empty($lockedUser->mfa_secret)) {
+                return ['status' => 'already_enabled'];
+            }
+
+            DB::connection('pgsql_platform_auth')
+                ->table('platform_users')
+                ->where('id', $lockedUser->id)
+                ->update([
+                    'is_mfa_enabled' => true,
+                    'mfa_secret' => $pending['secret'],
+                    'mfa_recovery_codes' => json_encode($hashedCodes, JSON_THROW_ON_ERROR),
+                    'updated_at' => now(),
+                ]);
+
+            $lockedUser->is_mfa_enabled = true;
+            $lockedUser->mfa_secret = $pending['secret'];
+            $lockedUser->mfa_recovery_codes = $hashedCodes;
+
+            return ['status' => 'activated', 'platform_user' => $lockedUser];
+        });
+
+        if ($outcome['status'] === 'unauthenticated') {
+            return [
+                'http_status' => Response::HTTP_UNAUTHORIZED,
+                'body' => [
+                    'status' => 'error',
+                    'code' => 'PLATFORM_UNAUTHENTICATED',
+                    'message' => 'Platform operator account not available.',
+                ],
+            ];
+        }
+
+        if ($outcome['status'] === 'already_enabled') {
+            return [
+                'http_status' => Response::HTTP_CONFLICT,
+                'body' => [
+                    'status' => 'error',
+                    'code' => 'MFA_ALREADY_ENABLED',
+                    'message' => '2FA is already active on this platform account.',
+                ],
+            ];
+        }
+
+        /** @var PlatformUser $platformUser */
+        $platformUser = $outcome['platform_user'];
+
+        $this->establishPlatformSession($request, $platformUser);
+        $request->session()->forget('platform_mfa_setup_pending');
+
+        $this->auditLogger->logPlatformEvent(
+            platformUserId: $platformUser->id,
+            action: 'PLATFORM_MFA_ACTIVATED',
+            auditMetadata: ['platform_role' => $platformUser->platform_role],
+            ipAddress: $request->ip(),
+        );
+        $this->auditLogger->logPlatformEvent(
+            platformUserId: $platformUser->id,
+            action: 'PLATFORM_LOGIN_SUCCESS',
+            auditMetadata: ['platform_role' => $platformUser->platform_role, 'mfa_onboarding' => true],
+            ipAddress: $request->ip(),
+        );
+
+        return $this->authenticatedResponse($platformUser);
+    }
+
+    /**
+     * Step 2b: Verify mandatory 2FA TOTP or backup recovery code and establish japra_admin_session.
      *
      * @return array{http_status: int, body: array<string, mixed>}
      */
@@ -151,8 +304,50 @@ final class AuthenticatePlatformUserAction
             ];
         }
 
-        $platformUser = PlatformUser::on('pgsql_platform_auth')->find($pendingUserId);
-        if ($platformUser === null || $platformUser->status !== 'ACTIVE') {
+        /** @var array{status: string, platform_user?: PlatformUser, remaining_recovery_codes?: ?int} $outcome */
+        $outcome = DB::connection('pgsql_platform_auth')->transaction(function () use ($pendingUserId, $code, $isBackupCode): array {
+            $platformUser = PlatformUser::on('pgsql_platform_auth')
+                ->where('id', $pendingUserId)
+                ->lockForUpdate()
+                ->first();
+
+            if ($platformUser === null || $platformUser->status !== 'ACTIVE') {
+                return ['status' => 'unauthenticated'];
+            }
+
+            $verified = false;
+            $remainingCount = null;
+
+            if ($isBackupCode && is_array($platformUser->mfa_recovery_codes)) {
+                $remaining = $this->totp->consumeRecoveryCode($platformUser->mfa_recovery_codes, $code);
+                if ($remaining !== null) {
+                    $verified = true;
+                    $remainingCount = count($remaining);
+
+                    DB::connection('pgsql_platform_auth')
+                        ->table('platform_users')
+                        ->where('id', $platformUser->id)
+                        ->update([
+                            'mfa_recovery_codes' => json_encode($remaining, JSON_THROW_ON_ERROR),
+                            'updated_at' => now(),
+                        ]);
+                }
+            } elseif (! $isBackupCode && is_string($platformUser->mfa_secret) && $platformUser->mfa_secret !== '') {
+                $verified = $this->totp->verifyCode($platformUser->mfa_secret, $code);
+            }
+
+            if (! $verified) {
+                return ['status' => 'invalid_code', 'platform_user' => $platformUser];
+            }
+
+            return [
+                'status' => 'verified',
+                'platform_user' => $platformUser,
+                'remaining_recovery_codes' => $remainingCount,
+            ];
+        });
+
+        if ($outcome['status'] === 'unauthenticated') {
             return [
                 'http_status' => Response::HTTP_UNAUTHORIZED,
                 'body' => [
@@ -163,15 +358,10 @@ final class AuthenticatePlatformUserAction
             ];
         }
 
-        $verified = false;
-        if ($isBackupCode && is_array($platformUser->mfa_recovery_codes)) {
-            $remaining = $this->totp->consumeRecoveryCode($platformUser->mfa_recovery_codes, $code);
-            $verified = $remaining !== null;
-        } elseif (is_string($platformUser->mfa_secret) && $platformUser->mfa_secret !== '') {
-            $verified = $this->totp->verifyCode($platformUser->mfa_secret, $code);
-        }
+        /** @var PlatformUser $platformUser */
+        $platformUser = $outcome['platform_user'];
 
-        if (! $verified) {
+        if ($outcome['status'] === 'invalid_code') {
             $this->auditLogger->logPlatformEvent(
                 platformUserId: $platformUser->id,
                 action: 'PLATFORM_MFA_FAILED',
@@ -189,36 +379,150 @@ final class AuthenticatePlatformUserAction
             ];
         }
 
-        $request->session()->regenerate();
+        $this->establishPlatformSession($request, $platformUser);
         $request->session()->forget('platform_mfa_pending_user_id');
-        $request->session()->put('platform_user_id', $platformUser->id);
-        $request->session()->put('platform_mfa_verified_at', now()->toIso8601String());
-        $request->session()->put('platform_last_activity_at', now()->toIso8601String());
+
+        $remainingRecoveryCodes = $outcome['remaining_recovery_codes'] ?? null;
+        $auditMetadata = [
+            'platform_role' => $platformUser->platform_role,
+            'used_backup_code' => $isBackupCode,
+        ];
+        if ($remainingRecoveryCodes !== null) {
+            $auditMetadata['remaining_recovery_codes'] = $remainingRecoveryCodes;
+        }
 
         $this->auditLogger->logPlatformEvent(
             platformUserId: $platformUser->id,
             action: 'PLATFORM_LOGIN_SUCCESS',
-            auditMetadata: ['platform_role' => $platformUser->platform_role],
+            auditMetadata: $auditMetadata,
+            ipAddress: $request->ip(),
+        );
+
+        return $this->authenticatedResponse($platformUser, $remainingRecoveryCodes);
+    }
+
+    /**
+     * Step 3: Regenerate 10 single-use backup recovery codes after verifying current password + TOTP.
+     *
+     * @return array{http_status: int, body: array<string, mixed>}
+     */
+    public function regenerateRecoveryCodes(
+        Request $request,
+        PlatformUser $platformUser,
+        string $currentPassword,
+        string $totpCode,
+    ): array {
+        if (! Hash::check($currentPassword, (string) $platformUser->password_hash)) {
+            $this->auditLogger->logPlatformEvent(
+                platformUserId: $platformUser->id,
+                action: 'PLATFORM_MFA_RECOVERY_REGEN_FAILED',
+                auditMetadata: ['reason' => 'invalid_password'],
+                ipAddress: $request->ip(),
+            );
+
+            return [
+                'http_status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                'body' => [
+                    'status' => 'error',
+                    'code' => 'INVALID_CURRENT_PASSWORD',
+                    'message' => 'Current password is incorrect.',
+                ],
+            ];
+        }
+
+        if (
+            ! $platformUser->is_mfa_enabled
+            || ! is_string($platformUser->mfa_secret)
+            || $platformUser->mfa_secret === ''
+            || ! $this->totp->verifyCode($platformUser->mfa_secret, $totpCode)
+        ) {
+            $this->auditLogger->logPlatformEvent(
+                platformUserId: $platformUser->id,
+                action: 'PLATFORM_MFA_RECOVERY_REGEN_FAILED',
+                auditMetadata: ['reason' => 'invalid_mfa_code'],
+                ipAddress: $request->ip(),
+            );
+
+            return [
+                'http_status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                'body' => [
+                    'status' => 'error',
+                    'code' => 'INVALID_MFA_CODE',
+                    'message' => 'Invalid 6-digit authenticator verification code.',
+                ],
+            ];
+        }
+
+        $plainCodes = $this->totp->generateRecoveryCodes(10);
+        $hashedCodes = $this->totp->hashRecoveryCodes($plainCodes);
+
+        DB::connection('pgsql_platform_auth')->transaction(static function () use ($platformUser, $hashedCodes): void {
+            PlatformUser::on('pgsql_platform_auth')
+                ->where('id', $platformUser->id)
+                ->lockForUpdate()
+                ->first();
+
+            DB::connection('pgsql_platform_auth')
+                ->table('platform_users')
+                ->where('id', $platformUser->id)
+                ->update([
+                    'mfa_recovery_codes' => json_encode($hashedCodes, JSON_THROW_ON_ERROR),
+                    'updated_at' => now(),
+                ]);
+        });
+
+        $this->auditLogger->logPlatformEvent(
+            platformUserId: $platformUser->id,
+            action: 'PLATFORM_MFA_RECOVERY_CODES_REGENERATED',
+            auditMetadata: ['count' => count($plainCodes)],
             ipAddress: $request->ip(),
         );
 
         return [
             'http_status' => Response::HTTP_OK,
             'body' => [
-                'status' => 'authenticated',
-                'platform_user' => [
-                    'id' => $platformUser->id,
-                    'full_name' => $platformUser->full_name,
-                    'email' => $platformUser->email,
-                    'platform_role' => $platformUser->platform_role,
-                ],
-                'routing' => [
-                    'destination_path' => '/platform',
-                    'session_cookie_name' => (string) config('japra.cookies.admin', 'japra_admin_session'),
-                    'idle_timeout_minutes' => (int) config('japra.idle_timeout_minutes.platform', 15),
-                ],
+                'status' => 'recovery_codes_regenerated',
+                'recovery_codes' => $plainCodes,
+                'remaining_recovery_codes' => count($plainCodes),
             ],
         ];
     }
-}
 
+    private function establishPlatformSession(Request $request, PlatformUser $platformUser): void
+    {
+        $request->session()->regenerate();
+        $request->session()->put('platform_user_id', $platformUser->id);
+        $request->session()->put('platform_mfa_verified_at', now()->toIso8601String());
+        $request->session()->put('platform_last_activity_at', now()->toIso8601String());
+    }
+
+    /**
+     * @return array{http_status: int, body: array<string, mixed>}
+     */
+    private function authenticatedResponse(PlatformUser $platformUser, ?int $remainingRecoveryCodes = null): array
+    {
+        $body = [
+            'status' => 'authenticated',
+            'platform_user' => [
+                'id' => $platformUser->id,
+                'full_name' => $platformUser->full_name,
+                'email' => $platformUser->email,
+                'platform_role' => $platformUser->platform_role,
+            ],
+            'routing' => [
+                'destination_path' => '/platform',
+                'session_cookie_name' => (string) config('japra.cookies.admin', 'japra_admin_session'),
+                'idle_timeout_minutes' => (int) config('japra.idle_timeout_minutes.platform', 15),
+            ],
+        ];
+
+        if ($remainingRecoveryCodes !== null) {
+            $body['remaining_recovery_codes'] = $remainingRecoveryCodes;
+        }
+
+        return [
+            'http_status' => Response::HTTP_OK,
+            'body' => $body,
+        ];
+    }
+}

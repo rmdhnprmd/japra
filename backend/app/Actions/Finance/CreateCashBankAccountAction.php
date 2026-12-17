@@ -86,6 +86,7 @@ final class CreateCashBankAccountAction
                     'account_type' => $accountType,
                     'bank_name' => $data['bank_name'] ?? null,
                     'account_number' => $data['account_number'] ?? null,
+                    'currency_code' => strtoupper(trim((string) ($data['currency_code'] ?? 'IDR'))),
                     'balance' => '0.0000',
                     'is_active' => true,
                 ]);

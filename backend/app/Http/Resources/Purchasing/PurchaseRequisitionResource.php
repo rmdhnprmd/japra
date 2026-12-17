@@ -7,6 +7,8 @@ namespace App\Http\Resources\Purchasing;
 use App\Models\Branch;
 use App\Models\PurchaseRequisition;
 use App\Models\Tenant;
+use App\Models\User;
+use App\Services\Purchasing\PurchasingRequisitionTraceBuilder;
 use App\Services\Rbac\DigitalSignaturePolicy;
 use App\Services\Rbac\PermissionCatalog;
 use App\Services\Shared\Documents\DocumentAuditTimelineLoader;
@@ -22,6 +24,7 @@ final class PurchaseRequisitionResource
         private readonly BrandIdentityResolver $brandResolver,
         private readonly OffsetPaginator $paginator,
         private readonly DocumentAuditTimelineLoader $auditTimelineLoader,
+        private readonly PurchasingRequisitionTraceBuilder $traceBuilder,
     ) {}
 
     /** @return list<string> */
@@ -88,11 +91,12 @@ final class PurchaseRequisitionResource
     }
 
     /** @return array<string, mixed> */
-    public function detailPayload(PurchaseRequisition $pr, Tenant $tenant): array
+    public function detailPayload(PurchaseRequisition $pr, Tenant $tenant, ?User $actor = null): array
     {
         return [
             'data' => [
                 ...$this->formatRequisition($pr, $tenant),
+                'trace' => $this->traceBuilder->build($pr, $actor, $tenant),
                 'audit_timeline' => $this->auditTimelineLoader->loadForSubject($tenant->id, ['PURCHASE_REQUISITION'], $pr->id),
             ],
         ];

@@ -32,10 +32,15 @@ class StoreEmployeeRequest extends FormRequest
             'bank_account_number' => ['nullable', 'string', 'max:50'],
             'bank_account_holder' => ['nullable', 'string', 'max:150'],
             'monthly_base_salary' => SharedRules::monetaryAmount(false),
+            'fixed_allowance_amount' => SharedRules::monetaryAmount(false),
+            'bpjs_kes_number' => ['nullable', 'string', 'max:40'],
+            'bpjs_tk_number' => ['nullable', 'string', 'max:40'],
             'is_executive' => ['sometimes', 'boolean'],
             'nik' => ['nullable', 'string', 'min:8', 'max:32'],
             'npwp' => ['nullable', 'string', 'min:10', 'max:32'],
             'joined_at' => ['nullable', 'date'],
+            'resigned_at' => ['nullable', 'date'],
+            'birth_date' => ['nullable', 'date'],
             'annual_leave_quota' => ['sometimes', 'integer', 'min:0', 'max:60'],
         ];
     }

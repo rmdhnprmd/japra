@@ -53,4 +53,3 @@ final class HandoffTicketService
         return "auth_handoff:{$code}";
     }
 }
-

@@ -55,4 +55,3 @@ class EnsureTenantAdmin
         return $next($request);
     }
 }
-

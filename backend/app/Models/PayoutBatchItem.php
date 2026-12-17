@@ -23,13 +23,21 @@ class PayoutBatchItem extends Model
         'tenant_id',
         'payroll_batch_item_id',
         'recipient_reference_id',
+        'channel',
         'bank_code',
         'account_number',
         'account_holder_name',
         'amount',
         'xendit_disbursement_id',
+        'external_reference',
         'status',
+        'transfer_status',
+        'provider_status',
+        'provider_updated_at',
+        'last_webhook_event_id',
         'failure_code',
+        'failure_reason',
+        'reversal_journal_entry_id',
         'idempotency_key',
         'retry_count',
         'disbursed_at',
@@ -47,6 +55,7 @@ class PayoutBatchItem extends Model
         return [
             'retry_count' => 'integer',
             'disbursed_at' => 'datetime',
+            'provider_updated_at' => 'datetime',
             'is_sample_data' => 'boolean',
         ];
     }
@@ -54,5 +63,10 @@ class PayoutBatchItem extends Model
     public function payoutBatch(): BelongsTo
     {
         return $this->belongsTo(PayoutBatch::class, 'payout_batch_id');
+    }
+
+    public function payrollBatchItem(): BelongsTo
+    {
+        return $this->belongsTo(PayrollBatchItem::class, 'payroll_batch_item_id');
     }
 }

@@ -11,6 +11,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Uid\Uuid;
@@ -40,6 +41,10 @@ final class ChannelWebhookController extends Controller
         try {
             $adapter = $this->registry->resolve($provider);
         } catch (InvalidArgumentException) {
+            Log::warning('webhook.channel.unsupported_provider', [
+                'provider' => $provider,
+            ]);
+
             return response()->json([
                 'error' => 'UNSUPPORTED_CHANNEL_PROVIDER',
                 'message' => 'Supported providers are shopee, tokopedia, and tiktok_shop.',
@@ -50,6 +55,10 @@ final class ChannelWebhookController extends Controller
         $secret = $this->registry->secretFor($adapter->provider());
 
         if (! $adapter->verifyWebhookSignature($rawBody, $request->headers->all(), $secret)) {
+            Log::warning('webhook.channel.invalid_signature', [
+                'provider' => $adapter->provider(),
+            ]);
+
             return response()->json([
                 'error' => 'INVALID_CHANNEL_SIGNATURE',
                 'message' => 'Missing or invalid marketplace HMAC webhook signature.',
@@ -88,6 +97,12 @@ final class ChannelWebhookController extends Controller
                 ->where('event_id', $eventId)
                 ->first(['id', 'event_id']);
 
+            Log::info('webhook.channel.duplicate_ignored', [
+                'provider' => $adapter->provider(),
+                'webhook_event_id' => $existing?->id,
+                'event_id' => $existing?->event_id ?? $eventId,
+            ]);
+
             return response()->json([
                 'status' => 'duplicate_ignored',
                 'webhook_event_id' => $existing?->id,
@@ -96,6 +111,12 @@ final class ChannelWebhookController extends Controller
         }
 
         ProcessChannelWebhookJob::dispatch($webhookEventId);
+
+        Log::info('webhook.channel.accepted', [
+            'provider' => $adapter->provider(),
+            'webhook_event_id' => $webhookEventId,
+            'event_id' => $eventId,
+        ]);
 
         return response()->json([
             'status' => 'accepted',
@@ -131,6 +152,10 @@ final class ChannelWebhookController extends Controller
 
         $parsedEpoch = $this->parseTimestampToEpoch($rawTimestamp);
         if ($parsedEpoch === null) {
+            Log::warning('webhook.channel.invalid_timestamp', [
+                'provider' => $request->route('provider'),
+            ]);
+
             return response()->json([
                 'error' => 'INVALID_WEBHOOK_TIMESTAMP',
                 'message' => 'Malformed marketplace webhook timestamp.',
@@ -138,6 +163,10 @@ final class ChannelWebhookController extends Controller
         }
 
         if (abs(now()->getTimestamp() - $parsedEpoch) > self::REPLAY_WINDOW_SECONDS) {
+            Log::warning('webhook.channel.timestamp_expired', [
+                'provider' => $request->route('provider'),
+            ]);
+
             return response()->json([
                 'error' => 'WEBHOOK_TIMESTAMP_EXPIRED',
                 'message' => 'Marketplace webhook timestamp is outside the accepted replay window.',

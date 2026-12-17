@@ -118,4 +118,3 @@ class EnsureWorkspaceStatus
         return false;
     }
 }
-

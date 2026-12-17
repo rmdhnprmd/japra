@@ -104,6 +104,7 @@ final class ManageLoyaltyAccountAction
                 'l.source_id',
                 'l.journal_entry_id',
                 'l.notes',
+                'l.expires_at',
                 'l.created_at',
             ])
             ->orderByDesc('l.created_at')
@@ -122,10 +123,50 @@ final class ManageLoyaltyAccountAction
                 'source_id' => $row->source_id !== null ? (string) $row->source_id : null,
                 'journal_entry_id' => $row->journal_entry_id !== null ? (string) $row->journal_entry_id : null,
                 'notes' => $row->notes !== null ? (string) $row->notes : null,
+                'expires_at' => $row->expires_at !== null ? (string) $row->expires_at : null,
                 'created_at' => (string) $row->created_at,
             ])
             ->values()
             ->all();
+    }
+
+    /**
+     * Previews a point redemption without mutating state (used for pre-validation during POS/Invoice commit).
+     *
+     * @return array{ok: true, points: int, point_value_idr: float, monetary_value: float}|array{ok: false, status: int, error: string, message: string}
+     */
+    public function previewRedemption(string $tenantId, string $customerId, int $points): array
+    {
+        if ($points <= 0) {
+            return ['ok' => false, 'status' => Response::HTTP_UNPROCESSABLE_ENTITY, 'error' => 'INVALID_POINTS', 'message' => 'Redeemed points must be greater than zero.'];
+        }
+
+        $account = DB::table('crm_loyalty_accounts')
+            ->where('tenant_id', $tenantId)
+            ->where('customer_id', $customerId)
+            ->first();
+
+        if ($account === null) {
+            return ['ok' => false, 'status' => Response::HTTP_UNPROCESSABLE_ENTITY, 'error' => 'INSUFFICIENT_LOYALTY_POINTS', 'message' => 'Customer does not have an active loyalty points balance.'];
+        }
+        if ($account->status === 'FROZEN') {
+            return ['ok' => false, 'status' => Response::HTTP_UNPROCESSABLE_ENTITY, 'error' => 'LOYALTY_ACCOUNT_FROZEN', 'message' => 'Loyalty account is frozen.'];
+        }
+        if ((int) $account->points_balance < $points) {
+            return ['ok' => false, 'status' => Response::HTTP_UNPROCESSABLE_ENTITY, 'error' => 'INSUFFICIENT_LOYALTY_POINTS', 'message' => 'Customer does not have enough loyalty points.'];
+        }
+
+        $tier = $account->tier_id !== null
+            ? DB::table('crm_loyalty_tiers')->where('tenant_id', $tenantId)->where('id', $account->tier_id)->first()
+            : null;
+        $pointValueIdr = (float) ($tier->point_value_idr ?? 100.0);
+
+        return [
+            'ok' => true,
+            'points' => $points,
+            'point_value_idr' => $pointValueIdr,
+            'monetary_value' => round($points * $pointValueIdr, 4),
+        ];
     }
 
     /**
@@ -139,8 +180,9 @@ final class ManageLoyaltyAccountAction
         $branchId = isset($data['branch_id']) && is_string($data['branch_id']) && $data['branch_id'] !== '' ? $data['branch_id'] : null;
         $orderAmount = round((float) ($data['order_amount'] ?? 0), 4);
         $sourceType = strtoupper((string) ($data['source_type'] ?? 'MANUAL'));
-        $sourceId = isset($data['source_id']) && is_string($data['source_id']) ? $data['source_id'] : null;
+        $sourceId = isset($data['source_id']) && is_string($data['source_id']) && $data['source_id'] !== '' ? $data['source_id'] : null;
         $notes = isset($data['notes']) ? (string) $data['notes'] : null;
+        $taxShortfall = round(max(0.0, (float) ($data['tax_shortfall'] ?? 0)), 4);
 
         $customer = DB::table('customers')
             ->where('tenant_id', $tenant->id)
@@ -151,7 +193,32 @@ final class ManageLoyaltyAccountAction
             return ['ok' => false, 'status' => Response::HTTP_NOT_FOUND, 'error' => 'CUSTOMER_NOT_FOUND', 'message' => 'Customer not found.'];
         }
 
-        return DB::transaction(function () use ($tenant, $actor, $customer, $entryType, $branchId, $orderAmount, $sourceType, $sourceId, $notes, $data): array {
+        return DB::transaction(function () use ($tenant, $actor, $customer, $entryType, $branchId, $orderAmount, $sourceType, $sourceId, $notes, $taxShortfall, $data): array {
+            if ($sourceId !== null && in_array($sourceType, ['POS_ORDER', 'SALES_INVOICE', 'AR_RECEIPT'], true)) {
+                $existingLedger = DB::table('crm_loyalty_ledger')
+                    ->where('tenant_id', $tenant->id)
+                    ->where('source_type', $sourceType)
+                    ->where('source_id', $sourceId)
+                    ->where('entry_type', $entryType)
+                    ->first();
+                if ($existingLedger !== null) {
+                    $accounts = $this->listAccounts($tenant, (string) $customer->code);
+
+                    return [
+                        'ok' => true,
+                        'account' => $accounts[0] ?? ['id' => (string) $existingLedger->loyalty_account_id, 'points_balance' => (int) $existingLedger->balance_after],
+                        'ledger_entry' => [
+                            'id' => (string) $existingLedger->id,
+                            'entry_type' => (string) $existingLedger->entry_type,
+                            'points_delta' => (int) $existingLedger->points_delta,
+                            'balance_after' => (int) $existingLedger->balance_after,
+                            'monetary_value' => (float) $existingLedger->monetary_value,
+                            'journal_entry_id' => $existingLedger->journal_entry_id !== null ? (string) $existingLedger->journal_entry_id : null,
+                        ],
+                    ];
+                }
+            }
+
             $account = $this->ensureAccount($tenant->id, (string) $customer->id);
             if ($account->status === 'FROZEN') {
                 return ['ok' => false, 'status' => Response::HTTP_UNPROCESSABLE_ENTITY, 'error' => 'LOYALTY_ACCOUNT_FROZEN', 'message' => 'Loyalty account is frozen.'];
@@ -194,8 +261,20 @@ final class ManageLoyaltyAccountAction
                     $journal = $this->accounting->postPointAccrual($tenant->id, $branchId, $actor->id, $ledgerId, $rawPoints, $monetaryValue, (string) $customer->name);
                     $journalId = $journal?->id;
                 } elseif ($entryType === 'REDEEM') {
-                    $journal = $this->accounting->postPointRedemption($tenant->id, $branchId, $actor->id, $ledgerId, $rawPoints, $monetaryValue, (string) $customer->name);
+                    $journal = $this->accounting->postPointRedemption($tenant->id, $branchId, $actor->id, $ledgerId, $rawPoints, $monetaryValue, (string) $customer->name, null, $taxShortfall);
                     $journalId = $journal?->id;
+                } elseif ($entryType === 'EXPIRE') {
+                    $journal = $this->accounting->postPointExpiry($tenant->id, $branchId, $actor->id, $ledgerId, $rawPoints, $monetaryValue, (string) $customer->name);
+                    $journalId = $journal?->id;
+                }
+            }
+
+            $expiresAt = null;
+            if (in_array($entryType, ['EARN', 'ADJUST_ADD'], true)) {
+                if (! empty($data['expires_at'])) {
+                    $expiresAt = \Illuminate\Support\Carbon::parse((string) $data['expires_at']);
+                } elseif ($tier !== null && $tier->points_expiry_days !== null) {
+                    $expiresAt = now()->addDays((int) $tier->points_expiry_days);
                 }
             }
 
@@ -226,6 +305,7 @@ final class ManageLoyaltyAccountAction
                 'source_id' => $sourceId,
                 'journal_entry_id' => $journalId,
                 'notes' => $notes,
+                'expires_at' => $expiresAt,
                 'created_by' => $actor->id,
                 'created_at' => now(),
             ]);

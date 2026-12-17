@@ -13,6 +13,7 @@ use App\Models\Tenant;
 use App\Services\Sales\SalesDocumentListSupport;
 use App\Services\Shared\Pagination\OffsetPaginator;
 use App\Services\Shared\Pagination\PageRequest;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -78,7 +79,7 @@ final class CustomerReceiptResource
         return $query->limit(2000)->get()->map(fn (ArReceipt $r): array => $this->serializeListRow($r))->values()->all();
     }
 
-    /** @return array{0: \Illuminate\Database\Eloquent\Builder<ArReceipt>, 1: \Illuminate\Database\Eloquent\Builder<ArReceipt>} */
+    /** @return array{0: Builder<ArReceipt>, 1: Builder<ArReceipt>} */
     private function buildFilteredQueries(Request $request, Tenant $tenant, ?Branch $branch): array
     {
         $q = trim((string) $request->query('q', ''));
@@ -222,9 +223,20 @@ final class CustomerReceiptResource
             'transfer_reference' => $receipt->transfer_reference,
             'has_payment_proof' => is_string($receipt->payment_proof_attachment_key) && $receipt->payment_proof_attachment_key !== '',
             'received_amount' => (float) $receipt->received_amount,
+            'currency_code' => $receipt->currency_code ?? 'IDR',
+            'exchange_rate' => (float) ($receipt->exchange_rate ?? 1.0),
+            'foreign_amount' => (float) ($receipt->foreign_amount ?? $receipt->received_amount),
+            'base_amount' => (float) ($receipt->base_amount ?? $receipt->received_amount),
+            'realized_fx_gain_loss' => (float) ($receipt->realized_fx_gain_loss ?? 0.0),
             'allocated_amount' => (float) $receipt->allocated_amount,
             'refunded_amount' => (float) $receipt->refunded_amount,
             'unallocated_amount' => (float) $receipt->unallocated_amount,
+            'pph_withheld_amount' => (float) ($receipt->pph_withheld_amount ?? 0.0),
+            'pph_tax_category' => $receipt->pph_tax_category,
+            'pph_tax_rate' => $receipt->pph_tax_rate !== null ? (float) $receipt->pph_tax_rate : null,
+            'pph_certificate_number' => $receipt->pph_certificate_number,
+            'pph_certificate_date' => $receipt->pph_certificate_date?->toDateString(),
+            'withholding_tax_certificate_id' => $receipt->withholding_tax_certificate_id,
             'journal_entry_id' => $receipt->journal_entry_id,
             'approval_item_id' => $receipt->approval_item_id,
             'verified_by_name' => $receipt->verifier?->full_name,

@@ -58,6 +58,9 @@ final class ApprovalSubjectDetailsResolver
                 $type === 'PURCHASE_REQUISITION' => $this->procurementFormatter->formatPurchaseRequisition(
                     $loaded['purchase_requisitions']->get($subjectId),
                 ),
+                $type === 'STOCK_ADJUSTMENT' => $this->procurementFormatter->formatStockAdjustment(
+                    $loaded['stock_adjustments']->get($subjectId),
+                ),
                 in_array($type, ['SO', 'SALES_ORDER'], true) => $this->salesFinanceFormatter->formatSalesOrder(
                     $loaded['sales_orders']->get($subjectId),
                 ),

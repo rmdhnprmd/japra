@@ -35,4 +35,3 @@ class EnsurePlatformRole
         return $next($request);
     }
 }
-

@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace App\Contracts\Payment;
 
+use App\DTO\Payment\CreateDisbursementDTO;
 use App\DTO\Payment\CreateInvoiceDTO;
 use App\DTO\Payment\CreateQrisDTO;
+use App\DTO\Payment\DisbursementResultDTO;
 use App\DTO\Payment\PaymentResultDTO;
 
 interface PaymentGatewayInterface
 {
+    public function createDisbursement(CreateDisbursementDTO $dto, ?string $subAccountId = null): DisbursementResultDTO;
+
     public function createInvoice(CreateInvoiceDTO $dto, ?string $subAccountId = null): PaymentResultDTO;
 
     public function createDynamicQris(CreateQrisDTO $dto, ?string $subAccountId = null): PaymentResultDTO;

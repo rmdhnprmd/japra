@@ -6,6 +6,8 @@ namespace App\Http\Controllers\Profile;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Profile\EnableMfaRequest;
+use App\Http\Requests\Profile\ResetMfaRequest;
+use App\Http\Requests\Profile\SetupMfaRequest;
 use App\Http\Requests\Profile\UpdateAvatarRequest;
 use App\Http\Requests\Profile\UpdateContactRequest;
 use App\Http\Requests\Profile\UpdateNameRequest;
@@ -15,6 +17,7 @@ use App\Http\Requests\Profile\UpdatePosPinRequest;
 use App\Http\Requests\Profile\UpdateQuickNavRequest;
 use App\Http\Requests\Profile\UpdateSignatureRequest;
 use App\Models\DeputyAssignment;
+use App\Models\User;
 use App\Services\Auth\TotpService;
 use App\Services\Rbac\DigitalSignaturePolicy;
 use App\Services\Security\PasswordPolicy;
@@ -24,6 +27,7 @@ use App\Services\SecurityAuditLogger;
 use App\Services\Sod\SodRuleEngine;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Symfony\Component\HttpFoundation\Response;
@@ -397,9 +401,42 @@ class ProfileSecurityController extends Controller
         ]);
     }
 
-    public function setupMfa(Request $request): JsonResponse
+    public function setupMfa(SetupMfaRequest $request): JsonResponse
     {
         $user = $this->actor($request);
+        $user->loadMissing('roles');
+        $validated = $request->validated();
+
+        $wasEnabled = (bool) $user->is_mfa_enabled;
+        $stepUpMethod = null;
+
+        if ($wasEnabled) {
+            $stepUp = $this->verifyMfaStepUp(
+                request: $request,
+                user: $user,
+                currentPassword: isset($validated['current_password']) ? (string) $validated['current_password'] : null,
+                onlinePin: isset($validated['online_pin']) ? (string) $validated['online_pin'] : null,
+                action: 'reenroll',
+            );
+
+            if (! $stepUp['ok']) {
+                return $stepUp['response'];
+            }
+
+            $stepUpMethod = $stepUp['method'];
+
+            $this->auditLogger->logTenantEvent(
+                tenantId: $user->tenant_id,
+                branchId: $user->branch_id,
+                actorId: $user->id,
+                eventType: 'MFA_REENROLL_INITIATED',
+                targetType: 'user',
+                targetId: $user->id,
+                auditMetadata: ['step_up_method' => $stepUpMethod],
+                ipAddress: $request->ip(),
+            );
+        }
+
         $secret = $this->totp->generateSecret();
         $recoveryCodes = $this->totp->generateRecoveryCodes();
         $accountLabel = $user->email ?? $user->staff_id ?? $user->id;
@@ -408,6 +445,9 @@ class ProfileSecurityController extends Controller
             'user_id' => $user->id,
             'secret' => $secret,
             'recovery_codes' => $recoveryCodes,
+            'is_reenrollment' => $wasEnabled,
+            'step_up_verified_at' => $wasEnabled ? now()->toIso8601String() : null,
+            'step_up_method' => $stepUpMethod,
         ]);
 
         return response()->json([
@@ -429,6 +469,19 @@ class ProfileSecurityController extends Controller
                 'code' => 'MFA_SETUP_SESSION_EXPIRED',
                 'message' => 'No active 2FA setup found. Start setup again.',
             ], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        $wasEnabled = (bool) $user->is_mfa_enabled;
+        if ($wasEnabled) {
+            $stepUpAt = $pending['step_up_verified_at'] ?? null;
+            if (! is_string($stepUpAt) || $stepUpAt === '' || Carbon::parse($stepUpAt)->addMinutes(10)->isPast()) {
+                return response()->json([
+                    'status' => 'error',
+                    'code' => 'STEP_UP_REAUTH_REQUIRED',
+                    'error' => 'STEP_UP_REAUTH_REQUIRED',
+                    'message' => 'Step-up credential verification is required or has expired before re-enrolling 2FA.',
+                ], Response::HTTP_FORBIDDEN);
+            }
         }
 
         if (! $this->totp->verifyCode((string) $pending['secret'], $validated['code'])) {
@@ -453,6 +506,10 @@ class ProfileSecurityController extends Controller
             eventType: 'MFA_ENABLED',
             targetType: 'user',
             targetId: $user->id,
+            auditMetadata: [
+                'is_reenrollment' => $wasEnabled,
+                'step_up_method' => $pending['step_up_method'] ?? null,
+            ],
             ipAddress: $request->ip(),
         );
 
@@ -460,6 +517,158 @@ class ProfileSecurityController extends Controller
             'status' => 'mfa_enabled',
             'is_mfa_enabled' => true,
         ]);
+    }
+
+    public function resetMfa(ResetMfaRequest $request): JsonResponse
+    {
+        $user = $this->actor($request);
+        $user->loadMissing('roles');
+        [, $tenant] = $this->resolveTenant($request);
+        $validated = $request->validated();
+
+        if (! $user->is_mfa_enabled) {
+            return response()->json([
+                'status' => 'error',
+                'code' => 'MFA_NOT_ENABLED',
+                'message' => '2FA is not currently active on this account.',
+            ], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        $stepUp = $this->verifyMfaStepUp(
+            request: $request,
+            user: $user,
+            currentPassword: isset($validated['current_password']) ? (string) $validated['current_password'] : null,
+            onlinePin: isset($validated['online_pin']) ? (string) $validated['online_pin'] : null,
+            action: 'reset',
+        );
+
+        if (! $stepUp['ok']) {
+            return $stepUp['response'];
+        }
+
+        if ($user->isTenantAdmin() && $tenant->status !== 'TRIAL' && $tenant->subscription_tier !== 'TRIAL') {
+            return response()->json([
+                'status' => 'error',
+                'code' => 'MFA_MANDATORY_FOR_PAID_TENANT_ADMIN',
+                'error' => 'MFA_MANDATORY_FOR_PAID_TENANT_ADMIN',
+                'message' => '2FA cannot be disabled for Tenant Admins on paid plans. Use Regenerate 2FA Secret to rotate your authenticator device.',
+            ], Response::HTTP_FORBIDDEN);
+        }
+
+        $user->is_mfa_enabled = false;
+        $user->mfa_secret = null;
+        $user->mfa_recovery_codes = null;
+        $user->save();
+
+        $request->session()->forget('profile_mfa_setup');
+
+        $this->auditLogger->logTenantEvent(
+            tenantId: $user->tenant_id,
+            branchId: $user->branch_id,
+            actorId: $user->id,
+            eventType: 'MFA_RESET',
+            targetType: 'user',
+            targetId: $user->id,
+            auditMetadata: ['step_up_method' => $stepUp['method']],
+            ipAddress: $request->ip(),
+        );
+
+        return response()->json([
+            'status' => 'mfa_reset',
+            'is_mfa_enabled' => false,
+        ]);
+    }
+
+    /**
+     * Enforces step-up credential re-authentication (current password or Tenant Admin Online PIN)
+     * prior to modifying or resetting an active 2FA configuration (L2-AUTH-04).
+     *
+     * @return array{ok: true, method: 'password'|'online_pin'}|array{ok: false, response: JsonResponse}
+     */
+    private function verifyMfaStepUp(
+        Request $request,
+        User $user,
+        ?string $currentPassword,
+        ?string $onlinePin,
+        string $action,
+    ): array {
+        $password = trim((string) ($currentPassword ?? ''));
+        $pin = trim((string) ($onlinePin ?? ''));
+
+        if ($password !== '') {
+            if (! Hash::check($password, (string) $user->password_hash)) {
+                $this->auditLogger->logTenantEvent(
+                    tenantId: $user->tenant_id,
+                    branchId: $user->branch_id,
+                    actorId: $user->id,
+                    eventType: 'MFA_STEP_UP_FAILED',
+                    targetType: 'user',
+                    targetId: $user->id,
+                    auditMetadata: ['action' => $action, 'method' => 'password'],
+                    ipAddress: $request->ip(),
+                );
+
+                return [
+                    'ok' => false,
+                    'response' => response()->json([
+                        'status' => 'error',
+                        'code' => 'INVALID_CURRENT_PASSWORD',
+                        'message' => 'Current password is incorrect.',
+                    ], Response::HTTP_UNPROCESSABLE_ENTITY),
+                ];
+            }
+
+            return ['ok' => true, 'method' => 'password'];
+        }
+
+        if ($pin !== '') {
+            if (! $user->isTenantAdmin()) {
+                return [
+                    'ok' => false,
+                    'response' => response()->json([
+                        'status' => 'error',
+                        'code' => 'TENANT_ADMIN_REQUIRED',
+                        'message' => 'Online PIN verification is only available for Tenant Admin and Co-Admin accounts.',
+                    ], Response::HTTP_FORBIDDEN),
+                ];
+            }
+
+            $check = $this->pinSecurity->verifyOnlinePin($user, $pin);
+            if (! $check['ok']) {
+                $this->auditLogger->logTenantEvent(
+                    tenantId: $user->tenant_id,
+                    branchId: $user->branch_id,
+                    actorId: $user->id,
+                    eventType: 'MFA_STEP_UP_FAILED',
+                    targetType: 'user',
+                    targetId: $user->id,
+                    auditMetadata: ['action' => $action, 'method' => 'online_pin', 'reason' => $check['code'] ?? 'invalid_pin'],
+                    ipAddress: $request->ip(),
+                );
+
+                return [
+                    'ok' => false,
+                    'response' => response()->json([
+                        'status' => 'error',
+                        'code' => $check['code'],
+                        'message' => $check['message'],
+                        'remaining_attempts' => $check['remaining_attempts'] ?? null,
+                    ], Response::HTTP_FORBIDDEN),
+                ];
+            }
+
+            return ['ok' => true, 'method' => 'online_pin'];
+        }
+
+        return [
+            'ok' => false,
+            'response' => response()->json([
+                'status' => 'error',
+                'code' => 'STEP_UP_REAUTH_REQUIRED',
+                'error' => 'STEP_UP_REAUTH_REQUIRED',
+                'message' => 'Please verify your current password or Online PIN before modifying or resetting 2FA.',
+            ], Response::HTTP_UNPROCESSABLE_ENTITY),
+        ];
     }
 
     public function updateSignature(UpdateSignatureRequest $request): JsonResponse
@@ -594,4 +803,3 @@ class ProfileSecurityController extends Controller
         ]);
     }
 }
-

@@ -59,4 +59,3 @@ final class BranchRoleDirectoryService
             ->count('users.id');
     }
 }
-

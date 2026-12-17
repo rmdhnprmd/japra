@@ -21,6 +21,7 @@
         </include>
     </source>
     <php>
+        <ini name="memory_limit" value="512M"/>
         <env name="APP_ENV" value="testing"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
@@ -53,6 +54,15 @@
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>
+        <env name="XENDIT_CALLBACK_TOKEN" value="test_xendit_callback_token"/>
+        <env name="SHOPEE_WEBHOOK_SECRET" value="test_shopee_webhook_secret"/>
+        <env name="TOKOPEDIA_WEBHOOK_SECRET" value="test_tokopedia_webhook_secret"/>
+        <env name="TIKTOK_SHOP_WEBHOOK_SECRET" value="test_tiktok_shop_webhook_secret"/>
+        <env name="RATE_LIMIT_AUTH_STRICT_PER_MINUTE" value="120"/>
+        <env name="RATE_LIMIT_AUTH_SIGNUP_PER_HOUR" value="120"/>
+        <env name="RATE_LIMIT_AUTH_PASSWORD_RESET_PER_15M" value="120"/>
+        <env name="RATE_LIMIT_AUTH_MFA_PER_15M" value="120"/>
+        <env name="RATE_LIMIT_AUTH_HANDOFF_PER_MINUTE" value="120"/>
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>

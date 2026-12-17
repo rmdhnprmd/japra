@@ -11,7 +11,9 @@ use App\Models\SalesQuotation;
 use App\Models\SalesQuotationLine;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Finance\TransactionCurrencyResolver;
 use App\Services\Rbac\DigitalSignaturePolicy;
+use App\Services\Sales\PriceResolutionService;
 use App\Services\Sales\SalesDocumentSupportService;
 use App\Services\SecurityAuditLogger;
 use App\Services\Shared\DocumentNumberGenerator;
@@ -25,11 +27,17 @@ use Symfony\Component\Uid\Uuid;
  */
 final class SalesQuotationDraftHandler
 {
+    private readonly PriceResolutionService $priceResolver;
+
     public function __construct(
         private readonly DocumentNumberGenerator $numberGenerator,
         private readonly SalesDocumentSupportService $support,
         private readonly SecurityAuditLogger $auditLogger,
-    ) {}
+        private readonly TransactionCurrencyResolver $currencyResolver,
+        ?PriceResolutionService $priceResolver = null,
+    ) {
+        $this->priceResolver = $priceResolver ?? app(PriceResolutionService::class);
+    }
 
     /**
      * @param  array<string, mixed>  $data
@@ -61,7 +69,28 @@ final class SalesQuotationDraftHandler
         }
         $products = $prefetched['products'];
 
-        $quotation = DB::transaction(function () use ($tenant, $branch, $actor, $customer, $data, $products, $ipAddress): SalesQuotation {
+        $resolvedCurrency = $this->currencyResolver->resolve(
+            tenantId: $tenant->id,
+            currencyCode: isset($data['currency_code']) ? (string) $data['currency_code'] : 'IDR',
+            transactionDate: now($branch->timezone ?: $tenant->default_timezone)->toDateString(),
+            overrideRate: isset($data['exchange_rate']) ? (float) $data['exchange_rate'] : null,
+        );
+        if (! $resolvedCurrency['ok']) {
+            return $resolvedCurrency;
+        }
+
+        $resolvedLines = $this->priceResolver->fillLineUnitPrices(
+            tenantId: $tenant->id,
+            lines: $data['lines'],
+            products: $products,
+            customerId: $customer->id,
+            branchId: $branch->id,
+            currencyCode: $resolvedCurrency['currency_code'],
+            qtyField: 'qty',
+            forceResolve: (bool) ($data['auto_resolve_price'] ?? false),
+        );
+
+        $quotation = DB::transaction(function () use ($tenant, $branch, $actor, $customer, $data, $resolvedLines, $products, $resolvedCurrency, $ipAddress): SalesQuotation {
             $sq = SalesQuotation::create([
                 'id' => Uuid::v7()->toRfc4122(),
                 'tenant_id' => $tenant->id,
@@ -71,14 +100,23 @@ final class SalesQuotationDraftHandler
                 'status' => 'DRAFT',
                 'valid_until' => $data['valid_until'],
                 'total_amount' => '0.0000',
+                'currency_code' => $resolvedCurrency['currency_code'],
+                'exchange_rate' => number_format($resolvedCurrency['exchange_rate'], 6, '.', ''),
+                'foreign_amount' => '0.0000',
+                'base_amount' => '0.0000',
                 'notes' => $data['notes'] ?? null,
                 'created_by' => $actor->id,
                 'creator_signature' => $actor->signature_data_url,
                 'creator_signed_at' => $actor->signature_data_url ? now() : null,
             ]);
 
-            $total = $this->syncLines($tenant->id, $sq, $data['lines'], $products);
-            $sq->forceFill(['total_amount' => number_format($total, 4, '.', '')])->save();
+            $total = $this->syncLines($tenant->id, $sq, $resolvedLines, $products);
+            $baseAmount = round($total * $resolvedCurrency['exchange_rate'], 4);
+            $sq->forceFill([
+                'total_amount' => number_format($total, 4, '.', ''),
+                'foreign_amount' => number_format($total, 4, '.', ''),
+                'base_amount' => number_format($baseAmount, 4, '.', ''),
+            ])->save();
 
             $this->auditLogger->logTenantEvent(
                 tenantId: $tenant->id,
@@ -215,8 +253,19 @@ final class SalesQuotationDraftHandler
                 return $prefetched;
             }
 
+            $resolvedLines = $this->priceResolver->fillLineUnitPrices(
+                tenantId: $tenant->id,
+                lines: $data['lines'],
+                products: $prefetched['products'],
+                customerId: $lockedSq->customer_id,
+                branchId: $lockedSq->branch_id,
+                currencyCode: (string) ($data['currency_code'] ?? $lockedSq->currency_code ?? 'IDR'),
+                qtyField: 'qty',
+                forceResolve: (bool) ($data['auto_resolve_price'] ?? false),
+            );
+
             $lockedSq->lines()->delete();
-            $updates['total_amount'] = number_format($this->syncLines($tenant->id, $lockedSq, $data['lines'], $prefetched['products']), 4, '.', '');
+            $updates['total_amount'] = number_format($this->syncLines($tenant->id, $lockedSq, $resolvedLines, $prefetched['products']), 4, '.', '');
         }
 
         return ['ok' => true, 'updates' => $updates];

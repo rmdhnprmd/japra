@@ -45,6 +45,39 @@ final class BusinessDaySlaCalculator
     }
 
     /**
+     * Computes SLA warning (75% elapsed or 4 hours before due, whichever comes earlier)
+     * and breach (= due) timestamps in UTC.
+     *
+     * @return array{sla_warning_at: Carbon, sla_breach_at: Carbon}
+     */
+    public function computeSlaThresholds(Carbon $startedAt, Carbon $dueAt): array
+    {
+        $startUtc = $startedAt->copy()->utc();
+        $dueUtc = $dueAt->copy()->utc();
+
+        if ($dueUtc->lte($startUtc)) {
+            return [
+                'sla_warning_at' => $startUtc->copy(),
+                'sla_breach_at' => $dueUtc,
+            ];
+        }
+
+        $totalSeconds = max(60, (int) $startUtc->diffInSeconds($dueUtc, false));
+        $warningAt75 = $startUtc->copy()->addSeconds((int) floor($totalSeconds * 0.75));
+        $warningAt4h = $dueUtc->copy()->subHours(4);
+
+        $warningAt = $warningAt75->lte($warningAt4h) ? $warningAt75 : $warningAt4h;
+        if ($warningAt->lt($startUtc)) {
+            $warningAt = $startUtc->copy();
+        }
+
+        return [
+            'sla_warning_at' => $warningAt,
+            'sla_breach_at' => $dueUtc,
+        ];
+    }
+
+    /**
      * Returns the last N working dates (YYYY-MM-DD) in tenant timezone ending today (for Gate 2 escalation telemetry).
      *
      * @return list<string>

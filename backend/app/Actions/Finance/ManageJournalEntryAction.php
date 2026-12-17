@@ -11,6 +11,7 @@ use App\Models\ApprovalItem;
 use App\Models\Branch;
 use App\Models\ChartOfAccount;
 use App\Models\JournalEntry;
+use App\Models\Project;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Accounting\AccountingPeriodGuard;
@@ -20,6 +21,7 @@ use App\Services\Rbac\BranchRoleDirectoryService;
 use App\Services\SecurityAuditLogger;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -51,6 +53,24 @@ final class ManageJournalEntryAction
         $periodCheck = $this->periodGuard->assertPostingAllowed($tenant->id, $branch->id, $postingDate);
         if (! $periodCheck['ok']) {
             return ['ok' => false, 'status' => $periodCheck['status'], 'block' => $periodCheck['block']];
+        }
+
+        $defaultProjectId = isset($data['project_id']) && $data['project_id'] !== '' ? (string) $data['project_id'] : null;
+        $requestedProjectIds = $defaultProjectId !== null ? [$defaultProjectId] : [];
+        foreach ($data['lines'] as $row) {
+            if (! empty($row['project_id'])) {
+                $requestedProjectIds[] = (string) $row['project_id'];
+            }
+        }
+        $uniqueProjectIds = array_values(array_unique($requestedProjectIds));
+        if ($uniqueProjectIds !== []) {
+            $validProjectCount = Project::query()
+                ->where('tenant_id', $tenant->id)
+                ->whereIn('id', $uniqueProjectIds)
+                ->count();
+            if ($validProjectCount !== count($uniqueProjectIds)) {
+                return ['ok' => false, 'status' => Response::HTTP_UNPROCESSABLE_ENTITY, 'error' => 'INVALID_PROJECT', 'message' => 'One or more journal lines reference a project that does not belong to this tenant.'];
+            }
         }
 
         $debitSum = 0.0;
@@ -88,6 +108,9 @@ final class ManageJournalEntryAction
                 'debit' => $debit,
                 'credit' => $credit,
                 'memo' => $row['memo'] ?? null,
+                'cost_center_id' => isset($row['cost_center_id']) && $row['cost_center_id'] !== '' ? (string) $row['cost_center_id'] : null,
+                'department_id' => isset($row['department_id']) && $row['department_id'] !== '' ? (string) $row['department_id'] : null,
+                'project_id' => isset($row['project_id']) && $row['project_id'] !== '' ? (string) $row['project_id'] : $defaultProjectId,
             ];
         }
 
@@ -160,6 +183,14 @@ final class ManageJournalEntryAction
             return $txResult;
         }
 
+        Log::info('finance.journal.manual_submitted', [
+            'tenant_id' => $tenant->id,
+            'branch_id' => $branch->id,
+            'actor_id' => $actor->id,
+            'approval_item_id' => $txResult['item']->id,
+            'status' => $txResult['item']->status,
+        ]);
+
         return ['ok' => true, 'approval_item' => $txResult['item']->fresh(['branch', 'maker', 'decider'])];
     }
 
@@ -225,6 +256,15 @@ final class ManageJournalEntryAction
                     return ['ok' => false, 'status' => Response::HTTP_UNPROCESSABLE_ENTITY, 'error' => 'BRANCH_MISMATCH', 'message' => 'Journal belongs to another branch.'];
                 }
 
+                if (in_array($lockedOriginal->source_type, ['YEAR_END_CLOSING', 'YEAR_END_CLOSING_REVERSAL'], true)) {
+                    return [
+                        'ok' => false,
+                        'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                        'error' => 'USE_YEAR_END_CLOSING_REVERSE',
+                        'message' => 'Year-end closing journals must be reversed through the Fiscal Year-End Closing workflow.',
+                    ];
+                }
+
                 $alreadyReversed = JournalEntry::query()
                     ->where('tenant_id', $tenant->id)
                     ->where('reversal_of_journal_id', $lockedOriginal->id)
@@ -240,6 +280,9 @@ final class ManageJournalEntryAction
                     'debit' => (float) $line->credit,
                     'credit' => (float) $line->debit,
                     'memo' => "Reversal of {$lockedOriginal->journal_number}: ".($line->memo ?? ''),
+                    'cost_center_id' => $line->cost_center_id,
+                    'department_id' => $line->department_id,
+                    'project_id' => $line->project_id,
                 ])->all();
 
                 $je = $this->ledger->post(

@@ -64,4 +64,3 @@ class PlatformUser extends Authenticatable
         ];
     }
 }
-

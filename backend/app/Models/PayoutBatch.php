@@ -24,6 +24,13 @@ class PayoutBatch extends Model
         'branch_id',
         'payroll_batch_id',
         'cash_bank_account_id',
+        'channel',
+        'bank_export_format',
+        'exported_at',
+        'exported_by',
+        'manual_confirmed_at',
+        'manual_confirmed_by',
+        'manual_transfer_reference',
         'batch_reference',
         'source_type',
         'total_recipients',
@@ -46,6 +53,8 @@ class PayoutBatch extends Model
     {
         return [
             'total_recipients' => 'integer',
+            'exported_at' => 'datetime',
+            'manual_confirmed_at' => 'datetime',
             'is_sample_data' => 'boolean',
         ];
     }

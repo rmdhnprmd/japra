@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\Sales\SalesDocumentTraceService;
 use App\Services\Shared\Pagination\OffsetPaginator;
 use App\Services\Shared\Pagination\PageRequest;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -29,6 +30,8 @@ final class DeliveryOrderResource
             'salesOrder.customer:id,code,name,pic_name,avatar_data_url',
             'dispatcher:id,full_name,avatar_data_url',
             'lines.product:id,sku,name,base_uom',
+            'lines.batch:id,batch_number,expiry_date',
+            'lines.bin:id,bin_code,name',
         ];
     }
 
@@ -41,11 +44,47 @@ final class DeliveryOrderResource
             'salesOrder.customer:id,code,name,pic_name,location_name,contact_email,phone_number,address,avatar_data_url',
             'dispatcher:id,full_name,avatar_data_url',
             'lines.product:id,sku,name,base_uom',
+            'lines.batch:id,batch_number,expiry_date',
+            'lines.bin:id,bin_code,name',
         ];
     }
 
     /** @return array<string, mixed> */
     public function indexPayload(Request $request, Tenant $tenant, ?Branch $branch): array
+    {
+        $prepared = $this->prepareListQueries($request, $tenant, $branch);
+        $page = $this->paginator->paginate($prepared['query'], PageRequest::fromRequest($request), ['delivery_orders.*']);
+
+        return [
+            'data' => collect($page->items())->map(fn (DeliveryOrder $do): array => $this->formatDeliveryOrder($do))->values()->all(),
+            'pagination' => $this->paginator->formatMeta($page),
+            'status_counts' => $prepared['status_counts'],
+        ];
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    public function exportRows(Request $request, Tenant $tenant, ?Branch $branch): array
+    {
+        $prepared = $this->prepareListQueries($request, $tenant, $branch);
+
+        return $prepared['query']
+            ->select('delivery_orders.*')
+            ->limit(5000)
+            ->get()
+            ->map(fn (DeliveryOrder $do): array => $this->formatDeliveryOrder($do))
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @return array{
+     *   query: Builder<DeliveryOrder>,
+     *   status_counts: array<string, int>
+     * }
+     */
+    private function prepareListQueries(Request $request, Tenant $tenant, ?Branch $branch): array
     {
         $q = trim((string) $request->query('q', ''));
         $status = strtoupper(trim((string) $request->query('status', '')));
@@ -140,11 +179,8 @@ final class DeliveryOrderResource
             $query->orderByDesc('delivery_orders.do_number');
         }
 
-        $page = $this->paginator->paginate($query, PageRequest::fromRequest($request), ['delivery_orders.*']);
-
         return [
-            'data' => collect($page->items())->map(fn (DeliveryOrder $do): array => $this->formatDeliveryOrder($do))->values()->all(),
-            'pagination' => $this->paginator->formatMeta($page),
+            'query' => $query,
             'status_counts' => $statusCounts,
         ];
     }
@@ -195,13 +231,22 @@ final class DeliveryOrderResource
             'created_at' => $do->created_at?->toIso8601String(),
             'lines' => $do->lines->map(static fn ($l): array => [
                 'id' => $l->id,
+                'sales_order_line_id' => $l->sales_order_line_id,
                 'product_id' => $l->product_id,
                 'sku' => $l->product?->sku,
                 'product_name' => $l->product?->name,
                 'uom_name' => $l->uom_name,
+                'batch_id' => $l->batch_id,
+                'batch_number' => $l->batch?->batch_number,
+                'expiry_date' => $l->batch?->expiry_date?->toDateString(),
+                'bin_id' => $l->bin_id,
+                'bin_code' => $l->bin?->bin_code,
+                'batch_allocations' => $l->batch_allocations_json ?? [],
                 'requested_qty' => (float) $l->requested_qty,
                 'dispatched_qty' => (float) $l->dispatched_qty,
                 'backorder_qty' => (float) $l->backorder_qty,
+                'invoiced_qty' => (float) ($l->invoiced_qty ?? 0),
+                'remaining_to_invoice_qty' => max(0.0, round((float) $l->dispatched_qty - (float) ($l->invoiced_qty ?? 0), 4)),
                 'unit_cost_snapshot' => (float) $l->unit_cost_snapshot,
             ])->values()->all(),
         ];

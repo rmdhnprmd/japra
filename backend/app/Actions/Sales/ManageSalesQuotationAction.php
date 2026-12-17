@@ -9,6 +9,7 @@ use App\Models\SalesOrder;
 use App\Models\SalesQuotation;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Finance\TransactionCurrencyResolver;
 use App\Services\Pdf\A4PdfHelper;
 use App\Services\Sales\SalesDocumentSupportService;
 use App\Services\Sales\SalesQuotationPdfGenerator;
@@ -40,11 +41,13 @@ final class ManageSalesQuotationAction
         ?SalesQuotationDraftHandler $draftHandler = null,
         ?SalesQuotationConversionHandler $conversionHandler = null,
         ?SalesQuotationShareHandler $shareHandler = null,
+        ?TransactionCurrencyResolver $currencyResolver = null,
     ) {
         $this->draftHandler = $draftHandler ?? new SalesQuotationDraftHandler(
             $this->numberGenerator,
             $this->support,
             $this->auditLogger,
+            $currencyResolver ?? app(TransactionCurrencyResolver::class),
         );
         $this->conversionHandler = $conversionHandler ?? new SalesQuotationConversionHandler(
             $this->numberGenerator,

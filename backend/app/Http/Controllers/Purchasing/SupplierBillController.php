@@ -13,6 +13,8 @@ use App\Models\Branch;
 use App\Models\SupplierBill;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Assets\AssetEntitlementGuard;
+use App\Services\Assets\CapitalizeSupplierBillAssetsService;
 use App\Services\Purchasing\PurchasingExportCsvGenerator;
 use App\Services\Purchasing\PurchasingScopedDocumentLookup;
 use App\Services\Rbac\OperationalAccessGuard;
@@ -31,6 +33,8 @@ final class SupplierBillController extends Controller
         private readonly SupplierBillResource $resource,
         private readonly PurchasingScopedDocumentLookup $documentLookup,
         private readonly PurchasingExportCsvGenerator $csvGenerator,
+        private readonly AssetEntitlementGuard $assetEntitlement,
+        private readonly CapitalizeSupplierBillAssetsService $capitalizeService,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -92,6 +96,49 @@ final class SupplierBillController extends Controller
     public function cancel(Request $request, string $billId): JsonResponse
     {
         return $this->runBillMutation($request, $billId, fn (Tenant $t, User $u, SupplierBill $bill): array => $this->manageBill->cancel($t, $u, $bill, $request->ip()));
+    }
+
+    public function capitalizeAssets(Request $request, string $billId): JsonResponse
+    {
+        [$actor, $tenant] = $this->resolveTenant($request);
+        if ($block = $this->assetEntitlement->check($tenant)) {
+            return response()->json($block['body'], $block['http_status']);
+        }
+
+        $resolved = $this->documentLookup->authorizeAndFindBill(
+            $tenant,
+            $actor,
+            $billId,
+            ['assets.manage', 'purchasing.create_po', 'purchasing.verify_3way'],
+            SupplierBillResource::relations(),
+        );
+        if (! $resolved['ok']) {
+            return $this->respondFailure($resolved, $request, $actor, 'supplier_bill', $billId);
+        }
+
+        $validated = $request->validate([
+            'category' => ['nullable', 'string', 'max:80'],
+            'location_label' => ['nullable', 'string', 'max:150'],
+            'useful_life_months' => ['nullable', 'integer', 'min:1', 'max:600'],
+            'depreciation_method' => ['nullable', 'string', 'in:STRAIGHT_LINE,DECLINING_BALANCE,UNITS_OF_PRODUCTION'],
+            'total_units' => ['nullable', 'numeric', 'gt:0'],
+            'fiscal_group' => ['nullable', 'string', 'in:KEL_1,KEL_2,KEL_3,KEL_4,BANGUNAN_PERMANEN,BANGUNAN_NON_PERMANEN'],
+            'fiscal_depreciation_method' => ['nullable', 'string', 'in:FISCAL_STRAIGHT_LINE,FISCAL_DECLINING_BALANCE'],
+        ]);
+
+        $res = $this->capitalizeService->capitalizeFromBill($tenant, $resolved['bill'], $actor, $validated, $request->ip());
+        if (! $res['ok']) {
+            return $this->respondFailure($res, $request, $actor, 'supplier_bill', $resolved['bill']->id);
+        }
+
+        $bill = $resolved['bill']->fresh(SupplierBillResource::relations());
+
+        return response()->json([
+            'created_count' => $res['created_count'],
+            'existing_count' => $res['existing_count'],
+            'assets' => $res['assets'],
+            'bill' => $bill ? $this->resource->formatBill($bill) : null,
+        ]);
     }
 
     /** @return array{0: Tenant, 1: ?Branch}|JsonResponse */

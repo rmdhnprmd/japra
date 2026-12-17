@@ -27,6 +27,9 @@ final class StoreBranchTransferRequest extends FormRequest
             'lines' => ['required', 'array', 'min:1', 'max:100'],
             'lines.*.product_id' => ['required', 'uuid'],
             'lines.*.requested_qty' => ['required', 'numeric', 'gt:0'],
+            'lines.*.batch_id' => ['nullable', 'uuid'],
+            'lines.*.bin_id' => ['nullable', 'uuid'],
+            'lines.*.destination_bin_id' => ['nullable', 'uuid'],
             'lines.*.notes' => ['nullable', 'string', 'max:300'],
         ];
     }

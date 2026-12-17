@@ -44,6 +44,14 @@ final class UpsertProductAction
                 'default_sell_price' => number_format((float) ($data['default_sell_price'] ?? 0), 4, '.', ''),
                 'tax_rate' => number_format((float) ($data['tax_rate'] ?? 0.11), 4, '.', ''),
                 'is_stock_tracked' => (bool) ($data['is_stock_tracked'] ?? true),
+                'track_batches' => (bool) ($data['track_batches'] ?? $data['track_batch_expiry'] ?? false),
+                'track_batch_expiry' => (bool) ($data['track_batch_expiry'] ?? $data['track_batches'] ?? false),
+                'use_bins' => (bool) ($data['use_bins'] ?? false),
+                'valuation_method' => isset($data['valuation_method']) && $data['valuation_method'] !== ''
+                    ? strtoupper(trim((string) $data['valuation_method']))
+                    : null,
+                'standard_cost' => number_format((float) ($data['standard_cost'] ?? 0), 4, '.', ''),
+                'unit_weight_kg' => number_format((float) ($data['unit_weight_kg'] ?? 0), 4, '.', ''),
                 'is_sample_data' => false,
             ]);
 
@@ -117,6 +125,24 @@ final class UpsertProductAction
             }
             if (array_key_exists('is_stock_tracked', $data)) {
                 $updates['is_stock_tracked'] = (bool) $data['is_stock_tracked'];
+            }
+            if (array_key_exists('track_batches', $data) || array_key_exists('track_batch_expiry', $data)) {
+                $tb = (bool) ($data['track_batches'] ?? $data['track_batch_expiry']);
+                $updates['track_batches'] = $tb;
+                $updates['track_batch_expiry'] = $tb;
+            }
+            if (array_key_exists('use_bins', $data)) {
+                $updates['use_bins'] = (bool) $data['use_bins'];
+            }
+            if (array_key_exists('valuation_method', $data)) {
+                $valMethod = $data['valuation_method'] !== null ? strtoupper(trim((string) $data['valuation_method'])) : '';
+                $updates['valuation_method'] = $valMethod !== '' ? $valMethod : null;
+            }
+            if (array_key_exists('standard_cost', $data)) {
+                $updates['standard_cost'] = number_format((float) $data['standard_cost'], 4, '.', '');
+            }
+            if (array_key_exists('unit_weight_kg', $data)) {
+                $updates['unit_weight_kg'] = number_format((float) $data['unit_weight_kg'], 4, '.', '');
             }
             if ($updates !== []) {
                 $product->forceFill($updates)->save();

@@ -14,6 +14,7 @@ use App\Services\Sales\CustomerCreditPoolService;
 use App\Services\Sales\SalesDocumentSupportService;
 use App\Services\Shared\Pagination\OffsetPaginator;
 use App\Services\Shared\Pagination\PageRequest;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -67,8 +68,8 @@ final class CustomerResource
         return $customers->map(fn (Customer $c): array => $this->serializeCustomer($c, $tenant->id, $exposureMap[$c->id] ?? 0.0, $creditMap[$c->id] ?? null))->values()->all();
     }
 
-    /** @return \Illuminate\Database\Eloquent\Builder<Customer> */
-    private function buildFilteredQuery(Request $request, Tenant $tenant): \Illuminate\Database\Eloquent\Builder
+    /** @return Builder<Customer> */
+    private function buildFilteredQuery(Request $request, Tenant $tenant): Builder
     {
         $q = trim((string) $request->query('q', ''));
         $status = strtolower(trim((string) $request->query('status', 'active')));
@@ -77,6 +78,7 @@ final class CustomerResource
 
         $baseQuery = $status === 'deleted' ? Customer::onlyTrashed() : Customer::query();
         $query = $baseQuery
+            ->with('customerGroup:id,code,name,default_discount_percent')
             ->where('tenant_id', $tenant->id)
             ->matchingSearch($q, includeEmail: true);
 
@@ -231,6 +233,7 @@ final class CustomerResource
      */
     public function serializeCustomer(Customer $c, string $tenantId, ?float $openAr = null, ?array $creditStats = null): array
     {
+        $c->loadMissing('customerGroup:id,code,name,default_discount_percent');
         $resolvedOpenAr = $openAr ?? $this->support->openArExposure($tenantId, $c->id);
         $resolvedCredit = $creditStats ?? $this->pool()->creditBalanceForCustomer($tenantId, $c->id);
         $limit = (float) $c->credit_limit;
@@ -239,6 +242,9 @@ final class CustomerResource
             'id' => $c->id,
             'code' => $c->code,
             'name' => $c->name,
+            'customer_group_id' => $c->customer_group_id,
+            'customer_group_code' => $c->customerGroup?->code,
+            'customer_group_name' => $c->customerGroup?->name,
             'avatar_data_url' => $c->avatar_data_url,
             'pic_name' => $c->pic_name,
             'location_name' => $c->location_name,

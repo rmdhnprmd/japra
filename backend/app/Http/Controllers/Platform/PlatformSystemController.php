@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Platform;
 use App\Actions\Platform\ManagePlatformSystemAction;
 use App\Http\Controllers\Controller;
 use App\Models\PlatformUser;
+use App\Services\Security\PasswordPolicy;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -15,6 +16,7 @@ final class PlatformSystemController extends Controller
 {
     public function __construct(
         private readonly ManagePlatformSystemAction $systemAction,
+        private readonly PasswordPolicy $passwordPolicy,
     ) {}
 
     public function health(): JsonResponse
@@ -82,6 +84,18 @@ final class PlatformSystemController extends Controller
             'allowed_ips' => ['sometimes', 'array'],
             'allowed_ips.*' => ['string', 'max:64'],
         ]);
+
+        if ($passwordError = $this->passwordPolicy->validatePlatformPassword((string) $validated['password'])) {
+            return response()->json([
+                'status' => 'error',
+                'code' => $passwordError['code'],
+                'error' => $passwordError['code'],
+                'message' => $passwordError['message'],
+                'errors' => [
+                    'password' => [$passwordError['message']],
+                ],
+            ], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
 
         return response()->json([
             'platform_admin' => $this->systemAction->createPlatformAdmin($actor, $validated, $request->ip()),

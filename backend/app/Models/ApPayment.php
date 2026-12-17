@@ -36,8 +36,22 @@ class ApPayment extends Model
         'transfer_reference',
         'payment_proof_attachment_key',
         'paid_amount',
+        'currency_code',
+        'exchange_rate',
+        'foreign_amount',
+        'base_amount',
+        'realized_fx_gain_loss',
         'allocated_amount',
         'unallocated_amount',
+        'pph_tax_mapping_id',
+        'pph_tax_category',
+        'pph_tax_object_code',
+        'pph_tax_rate',
+        'pph_dpp_amount',
+        'pph_withheld_amount',
+        'pph_certificate_number',
+        'pph_certificate_date',
+        'withholding_tax_certificate_id',
         'status',
         'journal_entry_id',
         'paid_by',
@@ -56,6 +70,7 @@ class ApPayment extends Model
     {
         return [
             'payment_date' => 'date',
+            'pph_certificate_date' => 'date',
             'paid_at' => 'datetime',
             'is_sample_data' => 'boolean',
         ];
@@ -94,5 +109,15 @@ class ApPayment extends Model
     public function allocations(): HasMany
     {
         return $this->hasMany(ApPaymentAllocation::class, 'ap_payment_id');
+    }
+
+    public function pphTaxMapping(): BelongsTo
+    {
+        return $this->belongsTo(TaxMapping::class, 'pph_tax_mapping_id');
+    }
+
+    public function withholdingTaxCertificate(): BelongsTo
+    {
+        return $this->belongsTo(WithholdingTaxCertificate::class, 'withholding_tax_certificate_id');
     }
 }

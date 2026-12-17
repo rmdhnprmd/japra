@@ -25,6 +25,7 @@ class ProjectMember extends Model
         'user_id',
         'role_label',
         'hourly_billing_rate',
+        'cost_rate_per_hour',
         'is_sample_data',
     ];
 
@@ -38,6 +39,7 @@ class ProjectMember extends Model
     {
         return [
             'hourly_billing_rate' => 'decimal:4',
+            'cost_rate_per_hour' => 'decimal:4',
             'is_sample_data' => 'boolean',
         ];
     }

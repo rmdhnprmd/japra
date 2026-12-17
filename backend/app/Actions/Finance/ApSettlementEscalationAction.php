@@ -75,7 +75,7 @@ final class ApSettlementEscalationAction
                 ];
             }
 
-            $openAmount = max(0.0, round((float) $lockedBill->total_amount - (float) $lockedBill->paid_amount - (float) $lockedBill->debited_amount, 4));
+            $openAmount = $lockedBill->openBalance();
             $payAmount = isset($data['amount']) ? round((float) $data['amount'], 4) : $openAmount;
             if ($payAmount <= 0.0 || $payAmount > ($openAmount + 0.0001)) {
                 return [

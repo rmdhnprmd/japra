@@ -34,6 +34,12 @@ class Product extends Model
         'default_sell_price',
         'tax_rate',
         'is_stock_tracked',
+        'track_batch_expiry',
+        'track_batches',
+        'use_bins',
+        'valuation_method',
+        'standard_cost',
+        'unit_weight_kg',
         'is_sample_data',
     ];
 
@@ -47,6 +53,9 @@ class Product extends Model
     {
         return [
             'is_stock_tracked' => 'boolean',
+            'track_batch_expiry' => 'boolean',
+            'track_batches' => 'boolean',
+            'use_bins' => 'boolean',
             'is_sample_data' => 'boolean',
             'image_updated_at' => 'datetime',
         ];

@@ -215,7 +215,7 @@ final class ApprovalDecisionGuard
     public function validateDeputySettlement(ApprovalItem $item, ?DeputyAssignment $deputy, ?array $settlement): ?array
     {
         $type = strtoupper((string) $item->subject_type);
-        if (($settlement !== null || in_array($type, ['AP_SETTLEMENT', 'CUSTOMER_REFUND'], true)) && $deputy !== null && ! $deputy->grant_bank_settlement) {
+        if (($settlement !== null || ApprovalRuleRegistry::requiresDeputyBankSettlementGrant($type)) && $deputy !== null && ! $deputy->grant_bank_settlement) {
             return $this->forbiddenBlock(new StructuredBlockPayload(
                 ruleCode: RuleCode::DEPUTY_CONFLICT_OF_INTEREST,
                 responseCategory: RuleCode::DEPUTY_CONFLICT_OF_INTEREST->category(),

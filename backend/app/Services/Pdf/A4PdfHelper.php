@@ -1513,9 +1513,12 @@ final class A4PdfHelper
         array $pages,
         float $pageWidth = self::PAGE_WIDTH,
         float $pageHeight = self::PAGE_HEIGHT,
+        ?string $userPassword = null,
+        ?string $ownerPassword = null,
     ): string {
         $objects = [];
         $pageObjectIds = [];
+        $streamBodies = [];
 
         // 1: Catalog, 2: Pages
         $objects[1] = '<< /Type /Catalog /Pages 2 0 R >>';
@@ -1564,12 +1567,11 @@ final class A4PdfHelper
                     $fontFileObjId,
                 );
 
-                $objects[$fontFileObjId] = sprintf(
-                    "<< /Length %d /Length1 %d /Filter /FlateDecode >>\nstream\n%s\nendstream",
-                    strlen($ttf->compressedData),
-                    $ttf->rawLength,
-                    $ttf->compressedData,
-                );
+                $streamBodies[$fontFileObjId] = [
+                    'header' => sprintf('/Length1 %d /Filter /FlateDecode', $ttf->rawLength),
+                    'data' => $ttf->compressedData,
+                ];
+                $objects[$fontFileObjId] = '';
             } else {
                 $objects[$fontObjId] = sprintf(
                     '<< /Type /Font /Subtype /Type1 /BaseFont /%s >>',
@@ -1589,13 +1591,11 @@ final class A4PdfHelper
             foreach ($page['images'] as $imageName => $image) {
                 $imageObjId = $nextObjId++;
                 $xObjectRefs[] = sprintf('/%s %d 0 R', $imageName, $imageObjId);
-                $objects[$imageObjId] = sprintf(
-                    "<< /Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length %d >>\nstream\n%s\nendstream",
-                    $image['width'],
-                    $image['height'],
-                    strlen($image['data']),
-                    $image['data'],
-                );
+                $streamBodies[$imageObjId] = [
+                    'header' => sprintf('/Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode', $image['width'], $image['height']),
+                    'data' => $image['data'],
+                ];
+                $objects[$imageObjId] = '';
             }
 
             $xObjectDict = $xObjectRefs !== []
@@ -1610,12 +1610,35 @@ final class A4PdfHelper
                 $xObjectDict,
                 $contentObjId,
             );
-            $stream = $page['stream'];
-            $objects[$contentObjId] = '<< /Length '.strlen($stream)." >>\nstream\n{$stream}\nendstream";
+            $streamBodies[$contentObjId] = [
+                'header' => '',
+                'data' => $page['stream'],
+            ];
+            $objects[$contentObjId] = '';
         }
 
         $kids = implode(' ', array_map(static fn (int $id): string => "{$id} 0 R", $pageObjectIds));
         $objects[2] = '<< /Type /Pages /Kids ['.$kids.'] /Count '.count($pageObjectIds).' >>';
+
+        $encryptObjId = null;
+        $encryptionParams = null;
+        if ($userPassword !== null && $userPassword !== '') {
+            $encryptionParams = PdfEncryptionHelper::deriveParameters($userPassword, $ownerPassword);
+            $encryptObjId = $nextObjId++;
+            $objects[$encryptObjId] = PdfEncryptionHelper::buildEncryptDictionary(
+                $encryptionParams['o_hex'],
+                $encryptionParams['u_hex'],
+                $encryptionParams['permissions'],
+            );
+        }
+
+        foreach ($streamBodies as $objId => $spec) {
+            $payload = $encryptionParams !== null
+                ? PdfEncryptionHelper::cryptObjectData($objId, $encryptionParams['encryption_key'], $spec['data'])
+                : $spec['data'];
+            $extra = $spec['header'] !== '' ? ' '.$spec['header'] : '';
+            $objects[$objId] = sprintf("<< /Length %d%s >>\nstream\n%s\nendstream", strlen($payload), $extra, $payload);
+        }
 
         ksort($objects);
 
@@ -1634,7 +1657,11 @@ final class A4PdfHelper
             $pdf .= sprintf("%010d 00000 n \n", $offsets[$i] ?? 0);
         }
 
-        $pdf .= "trailer\n<< /Size ".($maxId + 1)." /Root 1 0 R >>\n";
+        $encryptTrailer = ($encryptObjId !== null && $encryptionParams !== null)
+            ? sprintf(' /Encrypt %d 0 R /ID [<%s> <%s>]', $encryptObjId, $encryptionParams['file_id_hex'], $encryptionParams['file_id_hex'])
+            : '';
+
+        $pdf .= "trailer\n<< /Size ".($maxId + 1)." /Root 1 0 R{$encryptTrailer} >>\n";
         $pdf .= "startxref\n{$xrefOffset}\n%%EOF\n";
 
         return $pdf;

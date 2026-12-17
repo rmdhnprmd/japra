@@ -15,6 +15,7 @@ use App\Services\Sales\SalesDocumentSupportService;
 use App\Services\Sales\SalesDocumentTraceService;
 use App\Services\Shared\Documents\DocumentAuditTimelineLoader;
 use App\Services\Workspace\BrandIdentityResolver;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -40,6 +41,7 @@ final class SalesOrderResource
             'approver.roles:id,code,name,base_built_in_code',
             'salesQuotation:id,quotation_number',
             'lines.product:id,sku,name,base_uom',
+            'salesInvoices:id,sales_order_id,invoice_number,invoice_mode,progress_percent,total_amount,status',
         ];
     }
 
@@ -63,7 +65,7 @@ final class SalesOrderResource
         return $query->limit(2000)->get()->map(fn (SalesOrder $so): array => $this->serializeOrder($tenant, $so))->values()->all();
     }
 
-    /** @return array{0: \Illuminate\Database\Eloquent\Builder<SalesOrder>, 1: \Illuminate\Database\Eloquent\Builder<SalesOrder>} */
+    /** @return array{0: Builder<SalesOrder>, 1: Builder<SalesOrder>} */
     private function buildFilteredQueries(Request $request, Tenant $tenant, ?Branch $branch): array
     {
         $deliverableOnly = filter_var($request->query('deliverable_only', false), FILTER_VALIDATE_BOOLEAN);
@@ -133,8 +135,14 @@ final class SalesOrderResource
             'approver.roles',
             'salesQuotation',
             'lines.product',
+            'salesInvoices',
         ]);
         $brandPayload = $this->brandResolver->resolveApiPayload($tenant, $so->branch);
+        $activeInvoices = $so->salesInvoices->where('status', '!=', 'VOIDED');
+        $invoicedTotal = round((float) $activeInvoices->sum('total_amount'), 4);
+        $invoicedProgressPercent = round((float) $activeInvoices->where('invoice_mode', 'PROGRESS_TERMIN')->sum('progress_percent'), 4);
+        $soTotal = (float) $so->total_amount;
+        $remainingInvoicableAmount = max(0.0, round($soTotal - $invoicedTotal, 4));
 
         return [
             'id' => $so->id,
@@ -152,6 +160,13 @@ final class SalesOrderResource
             'discount_amount' => (float) $so->discount_amount,
             'has_special_discount' => (bool) $so->has_special_discount,
             'total_amount' => (float) $so->total_amount,
+            'invoiced_total' => $invoicedTotal,
+            'remaining_invoicable_amount' => $remainingInvoicableAmount,
+            'invoiced_progress_percent' => $invoicedProgressPercent,
+            'currency_code' => $so->currency_code ?? 'IDR',
+            'exchange_rate' => (float) ($so->exchange_rate ?? 1.0),
+            'foreign_amount' => (float) ($so->foreign_amount ?? $so->total_amount),
+            'base_amount' => (float) ($so->base_amount ?? $so->total_amount),
             'notes' => $so->notes,
             ...SalesDocumentSupportService::serializeCreatorParty($so->created_by, $so->creator, includeRoleLabel: true),
             'creator_signature' => DigitalSignaturePolicy::resolveCreatorSignature($so->creator_signature, $so->status, $so->creator),
@@ -173,7 +188,9 @@ final class SalesOrderResource
                 'conversion_to_base' => (float) $l->conversion_to_base,
                 'ordered_qty' => (float) $l->ordered_qty,
                 'delivered_qty' => (float) $l->delivered_qty,
+                'invoiced_qty' => (float) ($l->invoiced_qty ?? 0),
                 'remaining_qty' => max(0.0, round((float) $l->ordered_qty - (float) $l->delivered_qty, 4)),
+                'remaining_to_invoice_qty' => max(0.0, round((float) $l->ordered_qty - (float) ($l->invoiced_qty ?? 0), 4)),
                 'unit_price' => (float) $l->unit_price,
                 'discount_amount' => (float) $l->discount_amount,
                 'tax_rate' => (float) $l->tax_rate,

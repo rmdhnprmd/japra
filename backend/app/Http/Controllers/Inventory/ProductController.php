@@ -11,32 +11,139 @@ use App\Http\Requests\Inventory\UpdateProductRequest;
 use App\Models\Branch;
 use App\Models\Product;
 use App\Models\ProductCategory;
+use App\Models\Tenant;
+use App\Services\Inventory\InventoryExportCsvGenerator;
 use App\Services\Inventory\ProductImageService;
 use App\Services\Rbac\OperationalAccessGuard;
 use App\Services\Shared\Pagination\OffsetPaginator;
 use App\Services\Shared\Pagination\PageRequest;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Uid\Uuid;
 
 final class ProductController extends Controller
 {
+    private const LIST_PERMISSIONS = ['inventory.view', 'inventory.manage_products', 'purchasing.view', 'purchasing.create_po', 'sales.view'];
+
     public function __construct(
         private readonly OperationalAccessGuard $accessGuard,
         private readonly UpsertProductAction $upsertProduct,
         private readonly ProductImageService $imageService,
         private readonly OffsetPaginator $paginator,
+        private readonly InventoryExportCsvGenerator $csvGenerator,
     ) {}
 
     public function index(Request $request): JsonResponse
+    {
+        $ctx = $this->authorizeList($request);
+        if ($ctx instanceof JsonResponse) {
+            return $ctx;
+        }
+        [$tenant, $branch] = $ctx;
+        $prepared = $this->prepareListQueries($request, $tenant, $branch);
+        $query = $prepared['query'];
+        $activeBaseQuery = $prepared['active_base'];
+        $archivedBaseQuery = $prepared['archived_base'];
+        $stockAgg = $prepared['stock_agg'];
+
+        if ($request->query->has('page') || $request->query->has('per_page')) {
+            $countsRow = (clone $activeBaseQuery)
+                ->toBase()
+                ->selectRaw('COUNT(*) as all_count')
+                ->selectRaw('SUM(CASE WHEN products.is_stock_tracked = true AND COALESCE(stock_agg.has_low_stock, false) = true THEN 1 ELSE 0 END) as low_stock_count')
+                ->selectRaw('SUM(CASE WHEN products.is_stock_tracked = true AND COALESCE(stock_agg.total_on_hand, 0) <= 0 THEN 1 ELSE 0 END) as out_of_stock_count')
+                ->selectRaw('SUM(CASE WHEN COALESCE(stock_agg.total_in_transit, 0) > 0 THEN 1 ELSE 0 END) as in_transit_count')
+                ->selectRaw('SUM(CASE WHEN products.is_stock_tracked = false THEN 1 ELSE 0 END) as non_stock_count')
+                ->first();
+
+            $archivedCount = (clone $archivedBaseQuery)->toBase()->count();
+
+            $statusCounts = [
+                'ALL' => (int) ($countsRow->all_count ?? 0),
+                'LOW_STOCK' => (int) ($countsRow->low_stock_count ?? 0),
+                'OUT_OF_STOCK' => (int) ($countsRow->out_of_stock_count ?? 0),
+                'IN_TRANSIT' => (int) ($countsRow->in_transit_count ?? 0),
+                'NON_STOCK' => (int) ($countsRow->non_stock_count ?? 0),
+                'ARCHIVED' => (int) $archivedCount,
+            ];
+
+            $summaryRow = Product::query()
+                ->where('products.tenant_id', $tenant->id)
+                ->leftJoinSub($stockAgg, 'stock_agg', 'stock_agg.product_id', '=', 'products.id')
+                ->toBase()
+                ->selectRaw('COUNT(*) as active_skus')
+                ->selectRaw('SUM(CASE WHEN products.is_stock_tracked = true THEN 1 ELSE 0 END) as tracked_skus')
+                ->selectRaw('SUM(CASE WHEN products.is_stock_tracked = false THEN 1 ELSE 0 END) as non_stock_skus')
+                ->selectRaw('COALESCE(SUM(CASE WHEN products.is_stock_tracked = true THEN COALESCE(stock_agg.total_stock_value, 0) ELSE 0 END), 0) as total_stock_value')
+                ->selectRaw('SUM(CASE WHEN products.is_stock_tracked = true AND COALESCE(stock_agg.total_on_hand, 0) > 0 AND COALESCE(stock_agg.has_low_stock, false) = false THEN 1 ELSE 0 END) as healthy_skus')
+                ->selectRaw('SUM(CASE WHEN products.is_stock_tracked = true AND (COALESCE(stock_agg.total_on_hand, 0) <= 0 OR COALESCE(stock_agg.has_low_stock, false) = true) THEN 1 ELSE 0 END) as at_risk_skus')
+                ->selectRaw('SUM(CASE WHEN products.is_stock_tracked = true AND COALESCE(stock_agg.has_low_stock, false) = true THEN 1 ELSE 0 END) as low_stock_skus')
+                ->selectRaw('SUM(CASE WHEN products.is_stock_tracked = true AND COALESCE(stock_agg.total_on_hand, 0) <= 0 THEN 1 ELSE 0 END) as out_of_stock_skus')
+                ->selectRaw('SUM(CASE WHEN COALESCE(stock_agg.total_in_transit, 0) > 0 THEN 1 ELSE 0 END) as in_transit_skus')
+                ->selectRaw('COALESCE(SUM(COALESCE(stock_agg.total_in_transit_value, 0)), 0) as in_transit_value')
+                ->first();
+
+            $summary = [
+                'active_skus' => (int) ($summaryRow->active_skus ?? 0),
+                'tracked_skus' => (int) ($summaryRow->tracked_skus ?? 0),
+                'non_stock_skus' => (int) ($summaryRow->non_stock_skus ?? 0),
+                'total_stock_value' => round((float) ($summaryRow->total_stock_value ?? 0), 2),
+                'healthy_skus' => (int) ($summaryRow->healthy_skus ?? 0),
+                'at_risk_skus' => (int) ($summaryRow->at_risk_skus ?? 0),
+                'low_stock_skus' => (int) ($summaryRow->low_stock_skus ?? 0),
+                'out_of_stock_skus' => (int) ($summaryRow->out_of_stock_skus ?? 0),
+                'in_transit_skus' => (int) ($summaryRow->in_transit_skus ?? 0),
+                'in_transit_value' => round((float) ($summaryRow->in_transit_value ?? 0), 2),
+            ];
+
+            $page = $this->paginator->paginate($query, PageRequest::fromRequest($request), ['products.*']);
+            $items = collect($page->items());
+
+            return response()->json([
+                'branch_id' => $branch?->id,
+                'data' => $items->map(fn (Product $p): array => $this->serializeProduct($p))->values()->all(),
+                'pagination' => $this->paginator->formatMeta($page),
+                'status_counts' => $statusCounts,
+                'summary' => $summary,
+            ]);
+        }
+
+        $products = $query->select('products.*')->limit(200)->get();
+
+        return response()->json([
+            'branch_id' => $branch?->id,
+            'data' => $products->map(fn (Product $p): array => $this->serializeProduct($p, $branch))->values()->all(),
+        ]);
+    }
+
+    public function exportCsv(Request $request): HttpResponse|JsonResponse
+    {
+        $ctx = $this->authorizeList($request);
+        if ($ctx instanceof JsonResponse) {
+            return $ctx;
+        }
+        [$tenant, $branch] = $ctx;
+        $prepared = $this->prepareListQueries($request, $tenant, $branch);
+        $products = $prepared['query']->select('products.*')->limit(5000)->get();
+        $rows = $products->map(fn (Product $p): array => $this->serializeProduct($p, $branch))->values()->all();
+
+        return $this->csvGenerator->productsResponse($rows, $branch);
+    }
+
+    /**
+     * @return array{0: Tenant, 1: ?Branch}|JsonResponse
+     */
+    private function authorizeList(Request $request): array|JsonResponse
     {
         [$actor, $tenant] = $this->resolveTenant($request);
         $auth = $this->accessGuard->authorize(
             tenant: $tenant,
             actor: $actor,
-            requiredPermissions: ['inventory.view', 'inventory.manage_products', 'purchasing.view', 'purchasing.create_po', 'sales.view'],
+            requiredPermissions: self::LIST_PERMISSIONS,
             requestedBranchId: $request->query('branch_id') ? (string) $request->query('branch_id') : null,
             isMutation: false,
             requireBranch: false,
@@ -46,7 +153,19 @@ final class ProductController extends Controller
             return $this->respondFailure($auth, $request, $actor, 'product');
         }
 
-        $branch = $auth['branch'];
+        return [$tenant, $auth['branch'] instanceof Branch ? $auth['branch'] : null];
+    }
+
+    /**
+     * @return array{
+     *   query: Builder<Product>,
+     *   active_base: Builder<Product>,
+     *   archived_base: Builder<Product>,
+     *   stock_agg: \Illuminate\Database\Query\Builder
+     * }
+     */
+    private function prepareListQueries(Request $request, Tenant $tenant, ?Branch $branch): array
+    {
         $search = trim((string) $request->query('q', ''));
         $categoryFilter = trim((string) $request->query('category_id', ''));
         $statusFilter = strtoupper(trim((string) $request->query('status', '')));
@@ -157,74 +276,12 @@ final class ProductController extends Controller
             $query->orderBy('products.sku', 'asc');
         }
 
-        if ($request->query->has('page') || $request->query->has('per_page')) {
-            $countsRow = (clone $activeBaseQuery)
-                ->toBase()
-                ->selectRaw('COUNT(*) as all_count')
-                ->selectRaw('SUM(CASE WHEN products.is_stock_tracked = true AND COALESCE(stock_agg.has_low_stock, false) = true THEN 1 ELSE 0 END) as low_stock_count')
-                ->selectRaw('SUM(CASE WHEN products.is_stock_tracked = true AND COALESCE(stock_agg.total_on_hand, 0) <= 0 THEN 1 ELSE 0 END) as out_of_stock_count')
-                ->selectRaw('SUM(CASE WHEN COALESCE(stock_agg.total_in_transit, 0) > 0 THEN 1 ELSE 0 END) as in_transit_count')
-                ->selectRaw('SUM(CASE WHEN products.is_stock_tracked = false THEN 1 ELSE 0 END) as non_stock_count')
-                ->first();
-
-            $archivedCount = (clone $archivedBaseQuery)->toBase()->count();
-
-            $statusCounts = [
-                'ALL' => (int) ($countsRow->all_count ?? 0),
-                'LOW_STOCK' => (int) ($countsRow->low_stock_count ?? 0),
-                'OUT_OF_STOCK' => (int) ($countsRow->out_of_stock_count ?? 0),
-                'IN_TRANSIT' => (int) ($countsRow->in_transit_count ?? 0),
-                'NON_STOCK' => (int) ($countsRow->non_stock_count ?? 0),
-                'ARCHIVED' => (int) $archivedCount,
-            ];
-
-            $summaryRow = Product::query()
-                ->where('products.tenant_id', $tenant->id)
-                ->leftJoinSub($stockAgg, 'stock_agg', 'stock_agg.product_id', '=', 'products.id')
-                ->toBase()
-                ->selectRaw('COUNT(*) as active_skus')
-                ->selectRaw('SUM(CASE WHEN products.is_stock_tracked = true THEN 1 ELSE 0 END) as tracked_skus')
-                ->selectRaw('SUM(CASE WHEN products.is_stock_tracked = false THEN 1 ELSE 0 END) as non_stock_skus')
-                ->selectRaw('COALESCE(SUM(CASE WHEN products.is_stock_tracked = true THEN COALESCE(stock_agg.total_stock_value, 0) ELSE 0 END), 0) as total_stock_value')
-                ->selectRaw('SUM(CASE WHEN products.is_stock_tracked = true AND COALESCE(stock_agg.total_on_hand, 0) > 0 AND COALESCE(stock_agg.has_low_stock, false) = false THEN 1 ELSE 0 END) as healthy_skus')
-                ->selectRaw('SUM(CASE WHEN products.is_stock_tracked = true AND (COALESCE(stock_agg.total_on_hand, 0) <= 0 OR COALESCE(stock_agg.has_low_stock, false) = true) THEN 1 ELSE 0 END) as at_risk_skus')
-                ->selectRaw('SUM(CASE WHEN products.is_stock_tracked = true AND COALESCE(stock_agg.has_low_stock, false) = true THEN 1 ELSE 0 END) as low_stock_skus')
-                ->selectRaw('SUM(CASE WHEN products.is_stock_tracked = true AND COALESCE(stock_agg.total_on_hand, 0) <= 0 THEN 1 ELSE 0 END) as out_of_stock_skus')
-                ->selectRaw('SUM(CASE WHEN COALESCE(stock_agg.total_in_transit, 0) > 0 THEN 1 ELSE 0 END) as in_transit_skus')
-                ->selectRaw('COALESCE(SUM(COALESCE(stock_agg.total_in_transit_value, 0)), 0) as in_transit_value')
-                ->first();
-
-            $summary = [
-                'active_skus' => (int) ($summaryRow->active_skus ?? 0),
-                'tracked_skus' => (int) ($summaryRow->tracked_skus ?? 0),
-                'non_stock_skus' => (int) ($summaryRow->non_stock_skus ?? 0),
-                'total_stock_value' => round((float) ($summaryRow->total_stock_value ?? 0), 2),
-                'healthy_skus' => (int) ($summaryRow->healthy_skus ?? 0),
-                'at_risk_skus' => (int) ($summaryRow->at_risk_skus ?? 0),
-                'low_stock_skus' => (int) ($summaryRow->low_stock_skus ?? 0),
-                'out_of_stock_skus' => (int) ($summaryRow->out_of_stock_skus ?? 0),
-                'in_transit_skus' => (int) ($summaryRow->in_transit_skus ?? 0),
-                'in_transit_value' => round((float) ($summaryRow->in_transit_value ?? 0), 2),
-            ];
-
-            $page = $this->paginator->paginate($query, PageRequest::fromRequest($request), ['products.*']);
-            $items = collect($page->items());
-
-            return response()->json([
-                'branch_id' => $branch?->id,
-                'data' => $items->map(fn (Product $p): array => $this->serializeProduct($p))->values()->all(),
-                'pagination' => $this->paginator->formatMeta($page),
-                'status_counts' => $statusCounts,
-                'summary' => $summary,
-            ]);
-        }
-
-        $products = $query->select('products.*')->limit(200)->get();
-
-        return response()->json([
-            'branch_id' => $branch?->id,
-            'data' => $products->map(fn (Product $p): array => $this->serializeProduct($p))->values()->all(),
-        ]);
+        return [
+            'query' => $query,
+            'active_base' => $activeBaseQuery,
+            'archived_base' => $archivedBaseQuery,
+            'stock_agg' => $stockAgg,
+        ];
     }
 
     public function show(Request $request, string $productId): JsonResponse
@@ -495,6 +552,12 @@ final class ProductController extends Controller
             'default_sell_price' => (float) $p->default_sell_price,
             'tax_rate' => (float) $p->tax_rate,
             'is_stock_tracked' => $p->is_stock_tracked,
+            'track_batches' => (bool) ($p->track_batches || $p->track_batch_expiry),
+            'track_batch_expiry' => (bool) ($p->track_batch_expiry || $p->track_batches),
+            'use_bins' => (bool) ($p->use_bins ?? false),
+            'valuation_method' => $p->valuation_method,
+            'standard_cost' => (float) ($p->standard_cost ?? 0.0),
+            'unit_weight_kg' => (float) ($p->unit_weight_kg ?? 0.0),
             'is_sample_data' => $p->is_sample_data,
             'deleted_at' => $p->deleted_at?->toIso8601String(),
             'uoms' => $p->uoms->map(static fn ($u): array => [

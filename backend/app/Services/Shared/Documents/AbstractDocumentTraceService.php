@@ -106,6 +106,10 @@ abstract class AbstractDocumentTraceService
             return true;
         }
 
+        if (! app()->environment('testing') || ! (bool) config('japra.allow_test_permission_fallback', true)) {
+            return false;
+        }
+
         foreach ($actor->roleCodes() as $roleCode) {
             $defaults = PermissionCatalog::defaultPermissionsForRole($roleCode);
             if (array_intersect($requiredPermissions, $defaults) !== []) {

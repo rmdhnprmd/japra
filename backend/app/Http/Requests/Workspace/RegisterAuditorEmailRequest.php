@@ -24,4 +24,3 @@ class RegisterAuditorEmailRequest extends FormRequest
         ];
     }
 }
-

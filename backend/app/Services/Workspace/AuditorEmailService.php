@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Workspace;
 
+use App\Mail\AuditorRotationNoticeMail;
+use App\Mail\AuditorVerificationMail;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\SecurityAuditLogger;
@@ -11,6 +13,8 @@ use App\Services\Sod\HighRiskActionGate;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\URL;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -63,6 +67,41 @@ final class AuditorEmailService
      */
     public function verify(Tenant $tenant, User $actor, string $code, ?string $ipAddress = null): array
     {
+        return $this->completeVerification(
+            tenant: $tenant,
+            actorId: $actor->id,
+            code: $code,
+            channel: 'workspace_controls_code',
+            ipAddress: $ipAddress,
+        );
+    }
+
+    /**
+     * Completes Auditor Email verification via an HMAC-signed email confirmation link (L2-WKS-01).
+     *
+     * @return array{ok: true, body: array<string, mixed>}|array{ok: false, http_status: int, body: array<string, mixed>}
+     */
+    public function verifyBySignedLink(Tenant $tenant, string $code, ?string $ipAddress = null): array
+    {
+        return $this->completeVerification(
+            tenant: $tenant,
+            actorId: null,
+            code: $code,
+            channel: 'signed_email_link',
+            ipAddress: $ipAddress,
+        );
+    }
+
+    /**
+     * @return array{ok: true, body: array<string, mixed>}|array{ok: false, http_status: int, body: array<string, mixed>}
+     */
+    private function completeVerification(
+        Tenant $tenant,
+        ?string $actorId,
+        string $code,
+        string $channel,
+        ?string $ipAddress,
+    ): array {
         if (! in_array($tenant->auditor_email_status, ['PENDING_VERIFICATION', 'ROTATION_PENDING'], true)) {
             return $this->error(
                 'NO_PENDING_AUDITOR_VERIFICATION',
@@ -92,7 +131,7 @@ final class AuditorEmailService
             ? $tenant->auditor_pending_email
             : $tenant->auditor_email;
 
-        DB::transaction(function () use ($tenant, $actor, $wasRotation, $finalEmail, $ipAddress): void {
+        DB::connection('pgsql_write')->transaction(function () use ($tenant, $actorId, $wasRotation, $finalEmail, $channel, $ipAddress): void {
             $tenant->forceFill([
                 'auditor_email' => $finalEmail,
                 'auditor_email_status' => 'VERIFIED',
@@ -106,12 +145,15 @@ final class AuditorEmailService
             $this->auditLogger->logTenantEvent(
                 tenantId: $tenant->id,
                 branchId: null,
-                actorId: $actor->id,
+                actorId: $actorId,
                 eventType: $wasRotation ? 'AUDITOR_EMAIL_ROTATION_COMPLETED' : 'AUDITOR_EMAIL_VERIFIED',
                 ruleCode: null,
                 targetType: 'tenant',
                 targetId: $tenant->id,
-                auditMetadata: ['auditor_email' => $finalEmail],
+                auditMetadata: [
+                    'auditor_email' => $finalEmail,
+                    'verification_channel' => $channel,
+                ],
                 ipAddress: $ipAddress,
             );
         });
@@ -200,9 +242,10 @@ final class AuditorEmailService
             return ['ok' => false, 'response' => $blocked];
         }
 
+        $currentAuditorEmail = trim((string) ($tenant->auditor_email ?? ''));
         $effectiveAt = now()->addHours(72);
 
-        DB::transaction(function () use ($tenant, $actor, $newEmail, $effectiveAt, $verificationCode, $ipAddress): void {
+        DB::connection('pgsql_write')->transaction(function () use ($tenant, $actor, $newEmail, $effectiveAt, $verificationCode, $ipAddress): void {
             $tenant->forceFill([
                 'auditor_email_status' => 'ROTATION_PENDING',
                 'auditor_pending_email' => $newEmail,
@@ -228,6 +271,51 @@ final class AuditorEmailService
                 ipAddress: $ipAddress,
             );
         });
+
+        $tenantName = (string) ($tenant->display_name ?: $tenant->legal_name ?: 'JapraERP Workspace');
+        $verificationUrl = URL::temporarySignedRoute(
+            'public.workspace.auditor-email.verify',
+            $effectiveAt,
+            ['tenantId' => $tenant->id, 'code' => $verificationCode],
+        );
+
+        Mail::to($newEmail)->send(new AuditorVerificationMail(
+            tenantName: $tenantName,
+            auditorEmail: $newEmail,
+            verificationCode: $verificationCode,
+            verificationUrl: $verificationUrl,
+            expiresAtIso: $effectiveAt->toIso8601String(),
+            mode: 'rotation',
+            initiatedByName: (string) $actor->full_name,
+        ));
+
+        $notifiedCurrent = false;
+        if ($currentAuditorEmail !== '' && strcasecmp($currentAuditorEmail, $newEmail) !== 0) {
+            Mail::to($currentAuditorEmail)->send(new AuditorRotationNoticeMail(
+                tenantName: $tenantName,
+                currentAuditorEmail: $currentAuditorEmail,
+                pendingAuditorEmail: $newEmail,
+                effectiveAtIso: $effectiveAt->toIso8601String(),
+                initiatedByName: (string) $actor->full_name,
+            ));
+            $notifiedCurrent = true;
+        }
+
+        $this->auditLogger->logTenantEvent(
+            tenantId: $tenant->id,
+            branchId: null,
+            actorId: $actor->id,
+            eventType: 'AUDITOR_VERIFICATION_EMAIL_DISPATCHED',
+            ruleCode: null,
+            targetType: 'tenant',
+            targetId: $tenant->id,
+            auditMetadata: [
+                'recipient' => $newEmail,
+                'mode' => 'rotation',
+                'notified_current_auditor' => $notifiedCurrent ? $currentAuditorEmail : null,
+            ],
+            ipAddress: $ipAddress,
+        );
 
         $body = [
             'mode' => 'ROTATION_PENDING',
@@ -255,14 +343,16 @@ final class AuditorEmailService
         string $verificationCode,
         ?string $ipAddress,
     ): array {
-        DB::transaction(function () use ($tenant, $actor, $newEmail, $verificationCode, $ipAddress): void {
+        $expiresAt = now()->addHours(24);
+
+        DB::connection('pgsql_write')->transaction(function () use ($tenant, $actor, $newEmail, $verificationCode, $expiresAt, $ipAddress): void {
             $tenant->forceFill([
                 'auditor_email' => $newEmail,
                 'auditor_email_status' => 'PENDING_VERIFICATION',
                 'auditor_pending_email' => null,
                 'auditor_rotation_effective_at' => null,
                 'auditor_verification_code_hash' => Hash::make($verificationCode),
-                'auditor_verification_expires_at' => now()->addHours(24),
+                'auditor_verification_expires_at' => $expiresAt,
             ])->save();
 
             $this->auditLogger->logTenantEvent(
@@ -277,6 +367,38 @@ final class AuditorEmailService
                 ipAddress: $ipAddress,
             );
         });
+
+        $tenantName = (string) ($tenant->display_name ?: $tenant->legal_name ?: 'JapraERP Workspace');
+        $verificationUrl = URL::temporarySignedRoute(
+            'public.workspace.auditor-email.verify',
+            $expiresAt,
+            ['tenantId' => $tenant->id, 'code' => $verificationCode],
+        );
+
+        Mail::to($newEmail)->send(new AuditorVerificationMail(
+            tenantName: $tenantName,
+            auditorEmail: $newEmail,
+            verificationCode: $verificationCode,
+            verificationUrl: $verificationUrl,
+            expiresAtIso: $expiresAt->toIso8601String(),
+            mode: 'initial',
+            initiatedByName: (string) $actor->full_name,
+        ));
+
+        $this->auditLogger->logTenantEvent(
+            tenantId: $tenant->id,
+            branchId: null,
+            actorId: $actor->id,
+            eventType: 'AUDITOR_VERIFICATION_EMAIL_DISPATCHED',
+            ruleCode: null,
+            targetType: 'tenant',
+            targetId: $tenant->id,
+            auditMetadata: [
+                'recipient' => $newEmail,
+                'mode' => 'initial',
+            ],
+            ipAddress: $ipAddress,
+        );
 
         $body = [
             'mode' => 'PENDING_VERIFICATION',
@@ -307,4 +429,3 @@ final class AuditorEmailService
         ];
     }
 }
-

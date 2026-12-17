@@ -6,7 +6,7 @@ namespace App\Actions\Manufacturing;
 
 use App\Models\Tenant;
 use App\Models\User;
-use App\Services\Inventory\MovingAverageValuationService;
+use App\Services\Inventory\InventoryValuationStrategy;
 use App\Services\Manufacturing\ManufacturingCostingService;
 use App\Services\SecurityAuditLogger;
 use Illuminate\Support\Facades\DB;
@@ -19,7 +19,7 @@ use Symfony\Component\Uid\Uuid;
 final class ExecuteWorkOrderAction
 {
     public function __construct(
-        private readonly MovingAverageValuationService $valuation,
+        private readonly InventoryValuationStrategy $valuation,
         private readonly ManufacturingCostingService $costing,
         private readonly ManageWorkOrderAction $workOrderQuery,
         private readonly SecurityAuditLogger $auditLogger,

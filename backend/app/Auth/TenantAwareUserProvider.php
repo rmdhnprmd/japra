@@ -92,4 +92,3 @@ class TenantAwareUserProvider extends EloquentUserProvider
         });
     }
 }
-

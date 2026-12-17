@@ -116,4 +116,3 @@ class AuthenticatePlatform
         return PlatformUser::on('pgsql_platform_auth')->find((string) $record->platform_user_id);
     }
 }
-

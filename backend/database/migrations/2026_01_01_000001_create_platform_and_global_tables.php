@@ -146,4 +146,3 @@ DROP TABLE IF EXISTS plans CASCADE;
 SQL);
     }
 };
-

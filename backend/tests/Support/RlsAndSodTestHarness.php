@@ -8,6 +8,7 @@ use App\Data\StructuredBlockPayload;
 use App\Enums\PeriodLockErrorCode;
 use App\Enums\RuleCode;
 use App\Enums\SecurityErrorCode;
+use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\Uid\Uuid;
@@ -43,7 +44,7 @@ final class RlsAndSodTestHarness
      *
      * @template TReturn
      *
-     * @param  callable(\Illuminate\Database\ConnectionInterface): TReturn  $callback
+     * @param  callable(ConnectionInterface): TReturn  $callback
      * @param  array<string, string>  $localSettings
      * @return TReturn
      */
@@ -133,4 +134,3 @@ final class RlsAndSodTestHarness
         return $serialized;
     }
 }
-

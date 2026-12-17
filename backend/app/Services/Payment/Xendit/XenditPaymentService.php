@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace App\Services\Payment\Xendit;
 
 use App\Contracts\Payment\PaymentGatewayInterface;
+use App\DTO\Payment\CreateDisbursementDTO;
 use App\DTO\Payment\CreateInvoiceDTO;
 use App\DTO\Payment\CreateQrisDTO;
+use App\DTO\Payment\DisbursementResultDTO;
 use App\DTO\Payment\PaymentResultDTO;
 use App\Enums\PaymentStatus;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
 
@@ -22,17 +25,107 @@ final class XenditPaymentService implements PaymentGatewayInterface
         private readonly string $baseUrl = 'https://api.xendit.co',
     ) {}
 
+    public function createDisbursement(CreateDisbursementDTO $dto, ?string $subAccountId = null): DisbursementResultDTO
+    {
+        if (trim($this->secretKey) === '') {
+            throw new \RuntimeException('XENDIT_SECRET_KEY must be configured for Xendit Disbursements API.');
+        }
+
+        $payload = [
+            'external_id' => $dto->externalId,
+            'bank_code' => strtoupper(trim($dto->bankCode)),
+            'account_holder_name' => trim($dto->accountHolderName),
+            'account_number' => preg_replace('/[\s-]+/', '', trim($dto->accountNumber)) ?? trim($dto->accountNumber),
+            'amount' => (int) round($dto->amount),
+            'description' => substr(trim($dto->description), 0, 255),
+        ];
+
+        $emails = array_values(array_filter(array_map('trim', $dto->emailTo), static fn (string $email): bool => $email !== ''));
+        if ($emails !== []) {
+            $payload['email_to'] = $emails;
+        }
+
+        try {
+            $response = $this->client($subAccountId)
+                ->withHeaders([
+                    'X-IDEMPOTENCY-KEY' => $dto->idempotencyKey,
+                ])
+                ->post('/disbursements', $payload);
+        } catch (ConnectionException $e) {
+            return new DisbursementResultDTO(
+                providerId: '',
+                externalId: $dto->externalId,
+                transferStatus: 'PENDING',
+                providerStatus: 'DISPATCH_RETRY_PENDING',
+                failureCode: 'GATEWAY_CONNECTION_TIMEOUT',
+                failureReason: 'Transient connection error calling Xendit Disbursements API; safe to retry or reconcile via webhook.',
+                rawResponse: [],
+            );
+        }
+
+        $data = $response->json();
+        $raw = is_array($data) ? $data : [];
+
+        if ($response->successful()) {
+            $providerStatus = strtoupper((string) ($raw['status'] ?? 'PENDING'));
+
+            return new DisbursementResultDTO(
+                providerId: (string) ($raw['id'] ?? ''),
+                externalId: (string) ($raw['external_id'] ?? $dto->externalId),
+                transferStatus: $this->mapDisbursementStatus($providerStatus),
+                providerStatus: $providerStatus,
+                failureCode: isset($raw['failure_code']) ? (string) $raw['failure_code'] : null,
+                failureReason: isset($raw['failure_reason'])
+                    ? (string) $raw['failure_reason']
+                    : (isset($raw['message']) ? (string) $raw['message'] : null),
+                rawResponse: $raw,
+            );
+        }
+
+        $statusCode = $response->status();
+        if ($statusCode >= 400 && $statusCode < 500 && $statusCode !== 429) {
+            return new DisbursementResultDTO(
+                providerId: isset($raw['id']) ? (string) $raw['id'] : '',
+                externalId: $dto->externalId,
+                transferStatus: 'FAILED',
+                providerStatus: 'REJECTED',
+                failureCode: (string) ($raw['error_code'] ?? "HTTP_{$statusCode}"),
+                failureReason: (string) ($raw['message'] ?? 'Xendit rejected the disbursement request.'),
+                rawResponse: $raw,
+            );
+        }
+
+        return new DisbursementResultDTO(
+            providerId: isset($raw['id']) ? (string) $raw['id'] : '',
+            externalId: $dto->externalId,
+            transferStatus: 'PENDING',
+            providerStatus: 'DISPATCH_RETRY_PENDING',
+            failureCode: (string) ($raw['error_code'] ?? "HTTP_{$statusCode}"),
+            failureReason: (string) ($raw['message'] ?? 'Xendit temporarily unavailable; safe to retry or await webhook.'),
+            rawResponse: $raw,
+        );
+    }
+
     public function createInvoice(CreateInvoiceDTO $dto, ?string $subAccountId = null): PaymentResultDTO
     {
+        $payload = [
+            'external_id' => $dto->externalId,
+            'amount' => $dto->amount,
+            'payer_email' => $dto->payerEmail,
+            'description' => $dto->description,
+            'invoice_duration' => $dto->invoiceDurationSeconds,
+            'currency' => 'IDR',
+        ];
+
+        if ($dto->successRedirectUrl !== null && $dto->successRedirectUrl !== '') {
+            $payload['success_redirect_url'] = $dto->successRedirectUrl;
+        }
+        if ($dto->failureRedirectUrl !== null && $dto->failureRedirectUrl !== '') {
+            $payload['failure_redirect_url'] = $dto->failureRedirectUrl;
+        }
+
         $response = $this->client($subAccountId)
-            ->post('/v2/invoices', [
-                'external_id' => $dto->externalId,
-                'amount' => $dto->amount,
-                'payer_email' => $dto->payerEmail,
-                'description' => $dto->description,
-                'invoice_duration' => $dto->invoiceDurationSeconds,
-                'currency' => 'IDR',
-            ]);
+            ->post('/v2/invoices', $payload);
 
         $response->throw();
         $data = $response->json();
@@ -152,6 +245,18 @@ final class XenditPaymentService implements PaymentGatewayInterface
             'EXPIRED', 'INACTIVE' => PaymentStatus::EXPIRED,
             'FAILED' => PaymentStatus::FAILED,
             default => PaymentStatus::PENDING,
+        };
+    }
+
+    /**
+     * @return 'PENDING'|'DISBURSED'|'FAILED'
+     */
+    private function mapDisbursementStatus(string $status): string
+    {
+        return match (strtoupper($status)) {
+            'COMPLETED', 'SUCCEEDED', 'SETTLED', 'DISBURSED' => 'DISBURSED',
+            'FAILED', 'REJECTED', 'CANCELLED', 'REVERSED' => 'FAILED',
+            default => 'PENDING',
         };
     }
 }

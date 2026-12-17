@@ -12,14 +12,31 @@ use Illuminate\Support\Facades\Http;
  */
 final class TurnstileVerifier
 {
-    public function verify(Request $request, ?string $token = null): bool
+    public function verify(Request $request, ?string $token = null, bool $allowTestBypass = false): bool
     {
-        $resolvedToken = trim((string) ($token ?: $request->header('CF-Turnstile-Response', '') ?: $request->input('turnstile_token', '')));
+        $headerToken = $request->header('CF-Turnstile-Response');
+        $inputToken = $request->input('turnstile_token');
+        $hasExplicitToken = $token !== null
+            || $request->headers->has('CF-Turnstile-Response')
+            || $request->exists('turnstile_token');
+
+        $resolvedToken = trim((string) ($token ?: $headerToken ?: $inputToken ?: ''));
+        $secret = trim((string) config('services.turnstile.secret', ''));
+
+        if (
+            $allowTestBypass
+            && ! $hasExplicitToken
+            && app()->runningUnitTests()
+            && ! (bool) config('japra.enforce_turnstile_in_tests', false)
+            && $secret === ''
+        ) {
+            return true;
+        }
+
         if ($resolvedToken === '' || strcasecmp($resolvedToken, 'INVALID_TURNSTILE') === 0) {
             return false;
         }
 
-        $secret = trim((string) config('services.turnstile.secret', ''));
         if ($secret === '') {
             return app()->environment(['local', 'testing']);
         }

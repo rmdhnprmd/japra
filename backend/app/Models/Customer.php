@@ -9,6 +9,7 @@ use App\Services\Sales\SalesDocumentListSupport;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Symfony\Component\Uid\Uuid;
 
@@ -24,6 +25,7 @@ class Customer extends Model
         'tenant_id',
         'code',
         'name',
+        'customer_group_id',
         'avatar_data_url',
         'pic_name',
         'location_name',
@@ -78,5 +80,10 @@ class Customer extends Model
             'payment_terms_days' => 'integer',
             'is_sample_data' => 'boolean',
         ];
+    }
+
+    public function customerGroup(): BelongsTo
+    {
+        return $this->belongsTo(CustomerGroup::class, 'customer_group_id');
     }
 }

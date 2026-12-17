@@ -67,4 +67,3 @@ it('keeps PHP enums synchronized 1:1 with frontend @japra/api-contract TypeScrip
         expect($tsContent)->toContain('"'.$case->value.'"');
     }
 });
-

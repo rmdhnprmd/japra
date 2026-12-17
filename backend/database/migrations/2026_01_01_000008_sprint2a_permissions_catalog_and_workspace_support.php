@@ -66,4 +66,3 @@ SQL);
         DB::unprepared('DROP INDEX IF EXISTS idx_deputy_assignments_active;');
     }
 };
-

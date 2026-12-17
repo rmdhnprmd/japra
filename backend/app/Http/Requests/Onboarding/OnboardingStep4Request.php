@@ -26,4 +26,3 @@ class OnboardingStep4Request extends FormRequest
         ];
     }
 }
-

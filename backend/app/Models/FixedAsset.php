@@ -34,12 +34,23 @@ class FixedAsset extends Model
         'salvage_value',
         'useful_life_months',
         'depreciation_method',
+        'total_units',
+        'units_produced_total',
+        'fiscal_group',
+        'fiscal_depreciation_method',
+        'fiscal_useful_life_years',
+        'fiscal_rate',
+        'fiscal_accumulated_depreciation',
+        'fiscal_net_book_value',
         'accumulated_depreciation',
         'net_book_value',
         'last_depreciated_period',
         'status',
         'supplier_id',
         'supplier_bill_id',
+        'supplier_bill_line_id',
+        'purchase_order_id',
+        'purchase_order_line_id',
         'acquisition_journal_entry_id',
         'notes',
         'created_by',
@@ -63,6 +74,12 @@ class FixedAsset extends Model
             'acquisition_cost' => 'decimal:4',
             'salvage_value' => 'decimal:4',
             'useful_life_months' => 'integer',
+            'total_units' => 'decimal:4',
+            'units_produced_total' => 'decimal:4',
+            'fiscal_useful_life_years' => 'integer',
+            'fiscal_rate' => 'decimal:4',
+            'fiscal_accumulated_depreciation' => 'decimal:4',
+            'fiscal_net_book_value' => 'decimal:4',
             'accumulated_depreciation' => 'decimal:4',
             'net_book_value' => 'decimal:4',
             'verified_at' => 'datetime',
@@ -84,6 +101,21 @@ class FixedAsset extends Model
     public function supplierBill(): BelongsTo
     {
         return $this->belongsTo(SupplierBill::class, 'supplier_bill_id');
+    }
+
+    public function supplierBillLine(): BelongsTo
+    {
+        return $this->belongsTo(SupplierBillLine::class, 'supplier_bill_line_id');
+    }
+
+    public function purchaseOrder(): BelongsTo
+    {
+        return $this->belongsTo(PurchaseOrder::class, 'purchase_order_id');
+    }
+
+    public function fiscalSchedules(): HasMany
+    {
+        return $this->hasMany(AssetFiscalSchedule::class, 'asset_id')->orderBy('fiscal_year');
     }
 
     public function acquisitionJournal(): BelongsTo

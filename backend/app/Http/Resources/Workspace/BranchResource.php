@@ -41,9 +41,9 @@ class BranchResource extends JsonResource
             'active_modules' => $branch->active_modules ?? [],
             'active_roles' => $branch->active_roles ?? [],
             'offline_sales_limit_hours' => $branch->offline_sales_limit_hours,
+            'use_bins' => (bool) ($branch->use_bins ?? false),
             'status' => $branch->status,
             'member_count' => $this->memberCount,
         ];
     }
 }
-

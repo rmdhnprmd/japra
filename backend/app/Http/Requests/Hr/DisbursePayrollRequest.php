@@ -21,9 +21,8 @@ class DisbursePayrollRequest extends FormRequest
         return [
             'cash_bank_account_id' => ['required', 'uuid'],
             'posting_date' => ['nullable', 'date'],
-            'payment_channel' => ['nullable', 'string', 'in:XENPAYOUTS,BANK_TRANSFER'],
-            'failed_employee_ids' => ['nullable', 'array'],
-            'failed_employee_ids.*' => ['uuid'],
+            'payment_channel' => ['nullable', 'string', 'in:XENPAYOUTS,BANK_TRANSFER,BANK_FILE_EXPORT'],
+            'bank_export_format' => ['nullable', 'string', 'in:BCA_KLIKBISNIS,MANDIRI_MCM,BNI,BRI'],
             'notes' => ['nullable', 'string', 'max:500'],
         ];
     }

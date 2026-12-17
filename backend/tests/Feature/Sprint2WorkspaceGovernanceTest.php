@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Models\User;
 use App\Services\Rbac\PermissionCatalog;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
@@ -234,7 +235,7 @@ it('enforces plan quotas, allowed unit types, and open-shift archive guards on U
         ->where('tenant_id', $tenantId)
         ->where('code', 'WAREHOUSE_STAFF')
         ->value('id');
-    $whsUser = App\Models\User::on('pgsql_super_admin')->create([
+    $whsUser = User::on('pgsql_super_admin')->create([
         'tenant_id' => $tenantId,
         'branch_id' => $branchId,
         'full_name' => 'Warehouse QA Check',
@@ -254,7 +255,7 @@ it('enforces plan quotas, allowed unit types, and open-shift archive guards on U
         ->assertJsonPath('organization.ddns.can_branch_transfer', true)
         ->assertJsonCount(1, 'organization.business_units.0.branches');
 
-    $taUser = App\Models\User::on('pgsql_super_admin')->findOrFail($taUserId);
+    $taUser = User::on('pgsql_super_admin')->findOrFail($taUserId);
     $this->actingAs($taUser, 'web');
 
     // Seed an OPEN pos_shift on branch 2 and verify archiving branch 2 is blocked
@@ -677,4 +678,3 @@ it('enforces strict cross-tenant FORCE RLS isolation across Workspace Governance
         ->assertStatus(409)
         ->assertJsonPath('rule_code', 'EMAIL_ALREADY_REGISTERED_GLOBALLY');
 });
-

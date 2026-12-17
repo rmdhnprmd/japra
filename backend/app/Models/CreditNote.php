@@ -93,4 +93,3 @@ class CreditNote extends Model
         return $this->hasMany(CreditNoteLine::class, 'credit_note_id');
     }
 }
-

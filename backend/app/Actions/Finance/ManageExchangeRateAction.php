@@ -52,7 +52,7 @@ final class ManageExchangeRateAction
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
      */
-    public function upsertExchangeRate(string $tenantId, string $actorId, array $data): array
+    public function upsertExchangeRate(string $tenantId, ?string $actorId, array $data): array
     {
         $from = strtoupper(trim((string) $data['from_currency']));
         $to = strtoupper(trim((string) ($data['to_currency'] ?? 'IDR')));

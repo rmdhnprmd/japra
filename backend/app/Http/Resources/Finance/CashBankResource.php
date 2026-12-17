@@ -54,6 +54,7 @@ final class CashBankResource
             'account_type' => $a->account_type,
             'bank_name' => $a->bank_name,
             'account_number' => $a->account_number,
+            'currency_code' => $a->currency_code ?? 'IDR',
             'balance' => (float) $a->balance,
             'is_active' => (bool) $a->is_active,
             'last_reconciled_at' => $a->last_reconciled_at?->toIso8601String(),

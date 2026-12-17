@@ -15,6 +15,7 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Accounting\LedgerPostingService;
 use App\Services\Accounting\SystemCoaCatalog;
+use App\Services\Crm\B2bLoyaltyVoucherService;
 use App\Services\Sales\SalesDocumentSupportService;
 use App\Services\SecurityAuditLogger;
 use App\Services\Shared\DocumentNumberGenerator;
@@ -30,14 +31,18 @@ final class ArSettlementHandler
 {
     private readonly DocumentNumberGenerator $numberGenerator;
 
+    private readonly B2bLoyaltyVoucherService $b2bLoyalty;
+
     public function __construct(
         private readonly ArVerificationSupport $arSupport,
         private readonly LedgerPostingService $ledger,
         private readonly SalesDocumentSupportService $support,
         private readonly SecurityAuditLogger $auditLogger,
         ?DocumentNumberGenerator $numberGenerator = null,
+        ?B2bLoyaltyVoucherService $b2bLoyalty = null,
     ) {
         $this->numberGenerator = $numberGenerator ?? app(DocumentNumberGenerator::class);
+        $this->b2bLoyalty = $b2bLoyalty ?? app(B2bLoyaltyVoucherService::class);
     }
 
     /**
@@ -263,6 +268,13 @@ final class ArSettlementHandler
 
             if ($invoice->sales_order_id !== null) {
                 $this->support->syncSalesOrderPaymentStatus($tenant->id, $invoice->sales_order_id);
+            }
+
+            if ($fullyPaid) {
+                $branch = $invoice->branch ?? Branch::query()->where('tenant_id', $tenant->id)->find($invoice->branch_id);
+                if ($branch instanceof Branch) {
+                    $this->b2bLoyalty->earnOnInvoicePaid($tenant, $branch, $actor, $invoice);
+                }
             }
         }
 

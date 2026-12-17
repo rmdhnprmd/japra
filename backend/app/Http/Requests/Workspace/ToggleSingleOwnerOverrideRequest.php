@@ -23,4 +23,3 @@ class ToggleSingleOwnerOverrideRequest extends FormRequest
         ];
     }
 }
-

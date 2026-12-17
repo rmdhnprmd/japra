@@ -24,6 +24,10 @@ class PurchaseOrderLine extends Model
         'tenant_id',
         'purchase_order_id',
         'product_id',
+        'project_id',
+        'line_category',
+        'is_asset_capex',
+        'capex_asset_coa_code',
         'uom_name',
         'conversion_to_base',
         'ordered_qty',
@@ -44,6 +48,7 @@ class PurchaseOrderLine extends Model
     protected function casts(): array
     {
         return [
+            'is_asset_capex' => 'boolean',
             'is_sample_data' => 'boolean',
         ];
     }
@@ -56,5 +61,10 @@ class PurchaseOrderLine extends Model
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class, 'product_id')->withTrashed();
+    }
+
+    public function project(): BelongsTo
+    {
+        return $this->belongsTo(Project::class, 'project_id');
     }
 }

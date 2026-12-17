@@ -12,7 +12,7 @@ use App\Models\TenantPaymentConfig;
 use App\Models\User;
 use App\Services\Accounting\LedgerPostingService;
 use App\Services\Accounting\SystemCoaCatalog;
-use App\Services\Inventory\MovingAverageValuationService;
+use App\Services\Inventory\InventoryValuationStrategy;
 
 /**
  * Executes approved or rejected Cross-Shift POS Refunds (gateway refund, stock restock, and GL reversal).
@@ -20,7 +20,7 @@ use App\Services\Inventory\MovingAverageValuationService;
 final class PosRefundApprovalService
 {
     public function __construct(
-        private readonly MovingAverageValuationService $valuation,
+        private readonly InventoryValuationStrategy $valuation,
         private readonly LedgerPostingService $ledger,
         private readonly PaymentGatewayInterface $gateway,
     ) {}

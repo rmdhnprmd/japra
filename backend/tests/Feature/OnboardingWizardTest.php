@@ -274,4 +274,3 @@ it('auto-skips Step 5 on 6-step UMKM Light 1-Approver onboarding and purges ONLY
         ->assertStatus(403)
         ->assertJsonPath('code', 'SAMPLE_DATA_PURGE_TRIAL_ONLY');
 });
-

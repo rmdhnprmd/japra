@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Actions\Platform;
 
 use App\Models\PlatformUser;
+use App\Services\Security\PasswordPolicy;
 use App\Services\SecurityAuditLogger;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\Uid\Uuid;
 
 /**
@@ -18,6 +20,7 @@ final class ManagePlatformSystemAction
 {
     public function __construct(
         private readonly SecurityAuditLogger $auditLogger,
+        private readonly PasswordPolicy $passwordPolicy,
     ) {}
 
     /**
@@ -199,6 +202,12 @@ final class ManagePlatformSystemAction
      */
     public function createPlatformAdmin(PlatformUser $actor, array $data, ?string $ipAddress): array
     {
+        if ($passwordError = $this->passwordPolicy->validatePlatformPassword((string) $data['password'])) {
+            throw ValidationException::withMessages([
+                'password' => [$passwordError['message']],
+            ]);
+        }
+
         $id = Uuid::v7()->toRfc4122();
         $now = now();
         $email = strtolower(trim((string) $data['email']));
@@ -209,7 +218,9 @@ final class ManagePlatformSystemAction
             'email' => $email,
             'password_hash' => Hash::make((string) $data['password']),
             'platform_role' => strtoupper((string) $data['platform_role']),
-            'is_mfa_enabled' => true,
+            'is_mfa_enabled' => false,
+            'mfa_secret' => null,
+            'mfa_recovery_codes' => null,
             'allowed_ips' => json_encode($data['allowed_ips'] ?? [], JSON_THROW_ON_ERROR),
             'status' => 'ACTIVE',
             'created_at' => $now,
@@ -230,6 +241,7 @@ final class ManagePlatformSystemAction
             'full_name' => trim((string) $data['full_name']),
             'email' => $email,
             'platform_role' => strtoupper((string) $data['platform_role']),
+            'is_mfa_enabled' => false,
             'status' => 'ACTIVE',
         ];
     }

@@ -119,7 +119,7 @@ final class AssetAccountingService
                 [
                     'coa_code' => SystemCoaCatalog::DEPRECIATION_EXPENSE,
                     'debit' => $amount,
-                    'memo' => sprintf('Straight-line depreciation expense %s', $run->period_year_month),
+                    'memo' => sprintf('Monthly asset depreciation expense %s', $run->period_year_month),
                 ],
                 [
                     'coa_code' => SystemCoaCatalog::ACCUMULATED_DEPRECIATION,

@@ -29,6 +29,7 @@ class StoreBranchRequest extends FormRequest
             'tax_scheme' => ['sometimes', 'string', 'in:NONE,PPN,PB1'],
             'service_charge_rate' => ['sometimes', 'numeric', 'min:0', 'max:100'],
             'is_tax_inclusive' => ['sometimes', 'boolean'],
+            'use_bins' => ['sometimes', 'boolean'],
             'active_modules' => ['sometimes', 'array'],
             'active_modules.*' => ['string', 'max:50'],
             'active_roles' => ['sometimes', 'array'],
@@ -36,4 +37,3 @@ class StoreBranchRequest extends FormRequest
         ];
     }
 }
-

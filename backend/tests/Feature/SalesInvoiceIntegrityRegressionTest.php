@@ -341,7 +341,7 @@ describe('PostgreSQL RLS integration (B-24)', function (): void {
         $draft1Res->assertCreated()->assertJsonPath('data.status', 'DRAFT');
         $draft1Id = (string) $draft1Res->json('data.id');
 
-        // 4. Duplicate Draft and direct Issued invoice for same SO -> 422 SO_INVOICE_ALREADY_EXISTS
+        // 4. Duplicate Draft and direct Issued FULL invoice for same SO -> 422 SO_OVER_INVOICING
         test()->withHeaders([
             'Host' => 'app.japra.com',
             'Idempotency-Key' => Uuid::v7()->toRfc4122(),
@@ -351,7 +351,7 @@ describe('PostgreSQL RLS integration (B-24)', function (): void {
             'due_date' => now()->addDays(14)->toDateString(),
             'save_as_draft' => true,
         ])->assertStatus(422)
-            ->assertJsonPath('error', 'SO_INVOICE_ALREADY_EXISTS');
+            ->assertJsonPath('error', 'SO_OVER_INVOICING');
 
         test()->withHeaders([
             'Host' => 'app.japra.com',
@@ -361,7 +361,7 @@ describe('PostgreSQL RLS integration (B-24)', function (): void {
             'sales_order_id' => $soZeroTaxId,
             'due_date' => now()->addDays(14)->toDateString(),
         ])->assertStatus(422)
-            ->assertJsonPath('error', 'SO_INVOICE_ALREADY_EXISTS');
+            ->assertJsonPath('error', 'SO_OVER_INVOICING');
 
         // 5. Void Draft 1 -> replacement Draft 2 succeeds -> Issue Draft 2 succeeds with exact balanced JE (no 500 trigger crash)
         test()->withHeaders([

@@ -14,7 +14,9 @@ use App\Models\Customer;
 use App\Models\SalesOrder;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Models\WithholdingTaxCertificate;
 use App\Services\Approvals\ApprovalWorkflowService;
+use App\Services\Finance\TransactionCurrencyResolver;
 use App\Services\Rbac\BranchRoleDirectoryService;
 use App\Services\SecurityAuditLogger;
 use App\Services\Shared\DocumentNumberGenerator;
@@ -37,6 +39,7 @@ final class CreateCustomerReceiptAction
         private readonly DocumentNumberGenerator $numberGenerator,
         private readonly ApprovalWorkflowService $approvalWorkflow,
         private readonly BranchRoleDirectoryService $roleDirectory,
+        private readonly TransactionCurrencyResolver $currencyResolver,
     ) {}
 
     /**
@@ -55,6 +58,30 @@ final class CreateCustomerReceiptAction
             return $this->error(Response::HTTP_UNPROCESSABLE_ENTITY, 'INVALID_RECEIPT_AMOUNT', 'Receipt amount must be greater than 0.');
         }
 
+        $pphWithheldAmount = round((float) ($data['pph_withheld_amount'] ?? 0), 4);
+        if ($pphWithheldAmount < 0.0) {
+            return $this->error(Response::HTTP_UNPROCESSABLE_ENTITY, 'INVALID_PPH_AMOUNT', 'PPh withholding amount cannot be negative.');
+        }
+        $pphTaxCategory = $pphWithheldAmount > 0.0001
+            ? strtoupper(trim((string) ($data['pph_tax_category'] ?? '')))
+            : null;
+        $pphTaxRate = isset($data['pph_tax_rate']) && $data['pph_tax_rate'] !== ''
+            ? round((float) $data['pph_tax_rate'], 4)
+            : ($pphTaxCategory === 'PPH_23' ? 2.0 : ($pphTaxCategory === 'PPH_4_2' ? 10.0 : null));
+        $pphCertNumber = $pphWithheldAmount > 0.0001
+            ? trim((string) ($data['pph_certificate_number'] ?? ''))
+            : null;
+
+        if ($pphWithheldAmount > 0.0001 && (! in_array($pphTaxCategory, ['PPH_23', 'PPH_4_2'], true) || $pphCertNumber === '')) {
+            return $this->error(
+                Response::HTTP_UNPROCESSABLE_ENTITY,
+                'PPH_METADATA_REQUIRED',
+                'PPh tax category (PPH_23 or PPH_4_2) and Bukti Potong number are required when withholding tax is recorded.',
+            );
+        }
+
+        $totalSettlement = round($receivedAmount + $pphWithheldAmount, 4);
+
         $normalizedAllocations = $this->allocationHelper->normalizeAllocations($data['allocations'] ?? []);
         if (! $normalizedAllocations['ok']) {
             return $normalizedAllocations['failure'];
@@ -62,15 +89,15 @@ final class CreateCustomerReceiptAction
 
         $allocations = $normalizedAllocations['items'];
         $allocatedTotal = $normalizedAllocations['allocated_total'];
-        if ($allocatedTotal > ($receivedAmount + 0.0001)) {
+        if ($allocatedTotal > ($totalSettlement + 0.0001)) {
             return $this->error(
                 Response::HTTP_UNPROCESSABLE_ENTITY,
                 'ALLOCATION_EXCEEDS_RECEIPT',
-                sprintf('Total invoice allocations (Rp %s) exceed cash/bank received amount (Rp %s).', number_format($allocatedTotal, 0, ',', '.'), number_format($receivedAmount, 0, ',', '.')),
+                sprintf('Total invoice allocations (Rp %s) exceed receipt + PPh settlement amount (Rp %s).', number_format($allocatedTotal, 0, ',', '.'), number_format($totalSettlement, 0, ',', '.')),
             );
         }
 
-        $unallocatedAmount = max(0.0, round($receivedAmount - $allocatedTotal, 4));
+        $unallocatedAmount = max(0.0, round($totalSettlement - $allocatedTotal, 4));
         $receiptTypeResult = $this->resolveReceiptType($data, $allocations, $unallocatedAmount);
         if (is_array($receiptTypeResult)) {
             return $receiptTypeResult;
@@ -79,7 +106,7 @@ final class CreateCustomerReceiptAction
 
         $actor->loadMissing('roles');
         $isBm = ! $actor->isTenantAdmin() && $actor->hasRole('BRANCH_MANAGER') && ! $actor->hasRole('ACCOUNTANT');
-        $bmCheck = $this->evaluateBranchManagerAuthority($tenant, $branch, $isBm, $receivedAmount);
+        $bmCheck = $this->evaluateBranchManagerAuthority($tenant, $branch, $isBm, $totalSettlement);
         if (! $bmCheck['ok']) {
             return $bmCheck['failure'];
         }
@@ -92,6 +119,11 @@ final class CreateCustomerReceiptAction
         $paymentDate = isset($data['payment_date']) && is_string($data['payment_date']) && trim($data['payment_date']) !== ''
             ? Carbon::parse($data['payment_date'], $workspaceTimezone)->toDateString()
             : now($workspaceTimezone)->toDateString();
+        $pphCertDate = $pphWithheldAmount > 0.0001
+            ? (isset($data['pph_certificate_date']) && is_string($data['pph_certificate_date']) && trim($data['pph_certificate_date']) !== ''
+                ? Carbon::parse($data['pph_certificate_date'], $workspaceTimezone)->toDateString()
+                : $paymentDate)
+            : null;
 
         try {
             return DB::transaction(function () use (
@@ -101,6 +133,12 @@ final class CreateCustomerReceiptAction
                 $data,
                 $allocations,
                 $receivedAmount,
+                $pphWithheldAmount,
+                $pphTaxCategory,
+                $pphTaxRate,
+                $pphCertNumber,
+                $pphCertDate,
+                $totalSettlement,
                 $allocatedTotal,
                 $unallocatedAmount,
                 $receiptType,
@@ -126,12 +164,42 @@ final class CreateCustomerReceiptAction
                 $locked = $this->allocationHelper->lockAndValidateInvoices($tenant, $branch, $actor, $customer, $allocations, $ownerApproved);
                 $ownerApproved = $locked['owner_approved'];
 
-                $account->forceFill(['balance' => number_format(round((float) $account->balance + $receivedAmount, 4), 4, '.', '')])->save();
+                $inferredCurrency = null;
+                foreach ($locked['invoices'] as $inv) {
+                    $invCurr = strtoupper((string) ($inv->currency_code ?: 'IDR'));
+                    if ($inferredCurrency === null) {
+                        $inferredCurrency = $invCurr;
+                    } elseif ($inferredCurrency !== $invCurr) {
+                        $inferredCurrency = 'IDR';
+                        break;
+                    }
+                }
+                $requestedCurrency = isset($data['currency_code']) && trim((string) $data['currency_code']) !== ''
+                    ? strtoupper(trim((string) $data['currency_code']))
+                    : ($inferredCurrency ?? strtoupper((string) ($account->currency_code ?: 'IDR')));
+
+                $resolvedCurrency = $this->currencyResolver->resolve(
+                    tenantId: $tenant->id,
+                    currencyCode: $requestedCurrency,
+                    transactionDate: $paymentDate,
+                    overrideRate: isset($data['exchange_rate']) ? (float) $data['exchange_rate'] : null,
+                );
+                if (! $resolvedCurrency['ok']) {
+                    throw new CustomerReceiptAbortException($resolvedCurrency);
+                }
+
+                $receiptCurrency = $resolvedCurrency['currency_code'];
+                $receiptRate = $resolvedCurrency['exchange_rate'];
+                $baseReceivedAmount = round($receivedAmount * $receiptRate, 4);
+
+                $accountCurrency = strtoupper((string) ($account->currency_code ?: 'IDR'));
+                $accountDelta = $accountCurrency === $receiptCurrency ? $receivedAmount : $baseReceivedAmount;
+                $account->forceFill(['balance' => number_format(round((float) $account->balance + $accountDelta, 4), 4, '.', '')])->save();
 
                 $receiptId = Uuid::v7()->toRfc4122();
                 $receiptNumber = $this->numberGenerator->next($tenant->id, 'ar_receipts', 'receipt_number', 'RCV');
 
-                $journalEntry = $this->ledgerPoster->post(
+                $posted = $this->ledgerPoster->post(
                     $tenant,
                     $branch->id,
                     $actor,
@@ -147,7 +215,48 @@ final class CreateCustomerReceiptAction
                     $unallocatedAmount,
                     $allocations,
                     $locked['invoices'],
+                    $receiptCurrency,
+                    $receiptRate,
+                    $pphWithheldAmount,
+                    $pphTaxCategory,
                 );
+                $journalEntry = $posted['journal'];
+                $realizedFx = $posted['realized_fx_gain_loss'];
+                $basePphAmount = $posted['base_pph_amount'];
+
+                $wtcId = null;
+                if ($pphWithheldAmount >= 0.0001 && $pphTaxCategory !== null && $pphCertNumber !== null && $pphCertDate !== null) {
+                    $effectiveRate = (float) ($pphTaxRate ?? 0.0);
+                    $dppBase = $effectiveRate > 0.0001
+                        ? round($basePphAmount / ($effectiveRate / 100.0), 4)
+                        : round($totalSettlement * $receiptRate, 4);
+
+                    $wtc = WithholdingTaxCertificate::create([
+                        'id' => Uuid::v7()->toRfc4122(),
+                        'tenant_id' => $tenant->id,
+                        'branch_id' => $branch->id,
+                        'period_ym' => substr($pphCertDate, 0, 7),
+                        'direction' => 'PREPAID',
+                        'tax_category' => $pphTaxCategory,
+                        'tax_mapping_id' => null,
+                        'tax_object_code' => $pphTaxCategory === 'PPH_4_2' ? '28-403-01' : '24-104-01',
+                        'certificate_number' => $pphCertNumber,
+                        'certificate_date' => $pphCertDate,
+                        'counterparty_type' => 'CUSTOMER',
+                        'counterparty_id' => $customer->id,
+                        'counterparty_name' => $customer->name,
+                        'counterparty_npwp' => $customer->tax_id_npwp,
+                        'source_type' => 'AR_RECEIPT',
+                        'source_id' => $receiptId,
+                        'dpp_amount' => number_format($dppBase, 4, '.', ''),
+                        'tax_rate' => number_format($effectiveRate, 4, '.', ''),
+                        'tax_amount' => number_format($basePphAmount, 4, '.', ''),
+                        'status' => 'ISSUED',
+                        'notes' => "Auto-recorded from AR Receipt {$receiptNumber}",
+                        'created_by' => $actor->id,
+                    ]);
+                    $wtcId = $wtc->id;
+                }
 
                 $now = now();
                 $receipt = ArReceipt::create([
@@ -165,9 +274,20 @@ final class CreateCustomerReceiptAction
                         ? $data['payment_proof_attachment_key']
                         : null,
                     'received_amount' => number_format($receivedAmount, 4, '.', ''),
+                    'currency_code' => $receiptCurrency,
+                    'exchange_rate' => number_format($receiptRate, 6, '.', ''),
+                    'foreign_amount' => number_format($receivedAmount, 4, '.', ''),
+                    'base_amount' => number_format($baseReceivedAmount, 4, '.', ''),
+                    'realized_fx_gain_loss' => number_format($realizedFx, 4, '.', ''),
                     'allocated_amount' => number_format($allocatedTotal, 4, '.', ''),
                     'refunded_amount' => '0.0000',
                     'unallocated_amount' => number_format($unallocatedAmount, 4, '.', ''),
+                    'pph_withheld_amount' => number_format($pphWithheldAmount, 4, '.', ''),
+                    'pph_tax_category' => $pphTaxCategory,
+                    'pph_tax_rate' => $pphTaxRate !== null ? number_format($pphTaxRate, 4, '.', '') : null,
+                    'pph_certificate_number' => $pphCertNumber,
+                    'pph_certificate_date' => $pphCertDate,
+                    'withholding_tax_certificate_id' => $wtcId,
                     'status' => 'POSTED',
                     'journal_entry_id' => $journalEntry->id,
                     'verified_by' => $actor->id,

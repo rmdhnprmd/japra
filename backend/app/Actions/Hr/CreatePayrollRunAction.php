@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Actions\Hr;
 
 use App\Data\StructuredBlockPayload;
-use App\Enums\RuleCode;
 use App\Models\Branch;
 use App\Models\Employee;
 use App\Models\PayrollBatch;
@@ -122,12 +121,31 @@ final class CreatePayrollRunAction
                 ->get();
         }
 
+        $runType = strtoupper((string) ($data['run_type'] ?? 'MONTHLY'));
+        if (! in_array($runType, ['MONTHLY', 'THR'], true)) {
+            $runType = 'MONTHLY';
+        }
+        $thrHolidayDate = $runType === 'THR'
+            ? (isset($data['thr_holiday_date']) && $data['thr_holiday_date'] !== '' ? (string) $data['thr_holiday_date'] : "{$periodYm}-28")
+            : null;
+
         $defaultInput = [
-            'pph21_mode' => $data['default_pph21_mode'] ?? 'NET',
-            'auto_calculate_bpjs' => (bool) ($data['auto_calculate_bpjs'] ?? true),
-            'auto_deduct_shortage_claims' => (bool) ($data['auto_deduct_shortage_claims'] ?? true),
+            'period_year_month' => $periodYm,
+            'run_type' => $runType,
+            'thr_holiday_date' => $thrHolidayDate,
+            'auto_calculate_bpjs' => $runType === 'THR'
+                ? (bool) ($data['auto_calculate_bpjs'] ?? false)
+                : (bool) ($data['auto_calculate_bpjs'] ?? true),
+            'auto_deduct_shortage_claims' => (bool) ($data['auto_deduct_shortage_claims'] ?? ($runType !== 'THR')),
             'auto_cap_shortage' => (bool) ($data['auto_cap_shortage'] ?? true),
+            'force_annual_reconciliation' => (bool) ($data['force_annual_reconciliation'] ?? false),
         ];
+        if (! empty($data['default_pph21_mode'])) {
+            $defaultInput['pph21_mode'] = strtoupper((string) $data['default_pph21_mode']);
+        }
+        if (array_key_exists('auto_calculate_pph21', $data)) {
+            $defaultInput['auto_calculate_pph21'] = (bool) $data['auto_calculate_pph21'];
+        }
 
         $groupedLines = [
             'REGULAR_STAFF' => [],
@@ -156,6 +174,11 @@ final class CreatePayrollRunAction
                     input: $empInput,
                     allowBaseSalaryOverride: $isTa,
                 );
+
+                // In bulk THR runs, skip ineligible employees (<1 month tenure / 0 THR) unless explicitly listed
+                if ($runType === 'THR' && $entriesByEmpId === [] && (float) $line['thr_amount'] <= 0.0) {
+                    continue;
+                }
 
                 $groupedLines[$scope][] = $line;
             }
@@ -187,6 +210,8 @@ final class CreatePayrollRunAction
             $branch,
             $actor,
             $periodYm,
+            $runType,
+            $thrHolidayDate,
             $nonEmptyScopes,
             $runGroupId,
             $soloAdminStrict,
@@ -196,6 +221,7 @@ final class CreatePayrollRunAction
         ): array {
             $batches = [];
             $scopeIndex = 0;
+            $typePrefix = $runType === 'THR' ? 'THR' : 'PAY';
 
             foreach ($nonEmptyScopes as $scope => $lines) {
                 $scopeIndex++;
@@ -206,14 +232,16 @@ final class CreatePayrollRunAction
                     'OWNER_PAYROLL' => 'OWN',
                     default => 'PAY',
                 };
-                $batchNumber = $this->numberGenerator->next($tenant->id, 'payroll_batches', 'batch_number', "PAY-{$suffix}");
+                $batchNumber = $this->numberGenerator->next($tenant->id, 'payroll_batches', 'batch_number', "{$typePrefix}-{$suffix}");
 
                 $totalGross = array_sum(array_column($lines, 'gross_salary'));
+                $totalThr = array_sum(array_column($lines, 'thr_amount'));
                 $totalPph21 = array_sum(array_column($lines, 'pph21_employee'));
                 $totalBpjsEmp = array_sum(array_column($lines, 'bpjs_employee_total'));
                 $totalBpjsEr = array_sum(array_column($lines, 'bpjs_employer_total'));
                 $totalShortage = array_sum(array_column($lines, 'shortage_claim_deduction'));
                 $totalNet = array_sum(array_column($lines, 'net_take_home_pay'));
+                $hasYearEndRec = collect($lines)->contains(static fn (array $l): bool => (bool) ($l['is_year_end_reconciliation'] ?? false));
 
                 $batch = PayrollBatch::create([
                     'id' => $batchId,
@@ -222,10 +250,14 @@ final class CreatePayrollRunAction
                     'run_group_id' => $runGroupId,
                     'batch_number' => $batchNumber,
                     'period_year_month' => $periodYm,
+                    'run_type' => $runType,
+                    'thr_holiday_date' => $thrHolidayDate,
+                    'is_year_end_reconciliation' => $hasYearEndRec,
                     'batch_scope' => $scope,
                     'status' => 'DRAFT',
                     'requires_auditor_oversight' => $scope === 'OWNER_PAYROLL' && $soloAdminStrict,
                     'total_gross_amount' => number_format($totalGross, 4, '.', ''),
+                    'total_thr_amount' => number_format($totalThr, 4, '.', ''),
                     'total_pph21_amount' => number_format($totalPph21, 4, '.', ''),
                     'total_bpjs_employee' => number_format($totalBpjsEmp, 4, '.', ''),
                     'total_bpjs_employer' => number_format($totalBpjsEr, 4, '.', ''),
@@ -233,6 +265,9 @@ final class CreatePayrollRunAction
                     'total_net_amount' => number_format($totalNet, 4, '.', ''),
                     'created_by' => $actor->id,
                     'notes' => $data['notes'] ?? null,
+                    'cost_center_id' => isset($data['cost_center_id']) && $data['cost_center_id'] !== '' ? (string) $data['cost_center_id'] : null,
+                    'department_id' => isset($data['department_id']) && $data['department_id'] !== '' ? (string) $data['department_id'] : null,
+                    'project_id' => isset($data['project_id']) && $data['project_id'] !== '' ? (string) $data['project_id'] : null,
                     'idempotency_key' => $scopeIndex === 1 ? $normalizedIdemKey : null,
                     'is_sample_data' => false,
                 ]);
@@ -246,10 +281,19 @@ final class CreatePayrollRunAction
                         'base_salary' => number_format($line['base_salary'], 4, '.', ''),
                         'allowances_amount' => number_format($line['allowances_amount'], 4, '.', ''),
                         'overtime_amount' => number_format($line['overtime_amount'], 4, '.', ''),
+                        'thr_amount' => number_format($line['thr_amount'], 4, '.', ''),
+                        'bonus_amount' => number_format($line['bonus_amount'], 4, '.', ''),
                         'pph21_mode' => $line['pph21_mode'],
                         'pph21_gross_up_allowance' => number_format($line['pph21_gross_up_allowance'], 4, '.', ''),
+                        'pph21_employer_borne' => number_format($line['pph21_employer_borne'], 4, '.', ''),
                         'gross_salary' => number_format($line['gross_salary'], 4, '.', ''),
                         'pph21_employee' => number_format($line['pph21_employee'], 4, '.', ''),
+                        'pph21_ter_category' => $line['pph21_ter_category'],
+                        'pph21_ter_rate_percent' => $line['pph21_ter_rate_percent'] !== null ? number_format((float) $line['pph21_ter_rate_percent'], 4, '.', '') : null,
+                        'pph21_taxable_gross' => number_format($line['pph21_taxable_gross'], 4, '.', ''),
+                        'pph21_annual_reconciliation_adjustment' => number_format($line['pph21_annual_reconciliation_adjustment'], 4, '.', ''),
+                        'pph21_calculation_method' => $line['pph21_calculation_method'],
+                        'pph21_breakdown_json' => $line['pph21_breakdown_json'],
                         'bpjs_kes_employee' => number_format($line['bpjs_kes_employee'], 4, '.', ''),
                         'bpjs_jht_employee' => number_format($line['bpjs_jht_employee'], 4, '.', ''),
                         'bpjs_jp_employee' => number_format($line['bpjs_jp_employee'], 4, '.', ''),
@@ -279,6 +323,7 @@ final class CreatePayrollRunAction
                 targetId: $runGroupId,
                 auditMetadata: [
                     'period_year_month' => $periodYm,
+                    'run_type' => $runType,
                     'scopes' => array_keys($nonEmptyScopes),
                     'batch_ids' => array_map(static fn (PayrollBatch $b): string => $b->id, $batches),
                 ],

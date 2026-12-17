@@ -77,7 +77,18 @@ final class PosQrisCheckoutAction
             return $resolved;
         }
 
-        $grossAmount = $resolved['total_amount'];
+        $netPayable = $resolved['total_amount'];
+        $grossAmount = isset($data['qris_amount']) && is_numeric($data['qris_amount'])
+            ? min($netPayable, round(max(0.0, (float) $data['qris_amount']), 4))
+            : $netPayable;
+        if ($grossAmount <= 0.0) {
+            return [
+                'ok' => false,
+                'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                'error' => 'INVALID_ORDER_TOTAL',
+                'message' => 'Nominal pembayaran QRIS harus lebih besar dari Rp 0.',
+            ];
+        }
         $intentUuid = (string) ($data['client_generated_uuid'] ?? Uuid::v7()->toRfc4122());
 
         $existing = PaymentTransaction::query()
@@ -138,7 +149,15 @@ final class PosQrisCheckoutAction
                 'discount_amount' => $resolved['discount_amount'],
                 'tax_amount' => $resolved['tax_amount'],
                 'service_charge_amount' => $resolved['service_charge_amount'],
-                'total_amount' => $grossAmount,
+                'total_amount' => $netPayable,
+                'qris_amount' => $grossAmount,
+                'qris_channel_id' => $data['qris_channel_id'] ?? null,
+                'payments' => is_array($data['payments'] ?? null) ? $data['payments'] : [],
+                'voucher_code' => $resolved['voucher_code'],
+                'voucher_discount_amount' => $resolved['voucher_discount_amount'],
+                'redeemed_points' => $resolved['redeemed_points'],
+                'loyalty_redeem_amount' => $resolved['loyalty_redeem_amount'],
+                'gross_for_voucher' => $resolved['gross_for_voucher'],
                 'lines' => $resolved['lines'],
             ],
             'raw_response' => $gatewayResult->rawResponse,

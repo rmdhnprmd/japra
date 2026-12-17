@@ -24,4 +24,3 @@ class UpdatePasswordRequest extends FormRequest
         ];
     }
 }
-

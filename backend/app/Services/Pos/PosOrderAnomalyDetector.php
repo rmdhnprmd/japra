@@ -40,7 +40,7 @@ final class PosOrderAnomalyDetector
     ): ?string {
         $anomalyDetected = null;
 
-        $discountAmt = $computedTotals['discount_amount'];
+        $discountAmt = (float) ($computedTotals['manual_discount_amount'] ?? $computedTotals['discount_amount']);
         $discountBase = max(0.0, $computedTotals['subtotal_amount']);
         $discountPct = $discountBase > 0.0 ? ($discountAmt / $discountBase) * 100.0 : 0.0;
         $shiftDiscountBefore = (float) PosOrder::query()

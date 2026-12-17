@@ -84,7 +84,19 @@ final class RoleCombinationEvaluator
             'WAREHOUSE_STAFF',
             'ACCOUNTANT',
             false,
-            'Penerimaan/opname fisik dan rekonsiliasi akuntansi berada pada satu pengguna; penyesuaian stok wajib melalui pemeriksa independen.',
+            'Penerimaan/opname fisik, pengelolaan aset tetap, dan rekonsiliasi akuntansi berada pada satu pengguna; penyesuaian stok maupun verifikasi disposal aset wajib melalui pemeriksa independen.',
+        ],
+        [
+            'PROJECT_STAFF',
+            'ACCOUNTANT',
+            false,
+            'Pengguna dilarang mengajukan tagihan milestone atau timesheet proyek sekaligus memverifikasi/menerbitkan faktur atas dokumen buatannya sendiri (SOD_SELF_APPROVAL).',
+        ],
+        [
+            'PROJECT_STAFF',
+            'BRANCH_MANAGER',
+            false,
+            'Milestone billing atau timesheet proyek buatan Manajer Cabang tidak dapat disetujui sendiri dan otomatis dieskalasikan ke Tenant Admin.',
         ],
     ];
 
@@ -248,4 +260,3 @@ final class RoleCombinationEvaluator
         ];
     }
 }
-

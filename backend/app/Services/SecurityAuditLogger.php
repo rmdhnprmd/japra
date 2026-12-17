@@ -92,4 +92,3 @@ final class SecurityAuditLogger
         return $id;
     }
 }
-

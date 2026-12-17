@@ -122,7 +122,7 @@ final class ApPaymentAllocationHelper
                 throw new ApPaymentAbortException($sodError);
             }
 
-            $openBalance = max(0.0, round((float) $bill->total_amount - (float) $bill->paid_amount - (float) $bill->debited_amount, 4));
+            $openBalance = $bill->openBalance();
             if ($item['amount'] > ($openBalance + 0.0001)) {
                 throw new ApPaymentAbortException($this->fail(
                     Response::HTTP_UNPROCESSABLE_ENTITY,
@@ -171,7 +171,7 @@ final class ApPaymentAllocationHelper
             ]);
 
             $newPaid = round((float) $bill->paid_amount + $allocAmount, 4);
-            $fullyPaid = (round($newPaid + (float) $bill->debited_amount, 4) + 0.0001) >= (float) $bill->total_amount;
+            $fullyPaid = (round($newPaid + (float) $bill->debited_amount, 4) + 0.0001) >= $bill->netPayableAmount();
 
             $bill->forceFill([
                 'paid_amount' => number_format($newPaid, 4, '.', ''),

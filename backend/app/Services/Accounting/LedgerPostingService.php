@@ -11,6 +11,7 @@ use App\Models\JournalEntryLine;
 use App\Services\Shared\DocumentNumberGenerator;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Log;
 use Symfony\Component\Uid\Uuid;
 
 /**
@@ -25,7 +26,7 @@ final class LedgerPostingService
     ) {}
 
     /**
-     * @param  list<array{coa_id?: ?string, coa_code?: ?string, debit?: float|int|string, credit?: float|int|string, memo?: ?string}>  $lines
+     * @param  list<array{coa_id?: ?string, coa_code?: ?string, debit?: float|int|string, credit?: float|int|string, memo?: ?string, cost_center_id?: ?string, department_id?: ?string, project_id?: ?string}>  $lines
      */
     public function post(
         string $tenantId,
@@ -40,6 +41,9 @@ final class LedgerPostingService
         ?string $reversalOfJournalId = null,
         string $currencyCode = 'IDR',
         float $exchangeRate = 1.0,
+        ?string $defaultCostCenterId = null,
+        ?string $defaultDepartmentId = null,
+        ?string $defaultProjectId = null,
     ): JournalEntry {
         $effectiveDate = $postingDate ?? Carbon::now();
 
@@ -69,6 +73,9 @@ final class LedgerPostingService
                 'debit' => $debit,
                 'credit' => $credit,
                 'memo' => $line['memo'] ?? null,
+                'cost_center_id' => isset($line['cost_center_id']) && $line['cost_center_id'] !== '' ? (string) $line['cost_center_id'] : $defaultCostCenterId,
+                'department_id' => isset($line['department_id']) && $line['department_id'] !== '' ? (string) $line['department_id'] : $defaultDepartmentId,
+                'project_id' => isset($line['project_id']) && $line['project_id'] !== '' ? (string) $line['project_id'] : $defaultProjectId,
             ];
         }
 
@@ -109,6 +116,9 @@ final class LedgerPostingService
                 'tenant_id' => $tenantId,
                 'journal_entry_id' => $journal->id,
                 'coa_id' => $coa->id,
+                'cost_center_id' => $line['cost_center_id'],
+                'department_id' => $line['department_id'],
+                'project_id' => $line['project_id'],
                 'debit' => number_format($line['debit'], 4, '.', ''),
                 'credit' => number_format($line['credit'], 4, '.', ''),
                 'memo' => $line['memo'],
@@ -116,7 +126,18 @@ final class LedgerPostingService
             ]);
         }
 
-        return $journal->load('lines.account');
+        Log::info('finance.journal.posted', [
+            'tenant_id' => $tenantId,
+            'branch_id' => $branchId,
+            'actor_id' => $actorId,
+            'journal_id' => $journal->id,
+            'journal_number' => $journal->journal_number,
+            'source_type' => $journal->source_type,
+            'currency_code' => $journal->currency_code,
+            'line_count' => count($normalized),
+        ]);
+
+        return $journal->load(['lines.account', 'lines.costCenter:id,code,name,center_type', 'lines.department:id,code,name', 'lines.project:id,project_code,name']);
     }
 
     private function resolveAccount(string $tenantId, string $branchId, ?string $coaId, ?string $coaCode): ChartOfAccount

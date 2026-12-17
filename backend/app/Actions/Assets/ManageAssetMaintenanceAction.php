@@ -64,7 +64,7 @@ final class ManageAssetMaintenanceAction
     public function listTickets(Tenant $tenant, ?string $branchId = null): array
     {
         return AssetMaintenanceTicket::query()
-            ->with(['branch:id,name', 'asset:id,asset_code,asset_tag,name', 'approvalItem:id,status,tier_level,rule_code', 'journalEntry:id,journal_number', 'creator:id,full_name', 'approver:id,full_name', 'completer:id,full_name'])
+            ->with(['branch:id,name', 'asset:id,asset_code,asset_tag,name', 'approvalItem:id,branch_id,subject_type,status,tier_level,rule_code,first_submitted_at,created_at,sla_due_at,sla_paused_at,decided_at', 'approvalItem.branch:id,timezone', 'journalEntry:id,journal_number', 'creator:id,full_name', 'approver:id,full_name', 'completer:id,full_name'])
             ->where('tenant_id', $tenant->id)
             ->when($branchId !== null && $branchId !== '' && strtoupper($branchId) !== 'ALL', static fn ($q) => $q->where('branch_id', $branchId))
             ->orderByDesc('created_at')
@@ -241,7 +241,7 @@ final class ManageAssetMaintenanceAction
             return $ticket;
         });
 
-        $ticket->load(['branch:id,name', 'asset:id,asset_code,asset_tag,name', 'approvalItem:id,status,tier_level,rule_code', 'journalEntry:id,journal_number', 'creator:id,full_name']);
+        $ticket->load(['branch:id,name', 'asset:id,asset_code,asset_tag,name', 'approvalItem:id,branch_id,subject_type,status,tier_level,rule_code,first_submitted_at,created_at,sla_due_at,sla_paused_at,decided_at', 'approvalItem.branch:id,timezone', 'journalEntry:id,journal_number', 'creator:id,full_name']);
 
         return ['ok' => true, 'ticket' => $this->serializer->serializeTicket($ticket)];
     }
@@ -328,7 +328,7 @@ final class ManageAssetMaintenanceAction
             'approval_item_id' => $item->id,
         ])->save();
 
-        $ticket->load(['branch:id,name', 'asset:id,asset_code,asset_tag,name', 'approvalItem:id,status,tier_level,rule_code', 'journalEntry:id,journal_number', 'creator:id,full_name']);
+        $ticket->load(['branch:id,name', 'asset:id,asset_code,asset_tag,name', 'approvalItem:id,branch_id,subject_type,status,tier_level,rule_code,first_submitted_at,created_at,sla_due_at,sla_paused_at,decided_at', 'approvalItem.branch:id,timezone', 'journalEntry:id,journal_number', 'creator:id,full_name']);
 
         return [
             'ok' => true,
@@ -373,7 +373,7 @@ final class ManageAssetMaintenanceAction
             return $res;
         }
 
-        $ticket->refresh()->load(['branch:id,name', 'asset:id,asset_code,asset_tag,name', 'approvalItem:id,status,tier_level,rule_code', 'journalEntry:id,journal_number', 'creator:id,full_name', 'approver:id,full_name', 'completer:id,full_name']);
+        $ticket->refresh()->load(['branch:id,name', 'asset:id,asset_code,asset_tag,name', 'approvalItem:id,branch_id,subject_type,status,tier_level,rule_code,first_submitted_at,created_at,sla_due_at,sla_paused_at,decided_at', 'approvalItem.branch:id,timezone', 'journalEntry:id,journal_number', 'creator:id,full_name', 'approver:id,full_name', 'completer:id,full_name']);
 
         return [
             'ok' => true,
@@ -539,7 +539,7 @@ final class ManageAssetMaintenanceAction
             return ['ok' => false, 'status' => $e->httpStatus, 'block' => $e->payload];
         }
 
-        $ticket->refresh()->load(['branch:id,name', 'asset:id,asset_code,asset_tag,name', 'approvalItem:id,status,tier_level,rule_code', 'journalEntry:id,journal_number', 'creator:id,full_name', 'approver:id,full_name', 'completer:id,full_name']);
+        $ticket->refresh()->load(['branch:id,name', 'asset:id,asset_code,asset_tag,name', 'approvalItem:id,branch_id,subject_type,status,tier_level,rule_code,first_submitted_at,created_at,sla_due_at,sla_paused_at,decided_at', 'approvalItem.branch:id,timezone', 'journalEntry:id,journal_number', 'creator:id,full_name', 'approver:id,full_name', 'completer:id,full_name']);
 
         return ['ok' => true, 'ticket' => $this->serializer->serializeTicket($ticket)];
     }
@@ -571,7 +571,7 @@ final class ManageAssetMaintenanceAction
             );
         });
 
-        $ticket->refresh()->load(['branch:id,name', 'asset:id,asset_code,asset_tag,name', 'approvalItem:id,status,tier_level,rule_code', 'journalEntry:id,journal_number', 'creator:id,full_name']);
+        $ticket->refresh()->load(['branch:id,name', 'asset:id,asset_code,asset_tag,name', 'approvalItem:id,branch_id,subject_type,status,tier_level,rule_code,first_submitted_at,created_at,sla_due_at,sla_paused_at,decided_at', 'approvalItem.branch:id,timezone', 'journalEntry:id,journal_number', 'creator:id,full_name']);
 
         return ['ok' => true, 'ticket' => $this->serializer->serializeTicket($ticket)];
     }

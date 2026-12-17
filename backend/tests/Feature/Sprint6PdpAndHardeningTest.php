@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use App\Jobs\Payment\ProcessXenditWebhookJob;
+use App\Models\User;
+use App\Services\Auth\TenantSessionService;
 use App\Services\Compliance\EscalationFatigueService;
 use App\Services\Compliance\PiiPseudonymizationService;
 use Carbon\CarbonImmutable;
@@ -79,7 +81,7 @@ function seedTenantAdminForPdp(string $slug, string $email): array
         'user_id' => $userId,
     ]);
 
-    $user = \App\Models\User::on('pgsql_super_admin')->findOrFail($userId);
+    $user = User::on('pgsql_super_admin')->findOrFail($userId);
     $token = $user->createToken('pdp-test')->plainTextToken;
 
     return [
@@ -207,7 +209,7 @@ it('triggers Gate 2 escalation fatigue alert, automates subscription lifecycle t
         }
     }
 
-    $fatigue = app(\App\Services\Auth\TenantSessionService::class)->runAsTenant(
+    $fatigue = app(TenantSessionService::class)->runAsTenant(
         $ctx['tenant_id'],
         static fn (): array => app(EscalationFatigueService::class)->evaluate($ctx['tenant_id'], $refWed),
     );

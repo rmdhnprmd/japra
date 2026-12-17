@@ -5,14 +5,22 @@ declare(strict_types=1);
 namespace App\Services\Hr;
 
 use App\Models\Employee;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Computes payroll earnings, PPh 21 (Net vs Gross-Up), BPJS Employee/Employer,
- * and PP No. 36/2021 <= 50% cashier shortage claim deduction caps (PRD 05 §6.7.5, PRD 23 §3.3).
+ * Computes payroll earnings, statutory BPJS (per-tenant wage caps & JKK risk classes),
+ * PP 58/2023 & PMK 168/2023 PPh 21 TER / December Pasal 17 reconciliation, THR pro-rata/full,
+ * and PP No. 36/2021 <= 50% cashier shortage claim deduction caps.
  */
 final class PayrollCalculationService
 {
+    public function __construct(
+        private readonly BpjsCalculator $bpjsCalculator,
+        private readonly Pph21TerCalculator $pph21Calculator,
+        private readonly ThrCalculationService $thrCalculator,
+    ) {}
+
     /**
      * @param  array<string, mixed>  $input
      * @return array<string, mixed>
@@ -23,52 +31,124 @@ final class PayrollCalculationService
         array $input,
         bool $allowBaseSalaryOverride = false,
     ): array {
-        $baseSalary = $allowBaseSalaryOverride && isset($input['base_salary'])
-            ? round((float) $input['base_salary'], 4)
-            : round((float) $employee->monthly_base_salary, 4);
-
-        $allowances = round((float) ($input['allowances_amount'] ?? 0), 4);
-        $overtime = round((float) ($input['overtime_amount'] ?? 0), 4);
-
-        $pph21Mode = strtoupper((string) ($input['pph21_mode'] ?? 'NET'));
-        if (! in_array($pph21Mode, ['NET', 'GROSS_UP'], true)) {
-            $pph21Mode = 'NET';
+        $runType = strtoupper((string) ($input['run_type'] ?? 'MONTHLY'));
+        if (! in_array($runType, ['MONTHLY', 'THR'], true)) {
+            $runType = 'MONTHLY';
         }
 
-        $pph21Employee = round((float) ($input['pph21_employee'] ?? $input['pph21_amount'] ?? 0), 4);
-        $pph21GrossUpAllowance = $pph21Mode === 'GROSS_UP' ? $pph21Employee : 0.0;
+        $periodYm = (string) ($input['period_year_month'] ?? now('Asia/Jakarta')->format('Y-m'));
+        $config = $this->bpjsCalculator->configForTenant($tenantId);
 
-        $grossSalary = round($baseSalary + $allowances + $overtime + $pph21GrossUpAllowance, 4);
+        $defaultMode = strtoupper((string) ($config->default_pph21_method ?: 'GROSS'));
+        $pph21Mode = strtoupper((string) ($input['pph21_mode'] ?? $defaultMode));
+        if (! in_array($pph21Mode, ['GROSS', 'NET', 'NETT', 'GROSS_UP'], true)) {
+            $pph21Mode = 'GROSS';
+        }
 
-        $autoBpjs = (bool) ($input['auto_calculate_bpjs'] ?? false);
-        $bpjsKesEmp = isset($input['bpjs_kes_employee'])
-            ? round((float) $input['bpjs_kes_employee'], 4)
-            : ($autoBpjs ? round($baseSalary * 0.01, 4) : 0.0);
-        $bpjsJhtEmp = isset($input['bpjs_jht_employee'])
-            ? round((float) $input['bpjs_jht_employee'], 4)
-            : ($autoBpjs ? round($baseSalary * 0.02, 4) : 0.0);
-        $bpjsJpEmp = isset($input['bpjs_jp_employee'])
-            ? round((float) $input['bpjs_jp_employee'], 4)
-            : ($autoBpjs ? round($baseSalary * 0.01, 4) : 0.0);
+        $thrMeta = null;
+        if ($runType === 'THR') {
+            $baseSalary = 0.0;
+            $allowances = 0.0;
+            $overtime = 0.0;
+            $bonus = 0.0;
 
-        $bpjsKesEr = isset($input['bpjs_kes_employer'])
-            ? round((float) $input['bpjs_kes_employer'], 4)
-            : ($autoBpjs ? round($baseSalary * 0.04, 4) : 0.0);
-        $bpjsJkkEr = isset($input['bpjs_jkk_employer'])
-            ? round((float) $input['bpjs_jkk_employer'], 4)
-            : ($autoBpjs ? round($baseSalary * 0.0024, 4) : 0.0);
-        $bpjsJkmEr = isset($input['bpjs_jkm_employer'])
-            ? round((float) $input['bpjs_jkm_employer'], 4)
-            : ($autoBpjs ? round($baseSalary * 0.0030, 4) : 0.0);
-        $bpjsJhtEr = isset($input['bpjs_jht_employer'])
-            ? round((float) $input['bpjs_jht_employer'], 4)
-            : ($autoBpjs ? round($baseSalary * 0.0370, 4) : 0.0);
-        $bpjsJpEr = isset($input['bpjs_jp_employer'])
-            ? round((float) $input['bpjs_jp_employer'], 4)
-            : ($autoBpjs ? round($baseSalary * 0.02, 4) : 0.0);
+            $holidayDate = isset($input['thr_holiday_date']) && $input['thr_holiday_date'] !== null
+                ? Carbon::parse((string) $input['thr_holiday_date'])
+                : Carbon::parse("{$periodYm}-28");
 
-        $bpjsEmployerTotal = round($bpjsKesEr + $bpjsJkkEr + $bpjsJkmEr + $bpjsJhtEr + $bpjsJpEr, 4);
-        $bpjsEmployeeTotal = round($bpjsKesEmp + $bpjsJhtEmp + $bpjsJpEmp, 4);
+            $thrMeta = $this->thrCalculator->calculateForEmployee($employee, $holidayDate);
+            $thrAmount = array_key_exists('thr_amount', $input) && $input['thr_amount'] !== null
+                ? round((float) $input['thr_amount'], 4)
+                : (float) $thrMeta['thr_amount'];
+
+            // BPJS Kesehatan & TK are calculated on regular monthly wages, not THR.
+            $autoBpjs = (bool) ($input['auto_calculate_bpjs'] ?? false);
+            $bpjs = $this->bpjsCalculator->calculate(
+                tenantId: $tenantId,
+                wageBasis: $autoBpjs ? (float) $employee->monthly_base_salary + (float) $employee->fixed_allowance_amount : 0.0,
+                enabled: $autoBpjs,
+                overrides: $input,
+                config: $config,
+            );
+        } else {
+            $baseSalary = $allowBaseSalaryOverride && isset($input['base_salary'])
+                ? round((float) $input['base_salary'], 4)
+                : round((float) $employee->monthly_base_salary, 4);
+
+            $fixedAllowance = round((float) ($employee->fixed_allowance_amount ?? 0.0), 4);
+            $allowances = array_key_exists('allowances_amount', $input) && $input['allowances_amount'] !== null
+                ? round((float) $input['allowances_amount'], 4)
+                : $fixedAllowance;
+            $overtime = round((float) ($input['overtime_amount'] ?? 0.0), 4);
+            $thrAmount = round((float) ($input['thr_amount'] ?? 0.0), 4);
+            $bonus = round((float) ($input['bonus_amount'] ?? 0.0), 4);
+
+            $bpjsBasis = round($baseSalary + $fixedAllowance, 4);
+            $autoBpjs = (bool) ($input['auto_calculate_bpjs'] ?? false);
+            $bpjs = $this->bpjsCalculator->calculate(
+                tenantId: $tenantId,
+                wageBasis: $bpjsBasis,
+                enabled: $autoBpjs,
+                overrides: $input,
+                config: $config,
+            );
+        }
+
+        $cashTaxableGross = round($baseSalary + $allowances + $overtime + $thrAmount + $bonus, 4);
+
+        $explicitManualPph21 = (array_key_exists('pph21_employee', $input) && $input['pph21_employee'] !== null)
+            || (array_key_exists('pph21_amount', $input) && $input['pph21_amount'] !== null);
+        $forceAutoPph21 = ($input['auto_calculate_pph21'] ?? null) === true;
+
+        if ($explicitManualPph21 && ! $forceAutoPph21) {
+            $pph21Employee = round((float) ($input['pph21_employee'] ?? $input['pph21_amount'] ?? 0), 4);
+            $pph21GrossUpAllowance = $pph21Mode === 'GROSS_UP' ? max(0.0, $pph21Employee) : 0.0;
+            $pph21EmployerBorne = $pph21Mode === 'NETT' ? max(0.0, $pph21Employee) : 0.0;
+            $terCategory = Pph21TerCatalog::resolveCategory((string) ($employee->ptkp_status ?: 'TK/0'));
+            $terRatePercent = null;
+            $taxableGross = round($cashTaxableGross + $bpjs['bpjs_taxable_employer_benefit'] + $pph21GrossUpAllowance, 4);
+            $pph21Method = 'MANUAL_OVERRIDE';
+            $reconciliationAdj = 0.0;
+            $isYearEnd = false;
+            $breakdown = [
+                'method' => 'MANUAL_OVERRIDE',
+                'tax_treatment' => $pph21Mode,
+                'ptkp_status' => $employee->ptkp_status ?: 'TK/0',
+                'ter_category' => $terCategory,
+                'thr_meta' => $thrMeta,
+            ];
+        } else {
+            $taxResult = $this->pph21Calculator->calculate($tenantId, $employee, [
+                'period_year_month' => $periodYm,
+                'pph21_mode' => $pph21Mode,
+                'cash_taxable_gross' => $cashTaxableGross,
+                'bpjs_taxable_employer_benefit' => $bpjs['bpjs_taxable_employer_benefit'],
+                'current_jht_jp_employee' => round($bpjs['bpjs_jht_employee'] + $bpjs['bpjs_jp_employee'], 4),
+                'force_annual_reconciliation' => (bool) ($input['force_annual_reconciliation'] ?? false),
+                ...(array_key_exists('same_month_prior_gross', $input) ? ['same_month_prior_gross' => $input['same_month_prior_gross']] : []),
+                ...(array_key_exists('same_month_prior_pph21', $input) ? ['same_month_prior_pph21' => $input['same_month_prior_pph21']] : []),
+                ...(array_key_exists('ytd_prior_gross', $input) ? ['ytd_prior_gross' => $input['ytd_prior_gross']] : []),
+                ...(array_key_exists('ytd_prior_jht_jp_employee', $input) ? ['ytd_prior_jht_jp_employee' => $input['ytd_prior_jht_jp_employee']] : []),
+                ...(array_key_exists('ytd_prior_pph21_paid', $input) ? ['ytd_prior_pph21_paid' => $input['ytd_prior_pph21_paid']] : []),
+                ...(array_key_exists('months_worked_in_year', $input) ? ['months_worked_in_year' => $input['months_worked_in_year']] : []),
+            ]);
+
+            $pph21Employee = (float) $taxResult['pph21_employee'];
+            $pph21GrossUpAllowance = (float) $taxResult['pph21_gross_up_allowance'];
+            $pph21EmployerBorne = (float) $taxResult['pph21_employer_borne'];
+            $terCategory = (string) $taxResult['pph21_ter_category'];
+            $terRatePercent = (float) $taxResult['pph21_ter_rate_percent'];
+            $taxableGross = (float) $taxResult['pph21_taxable_gross'];
+            $pph21Method = (string) $taxResult['pph21_calculation_method'];
+            $reconciliationAdj = (float) $taxResult['pph21_annual_reconciliation_adjustment'];
+            $isYearEnd = (bool) $taxResult['is_year_end_reconciliation'];
+            $breakdown = $taxResult['breakdown'];
+            if ($thrMeta !== null) {
+                $breakdown['thr_meta'] = $thrMeta;
+            }
+        }
+
+        $grossSalary = round($cashTaxableGross + $pph21GrossUpAllowance, 4);
 
         // Open Cashier Shortage Claims (PP No. 36/2021 Pasal 65 <= 50% gross_salary cap + carry-forward)
         $openClaims = $employee->user_id !== null
@@ -84,7 +164,7 @@ final class PayrollCalculationService
         $totalOpenClaim = round((float) $openClaims->sum('remaining_balance'), 4);
         $firstClaimId = $openClaims->first()?->id;
 
-        $autoDeductClaims = (bool) ($input['auto_deduct_shortage_claims'] ?? true);
+        $autoDeductClaims = (bool) ($input['auto_deduct_shortage_claims'] ?? ($runType !== 'THR'));
         $maxPp36Cap = round($grossSalary * 0.50, 4);
 
         $shortageDeduction = 0.0;
@@ -105,7 +185,8 @@ final class PayrollCalculationService
         }
 
         $shortageCarryForward = max(0.0, round($totalOpenClaim - $shortageDeduction, 4));
-        $netTakeHomePay = round($grossSalary - $pph21Employee - $bpjsEmployeeTotal - $shortageDeduction, 4);
+        $pph21DeductedFromTakeHome = $pph21Mode === 'NETT' ? 0.0 : $pph21Employee;
+        $netTakeHomePay = round($grossSalary - $pph21DeductedFromTakeHome - $bpjs['bpjs_employee_total'] - $shortageDeduction, 4);
 
         if ($netTakeHomePay < 0.0) {
             throw new \InvalidArgumentException("Deductions exceed gross salary for {$employee->full_name}, resulting in negative take-home pay.");
@@ -116,24 +197,35 @@ final class PayrollCalculationService
             'base_salary' => $baseSalary,
             'allowances_amount' => $allowances,
             'overtime_amount' => $overtime,
+            'thr_amount' => $thrAmount,
+            'bonus_amount' => $bonus,
             'pph21_mode' => $pph21Mode,
             'pph21_gross_up_allowance' => $pph21GrossUpAllowance,
+            'pph21_employer_borne' => $pph21EmployerBorne,
             'gross_salary' => $grossSalary,
             'pph21_employee' => $pph21Employee,
-            'bpjs_kes_employee' => $bpjsKesEmp,
-            'bpjs_jht_employee' => $bpjsJhtEmp,
-            'bpjs_jp_employee' => $bpjsJpEmp,
-            'bpjs_employee_total' => $bpjsEmployeeTotal,
-            'bpjs_kes_employer' => $bpjsKesEr,
-            'bpjs_jkk_employer' => $bpjsJkkEr,
-            'bpjs_jkm_employer' => $bpjsJkmEr,
-            'bpjs_jht_employer' => $bpjsJhtEr,
-            'bpjs_jp_employer' => $bpjsJpEr,
-            'bpjs_employer_total' => $bpjsEmployerTotal,
+            'pph21_ter_category' => $terCategory,
+            'pph21_ter_rate_percent' => $terRatePercent,
+            'pph21_taxable_gross' => $taxableGross,
+            'pph21_annual_reconciliation_adjustment' => $reconciliationAdj,
+            'pph21_calculation_method' => $pph21Method,
+            'pph21_breakdown_json' => $breakdown,
+            'is_year_end_reconciliation' => $isYearEnd,
+            'bpjs_kes_employee' => $bpjs['bpjs_kes_employee'],
+            'bpjs_jht_employee' => $bpjs['bpjs_jht_employee'],
+            'bpjs_jp_employee' => $bpjs['bpjs_jp_employee'],
+            'bpjs_employee_total' => $bpjs['bpjs_employee_total'],
+            'bpjs_kes_employer' => $bpjs['bpjs_kes_employer'],
+            'bpjs_jkk_employer' => $bpjs['bpjs_jkk_employer'],
+            'bpjs_jkm_employer' => $bpjs['bpjs_jkm_employer'],
+            'bpjs_jht_employer' => $bpjs['bpjs_jht_employer'],
+            'bpjs_jp_employer' => $bpjs['bpjs_jp_employer'],
+            'bpjs_employer_total' => $bpjs['bpjs_employer_total'],
             'shortage_claim_deduction' => $shortageDeduction,
             'shortage_claim_carry_forward' => $shortageCarryForward,
             'shortage_claim_id' => $shortageDeduction > 0.0 ? $firstClaimId : null,
             'net_take_home_pay' => $netTakeHomePay,
+            'thr_meta' => $thrMeta,
         ];
     }
 }

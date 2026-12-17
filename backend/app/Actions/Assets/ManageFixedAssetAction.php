@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Actions\Assets;
 
+use App\Data\StructuredBlockPayload;
 use App\Exceptions\DomainBlockException;
 use App\Models\AssetDepreciationRun;
 use App\Models\AssetDisposal;
@@ -18,6 +19,7 @@ use App\Models\User;
 use App\Services\Assets\AssetAccessService;
 use App\Services\Assets\AssetAccountingService;
 use App\Services\Assets\AssetSerializer;
+use App\Services\Assets\FiscalAssetScheduleService;
 use App\Services\SecurityAuditLogger;
 use App\Services\Shared\DocumentNumberGenerator;
 use Illuminate\Support\Carbon;
@@ -34,6 +36,7 @@ final class ManageFixedAssetAction
         private readonly AssetAccessService $access,
         private readonly AssetAccountingService $accounting,
         private readonly AssetSerializer $serializer,
+        private readonly FiscalAssetScheduleService $fiscalSchedule,
         private readonly DocumentNumberGenerator $numberGenerator,
         private readonly SecurityAuditLogger $auditLogger,
     ) {}
@@ -112,7 +115,7 @@ final class ManageFixedAssetAction
             ->get();
 
         $tickets = AssetMaintenanceTicket::query()
-            ->with(['branch:id,name', 'asset:id,asset_code,asset_tag,name', 'approvalItem:id,status,tier_level,rule_code', 'journalEntry:id,journal_number', 'creator:id,full_name', 'approver:id,full_name', 'completer:id,full_name'])
+            ->with(['branch:id,name', 'asset:id,asset_code,asset_tag,name', 'approvalItem:id,branch_id,subject_type,status,tier_level,rule_code,first_submitted_at,created_at,sla_due_at,sla_paused_at,decided_at', 'approvalItem.branch:id,timezone', 'journalEntry:id,journal_number', 'creator:id,full_name', 'approver:id,full_name', 'completer:id,full_name'])
             ->where('tenant_id', $tenant->id)
             ->when($branchId !== null && $branchId !== '' && strtoupper($branchId) !== 'ALL', static fn ($q) => $q->where('branch_id', $branchId))
             ->orderByDesc('created_at')
@@ -120,7 +123,7 @@ final class ManageFixedAssetAction
             ->get();
 
         $runs = AssetDepreciationRun::query()
-            ->with(['branch:id,name', 'journalEntry:id,journal_number', 'approvalItem:id,status,tier_level,rule_code', 'creator:id,full_name', 'verifier:id,full_name', 'lines.asset:id,asset_code,asset_tag,name'])
+            ->with(['branch:id,name', 'journalEntry:id,journal_number', 'approvalItem:id,branch_id,subject_type,status,tier_level,rule_code,first_submitted_at,created_at,sla_due_at,sla_paused_at,decided_at', 'approvalItem.branch:id,timezone', 'creator:id,full_name', 'verifier:id,full_name', 'lines.asset:id,asset_code,asset_tag,name'])
             ->where('tenant_id', $tenant->id)
             ->when($branchId !== null && $branchId !== '' && strtoupper($branchId) !== 'ALL', static fn ($q) => $q->where('branch_id', $branchId))
             ->orderByDesc('period_year_month')
@@ -128,7 +131,7 @@ final class ManageFixedAssetAction
             ->get();
 
         $disposals = AssetDisposal::query()
-            ->with(['branch:id,name', 'asset:id,asset_code,asset_tag,name', 'approvalItem:id,status,tier_level,rule_code', 'journalEntry:id,journal_number', 'requester:id,full_name', 'verifier:id,full_name', 'approver:id,full_name'])
+            ->with(['branch:id,name', 'asset:id,asset_code,asset_tag,name', 'approvalItem:id,branch_id,subject_type,status,tier_level,rule_code,first_submitted_at,created_at,sla_due_at,sla_paused_at,decided_at', 'approvalItem.branch:id,timezone', 'journalEntry:id,journal_number', 'requester:id,full_name', 'verifier:id,full_name', 'approver:id,full_name'])
             ->where('tenant_id', $tenant->id)
             ->when($branchId !== null && $branchId !== '' && strtoupper($branchId) !== 'ALL', static fn ($q) => $q->where('branch_id', $branchId))
             ->orderByDesc('created_at')
@@ -170,6 +173,15 @@ final class ManageFixedAssetAction
             'lookups' => [
                 'suppliers' => $suppliers,
                 'categories' => ['EQUIPMENT', 'MACHINERY', 'VEHICLE', 'IT_HARDWARE', 'FURNITURE', 'FACILITY'],
+                'depreciation_methods' => ['STRAIGHT_LINE', 'DECLINING_BALANCE', 'UNITS_OF_PRODUCTION'],
+                'fiscal_groups' => collect(FiscalAssetScheduleService::FISCAL_GROUPS)->map(static fn (array $g, string $code): array => [
+                    'code' => $code,
+                    'label' => $g['label'],
+                    'years' => $g['years'],
+                    'sl_rate' => $g['sl_rate'],
+                    'db_rate' => $g['db_rate'],
+                    'allows_db' => $g['allows_db'],
+                ])->values()->all(),
             ],
         ];
     }
@@ -190,11 +202,14 @@ final class ManageFixedAssetAction
                 'creator:id,full_name',
                 'verifier:id,full_name',
                 'schedules.creator:id,full_name',
-                'tickets.approvalItem:id,status,tier_level,rule_code',
+                'tickets.approvalItem:id,branch_id,subject_type,status,tier_level,rule_code,first_submitted_at,created_at,sla_due_at,sla_paused_at,decided_at',
+                'tickets.approvalItem.branch:id,timezone',
                 'tickets.journalEntry:id,journal_number',
                 'tickets.creator:id,full_name',
                 'depreciationLines',
-                'disposals.approvalItem:id,status,tier_level,rule_code',
+                'fiscalSchedules',
+                'disposals.approvalItem:id,branch_id,subject_type,status,tier_level,rule_code,first_submitted_at,created_at,sla_due_at,sla_paused_at,decided_at',
+                'disposals.approvalItem.branch:id,timezone',
                 'disposals.journalEntry:id,journal_number',
                 'disposals.requester:id,full_name',
                 'disposals.verifier:id,full_name',
@@ -210,6 +225,7 @@ final class ManageFixedAssetAction
         return [
             'asset' => $this->serializer->serializeAsset($asset),
             'tag_payload' => $this->buildTagPayload($asset),
+            'dual_book' => $this->fiscalSchedule->dualBookForAsset($asset),
             'schedules' => $asset->schedules->map(fn (AssetMaintenanceSchedule $s): array => $this->serializer->serializeSchedule($s))->values()->all(),
             'tickets' => $asset->tickets->map(fn (AssetMaintenanceTicket $t): array => $this->serializer->serializeTicket($t))->values()->all(),
             'depreciation_lines' => $asset->depreciationLines->map(fn ($l): array => $this->serializer->serializeDepreciationLine($l))->values()->all(),
@@ -266,7 +282,7 @@ final class ManageFixedAssetAction
 
     /**
      * @param  array<string, mixed>  $data
-     * @return array{ok: true, detail: array<string, mixed>}|array{ok: false, status: int, block?: \App\Data\StructuredBlockPayload, error?: string, message?: string}
+     * @return array{ok: true, detail: array<string, mixed>}|array{ok: false, status: int, block?: StructuredBlockPayload, error?: string, message?: string}
      */
     public function create(Tenant $tenant, Branch $branch, User $actor, array $data, ?string $ipAddress = null): array
     {
@@ -280,6 +296,37 @@ final class ManageFixedAssetAction
                 'error' => 'INVALID_SALVAGE_VALUE',
                 'message' => 'Salvage value cannot exceed acquisition cost.',
             ];
+        }
+
+        $depreciationMethod = isset($data['depreciation_method']) && trim((string) $data['depreciation_method']) !== ''
+            ? strtoupper(trim((string) $data['depreciation_method']))
+            : 'STRAIGHT_LINE';
+
+        if (! in_array($depreciationMethod, ['STRAIGHT_LINE', 'DECLINING_BALANCE', 'UNITS_OF_PRODUCTION'], true)) {
+            return [
+                'ok' => false,
+                'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                'error' => 'INVALID_DEPRECIATION_METHOD',
+                'message' => 'Depreciation method must be STRAIGHT_LINE, DECLINING_BALANCE, or UNITS_OF_PRODUCTION.',
+            ];
+        }
+
+        $totalUnits = isset($data['total_units']) && $data['total_units'] !== '' ? round((float) $data['total_units'], 4) : null;
+        if ($depreciationMethod === 'UNITS_OF_PRODUCTION' && ($totalUnits === null || $totalUnits <= 0.0)) {
+            return [
+                'ok' => false,
+                'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                'error' => 'TOTAL_UNITS_REQUIRED',
+                'message' => 'Units-of-Production assets require a positive total_units capacity.',
+            ];
+        }
+
+        $fiscalResolved = $this->fiscalSchedule->validateAndResolveConfig(
+            isset($data['fiscal_group']) ? (string) $data['fiscal_group'] : null,
+            isset($data['fiscal_depreciation_method']) ? (string) $data['fiscal_depreciation_method'] : null,
+        );
+        if (! $fiscalResolved['ok']) {
+            return $fiscalResolved;
         }
 
         $acquisitionDate = (string) $data['acquisition_date'];
@@ -318,7 +365,8 @@ final class ManageFixedAssetAction
             return ['ok' => false, 'status' => Response::HTTP_NOT_FOUND, 'error' => 'SUPPLIER_BILL_NOT_FOUND', 'message' => 'Supplier bill not found.'];
         }
 
-        $skipJournal = (bool) ($data['skip_acquisition_journal'] ?? ! empty($data['supplier_bill_id']));
+        // Critical accounting invariant (L2-AST-02): Assets linked to a SupplierBill MUST NOT post a duplicate acquisition GL journal.
+        $skipJournal = ! empty($data['supplier_bill_id']) || (bool) ($data['skip_acquisition_journal'] ?? false);
         $fundingCoaCode = strtoupper(trim((string) ($data['funding_coa_code'] ?? '1102')));
 
         try {
@@ -331,6 +379,9 @@ final class ManageFixedAssetAction
                 $assetTag,
                 $cost,
                 $salvage,
+                $depreciationMethod,
+                $totalUnits,
+                $fiscalResolved,
                 $acquisitionDate,
                 $activateNow,
                 $inServiceDate,
@@ -352,17 +403,32 @@ final class ManageFixedAssetAction
                     'in_service_date' => $inServiceDate,
                     'acquisition_cost' => number_format($cost, 4, '.', ''),
                     'salvage_value' => number_format($salvage, 4, '.', ''),
-                    'useful_life_months' => (int) $data['useful_life_months'],
-                    'depreciation_method' => 'STRAIGHT_LINE',
+                    'useful_life_months' => (int) ($data['useful_life_months'] ?? (($fiscalResolved['years'] ?? 4) * 12)),
+                    'depreciation_method' => $depreciationMethod,
+                    'total_units' => $totalUnits !== null ? number_format($totalUnits, 4, '.', '') : null,
+                    'units_produced_total' => '0.0000',
+                    'fiscal_group' => $fiscalResolved['fiscal_group'],
+                    'fiscal_depreciation_method' => $fiscalResolved['fiscal_method'],
+                    'fiscal_useful_life_years' => $fiscalResolved['years'],
+                    'fiscal_rate' => $fiscalResolved['rate'] !== null ? number_format((float) $fiscalResolved['rate'], 4, '.', '') : null,
+                    'fiscal_accumulated_depreciation' => '0.0000',
+                    'fiscal_net_book_value' => $fiscalResolved['fiscal_group'] !== null ? number_format($cost, 4, '.', '') : null,
                     'accumulated_depreciation' => '0.0000',
                     'net_book_value' => number_format($cost, 4, '.', ''),
                     'status' => $activateNow ? 'IN_SERVICE' : 'ASSET_REGISTERED',
                     'supplier_id' => $data['supplier_id'] ?? null,
                     'supplier_bill_id' => $data['supplier_bill_id'] ?? null,
+                    'supplier_bill_line_id' => $data['supplier_bill_line_id'] ?? null,
+                    'purchase_order_id' => $data['purchase_order_id'] ?? null,
+                    'purchase_order_line_id' => $data['purchase_order_line_id'] ?? null,
                     'notes' => isset($data['notes']) ? trim((string) $data['notes']) ?: null : null,
                     'created_by' => $actor->id,
                     'is_sample_data' => false,
                 ]);
+
+                if ($fiscalResolved['fiscal_group'] !== null) {
+                    $this->fiscalSchedule->rebuildScheduleForAsset($asset);
+                }
 
                 if (! $skipJournal) {
                     $journal = $this->accounting->postAcquisition(
@@ -373,6 +439,16 @@ final class ManageFixedAssetAction
                     );
                     if ($journal !== null) {
                         $asset->forceFill(['acquisition_journal_entry_id' => $journal->id])->save();
+                    }
+                } elseif (! empty($data['supplier_bill_id'])) {
+                    $billJournalId = DB::table('journal_entries')
+                        ->where('tenant_id', $tenant->id)
+                        ->where('source_type', 'AP_BILL_VERIFY')
+                        ->where('source_id', (string) $data['supplier_bill_id'])
+                        ->orderByDesc('created_at')
+                        ->value('id');
+                    if (is_string($billJournalId) && $billJournalId !== '') {
+                        $asset->forceFill(['acquisition_journal_entry_id' => $billJournalId])->save();
                     }
                 }
 
@@ -420,29 +496,82 @@ final class ManageFixedAssetAction
         if (array_key_exists('category', $data) && $data['category'] !== null) {
             $updates['category'] = strtoupper(trim((string) $data['category']));
         }
+        if (array_key_exists('total_units', $data)) {
+            $updates['total_units'] = $data['total_units'] !== null && $data['total_units'] !== ''
+                ? number_format((float) $data['total_units'], 4, '.', '')
+                : null;
+        }
+
+        $fiscalUpdated = false;
+        if (array_key_exists('fiscal_group', $data) || array_key_exists('fiscal_depreciation_method', $data)) {
+            $nextGroup = array_key_exists('fiscal_group', $data)
+                ? ($data['fiscal_group'] !== null ? (string) $data['fiscal_group'] : null)
+                : $asset->fiscal_group;
+            $nextMethod = array_key_exists('fiscal_depreciation_method', $data)
+                ? ($data['fiscal_depreciation_method'] !== null ? (string) $data['fiscal_depreciation_method'] : null)
+                : $asset->fiscal_depreciation_method;
+
+            $fiscalResolved = $this->fiscalSchedule->validateAndResolveConfig($nextGroup, $nextMethod);
+            if (! $fiscalResolved['ok']) {
+                return $fiscalResolved;
+            }
+            $updates['fiscal_group'] = $fiscalResolved['fiscal_group'];
+            $updates['fiscal_depreciation_method'] = $fiscalResolved['fiscal_method'];
+            $updates['fiscal_useful_life_years'] = $fiscalResolved['years'];
+            $updates['fiscal_rate'] = $fiscalResolved['rate'] !== null ? number_format((float) $fiscalResolved['rate'], 4, '.', '') : null;
+            $fiscalUpdated = true;
+        }
 
         if ($updates !== []) {
-            $asset->forceFill($updates)->save();
-            $this->auditLogger->logTenantEvent(
-                tenantId: $tenant->id,
-                branchId: $asset->branch_id,
-                actorId: $actor->id,
-                eventType: 'ASSET_UPDATED',
-                targetType: 'fixed_asset',
-                targetId: $asset->id,
-                auditMetadata: ['asset_code' => $asset->asset_code],
-                ipAddress: $ipAddress,
-            );
+            DB::transaction(function () use ($tenant, $actor, $asset, $updates, $fiscalUpdated, $ipAddress): void {
+                $asset->forceFill($updates)->save();
+                if ($fiscalUpdated) {
+                    $this->fiscalSchedule->rebuildScheduleForAsset($asset);
+                }
+                $this->auditLogger->logTenantEvent(
+                    tenantId: $tenant->id,
+                    branchId: $asset->branch_id,
+                    actorId: $actor->id,
+                    eventType: 'ASSET_UPDATED',
+                    targetType: 'fixed_asset',
+                    targetId: $asset->id,
+                    auditMetadata: ['asset_code' => $asset->asset_code],
+                    ipAddress: $ipAddress,
+                );
+            });
         }
 
         return ['ok' => true, 'detail' => $this->show($tenant, $asset->id) ?? []];
     }
 
     /**
+     * Rebuilds and returns Dual-Book schedule for one asset.
+     *
+     * @return array<string, mixed>
+     */
+    public function dualBook(FixedAsset $asset): array
+    {
+        return $this->fiscalSchedule->dualBookForAsset($asset);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function fiscalReconciliation(Tenant $tenant, ?string $branchId, int $fiscalYear): array
+    {
+        return $this->fiscalSchedule->reconciliationReport($tenant->id, $branchId, $fiscalYear);
+    }
+
+    public function exportFiscalReconciliationCsv(Tenant $tenant, ?string $branchId, int $fiscalYear): string
+    {
+        return $this->fiscalSchedule->exportReconciliationCsv($tenant->id, $branchId, $fiscalYear);
+    }
+
+    /**
      * Transitions ASSET_REGISTERED -> IN_SERVICE (guarded by AccountingPeriodGuard).
      *
      * @param  array<string, mixed>  $data
-     * @return array{ok: true, detail: array<string, mixed>}|array{ok: false, status: int, block?: \App\Data\StructuredBlockPayload, error?: string, message?: string}
+     * @return array{ok: true, detail: array<string, mixed>}|array{ok: false, status: int, block?: StructuredBlockPayload, error?: string, message?: string}
      */
     public function activate(Tenant $tenant, User $actor, FixedAsset $asset, array $data = [], ?string $ipAddress = null): array
     {

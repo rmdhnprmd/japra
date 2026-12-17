@@ -106,7 +106,7 @@ final class SupplierCreditPoolService
             ->orderByRaw('due_date ASC NULLS LAST')
             ->orderBy('created_at')
             ->get()
-            ->filter(static fn (SupplierBill $bill): bool => round((float) $bill->total_amount - (float) $bill->paid_amount - (float) $bill->debited_amount, 4) > 0.0001)
+            ->filter(static fn (SupplierBill $bill): bool => $bill->openBalance() > 0.0001)
             ->values();
 
         return [
@@ -144,7 +144,9 @@ final class SupplierCreditPoolService
                 'branch_id' => $bill->branch_id,
                 'branch_name' => $bill->branch?->name,
                 'total_amount' => (float) $bill->total_amount,
-                'remaining_balance' => max(0.0, round((float) $bill->total_amount - (float) $bill->paid_amount - (float) $bill->debited_amount, 4)),
+                'pph_withheld_amount' => (float) ($bill->pph_withheld_amount ?? 0.0),
+                'net_payable_amount' => $bill->netPayableAmount(),
+                'remaining_balance' => $bill->openBalance(),
                 'due_date' => $bill->due_date?->toDateString(),
             ])->values()->all(),
         ];

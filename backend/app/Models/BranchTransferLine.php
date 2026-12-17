@@ -24,6 +24,11 @@ class BranchTransferLine extends Model
         'tenant_id',
         'branch_transfer_id',
         'product_id',
+        'batch_id',
+        'bin_id',
+        'destination_bin_id',
+        'batch_number',
+        'expiry_date',
         'requested_qty',
         'dispatched_qty',
         'received_qty',
@@ -44,5 +49,20 @@ class BranchTransferLine extends Model
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class, 'product_id')->withTrashed();
+    }
+
+    public function batch(): BelongsTo
+    {
+        return $this->belongsTo(InventoryBatch::class, 'batch_id');
+    }
+
+    public function bin(): BelongsTo
+    {
+        return $this->belongsTo(WarehouseBin::class, 'bin_id');
+    }
+
+    public function destinationBin(): BelongsTo
+    {
+        return $this->belongsTo(WarehouseBin::class, 'destination_bin_id');
     }
 }

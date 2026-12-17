@@ -27,4 +27,3 @@ class UpdateOnlinePinRequest extends FormRequest
         ];
     }
 }
-

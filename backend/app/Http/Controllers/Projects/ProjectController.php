@@ -35,7 +35,7 @@ final class ProjectController extends Controller
         $auth = $this->access->authorizeAny(
             tenant: $tenant,
             actor: $actor,
-            anyPermissions: ['projects.view', 'projects.manage', 'sales.create_invoice'],
+            anyPermissions: ['projects.view', 'projects.manage', 'sales.create_invoice', 'purchasing.view', 'purchasing.create_po', 'finance.view', 'finance.journal_create'],
             requestedBranchId: $requestedBranchId,
             isMutation: false,
             requireBranch: false,
@@ -76,6 +76,33 @@ final class ProjectController extends Controller
         }
 
         return response()->json($this->projectAction->show($tenant, $project->id));
+    }
+
+    public function profitability(Request $request, string $projectId): JsonResponse
+    {
+        [$actor, $tenant] = $this->resolveTenant($request);
+        if ($block = $this->access->checkEntitlement($tenant)) {
+            return response()->json($block['body'], $block['http_status']);
+        }
+
+        $project = Project::query()->where('tenant_id', $tenant->id)->find($projectId);
+        if (! $project instanceof Project) {
+            return response()->json(['error' => 'PROJECT_NOT_FOUND', 'message' => 'Project not found.'], Response::HTTP_NOT_FOUND);
+        }
+
+        $auth = $this->access->authorizeAny(
+            tenant: $tenant,
+            actor: $actor,
+            anyPermissions: ['projects.view', 'projects.manage', 'sales.create_invoice', 'finance.view'],
+            requestedBranchId: $project->branch_id,
+            isMutation: false,
+            requireBranch: true,
+        );
+        if (! $auth['ok']) {
+            return $this->respondFailure($auth, $request, $actor, 'project', $project->id);
+        }
+
+        return response()->json($this->projectAction->profitability($project));
     }
 
     public function store(StoreProjectRequest $request): JsonResponse
@@ -171,6 +198,8 @@ final class ProjectController extends Controller
             'user_id' => ['required', 'uuid'],
             'role_label' => ['nullable', 'string', 'max:80'],
             'hourly_billing_rate' => ['nullable', 'numeric', 'min:0'],
+            'cost_rate_per_hour' => ['nullable', 'numeric', 'min:0'],
+            'internal_cost_rate' => ['nullable', 'numeric', 'min:0'],
         ]);
 
         $res = $this->projectAction->upsertMember($tenant, $actor, $project, $validated);

@@ -18,6 +18,7 @@ use App\Services\Approvals\ApprovalWorkflowService;
 use App\Services\Assets\AssetAccessService;
 use App\Services\Assets\AssetAccountingService;
 use App\Services\Assets\AssetSerializer;
+use App\Services\Assets\FiscalAssetScheduleService;
 use App\Services\SecurityAuditLogger;
 use App\Services\Shared\DocumentNumberGenerator;
 use Illuminate\Support\Carbon;
@@ -35,6 +36,7 @@ final class RunAssetDepreciationAction
         private readonly AssetAccessService $access,
         private readonly AssetAccountingService $accounting,
         private readonly AssetSerializer $serializer,
+        private readonly FiscalAssetScheduleService $fiscalSchedule,
         private readonly ApprovalWorkflowService $approvalWorkflow,
         private readonly DocumentNumberGenerator $numberGenerator,
         private readonly SecurityAuditLogger $auditLogger,
@@ -43,9 +45,10 @@ final class RunAssetDepreciationAction
     /**
      * Pure read-only preview compatible with pgsql_read.
      *
+     * @param  array<string, float>  $unitsByAssetId
      * @return array<string, mixed>
      */
-    public function preview(Tenant $tenant, ?Branch $branch, string $periodYearMonth): array
+    public function preview(Tenant $tenant, ?Branch $branch, string $periodYearMonth, array $unitsByAssetId = []): array
     {
         $ym = trim($periodYearMonth);
         $monthEnd = Carbon::createFromFormat('Y-m', $ym)->endOfMonth()->toDateString();
@@ -68,11 +71,26 @@ final class RunAssetDepreciationAction
             ->orderBy('asset_code')
             ->get();
 
+        $assetIds = $assets->pluck('id')->all();
+        $postedCountsByAsset = $assetIds === []
+            ? collect()
+            : AssetDepreciationLine::query()
+                ->where('tenant_id', $tenant->id)
+                ->whereIn('asset_id', $assetIds)
+                ->groupBy('asset_id')
+                ->selectRaw('asset_id, COUNT(*)::int AS cnt')
+                ->pluck('cnt', 'asset_id');
+
         $lines = [];
         $totalAmount = 0.0;
 
         foreach ($assets as $asset) {
-            $depAmount = $this->computeMonthlyStraightLine($asset);
+            $unitsProduced = isset($unitsByAssetId[$asset->id]) ? round(max(0.0, (float) $unitsByAssetId[$asset->id]), 4) : null;
+            $depAmount = $this->computeMonthlyCharge(
+                $asset,
+                (int) ($postedCountsByAsset[$asset->id] ?? 0),
+                $unitsProduced ?? 0.0,
+            );
             if ($depAmount <= 0.0) {
                 continue;
             }
@@ -88,9 +106,13 @@ final class RunAssetDepreciationAction
                 'asset_code' => $asset->asset_code,
                 'asset_tag' => $asset->asset_tag,
                 'asset_name' => $asset->name,
+                'depreciation_method' => $asset->depreciation_method,
                 'acquisition_cost' => round((float) $asset->acquisition_cost, 4),
                 'salvage_value' => round((float) $asset->salvage_value, 4),
                 'useful_life_months' => (int) $asset->useful_life_months,
+                'total_units' => $asset->total_units !== null ? round((float) $asset->total_units, 4) : null,
+                'units_produced_total' => round((float) $asset->units_produced_total, 4),
+                'units_produced' => $asset->depreciation_method === 'UNITS_OF_PRODUCTION' ? $unitsProduced : null,
                 'opening_accumulated_depreciation' => $openingAcc,
                 'depreciation_amount' => $depAmount,
                 'closing_accumulated_depreciation' => $closingAcc,
@@ -126,7 +148,7 @@ final class RunAssetDepreciationAction
     public function listRuns(Tenant $tenant, ?string $branchId = null): array
     {
         return AssetDepreciationRun::query()
-            ->with(['branch:id,name', 'journalEntry:id,journal_number', 'approvalItem:id,status,tier_level,rule_code', 'creator:id,full_name', 'verifier:id,full_name', 'lines.asset:id,asset_code,asset_tag,name'])
+            ->with(['branch:id,name', 'journalEntry:id,journal_number', 'approvalItem:id,branch_id,subject_type,status,tier_level,rule_code,first_submitted_at,created_at,sla_due_at,sla_paused_at,decided_at', 'approvalItem.branch:id,timezone', 'creator:id,full_name', 'verifier:id,full_name', 'lines.asset:id,asset_code,asset_tag,name'])
             ->where('tenant_id', $tenant->id)
             ->when($branchId !== null && $branchId !== '' && strtoupper($branchId) !== 'ALL', static fn ($q) => $q->where('branch_id', $branchId))
             ->orderByDesc('period_year_month')
@@ -240,11 +262,27 @@ final class RunAssetDepreciationAction
                     ->lockForUpdate()
                     ->get();
 
+                $assetIds = $assets->pluck('id')->all();
+                $postedCountsByAsset = $assetIds === []
+                    ? collect()
+                    : AssetDepreciationLine::query()
+                        ->where('tenant_id', $tenant->id)
+                        ->whereIn('asset_id', $assetIds)
+                        ->groupBy('asset_id')
+                        ->selectRaw('asset_id, COUNT(*)::int AS cnt')
+                        ->pluck('cnt', 'asset_id');
+
+                $unitsByAssetId = $this->normalizeUnitsMap($data['units_by_asset'] ?? []);
                 $computedLines = [];
                 $totalAmount = 0.0;
 
                 foreach ($assets as $asset) {
-                    $depAmount = $this->computeMonthlyStraightLine($asset);
+                    $unitsProduced = isset($unitsByAssetId[$asset->id]) ? round(max(0.0, (float) $unitsByAssetId[$asset->id]), 4) : null;
+                    $depAmount = $this->computeMonthlyCharge(
+                        $asset,
+                        (int) ($postedCountsByAsset[$asset->id] ?? 0),
+                        $unitsProduced ?? 0.0,
+                    );
                     if ($depAmount <= 0.0) {
                         continue;
                     }
@@ -259,6 +297,7 @@ final class RunAssetDepreciationAction
                         'dep_amount' => $depAmount,
                         'closing_acc' => $closingAcc,
                         'closing_nbv' => $closingNbv,
+                        'units_produced' => $asset->depreciation_method === 'UNITS_OF_PRODUCTION' ? $unitsProduced : null,
                     ];
                 }
 
@@ -267,7 +306,7 @@ final class RunAssetDepreciationAction
                         'ok' => false,
                         'status' => Response::HTTP_UNPROCESSABLE_ENTITY,
                         'error' => 'NO_DEPRECIABLE_ASSETS',
-                        'message' => "No eligible active assets found for straight-line depreciation in period {$ym}.",
+                        'message' => "No eligible active assets found for depreciation in period {$ym}.",
                     ];
                 }
 
@@ -300,6 +339,7 @@ final class RunAssetDepreciationAction
                         'depreciation_amount' => number_format($entry['dep_amount'], 4, '.', ''),
                         'closing_accumulated_depreciation' => number_format($entry['closing_acc'], 4, '.', ''),
                         'closing_net_book_value' => number_format($entry['closing_nbv'], 4, '.', ''),
+                        'units_produced' => $entry['units_produced'] !== null ? number_format((float) $entry['units_produced'], 4, '.', '') : null,
                         'is_sample_data' => false,
                     ]);
                 }
@@ -308,7 +348,7 @@ final class RunAssetDepreciationAction
                     $this->executeRunPosting($run, $actor, $idempotencyKey, $ipAddress);
                 }
 
-                $run->load(['branch:id,name', 'journalEntry:id,journal_number', 'approvalItem:id,status,tier_level,rule_code', 'creator:id,full_name', 'verifier:id,full_name', 'lines.asset:id,asset_code,asset_tag,name']);
+                $run->load(['branch:id,name', 'journalEntry:id,journal_number', 'approvalItem:id,branch_id,subject_type,status,tier_level,rule_code,first_submitted_at,created_at,sla_due_at,sla_paused_at,decided_at', 'approvalItem.branch:id,timezone', 'creator:id,full_name', 'verifier:id,full_name', 'lines.asset:id,asset_code,asset_tag,name']);
 
                 return ['ok' => true, 'run' => $this->serializer->serializeDepreciationRun($run)];
             });
@@ -377,7 +417,7 @@ final class RunAssetDepreciationAction
 
                 $this->executeRunPosting($lockedRun, $actor, $idempotencyKey, $ipAddress);
 
-                $lockedRun->load(['branch:id,name', 'journalEntry:id,journal_number', 'approvalItem:id,status,tier_level,rule_code', 'creator:id,full_name', 'verifier:id,full_name', 'lines.asset:id,asset_code,asset_tag,name']);
+                $lockedRun->load(['branch:id,name', 'journalEntry:id,journal_number', 'approvalItem:id,branch_id,subject_type,status,tier_level,rule_code,first_submitted_at,created_at,sla_due_at,sla_paused_at,decided_at', 'approvalItem.branch:id,timezone', 'creator:id,full_name', 'verifier:id,full_name', 'lines.asset:id,asset_code,asset_tag,name']);
 
                 return ['ok' => true, 'run' => $this->serializer->serializeDepreciationRun($lockedRun)];
             });
@@ -438,7 +478,7 @@ final class RunAssetDepreciationAction
             'approval_item_id' => $item->id,
         ])->save();
 
-        $run->load(['branch:id,name', 'journalEntry:id,journal_number', 'approvalItem:id,status,tier_level,rule_code', 'creator:id,full_name', 'verifier:id,full_name', 'lines.asset:id,asset_code,asset_tag,name']);
+        $run->load(['branch:id,name', 'journalEntry:id,journal_number', 'approvalItem:id,branch_id,subject_type,status,tier_level,rule_code,first_submitted_at,created_at,sla_due_at,sla_paused_at,decided_at', 'approvalItem.branch:id,timezone', 'creator:id,full_name', 'verifier:id,full_name', 'lines.asset:id,asset_code,asset_tag,name']);
 
         return [
             'ok' => true,
@@ -475,7 +515,7 @@ final class RunAssetDepreciationAction
             return $res;
         }
 
-        $run->refresh()->load(['branch:id,name', 'journalEntry:id,journal_number', 'approvalItem:id,status,tier_level,rule_code', 'creator:id,full_name', 'verifier:id,full_name', 'lines.asset:id,asset_code,asset_tag,name']);
+        $run->refresh()->load(['branch:id,name', 'journalEntry:id,journal_number', 'approvalItem:id,branch_id,subject_type,status,tier_level,rule_code,first_submitted_at,created_at,sla_due_at,sla_paused_at,decided_at', 'approvalItem.branch:id,timezone', 'creator:id,full_name', 'verifier:id,full_name', 'lines.asset:id,asset_code,asset_tag,name']);
 
         return [
             'ok' => true,
@@ -532,14 +572,27 @@ final class RunAssetDepreciationAction
                 'closing_net_book_value' => number_format($newNbv, 4, '.', ''),
             ])->save();
 
-            $asset->forceFill([
+            $assetUpdates = [
                 'accumulated_depreciation' => number_format($newAcc, 4, '.', ''),
                 'net_book_value' => number_format($newNbv, 4, '.', ''),
                 'last_depreciated_period' => $run->period_year_month,
                 'status' => $asset->status === 'MAINTENANCE_SCHEDULED' ? 'MAINTENANCE_SCHEDULED' : 'DEPRECIATED',
                 'verified_by' => $verifier->id,
                 'verified_at' => now(),
-            ])->save();
+            ];
+            if ($line->units_produced !== null && (float) $line->units_produced > 0.0) {
+                $assetUpdates['units_produced_total'] = number_format(
+                    round((float) $asset->units_produced_total + (float) $line->units_produced, 4),
+                    4,
+                    '.',
+                    '',
+                );
+            }
+            $asset->forceFill($assetUpdates)->save();
+
+            if ($asset->fiscal_group !== null) {
+                $this->fiscalSchedule->rebuildScheduleForAsset($asset);
+            }
 
             $totalAmount = round($totalAmount + $depAmount, 4);
         }
@@ -581,7 +634,7 @@ final class RunAssetDepreciationAction
         );
     }
 
-    private function computeMonthlyStraightLine(FixedAsset $asset): float
+    private function computeMonthlyCharge(FixedAsset $asset, int $postedPeriodsCount, float $unitsProduced = 0.0): float
     {
         $cost = (float) $asset->acquisition_cost;
         $salvage = (float) $asset->salvage_value;
@@ -593,8 +646,52 @@ final class RunAssetDepreciationAction
             return 0.0;
         }
 
+        $method = strtoupper((string) $asset->depreciation_method);
+
+        if ($method === 'DECLINING_BALANCE') {
+            if (($postedPeriodsCount + 1) >= $lifeMonths) {
+                return $remaining;
+            }
+            $monthlyRate = 2.0 / $lifeMonths;
+            $charge = round($nbv * $monthlyRate, 4);
+
+            return round(min($charge, $remaining), 4);
+        }
+
+        if ($method === 'UNITS_OF_PRODUCTION') {
+            $totalUnits = (float) ($asset->total_units ?? 0.0);
+            if ($totalUnits <= 0.0 || $unitsProduced <= 0.0) {
+                return 0.0;
+            }
+            $depreciableBase = max(0.0, $cost - $salvage);
+            $charge = round(($depreciableBase / $totalUnits) * $unitsProduced, 4);
+
+            return round(min($charge, $remaining), 4);
+        }
+
         $monthly = round(max(0.0, $cost - $salvage) / $lifeMonths, 4);
 
         return round(min($monthly, $remaining), 4);
+    }
+
+    /**
+     * @return array<string, float>
+     */
+    private function normalizeUnitsMap(mixed $raw): array
+    {
+        if (! is_array($raw)) {
+            return [];
+        }
+
+        $map = [];
+        foreach ($raw as $key => $val) {
+            if (is_array($val) && isset($val['asset_id'])) {
+                $map[(string) $val['asset_id']] = max(0.0, (float) ($val['units_produced'] ?? 0));
+            } elseif (is_string($key) && is_numeric($val)) {
+                $map[$key] = max(0.0, (float) $val);
+            }
+        }
+
+        return $map;
     }
 }

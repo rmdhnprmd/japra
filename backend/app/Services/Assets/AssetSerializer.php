@@ -10,12 +10,17 @@ use App\Models\AssetDisposal;
 use App\Models\AssetMaintenanceSchedule;
 use App\Models\AssetMaintenanceTicket;
 use App\Models\FixedAsset;
+use App\Services\Shared\Documents\DocumentSlaBuilder;
 
 /**
  * Serializes Asset & Maintenance entities into consistent API payloads.
  */
 final class AssetSerializer
 {
+    public function __construct(
+        private readonly ?DocumentSlaBuilder $slaBuilder = null,
+    ) {}
+
     /**
      * @return array<string, mixed>
      */
@@ -24,7 +29,12 @@ final class AssetSerializer
         $cost = (float) $asset->acquisition_cost;
         $salvage = (float) $asset->salvage_value;
         $months = max(1, (int) $asset->useful_life_months);
-        $monthlyDep = round(max(0.0, $cost - $salvage) / $months, 4);
+        $nbv = (float) $asset->net_book_value;
+        $monthlyDep = match ($asset->depreciation_method) {
+            'DECLINING_BALANCE' => round(min(max(0.0, $nbv - $salvage), $nbv * (2.0 / $months)), 4),
+            'UNITS_OF_PRODUCTION' => 0.0,
+            default => round(max(0.0, $cost - $salvage) / $months, 4),
+        };
 
         return [
             'id' => $asset->id,
@@ -43,14 +53,24 @@ final class AssetSerializer
             'salvage_value' => round($salvage, 4),
             'useful_life_months' => $months,
             'depreciation_method' => $asset->depreciation_method,
+            'total_units' => $asset->total_units !== null ? round((float) $asset->total_units, 4) : null,
+            'units_produced_total' => round((float) ($asset->units_produced_total ?? 0), 4),
+            'fiscal_group' => $asset->fiscal_group,
+            'fiscal_depreciation_method' => $asset->fiscal_depreciation_method,
+            'fiscal_useful_life_years' => $asset->fiscal_useful_life_years !== null ? (int) $asset->fiscal_useful_life_years : null,
+            'fiscal_rate' => $asset->fiscal_rate !== null ? round((float) $asset->fiscal_rate, 4) : null,
+            'fiscal_accumulated_depreciation' => round((float) ($asset->fiscal_accumulated_depreciation ?? 0), 4),
+            'fiscal_net_book_value' => $asset->fiscal_net_book_value !== null ? round((float) $asset->fiscal_net_book_value, 4) : null,
             'monthly_depreciation_estimate' => $monthlyDep,
             'accumulated_depreciation' => round((float) $asset->accumulated_depreciation, 4),
-            'net_book_value' => round((float) $asset->net_book_value, 4),
+            'net_book_value' => round($nbv, 4),
             'last_depreciated_period' => $asset->last_depreciated_period,
             'status' => $asset->status,
             'supplier_id' => $asset->supplier_id,
             'supplier_name' => $asset->relationLoaded('supplier') ? $asset->supplier?->name : null,
             'supplier_bill_id' => $asset->supplier_bill_id,
+            'supplier_bill_line_id' => $asset->supplier_bill_line_id,
+            'purchase_order_id' => $asset->purchase_order_id,
             'acquisition_journal_entry_id' => $asset->acquisition_journal_entry_id,
             'notes' => $asset->notes,
             'created_by' => $asset->created_by,
@@ -129,6 +149,7 @@ final class AssetSerializer
             'approval_status' => $approval?->status,
             'approval_tier_level' => $approval !== null ? (int) $approval->tier_level : null,
             'approval_rule_code' => $approval?->rule_code,
+            'approval_sla' => $approval !== null ? ($this->slaBuilder ?? new DocumentSlaBuilder)->fromApprovalItem($approval) : null,
             'journal_entry_id' => $ticket->journal_entry_id,
             'journal_number' => $ticket->relationLoaded('journalEntry') ? $ticket->journalEntry?->journal_number : null,
             'created_by' => $ticket->created_by,
@@ -167,6 +188,7 @@ final class AssetSerializer
             'approval_status' => $approval?->status,
             'approval_tier_level' => $approval !== null ? (int) $approval->tier_level : null,
             'approval_rule_code' => $approval?->rule_code,
+            'approval_sla' => $approval !== null ? ($this->slaBuilder ?? new DocumentSlaBuilder)->fromApprovalItem($approval) : null,
             'created_by' => $run->created_by,
             'creator_name' => $run->relationLoaded('creator') ? $run->creator?->full_name : null,
             'verified_by' => $run->verified_by,
@@ -193,6 +215,7 @@ final class AssetSerializer
             'asset_name' => $line->relationLoaded('asset') ? $line->asset?->name : null,
             'asset_tag' => $line->relationLoaded('asset') ? $line->asset?->asset_tag : null,
             'period_year_month' => $line->period_year_month,
+            'units_produced' => $line->units_produced !== null ? round((float) $line->units_produced, 4) : null,
             'opening_accumulated_depreciation' => round((float) $line->opening_accumulated_depreciation, 4),
             'depreciation_amount' => round((float) $line->depreciation_amount, 4),
             'closing_accumulated_depreciation' => round((float) $line->closing_accumulated_depreciation, 4),
@@ -237,6 +260,7 @@ final class AssetSerializer
             'approval_status' => $approval?->status,
             'approval_tier_level' => $approval !== null ? (int) $approval->tier_level : null,
             'approval_rule_code' => $approval?->rule_code,
+            'approval_sla' => $approval !== null ? ($this->slaBuilder ?? new DocumentSlaBuilder)->fromApprovalItem($approval) : null,
             'approved_by' => $disposal->approved_by,
             'approver_name' => $disposal->relationLoaded('approver') ? $disposal->approver?->full_name : null,
             'approved_at' => $disposal->approved_at?->toIso8601String(),

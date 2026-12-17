@@ -236,4 +236,3 @@ class BusinessUnitController extends Controller
         ]);
     }
 }
-

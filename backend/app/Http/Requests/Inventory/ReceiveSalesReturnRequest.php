@@ -21,4 +21,3 @@ class ReceiveSalesReturnRequest extends FormRequest
         ];
     }
 }
-
