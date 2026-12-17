@@ -3,7 +3,7 @@
 # Next.js Standalone Non-Root Multi-Stage Build (serves pos.japra.com PWA)
 # =============================================================================
 
-FROM node:24-alpine AS base
+FROM node:25-alpine AS base
 RUN corepack enable && corepack prepare pnpm@10.12.1 --activate
 ENV PNPM_HOME=/pnpm
 ENV PATH="${PNPM_HOME}:${PATH}"
@@ -55,7 +55,7 @@ ENV NODE_ENV=production \
 
 RUN pnpm --filter @japra/web-pos build
 
-FROM node:24-alpine AS runner
+FROM node:25-alpine AS runner
 WORKDIR /app
 
 RUN addgroup -g 10001 -S nextjs \
