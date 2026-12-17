@@ -1,0 +1,67 @@
+name: Weekly PostgreSQL PITR Restore Drill
+
+on:
+  schedule:
+    # Weekly Sunday 19:00 UTC (Monday 02:00 WIB)
+    - cron: "0 19 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pitr-restore-drill:
+    name: pgBackRest PITR & 9-Role Schema Integrity Drill
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install PostgreSQL 16 & pgBackRest
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-16 postgresql-client-16 pgbackrest gettext-base
+
+      - name: Run isolated pgBackRest backup, WAL PITR & 9-role restore drill
+        env:
+          POSTGRES_USER: postgres
+          DB_DATABASE: japra_erp_drill
+          DB_MIGRATOR_PASSWORD: ci_drill_migrator_pw
+          DB_RUNTIME_PASSWORD: ci_drill_runtime_pw
+          DB_AUDIT_PASSWORD: ci_drill_audit_pw
+          DB_COMPLIANCE_PASSWORD: ci_drill_compliance_pw
+          DB_AUTH_LOOKUP_PASSWORD: ci_drill_auth_lookup_pw
+          DB_PLATFORM_AUTH_PASSWORD: ci_drill_platform_auth_pw
+          DB_PLATFORM_CMS_PASSWORD: ci_drill_platform_cms_pw
+          DB_SUPER_ADMIN_PASSWORD: ci_drill_super_admin_pw
+          PGBACKREST_ENABLED: "true"
+          PGBACKREST_STANZA: japra_erp
+          PGBACKREST_REPO1_LOCAL_PATH: /tmp/japra-pgbackrest-repo
+          PGBACKREST_CIPHER_PASS: ci_ephemeral_aes256_drill_cipher
+          PGBACKREST_CONFIG: /tmp/pgbackrest-drill.conf
+          SKIP_MIGRATION_TABLE_CHECK: "true"
+        run: |
+          set -euo pipefail
+          PG_BIN="/usr/lib/postgresql/16/bin"
+          SRC_PGDATA="/tmp/japra-src-pgdata"
+          mkdir -p "${SRC_PGDATA}" /tmp/japra-pgbackrest-repo /var/log/pgbackrest /var/spool/pgbackrest
+          sudo chown -R "$(whoami)" /var/log/pgbackrest /var/spool/pgbackrest
+          chmod 700 "${SRC_PGDATA}"
+
+          "${PG_BIN}/initdb" -D "${SRC_PGDATA}" -U postgres --auth=trust
+          export PGDATA="${SRC_PGDATA}"
+          export PGPORT=5433
+          bash docker/postgres/01_init_pitr.sh
+          sed -i "s|/usr/local/bin/japra-archive-wal.sh|$(pwd)/docker/postgres/scripts/archive-wal.sh|g" "${SRC_PGDATA}/postgresql.conf"
+          echo "port = 5433" >> "${SRC_PGDATA}/postgresql.conf"
+          echo "unix_socket_directories = '/tmp'" >> "${SRC_PGDATA}/postgresql.conf"
+
+          "${PG_BIN}/pg_ctl" -D "${SRC_PGDATA}" -l /tmp/src-pg.log -w start
+          trap '"${PG_BIN}/pg_ctl" -D "${SRC_PGDATA}" -m fast stop || true' EXIT
+
+          PGHOST=/tmp PGPORT=5433 bash docker/postgres/00_init_roles.sh
+          export PGHOST=/tmp
+          bash docker/postgres/scripts/backup.sh full
+          psql -h /tmp -p 5433 -U postgres -d postgres -c "SELECT pg_switch_wal();"
+
+          PG_BIN_DIR="${PG_BIN}" DRILL_PG_PORT=55433 bash docker/postgres/scripts/restore-drill.sh

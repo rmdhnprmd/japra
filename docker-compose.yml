@@ -1,0 +1,239 @@
+# =============================================================================
+# JapraERP Full-Stack Staging / Container Orchestration (L2-OPS-01 & L2-OPS-03)
+# Supply secrets via .env or exported environment variables (no hardcoded secrets).
+# =============================================================================
+
+services:
+  postgres:
+    build:
+      context: .
+      dockerfile: docker/postgres/Dockerfile
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: postgres
+      POSTGRES_USER: ${POSTGRES_SUPERUSER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      DB_DATABASE: ${DB_DATABASE:-japra_erp}
+      DB_MIGRATOR_PASSWORD: ${DB_MIGRATOR_PASSWORD:?DB_MIGRATOR_PASSWORD is required}
+      DB_RUNTIME_PASSWORD: ${DB_RUNTIME_PASSWORD:?DB_RUNTIME_PASSWORD is required}
+      DB_AUDIT_PASSWORD: ${DB_AUDIT_PASSWORD:?DB_AUDIT_PASSWORD is required}
+      DB_COMPLIANCE_PASSWORD: ${DB_COMPLIANCE_PASSWORD:?DB_COMPLIANCE_PASSWORD is required}
+      DB_AUTH_LOOKUP_PASSWORD: ${DB_AUTH_LOOKUP_PASSWORD:?DB_AUTH_LOOKUP_PASSWORD is required}
+      DB_PLATFORM_AUTH_PASSWORD: ${DB_PLATFORM_AUTH_PASSWORD:?DB_PLATFORM_AUTH_PASSWORD is required}
+      DB_PLATFORM_CMS_PASSWORD: ${DB_PLATFORM_CMS_PASSWORD:?DB_PLATFORM_CMS_PASSWORD is required}
+      DB_SUPER_ADMIN_PASSWORD: ${DB_SUPER_ADMIN_PASSWORD:?DB_SUPER_ADMIN_PASSWORD is required}
+      PGBACKREST_ENABLED: ${PGBACKREST_ENABLED:-false}
+      PGBACKREST_STANZA: ${PGBACKREST_STANZA:-japra_erp}
+      PGBACKREST_REPO1_S3_BUCKET: ${PGBACKREST_REPO1_S3_BUCKET:-}
+      PGBACKREST_REPO1_S3_ENDPOINT: ${PGBACKREST_REPO1_S3_ENDPOINT:-}
+      PGBACKREST_REPO1_S3_REGION: ${PGBACKREST_REPO1_S3_REGION:-ap-southeast-3}
+      PGBACKREST_REPO1_S3_KEY: ${PGBACKREST_REPO1_S3_KEY:-}
+      PGBACKREST_REPO1_S3_KEY_SECRET: ${PGBACKREST_REPO1_S3_KEY_SECRET:-}
+      PGBACKREST_REPO1_S3_URI_STYLE: ${PGBACKREST_REPO1_S3_URI_STYLE:-host}
+      PGBACKREST_REPO1_PATH: ${PGBACKREST_REPO1_PATH:-/pgbackrest/japra_erp}
+      PGBACKREST_CIPHER_PASS: ${PGBACKREST_CIPHER_PASS:-}
+      PGBACKREST_S3_KMS_KEY_ID: ${PGBACKREST_S3_KMS_KEY_ID:-}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - pgbackrest_spool:/var/spool/pgbackrest
+      - ./docker/postgres/00_init_roles.sh:/docker-entrypoint-initdb.d/00_init_roles.sh:ro
+      - ./docker/postgres/01_init_pitr.sh:/docker-entrypoint-initdb.d/01_init_pitr.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_SUPERUSER:-postgres} -d ${DB_DATABASE:-japra_erp}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - japra_internal
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?REDIS_PASSWORD is required}"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=${REDIS_PASSWORD} redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - japra_internal
+
+  backend-api:
+    build:
+      context: .
+      dockerfile: docker/backend/Dockerfile
+    restart: unless-stopped
+    command: ["api"]
+    env_file:
+      - ${BACKEND_ENV_FILE:-./backend/.env.production}
+    environment:
+      DB_HOST: postgres
+      DB_READ_HOST: postgres
+      REDIS_HOST: redis
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/up"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    stop_grace_period: 35s
+    networks:
+      - japra_internal
+
+  backend-worker:
+    build:
+      context: .
+      dockerfile: docker/backend/Dockerfile
+    restart: unless-stopped
+    command: ["worker"]
+    env_file:
+      - ${BACKEND_ENV_FILE:-./backend/.env.production}
+    environment:
+      DB_HOST: postgres
+      DB_READ_HOST: postgres
+      REDIS_HOST: redis
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    stop_grace_period: 100s
+    networks:
+      - japra_internal
+
+  backend-reverb:
+    build:
+      context: .
+      dockerfile: docker/backend/Dockerfile
+    restart: unless-stopped
+    command: ["reverb"]
+    env_file:
+      - ${BACKEND_ENV_FILE:-./backend/.env.production}
+    environment:
+      DB_HOST: postgres
+      DB_READ_HOST: postgres
+      REDIS_HOST: redis
+      REVERB_SERVER_HOST: 0.0.0.0
+      REVERB_SERVER_PORT: 8080
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    stop_grace_period: 35s
+    networks:
+      - japra_internal
+
+  backend-scheduler:
+    build:
+      context: .
+      dockerfile: docker/backend/Dockerfile
+    restart: unless-stopped
+    command: ["scheduler"]
+    env_file:
+      - ${BACKEND_ENV_FILE:-./backend/.env.production}
+    environment:
+      DB_HOST: postgres
+      DB_READ_HOST: postgres
+      REDIS_HOST: redis
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    stop_grace_period: 70s
+    networks:
+      - japra_internal
+
+  web-erp:
+    build:
+      context: .
+      dockerfile: docker/frontend/web-erp.Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-}
+        NEXT_PUBLIC_API_PROXY: "false"
+        NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-https://japra.com}
+        NEXT_PUBLIC_REVERB_APP_KEY: ${REVERB_APP_KEY:-}
+        NEXT_PUBLIC_REVERB_HOST: ${NEXT_PUBLIC_REVERB_HOST:-ws.japra.com}
+        NEXT_PUBLIC_REVERB_PORT: ${NEXT_PUBLIC_REVERB_PORT:-443}
+        NEXT_PUBLIC_REVERB_SCHEME: ${NEXT_PUBLIC_REVERB_SCHEME:-https}
+        NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${NEXT_PUBLIC_TURNSTILE_SITE_KEY:-}
+    restart: unless-stopped
+    depends_on:
+      backend-api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/ >/dev/null || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+    stop_grace_period: 20s
+    networks:
+      - japra_internal
+
+  web-pos:
+    build:
+      context: .
+      dockerfile: docker/frontend/web-pos.Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-}
+        NEXT_PUBLIC_API_PROXY: "false"
+        NEXT_PUBLIC_REVERB_APP_KEY: ${REVERB_APP_KEY:-}
+        NEXT_PUBLIC_REVERB_HOST: ${NEXT_PUBLIC_REVERB_HOST:-ws.japra.com}
+        NEXT_PUBLIC_REVERB_PORT: ${NEXT_PUBLIC_REVERB_PORT:-443}
+        NEXT_PUBLIC_REVERB_SCHEME: ${NEXT_PUBLIC_REVERB_SCHEME:-https}
+    restart: unless-stopped
+    depends_on:
+      backend-api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3001/ >/dev/null || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+    stop_grace_period: 20s
+    networks:
+      - japra_internal
+
+  proxy:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./docker/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./docker/nginx/conf.d:/etc/nginx/conf.d:ro
+      - ${TLS_CERTS_DIR:?TLS_CERTS_DIR is required}:/etc/nginx/certs:ro
+    depends_on:
+      backend-api:
+        condition: service_healthy
+      backend-reverb:
+        condition: service_started
+      web-erp:
+        condition: service_healthy
+      web-pos:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:80/nginx-health >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    networks:
+      - japra_internal
+
+volumes:
+  postgres_data:
+  pgbackrest_spool:
+  redis_data:
+
+networks:
+  japra_internal:
+    driver: bridge

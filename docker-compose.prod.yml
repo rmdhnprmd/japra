@@ -1,0 +1,125 @@
+# =============================================================================
+# JapraERP Production Override Compose (L2-OPS-01 & L2-OPS-03)
+# Usage: docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+# =============================================================================
+
+services:
+  postgres:
+    environment:
+      PGBACKREST_ENABLED: "true"
+      PGBACKREST_REPO1_S3_BUCKET: ${PGBACKREST_REPO1_S3_BUCKET:?PGBACKREST_REPO1_S3_BUCKET is required}
+      PGBACKREST_REPO1_S3_ENDPOINT: ${PGBACKREST_REPO1_S3_ENDPOINT:?PGBACKREST_REPO1_S3_ENDPOINT is required}
+      PGBACKREST_REPO1_S3_KEY: ${PGBACKREST_REPO1_S3_KEY:?PGBACKREST_REPO1_S3_KEY is required}
+      PGBACKREST_REPO1_S3_KEY_SECRET: ${PGBACKREST_REPO1_S3_KEY_SECRET:?PGBACKREST_REPO1_S3_KEY_SECRET is required}
+      PGBACKREST_CIPHER_PASS: ${PGBACKREST_CIPHER_PASS:?PGBACKREST_CIPHER_PASS is required}
+
+  postgres-backup:
+    build:
+      context: .
+      dockerfile: docker/postgres/Dockerfile
+    restart: unless-stopped
+    user: postgres
+    entrypoint: ["/usr/local/bin/japra-pg-backup-daemon.sh"]
+    environment:
+      PGDATA: /var/lib/postgresql/data
+      PGPORT: "5432"
+      POSTGRES_USER: ${POSTGRES_SUPERUSER:-postgres}
+      DB_DATABASE: ${DB_DATABASE:-japra_erp}
+      PGBACKREST_ENABLED: "true"
+      PGBACKREST_STANZA: ${PGBACKREST_STANZA:-japra_erp}
+      PGBACKREST_REPO1_S3_BUCKET: ${PGBACKREST_REPO1_S3_BUCKET:?PGBACKREST_REPO1_S3_BUCKET is required}
+      PGBACKREST_REPO1_S3_ENDPOINT: ${PGBACKREST_REPO1_S3_ENDPOINT:?PGBACKREST_REPO1_S3_ENDPOINT is required}
+      PGBACKREST_REPO1_S3_REGION: ${PGBACKREST_REPO1_S3_REGION:-ap-southeast-3}
+      PGBACKREST_REPO1_S3_KEY: ${PGBACKREST_REPO1_S3_KEY:?PGBACKREST_REPO1_S3_KEY is required}
+      PGBACKREST_REPO1_S3_KEY_SECRET: ${PGBACKREST_REPO1_S3_KEY_SECRET:?PGBACKREST_REPO1_S3_KEY_SECRET is required}
+      PGBACKREST_REPO1_S3_URI_STYLE: ${PGBACKREST_REPO1_S3_URI_STYLE:-host}
+      PGBACKREST_REPO1_PATH: ${PGBACKREST_REPO1_PATH:-/pgbackrest/japra_erp}
+      PGBACKREST_CIPHER_PASS: ${PGBACKREST_CIPHER_PASS:?PGBACKREST_CIPHER_PASS is required}
+      PGBACKREST_S3_KMS_KEY_ID: ${PGBACKREST_S3_KMS_KEY_ID:-}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data:ro
+      - pgbackrest_spool:/var/spool/pgbackrest
+    depends_on:
+      postgres:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - japra_internal
+
+  backend-api:
+    image: ${JAPRA_BACKEND_IMAGE:?JAPRA_BACKEND_IMAGE is required}
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "false"
+      OCTANE_WORKERS: ${OCTANE_WORKERS:-8}
+      OCTANE_MAX_REQUESTS: ${OCTANE_MAX_REQUESTS:-1000}
+    deploy:
+      resources:
+        limits:
+          memory: 1536M
+    security_opt:
+      - no-new-privileges:true
+    read_only: false
+
+  backend-worker:
+    image: ${JAPRA_BACKEND_IMAGE:?JAPRA_BACKEND_IMAGE is required}
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "false"
+    deploy:
+      resources:
+        limits:
+          memory: 1536M
+    security_opt:
+      - no-new-privileges:true
+
+  backend-reverb:
+    image: ${JAPRA_BACKEND_IMAGE:?JAPRA_BACKEND_IMAGE is required}
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "false"
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    security_opt:
+      - no-new-privileges:true
+
+  backend-scheduler:
+    image: ${JAPRA_BACKEND_IMAGE:?JAPRA_BACKEND_IMAGE is required}
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "false"
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    security_opt:
+      - no-new-privileges:true
+
+  web-erp:
+    image: ${JAPRA_WEB_ERP_IMAGE:?JAPRA_WEB_ERP_IMAGE is required}
+    deploy:
+      resources:
+        limits:
+          memory: 1024M
+    security_opt:
+      - no-new-privileges:true
+
+  web-pos:
+    image: ${JAPRA_WEB_POS_IMAGE:?JAPRA_WEB_POS_IMAGE is required}
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    security_opt:
+      - no-new-privileges:true
+
+  proxy:
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          memory: 256M
