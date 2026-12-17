@@ -9,6 +9,7 @@ import {
 } from "@/components/erp/shared/documents/ErpSplitCreateShell";
 import {
   ErpAffixedInput,
+  ErpButton,
   ErpFormField,
   ErpInput,
   ErpLinkButton,
@@ -137,14 +138,15 @@ export function BankReconciliationStatementSection({
             required
             labelAction={
               canMatchBookBalance ? (
-                <button
-                  type="button"
+                <ErpButton
+                  variant="ghost"
+                  size="xs"
                   onClick={onApplyBookBalance}
                   disabled={disabled}
-                  className="cursor-pointer text-[11px] font-medium text-accent transition hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50"
+                  className="h-auto px-0 py-0 text-[11px] font-medium text-accent hover:bg-transparent hover:underline"
                 >
                   Match book balance
-                </button>
+                </ErpButton>
               ) : undefined
             }
           >

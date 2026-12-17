@@ -2,6 +2,7 @@ import type {
   PosBootstrapDto,
   PosCatalogProductDto,
   PosOrderDto,
+  PosOrderPaymentDto,
   PosOrderType,
   ProductCategoryIconKey,
 } from "@japra/api-contract";
@@ -27,6 +28,14 @@ export interface CartLine {
   base_sell_price: number;
 }
 
+export interface LocalSaleOptions {
+  payments?: PosOrderPaymentDto[];
+  voucherCode?: string | null;
+  voucherDiscountAmount?: number;
+  redeemedPoints?: number;
+  loyaltyRedeemAmount?: number;
+}
+
 export async function recordLocalOrderSale(params: {
   bootstrap: PosBootstrapDto;
   shift: OfflineShiftRecord;
@@ -41,7 +50,11 @@ export async function recordLocalOrderSale(params: {
   leaseState: PosStoredLeaseState;
   guard: EvaluatedLeaseGuard;
   existingShiftOrders: readonly OfflineOrderRecord[];
+  saleOptions?: LocalSaleOptions;
 }): Promise<{ ok: true; order: OfflineOrderRecord } | { ok: false; message: string }> {
+  const voucherDiscount = Math.max(0, roundRupiah(params.saleOptions?.voucherDiscountAmount ?? 0));
+  const combinedCartDiscount = roundRupiah(params.cartDiscountAmount + voucherDiscount);
+
   const totals = calculatePosCartTotals(
     params.lines.map((l) => ({
       qty: l.qty,
@@ -50,17 +63,22 @@ export async function recordLocalOrderSale(params: {
       discountAmount: l.discount_amount,
     })),
     {
-      cartDiscountAmount: params.cartDiscountAmount,
+      cartDiscountAmount: combinedCartDiscount,
       serviceChargeRate: params.bootstrap.branch.service_charge_rate,
       isTaxInclusive: params.bootstrap.branch.is_tax_inclusive,
       branchTaxRate: params.bootstrap.branch.tax_rate,
     },
   );
 
-  const shiftDiscUsed = params.existingShiftOrders.reduce((sum, o) => sum + o.discount_amount, 0);
+  // Offline discount cap applies to manual discounts (excluding pre-configured CRM vouchers)
+  const shiftDiscUsed = params.existingShiftOrders.reduce(
+    (sum, o) => sum + Math.max(0, o.discount_amount - (o.voucher_discount_amount ?? 0)),
+    0,
+  );
+  const manualDiscTotal = Math.max(0, totals.lineDiscountTotal + totals.cartDiscountTotal - voucherDiscount);
   const discCheck = checkOfflineDiscountAllowed(
     totals.grossSubtotal,
-    totals.lineDiscountTotal + totals.cartDiscountTotal,
+    manualDiscTotal,
     shiftDiscUsed,
     params.isOnline,
     params.leaseState,
@@ -68,6 +86,55 @@ export async function recordLocalOrderSale(params: {
   if (!discCheck.allowed) {
     return { ok: false, message: discCheck.reason };
   }
+
+  const loyaltyRedeemAmount = Math.min(
+    totals.grandTotal,
+    Math.max(0, roundRupiah(params.saleOptions?.loyaltyRedeemAmount ?? 0)),
+  );
+  const netPayableTotal = Math.max(0, roundRupiah(totals.grandTotal - loyaltyRedeemAmount));
+  const redeemedPoints = Math.max(0, Math.floor(params.saleOptions?.redeemedPoints ?? 0));
+
+  const channels = params.bootstrap.payment_channels ?? [];
+  const providedPayments = params.saleOptions?.payments?.filter((p) => p.amount > 0) ?? [];
+  const normalizedPayments: PosOrderPaymentDto[] =
+    providedPayments.length > 0
+      ? providedPayments.map((p) => {
+          const ch = p.pos_payment_channel_id
+            ? channels.find((c) => c.id === p.pos_payment_channel_id)
+            : channels.find((c) => c.payment_method === p.payment_method);
+          const mdrRate = p.mdr_rate_pct ?? ch?.mdr_rate_pct ?? 0;
+          return {
+            ...p,
+            pos_payment_channel_id: p.pos_payment_channel_id ?? ch?.id ?? null,
+            channel_code: p.channel_code ?? ch?.code ?? null,
+            channel_name: p.channel_name ?? ch?.name ?? p.payment_method,
+            bank_name: p.bank_name ?? ch?.bank_name ?? null,
+            card_type: p.card_type ?? ch?.card_type ?? null,
+            mdr_rate_pct: mdrRate,
+            mdr_amount: p.mdr_amount ?? Math.round(p.amount * (mdrRate / 100)),
+          };
+        })
+      : [
+          (() => {
+            const singleMethod = params.paymentMethod === "SPLIT" ? "CASH" : params.paymentMethod;
+            const ch = channels.find((c) => c.payment_method === singleMethod);
+            const mdrRate = ch?.mdr_rate_pct ?? 0;
+            return {
+              pos_payment_channel_id: ch?.id ?? null,
+              channel_code: ch?.code ?? null,
+              channel_name: ch?.name ?? singleMethod,
+              bank_name: ch?.bank_name ?? null,
+              payment_method: singleMethod,
+              card_type: ch?.card_type ?? null,
+              amount: netPayableTotal,
+              mdr_rate_pct: mdrRate,
+              mdr_amount: Math.round(netPayableTotal * (mdrRate / 100)),
+            };
+          })(),
+        ];
+
+  const orderPaymentMethod: PosOrderDto["payment_method"] =
+    normalizedPayments.length > 1 ? "SPLIT" : normalizedPayments[0]?.payment_method ?? params.paymentMethod;
 
   const clientUuid = generateUuidV7();
   const stamp = params.guard.effectiveTimestampIso.slice(2, 10).replace(/-/g, "");
@@ -87,14 +154,20 @@ export async function recordLocalOrderSale(params: {
     cashier_name: params.bootstrap.actor.full_name,
     client_generated_uuid: clientUuid,
     receipt_number: receiptNumber,
-    payment_method: params.paymentMethod,
+    payment_method: orderPaymentMethod,
     order_type: params.orderType ?? "DIRECT",
     order_label: params.orderLabel?.trim() || null,
     subtotal_amount: totals.netSubtotal,
     discount_amount: roundRupiah(totals.lineDiscountTotal + totals.cartDiscountTotal),
     tax_amount: totals.taxAmount,
     service_charge_amount: totals.serviceChargeAmount,
-    total_amount: totals.grandTotal,
+    total_amount: netPayableTotal,
+    voucher_code: params.saleOptions?.voucherCode?.trim().toUpperCase() || null,
+    voucher_discount_amount: voucherDiscount,
+    loyalty_points_redeemed: redeemedPoints,
+    loyalty_redeem_amount: loyaltyRedeemAmount,
+    loyalty_points_earned: 0,
+    payments: normalizedPayments,
     transaction_timestamp: params.guard.effectiveTimestampIso,
     is_offline_origin: !params.isOnline,
     is_voided: false,

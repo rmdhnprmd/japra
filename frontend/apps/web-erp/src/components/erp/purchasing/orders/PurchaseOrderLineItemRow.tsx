@@ -1,7 +1,7 @@
 "use client";
 
-import type { ProductDto } from "@japra/api-contract";
-import { ErpFormField, ErpInput } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import type { ProductDto, ProjectSummaryDto } from "@japra/api-contract";
+import { ErpFormField, ErpInput, ErpSelect } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import {
   ERP_SHEET_LINE_CONTROL_CLASS,
   ErpLineItemRowShell,
@@ -15,12 +15,13 @@ import {
 } from "@/components/erp/shared/line-items/lineItemUtils";
 import { cn } from "@/lib/utils";
 import { formatIdr } from "@/lib/workspace/formatters";
-import type { DraftPoLineState } from "./purchaseOrderLineUtils";
+import type { DraftPoLineState, PurchasingLineCategory } from "./purchaseOrderLineUtils";
 
 interface PurchaseOrderLineItemRowProps {
   line: DraftPoLineState;
   index: number;
   products: ProductDto[];
+  projects?: ProjectSummaryDto[];
   branchId?: string | null;
   idPrefix: string;
   showLineNotes: boolean;
@@ -36,6 +37,7 @@ export function PurchaseOrderLineItemRow({
   line,
   index,
   products,
+  projects = [],
   branchId,
   idPrefix,
   showLineNotes,
@@ -109,11 +111,87 @@ export function PurchaseOrderLineItemRow({
         )}
       >
         <ErpFormField
+          htmlFor={`${idPrefix}-line-category-${line.key}`}
+          label="Category"
+          size="compact"
+          labelTone="muted"
+          className="sm:col-span-3"
+        >
+          <ErpSelect
+            id={`${idPrefix}-line-category-${line.key}`}
+            disabled={disabled}
+            noMargin
+            value={line.line_category}
+            onChange={(e) => {
+              const cat = e.target.value as PurchasingLineCategory;
+              onUpdate(line.key, {
+                line_category: cat,
+                is_asset_capex: cat === "ASSET_CAPEX",
+                capex_asset_coa_code: cat === "ASSET_CAPEX" ? (line.capex_asset_coa_code || "1501") : "",
+              });
+            }}
+            className={isSheet ? ERP_SHEET_LINE_CONTROL_CLASS : undefined}
+          >
+            <option value="INVENTORY">Inventory Stock</option>
+            <option value="EXPENSE">Direct Expense</option>
+            <option value="ASSET_CAPEX">Asset CapEx (1501)</option>
+          </ErpSelect>
+        </ErpFormField>
+
+        {projects.length > 0 ? (
+          <ErpFormField
+            htmlFor={`${idPrefix}-line-project-${line.key}`}
+            label="Project (optional)"
+            size="compact"
+            labelTone="muted"
+            className="sm:col-span-3"
+          >
+            <ErpSelect
+              id={`${idPrefix}-line-project-${line.key}`}
+              disabled={disabled}
+              noMargin
+              value={line.project_id ?? ""}
+              onChange={(e) => onUpdate(line.key, { project_id: e.target.value })}
+              className={isSheet ? ERP_SHEET_LINE_CONTROL_CLASS : undefined}
+            >
+              <option value="">— Header / None —</option>
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.project_code} · {p.name}
+                </option>
+              ))}
+            </ErpSelect>
+          </ErpFormField>
+        ) : null}
+
+        {line.line_category === "ASSET_CAPEX" ? (
+          <ErpFormField
+            htmlFor={`${idPrefix}-line-capex-coa-${line.key}`}
+            label="CapEx Asset COA"
+            size="compact"
+            labelTone="muted"
+            className="sm:col-span-2"
+          >
+            <ErpInput
+              id={`${idPrefix}-line-capex-coa-${line.key}`}
+              type="text"
+              sizeVariant={isSheet ? "default" : "compact"}
+              disabled={disabled}
+              maxLength={30}
+              placeholder="1501"
+              value={line.capex_asset_coa_code}
+              onChange={(e) => onUpdate(line.key, { capex_asset_coa_code: e.target.value })}
+              className={isSheet ? ERP_SHEET_LINE_CONTROL_CLASS : undefined}
+            />
+          </ErpFormField>
+        ) : null}
+
+        <ErpFormField
           htmlFor={`${idPrefix}-line-tax-${line.key}`}
           label="Tax / PPN"
           size="compact"
           labelTone="muted"
-          className="sm:col-span-3"
+          className="sm:col-span-2"
         >
           <ErpTaxRateSelect
             id={`${idPrefix}-line-tax-${line.key}`}

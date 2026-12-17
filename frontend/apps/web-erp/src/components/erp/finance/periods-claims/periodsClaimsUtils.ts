@@ -16,9 +16,7 @@ export const PERIODS_CLAIMS_ROUTES = {
   taxAmendmentExport: (id: string) => `/api/finance/tax-amendments/${id}/export`,
 } as const;
 
-export function pluralize(count: number, singular: string, plural?: string): string {
-  return `${count} ${count === 1 ? singular : (plural ?? `${singular}s`)}`;
-}
+export { pluralize } from "@/lib/workspace/formatters";
 
 export function formatClaimNumber(id: string): string {
   return `CLM-${id.slice(0, 8).toUpperCase()}`;

@@ -3,7 +3,6 @@
 import { Download, Pencil, Printer, Trash2 } from "lucide-react";
 import { useCallback, useState } from "react";
 import {
-  buildTaxAmendmentMetaItems,
   TaxAmendmentDetailContent,
   TaxAmendmentDetailSidebar,
 } from "@/components/erp/finance/periods-claims/detail/TaxAmendmentDetailContent";
@@ -11,13 +10,13 @@ import { TaxAmendmentEditModal } from "@/components/erp/finance/periods-claims/d
 import { useTaxAmendmentDetail } from "@/components/erp/finance/periods-claims/detail/useTaxAmendmentDetail";
 import { formatYearMonth } from "@/components/erp/finance/periods-claims/formatPeriodMonth";
 import { TAX_AMENDMENT_TONES } from "@/components/erp/finance/shared/financeStatusTones";
-import { ErpDocumentDetailShell } from "@/components/erp/shared/documents/ErpDocumentDetailShell";
 import { ErpDocumentTraceWidget } from "@/components/erp/shared/documents/ErpDocumentTraceWidget";
+import { ErpSplitDetailShell } from "@/components/erp/shared/documents/ErpSplitDetailShell";
 import {
   ErpButton,
   ErpExternalLinkButton,
 } from "@/components/erp/shared/forms/ErpFormPrimitives";
-import { ErpConfirmModal } from "@/components/erp/shared/overlays/ErpConfirmModal";
+import { ErpSheetConfirmModal } from "@/components/erp/shared/overlays/ErpSheetModal";
 import { ErpPrintPreviewModal } from "@/components/erp/shared/print/ErpPrintPreviewModal";
 import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
 import { formatEnumLabel } from "@/lib/workspace/formatters";
@@ -73,7 +72,7 @@ export function TaxAmendmentDetailWorkspace({ recordId }: { recordId: string }) 
 
   return (
     <>
-      <ErpDocumentDetailShell
+      <ErpSplitDetailShell
         backHref="/finance/periods?tab=SPT"
         backLabel="Back to Tax Amendments"
         icon="finance"
@@ -145,25 +144,29 @@ export function TaxAmendmentDetailWorkspace({ recordId }: { recordId: string }) 
         loading={loading}
         notFound={notFound}
         errorMessage={feedback.errorMessage}
+        onDismissError={() => feedback.setErrorMessage(null)}
         notice={feedback.notice}
+        onDismissNotice={() => feedback.setNotice(null)}
         blockPayload={feedback.blockPayload}
         onDismissBlock={() => feedback.setBlockPayload(null)}
         onRetry={() => {
           void reload();
         }}
-        traceSlot={record ? <ErpDocumentTraceWidget trace={record.trace} /> : null}
-        metadataItems={record ? buildTaxAmendmentMetaItems(record) : []}
-        sidebar={record ? <TaxAmendmentDetailSidebar record={record} /> : null}
-      >
-        {record ? (
-          <TaxAmendmentDetailContent
-            record={record}
-            canFile={canFile}
-            submitting={submitting}
-            onFile={handleFile}
-          />
-        ) : null}
-      </ErpDocumentDetailShell>
+        topBand={
+          record?.trace ? <ErpDocumentTraceWidget trace={record.trace} variant="sheet" /> : null
+        }
+        mainCanvas={
+          record ? (
+            <TaxAmendmentDetailContent
+              record={record}
+              canFile={canFile}
+              submitting={submitting}
+              onFile={handleFile}
+            />
+          ) : null
+        }
+        dossierRail={record ? <TaxAmendmentDetailSidebar record={record} /> : null}
+      />
       <ErpPrintPreviewModal
         open={printOpen}
         hasDocument={Boolean(record)}
@@ -185,16 +188,15 @@ export function TaxAmendmentDetailWorkspace({ recordId }: { recordId: string }) 
         onClose={() => setEditOpen(false)}
         onSave={handleUpdateDraft}
       />
-      <ErpConfirmModal
+      <ErpSheetConfirmModal
         open={deleteOpen}
         onClose={() => setDeleteOpen(false)}
-        ariaLabel="Delete Tax Amendment draft"
-        eyebrow="Delete Draft"
-        eyebrowTone="danger"
+        titleId="tax-amendment-delete-modal-title"
+        subtitle="Delete Draft"
         title="Delete SPT Pembetulan Draft?"
         submitting={submitting}
         confirmLabel={submitting ? "Deleting..." : "Delete Draft"}
-        confirmTone="danger"
+        confirmVariant="danger"
         onConfirm={() => {
           void handleDeleteDraft().then((ok) => {
             if (ok) {
@@ -203,11 +205,11 @@ export function TaxAmendmentDetailWorkspace({ recordId }: { recordId: string }) 
           });
         }}
       >
-        <p className="text-muted">
+        <p className="text-xs leading-relaxed text-muted">
           Deleting an unfiled SPT Pembetulan draft removes it permanently before BPE filing.
           Filed records remain immutable.
         </p>
-      </ErpConfirmModal>
+      </ErpSheetConfirmModal>
     </>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useCallback, useState, type FormEvent } from "react";
+import { TurnstileWidget } from "@/components/shared/TurnstileWidget";
 import type { EmailSignInInput, SsoProvider } from "@/lib/auth/types";
 import { useValidationError } from "../hooks/useValidationError";
 import { AuthButton, AuthLinkButton } from "../primitives/AuthButton";
@@ -31,8 +32,17 @@ export function EmailSignInForm({
   const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState("");
   const [rememberDevice, setRememberDevice] = useState(true);
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const { validationError, setValidationError, clearValidationError, bindClearError } =
     useValidationError();
+
+  const handleTurnstileToken = useCallback(
+    (token: string | null) => {
+      setTurnstileToken(token);
+      if (token) clearValidationError();
+    },
+    [clearValidationError],
+  );
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -41,8 +51,12 @@ export function EmailSignInForm({
       setValidationError(result.error);
       return;
     }
+    if (!turnstileToken) {
+      setValidationError("Complete the browser security check before signing in.");
+      return;
+    }
     clearValidationError();
-    onSubmitEmail(result.payload);
+    onSubmitEmail({ ...result.payload, turnstileToken });
   };
 
   return (
@@ -90,6 +104,8 @@ export function EmailSignInForm({
           onChange={bindClearError(setPassword)}
           placeholder="Your password"
         />
+
+        <TurnstileWidget disabled={isPending} onTokenChange={handleTurnstileToken} />
 
         <FormValidationError message={validationError} />
 

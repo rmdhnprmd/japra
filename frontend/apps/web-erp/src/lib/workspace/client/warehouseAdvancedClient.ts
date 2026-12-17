@@ -10,6 +10,7 @@ import type {
   WarehouseOverviewDto,
 } from "@japra/api-contract";
 import { apiRequest } from "@/lib/apiClient";
+import { buildQueryString, downloadCsvBlobFile } from "./helpers";
 
 function unwrap<T>(res: { ok: boolean; status: number; data: T; error?: string }): T {
   if (!res.ok) {
@@ -152,4 +153,42 @@ export async function fetchExpiryAlerts(branchId?: string, days = 90): Promise<{
 export async function fetchBatchMovements(branchId?: string): Promise<{ movements: BatchMovementRecord[] }> {
   const qs = branchId ? `?branch_id=${encodeURIComponent(branchId)}` : "";
   return unwrap(await apiRequest<{ movements: BatchMovementRecord[] }>(`/api/inventory/warehouse/movements${qs}`));
+}
+
+export function downloadWarehouseBinsCsv(params: {
+  branch_id?: string;
+  search?: string;
+} = {}): Promise<{ ok: boolean; error?: string }> {
+  const qs = buildQueryString(params);
+  return downloadCsvBlobFile(
+    `/api/inventory/warehouse/bins/export${qs}`,
+    "warehouse-bins.csv",
+    "Failed to export Warehouse Bins CSV.",
+  );
+}
+
+export function downloadWarehouseBatchesCsv(params: {
+  branch_id?: string;
+  status?: string;
+  search?: string;
+} = {}): Promise<{ ok: boolean; error?: string }> {
+  const qs = buildQueryString(params);
+  return downloadCsvBlobFile(
+    `/api/inventory/warehouse/batches/export${qs}`,
+    "warehouse-batches.csv",
+    "Failed to export Warehouse Batches CSV.",
+  );
+}
+
+export function downloadWarehouseExpiryAlertsCsv(params: {
+  branch_id?: string;
+  days?: number;
+  search?: string;
+} = {}): Promise<{ ok: boolean; error?: string }> {
+  const qs = buildQueryString(params);
+  return downloadCsvBlobFile(
+    `/api/inventory/warehouse/expiry-alerts/export${qs}`,
+    "warehouse-expiry-alerts.csv",
+    "Failed to export Warehouse Expiry Alerts CSV.",
+  );
 }

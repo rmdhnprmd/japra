@@ -34,19 +34,6 @@ export function FxRevaluationHistorySection({
         title="Unrealized revaluation history"
         description="Posted period-end FX revaluation runs and unrealized gain/loss adjustments."
         meta={pluralize(revaluations.length, "run")}
-        actions={
-          canMutate ? (
-            <ErpButton
-              type="button"
-              variant="secondary"
-              size="xs"
-              onClick={onOpenRevalModal}
-            >
-              <Scale className="size-3.5" aria-hidden />
-              <span>Run revaluation</span>
-            </ErpButton>
-          ) : undefined
-        }
       />
 
       {revaluations.length === 0 ? (

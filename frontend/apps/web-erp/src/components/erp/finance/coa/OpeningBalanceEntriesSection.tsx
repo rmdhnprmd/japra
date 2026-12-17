@@ -23,8 +23,10 @@ import {
   ErpSplitFormSection,
 } from "@/components/erp/shared/documents/ErpSplitCreateShell";
 import {
+  ErpDashedAddButton,
   ErpFormField,
   ErpLinkButton,
+  ErpTextActionButton,
   ErpTextarea,
 } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { ErpSegmentedControl } from "@/components/erp/shared/forms/ErpSegmentedControl";
@@ -127,15 +129,10 @@ export function OpeningBalanceEntriesSection({
           </div>
 
           <div className="mt-4 pt-1">
-            <button
-              type="button"
-              disabled={submitting}
-              onClick={onAddLine}
-              className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-dashed border-line-strong/70 py-2 text-xs font-medium text-muted transition hover:border-accent/60 hover:bg-bg/40 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-40"
-            >
+            <ErpDashedAddButton disabled={submitting} onClick={onAddLine}>
               <Plus className="size-3.5" aria-hidden />
               <span>Add Entry Line</span>
-            </button>
+            </ErpDashedAddButton>
           </div>
 
           {hasAmounts ? (
@@ -168,23 +165,21 @@ export function OpeningBalanceEntriesSection({
             hint="Format: code,debit,credit,memo (one account per line). Header row is optional."
             labelAction={
               csvContent.trim() ? (
-                <button
-                  type="button"
+                <ErpTextActionButton
+                  tone="muted"
                   disabled={submitting}
                   onClick={onClearCsv}
-                  className="cursor-pointer text-[11px] font-medium text-muted transition hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   Clear
-                </button>
+                </ErpTextActionButton>
               ) : (
-                <button
-                  type="button"
+                <ErpTextActionButton
+                  tone="accent"
                   disabled={submitting}
                   onClick={onLoadCsvSample}
-                  className="cursor-pointer text-[11px] font-medium text-accent transition hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   Insert sample
-                </button>
+                </ErpTextActionButton>
               )
             }
           >

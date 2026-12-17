@@ -1,13 +1,15 @@
 "use client";
 
-import type { PosPaymentMethod } from "@japra/api-contract";
+import type { PosOrderPaymentDto, PosPaymentMethod } from "@japra/api-contract";
 import { usePosSession } from "@/lib/pos/PosSessionContext";
-import { formatIdr } from "@japra/shared";
+import { calculatePosCartTotals, formatIdr, roundRupiah } from "@japra/shared";
 import { WifiOff, X } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { CheckoutOrderSummaryPane } from "./checkout/CheckoutOrderSummaryPane";
 import { CheckoutPaymentMethodPane } from "./checkout/CheckoutPaymentMethodPane";
 import { CheckoutSuccessView } from "./checkout/CheckoutSuccessView";
+import type { ManualPaymentDetails } from "./checkout/ManualPaymentSection";
+import type { SplitTenderLeg } from "./checkout/SplitTenderSection";
 import { useQrisCheckout } from "./checkout/useQrisCheckout";
 import { PosBadge, PosModal } from "./ui";
 
@@ -17,10 +19,95 @@ interface CheckoutPaymentModalProps {
 
 export function CheckoutPaymentModal({ onClose }: CheckoutPaymentModalProps) {
   const pos = usePosSession();
+  const channels = pos.bootstrap?.payment_channels ?? [];
+
   const [method, setMethod] = useState<PosPaymentMethod>("CASH");
-  const [cashTenderedStr, setCashTenderedStr] = useState(() =>
-    String(pos.cartTotals.grandTotal || 0),
+  const [appliedVoucher, setAppliedVoucher] = useState<{
+    code: string;
+    discountAmount: number;
+  } | null>(null);
+  const [redeemedPoints, setRedeemedPoints] = useState(0);
+
+  const effectiveTotals = useMemo(
+    () =>
+      calculatePosCartTotals(
+        pos.cartLines.map((l) => ({
+          qty: l.qty,
+          unitPrice: l.unit_price,
+          taxRate: l.tax_rate,
+          discountAmount: l.discount_amount,
+        })),
+        {
+          cartDiscountAmount:
+            pos.cartDiscountAmount + (appliedVoucher?.discountAmount ?? 0),
+          serviceChargeRate: pos.bootstrap?.branch.service_charge_rate ?? 0,
+          isTaxInclusive: pos.bootstrap?.branch.is_tax_inclusive ?? false,
+          branchTaxRate: pos.bootstrap?.branch.tax_rate ?? 0,
+        },
+      ),
+    [
+      appliedVoucher?.discountAmount,
+      pos.bootstrap?.branch,
+      pos.cartDiscountAmount,
+      pos.cartLines,
+    ],
   );
+
+  const pointValueIdr = pos.selectedCustomer?.point_value_idr ?? 100;
+  const loyaltyRedeemAmount = Math.min(
+    effectiveTotals.grandTotal,
+    Math.max(0, roundRupiah(redeemedPoints * pointValueIdr)),
+  );
+  const netPayableTotal = Math.max(
+    0,
+    roundRupiah(effectiveTotals.grandTotal - loyaltyRedeemAmount),
+  );
+
+  const [cashTenderedStr, setCashTenderedStr] = useState(() =>
+    String(netPayableTotal || 0),
+  );
+  const [manualDetails, setManualDetails] = useState<ManualPaymentDetails>(() => {
+    const edc = channels.find(
+      (c) => c.payment_method === "DEBIT_CARD" || c.payment_method === "CREDIT_CARD",
+    );
+    return {
+      pos_payment_channel_id: edc?.id ?? null,
+      payment_method: (edc?.payment_method as ManualPaymentDetails["payment_method"]) ?? "DEBIT_CARD",
+      card_type: edc?.card_type ?? "DEBIT",
+      approval_code: "",
+      rrn: "",
+      last4: "",
+    };
+  });
+  const [splitLegs, setSplitLegs] = useState<SplitTenderLeg[]>(() => {
+    const cashCh = channels.find((c) => c.payment_method === "CASH");
+    const nonCashCh = channels.find((c) => c.payment_method !== "CASH");
+    const firstAmt = Math.min(50000, Math.floor(netPayableTotal / 2));
+    const secondAmt = Math.max(0, netPayableTotal - firstAmt);
+    return [
+      {
+        key: "leg-1",
+        pos_payment_channel_id: cashCh?.id ?? null,
+        payment_method: "CASH",
+        card_type: "CASH",
+        amountStr: String(firstAmt),
+        approval_code: "",
+        rrn: "",
+        last4: "",
+      },
+      {
+        key: "leg-2",
+        pos_payment_channel_id: nonCashCh?.id ?? null,
+        payment_method: nonCashCh?.payment_method ?? "DEBIT_CARD",
+        card_type: nonCashCh?.card_type ?? "DEBIT",
+        amountStr: String(secondAmt),
+        approval_code: "",
+        rrn: "",
+        last4: "",
+      },
+    ];
+  });
+
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fallbackQrisId, setFallbackQrisId] = useState<string | null>(null);
@@ -30,28 +117,61 @@ export function CheckoutPaymentModal({ onClose }: CheckoutPaymentModalProps) {
     changeAmount?: number;
   } | null>(null);
 
-  const totalAmount = pos.cartTotals.grandTotal;
   const cashTendered = Math.max(0, Number(cashTenderedStr) || 0);
-  const changeAmount = cashTendered - totalAmount;
-  const isCashSufficient = cashTendered >= totalAmount;
+  const changeAmount = cashTendered - netPayableTotal;
+  const isCashSufficient = cashTendered >= netPayableTotal;
 
   const qris = useQrisCheckout({
     pos,
     setBusy,
     setError,
     onSettled: (receiptNumber, settledAmount) => {
-      setSettled({ receiptNumber, totalAmount: settledAmount ?? totalAmount });
+      setSettled({ receiptNumber, totalAmount: settledAmount ?? netPayableTotal });
     },
   });
+
+  const commonSaleOptions = {
+    voucherCode: appliedVoucher?.code ?? null,
+    voucherDiscountAmount: appliedVoucher?.discountAmount ?? 0,
+    redeemedPoints,
+    loyaltyRedeemAmount,
+  };
 
   async function handleConfirmNonQris() {
     if (busy) return;
     setBusy(true);
     setError(null);
+
+    const payments: PosOrderPaymentDto[] =
+      method === "CASH"
+        ? [
+            {
+              pos_payment_channel_id:
+                channels.find((c) => c.payment_method === "CASH")?.id ?? null,
+              payment_method: "CASH",
+              card_type: "CASH",
+              amount: netPayableTotal,
+              tendered_amount: cashTendered,
+              change_amount: Math.max(0, changeAmount),
+            },
+          ]
+        : [
+            {
+              pos_payment_channel_id: manualDetails.pos_payment_channel_id,
+              payment_method: manualDetails.payment_method,
+              card_type: manualDetails.card_type,
+              amount: netPayableTotal,
+              approval_code: manualDetails.approval_code.trim() || null,
+              rrn: manualDetails.rrn.trim() || null,
+              last4: manualDetails.last4.trim() || null,
+            },
+          ];
+
     const res = await pos.completeLocalSale(
-      method,
+      method === "CASH" ? "CASH" : manualDetails.payment_method,
       method === "CASH" ? cashTendered : undefined,
       fallbackQrisId,
+      { ...commonSaleOptions, payments },
     );
     setBusy(false);
     if (!res.ok || !res.order) {
@@ -64,6 +184,62 @@ export function CheckoutPaymentModal({ onClose }: CheckoutPaymentModalProps) {
       changeAmount: method === "CASH" ? Math.max(0, changeAmount) : undefined,
     });
   }
+
+  function buildSplitPaymentsPayload(): PosOrderPaymentDto[] {
+    return splitLegs.map((l) => ({
+      pos_payment_channel_id: l.pos_payment_channel_id,
+      payment_method: l.payment_method,
+      card_type: l.card_type,
+      amount: Math.max(0, roundRupiah(Number(l.amountStr) || 0)),
+      approval_code: l.approval_code.trim() || null,
+      rrn: l.rrn.trim() || null,
+      last4: l.last4.trim() || null,
+    }));
+  }
+
+  async function handleConfirmSplit() {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    const payments = buildSplitPaymentsPayload();
+    const cashLegSum = payments
+      .filter((p) => p.payment_method === "CASH")
+      .reduce((s, p) => s + p.amount, 0);
+
+    const res = await pos.completeLocalSale(
+      "SPLIT",
+      cashLegSum > 0 ? cashLegSum : undefined,
+      fallbackQrisId,
+      { ...commonSaleOptions, payments },
+    );
+    setBusy(false);
+    if (!res.ok || !res.order) {
+      setError(res.message ?? "Gagal menyelesaikan transaksi split-tender.");
+      return;
+    }
+    setSettled({
+      receiptNumber: res.order.receipt_number,
+      totalAmount: res.order.total_amount,
+    });
+  }
+
+  function handleStartSplitQris(qrisLeg: SplitTenderLeg) {
+    const qrisAmt = Math.max(0, roundRupiah(Number(qrisLeg.amountStr) || 0));
+    if (qrisAmt <= 0) return;
+    void qris.startQris({
+      qrisAmount: qrisAmt,
+      qrisChannelId: qrisLeg.pos_payment_channel_id,
+      payments: buildSplitPaymentsPayload(),
+      voucherCode: appliedVoucher?.code ?? null,
+      voucherDiscountAmount: appliedVoucher?.discountAmount ?? 0,
+      redeemedPoints,
+    });
+  }
+
+  const preVoucherAfterLineDisc = Math.max(
+    0,
+    roundRupiah(effectiveTotals.grossSubtotal - effectiveTotals.lineDiscountTotal),
+  );
 
   return (
     <PosModal
@@ -106,7 +282,7 @@ export function CheckoutPaymentModal({ onClose }: CheckoutPaymentModalProps) {
               <p className="mt-0.5 text-xs text-muted">
                 Total Tagihan:{" "}
                 <strong className="font-mono text-ink tabular-nums">
-                  {formatIdr(totalAmount)}
+                  {formatIdr(netPayableTotal)}
                 </strong>
               </p>
             </div>
@@ -125,8 +301,13 @@ export function CheckoutPaymentModal({ onClose }: CheckoutPaymentModalProps) {
           <div className="grid gap-5 lg:grid-cols-[0.95fr_1.15fr]">
             <CheckoutOrderSummaryPane
               lines={pos.cartLines}
-              totals={pos.cartTotals}
+              totals={effectiveTotals}
               discountAmount={pos.cartDiscountAmount}
+              voucherCode={appliedVoucher?.code ?? null}
+              voucherDiscountAmount={appliedVoucher?.discountAmount ?? 0}
+              redeemedPoints={redeemedPoints}
+              loyaltyRedeemAmount={loyaltyRedeemAmount}
+              netPayableTotal={netPayableTotal}
               orderType={pos.orderType}
               orderLabel={pos.orderLabel}
               customerName={pos.selectedCustomer?.name ?? null}
@@ -139,8 +320,19 @@ export function CheckoutPaymentModal({ onClose }: CheckoutPaymentModalProps) {
               onChangeMethod={(next) => {
                 setError(null);
                 setMethod(next);
+                if (next === "TRANSFER" || next === "DEBIT_CARD" || next === "CREDIT_CARD") {
+                  const ch = channels.find((c) => c.payment_method === next);
+                  setManualDetails((prev) => ({
+                    ...prev,
+                    pos_payment_channel_id: ch?.id ?? null,
+                    payment_method: next,
+                    card_type: ch?.card_type ?? null,
+                  }));
+                }
               }}
-              totalAmount={totalAmount}
+              totalAmount={netPayableTotal}
+              orderAmountBeforeVoucher={preVoucherAfterLineDisc}
+              grandTotalAfterVoucher={effectiveTotals.grandTotal}
               isOnline={pos.isOnline}
               busy={busy}
               error={error}
@@ -149,10 +341,46 @@ export function CheckoutPaymentModal({ onClose }: CheckoutPaymentModalProps) {
               onChangeCashStr={setCashTenderedStr}
               changeAmount={changeAmount}
               isCashSufficient={isCashSufficient}
+              channels={channels}
+              manualDetails={manualDetails}
+              onChangeManualDetails={setManualDetails}
+              splitLegs={splitLegs}
+              onChangeSplitLegs={setSplitLegs}
+              crmEnabled={Boolean(pos.bootstrap?.branch.crm_enabled)}
+              credentials={pos.credentials}
+              selectedCustomer={pos.selectedCustomer}
+              offlineVouchers={pos.bootstrap?.crm_vouchers ?? []}
+              appliedVoucher={appliedVoucher}
+              onApplyVoucher={(v) => {
+                setAppliedVoucher(v);
+                setCashTenderedStr((prev) => {
+                  const nextTotal = Math.max(
+                    0,
+                    roundRupiah(
+                      pos.cartTotals.grandTotal - (v?.discountAmount ?? 0) - loyaltyRedeemAmount,
+                    ),
+                  );
+                  return Number(prev) === netPayableTotal ? String(nextTotal) : prev;
+                });
+              }}
+              redeemedPoints={redeemedPoints}
+              onChangeRedeemedPoints={(pts) => {
+                setRedeemedPoints(pts);
+                const nextRedeem = Math.min(effectiveTotals.grandTotal, pts * pointValueIdr);
+                const nextNet = Math.max(0, roundRupiah(effectiveTotals.grandTotal - nextRedeem));
+                setCashTenderedStr(String(nextNet));
+              }}
               qrisIntent={qris.qrisIntent}
               qrisSecondsLeft={qris.qrisSecondsLeft}
               qrisUnverified={qris.qrisUnverified}
-              onStartQris={() => void qris.startQris()}
+              onStartQris={() =>
+                void qris.startQris({
+                  voucherCode: appliedVoucher?.code ?? null,
+                  voucherDiscountAmount: appliedVoucher?.discountAmount ?? 0,
+                  redeemedPoints,
+                })
+              }
+              onStartSplitQris={handleStartSplitQris}
               onMarkUnverified={qris.markUnverified}
               onRetryQrisCheck={() => void qris.retryCheck()}
               onFallbackCash={() => {
@@ -161,6 +389,7 @@ export function CheckoutPaymentModal({ onClose }: CheckoutPaymentModalProps) {
                 setMethod("CASH");
               }}
               onConfirmNonQris={() => void handleConfirmNonQris()}
+              onConfirmSplit={() => void handleConfirmSplit()}
             />
           </div>
         </div>

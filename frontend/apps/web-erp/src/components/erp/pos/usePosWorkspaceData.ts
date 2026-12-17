@@ -5,11 +5,15 @@ import type {
   PosDeviceDto,
   PosOpnameReviewDto,
   PosOrderDto,
+  PosPaymentChannelDto,
   PosQuarantinedBatchDto,
   PosRefundDto,
+  PosSelectableCoaDto,
+  PosSettlementBatchDto,
   PosShiftDto,
   PosSyncBatchSummaryDto,
   PosSyncFailedItemDto,
+  PosUnsettledChannelSummaryDto,
 } from "@japra/api-contract";
 import { useCallback, useState } from "react";
 import { hasWorkspacePermission } from "@/components/erp/shared/utils/erpPermissions";
@@ -21,8 +25,10 @@ import {
   fetchPosDevices,
   fetchPosOpnameReviews,
   fetchPosOrders,
+  fetchPosPaymentChannels,
   fetchPosQuarantinedBatches,
   fetchPosRefunds,
+  fetchPosSettlementBatches,
   fetchPosShifts,
   fetchPosSyncInbox,
   issuePosHandoffTicket,
@@ -59,6 +65,10 @@ export function usePosWorkspaceData() {
   const [shifts, setShifts] = useState<PosShiftDto[]>([]);
   const [orders, setOrders] = useState<PosOrderDto[]>([]);
   const [refunds, setRefunds] = useState<PosRefundDto[]>([]);
+  const [channels, setChannels] = useState<PosPaymentChannelDto[]>([]);
+  const [channelCoas, setChannelCoas] = useState<PosSelectableCoaDto[]>([]);
+  const [settlementBatches, setSettlementBatches] = useState<PosSettlementBatchDto[]>([]);
+  const [unsettledSummary, setUnsettledSummary] = useState<PosUnsettledChannelSummaryDto[]>([]);
   const [revealedSecret, setRevealedSecret] = useState<string | null>(null);
 
   const loadAll = useCallback(
@@ -78,7 +88,7 @@ export function usePosWorkspaceData() {
         return;
       }
 
-      const [devRes, syncRes, anomRes, opRes, quarRes, shiftRes, orderRes, refRes] =
+      const [devRes, syncRes, anomRes, opRes, quarRes, shiftRes, orderRes, refRes, chRes, stlRes] =
         await Promise.all([
           devPromise,
           fetchPosSyncInbox(branchParam),
@@ -88,6 +98,8 @@ export function usePosWorkspaceData() {
           fetchPosShifts(branchParam),
           fetchPosOrders({ branch_id: branchParam }),
           fetchPosRefunds(branchParam),
+          fetchPosPaymentChannels(branchParam),
+          fetchPosSettlementBatches(branchParam),
         ]);
       if (!isCurrent()) return;
 
@@ -107,6 +119,14 @@ export function usePosWorkspaceData() {
       if (shiftRes.ok) setShifts(shiftRes.data.data ?? []);
       if (orderRes.ok) setOrders(orderRes.data.data ?? []);
       if (refRes.ok) setRefunds(refRes.data.data ?? []);
+      if (chRes.ok) {
+        setChannels(chRes.data.data ?? []);
+        setChannelCoas(chRes.data.meta?.coas ?? []);
+      }
+      if (stlRes.ok) {
+        setSettlementBatches(stlRes.data.data ?? []);
+        setUnsettledSummary(stlRes.data.meta?.unsettled_summary ?? []);
+      }
     },
     [branchParam, context, handleApiError, isHardSuspended],
   );
@@ -114,6 +134,8 @@ export function usePosWorkspaceData() {
   const { loading, reload } = useErpAsyncLoad(loadAll);
 
   const canManageDevices = hasWorkspacePermission(context, "pos.manage_shifts");
+  const canManageChannels = hasWorkspacePermission(context, "pos.manage_shifts", "finance.reconcile_bank", "finance.journal_create");
+  const canPostSettlement = hasWorkspacePermission(context, "pos.manage_shifts", "finance.reconcile_bank", "finance.journal_create", "approvals.approve_level1");
   const canResolveSync = hasWorkspacePermission(context, "pos.manage_shifts", "pos.reconcile_quarantine");
   const canReconcileQuarantine = hasWorkspacePermission(context, "pos.reconcile_quarantine", "pos.manage_shifts");
   const canReconcileOpname = hasWorkspacePermission(context, "inventory.reconcile_offline", "pos.manage_shifts");
@@ -159,8 +181,9 @@ export function usePosWorkspaceData() {
   return {
     isHardSuspended, isTa, isTrial, canAccessDevicesTab, canAccessAnomaliesTab, activeTab, handleTabChange,
     feedback, submitting, runMutation, execAndReload, devices, devicesMeta, batches, failedItems, anomalies, opnameReviews,
-    quarantinedBatches, shifts, orders, refunds, revealedSecret, setRevealedSecret, branchParam, loading, reload,
-    canManageDevices, canResolveSync, canReconcileQuarantine, canReconcileOpname, canSubmitRefund,
+    quarantinedBatches, shifts, orders, refunds, channels, channelCoas, settlementBatches, unsettledSummary,
+    currentUserId: context?.user.id ?? null, revealedSecret, setRevealedSecret, branchParam, loading, reload,
+    canManageDevices, canManageChannels, canPostSettlement, canResolveSync, canReconcileQuarantine, canReconcileOpname, canSubmitRefund,
     openFailedCount, openAnomalyCount, openQuarantineCount, handleLaunchPwa,
   };
 }

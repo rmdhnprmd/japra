@@ -32,6 +32,12 @@ export function PosWorkspace() {
             visible: ws.canAccessDevicesTab,
           },
           {
+            key: "channels",
+            label: "Channels & Settlement",
+            count: ws.unsettledSummary.length,
+            visible: !ws.isHardSuspended,
+          },
+          {
             key: "sync",
             label: "Sync Resolution",
             count: ws.openFailedCount,

@@ -86,4 +86,36 @@ export interface WorkspaceContextDto {
   connection: string;
   is_support_session: boolean;
   support_staff_name: string | null;
+  support_session_expires_at?: string | null;
+}
+
+export interface TenantSupportSessionDto {
+  id: string;
+  tenant_id: string;
+  platform_user_id: string;
+  operator_name: string;
+  operator_email: string;
+  reason: string;
+  status: "PENDING_APPROVAL" | "APPROVED" | "REJECTED" | "ACTIVE" | "EXPIRED" | "REVOKED";
+  requested_duration_minutes: number;
+  approval_expires_at: string | null;
+  approved_at: string | null;
+  rejected_at: string | null;
+  rejection_reason: string | null;
+  handoff_consumed_at: string | null;
+  session_expires_at: string | null;
+  ended_at: string | null;
+  created_at: string;
+}
+
+export interface MfaStepUpCredentialPayload {
+  current_password?: string;
+  online_pin?: string;
+}
+
+export interface PasswordResetPayload {
+  email: string;
+  token: string;
+  password: string;
+  password_confirmation: string;
 }

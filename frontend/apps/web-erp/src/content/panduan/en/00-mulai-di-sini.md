@@ -62,8 +62,8 @@ Open **Workspace → Units & Branches** (`/workspace/units`) to manage organizat
 
 - **Company Profile & Main Logo**: update **Company Display Name** and upload a logo (PNG, JPG, or WEBP, max 2 MB) for documents and POS receipts, then click **Save Changes**. To change the legal entity name, click **Edit Legal Name** (requires **Online PIN**).
 - **Add Business Unit**: enter **Business Unit Name**, pick **Business Unit Type** (`Retail`, `Services`, `Manufacturing`, or `Agency`), and click **Save Business Unit**. The `Basic` plan supports only `Retail` and `Services`.
-- **Add New Branch**: choose **Business Unit**, enter a unique **Branch Code**, **Branch Name**, **Timezone**, and **Tax Scheme** (`PPN` or branch tax scheme), plus optional address and phone, then click **Save Branch**.
-- **Edit / Archive Branch**: click **Edit** on a branch row to update its details, **PO** (*Purchase Order*) and **SO** (*Sales Order*) delivery addresses, timezone, or tax scheme. Click **Archive** to deactivate a branch (blocked if it is the last active branch or holds an `OPEN` POS shift).
+- **Add New Branch**: choose **Business Unit**, enter a unique **Branch Code**, **Branch Name**, **Timezone**, **Tax Scheme** (`PPN` or branch tax scheme), optional address and phone, and select **Active Add-on Modules** allowed for your plan, then click **Save Branch**.
+- **Edit / Archive Branch**: click **Edit** on a branch row to update its details, **PO** (*Purchase Order*) and **SO** (*Sales Order*) delivery addresses, timezone, tax scheme, or per-branch **Active Add-on Modules** (**Edit Branch Details**). Click **Archive** to deactivate a branch (blocked if it is the last active branch or holds an `OPEN` POS shift).
 
 Business unit and branch quotas depend on your subscription plan:
 
@@ -129,13 +129,16 @@ JapraERP provides six add-on modules that appear in the sidebar when active on a
 5. **Asset & Maintenance** *(Business+ / Trial)*
 6. **Sales Channels** *(Business+ / Trial)*
 
-You select add-on modules during **Step 4** of `/onboarding`. New branches created via **Add New Branch** in `/workspace/units` inherit the default add-ons allowed by their business unit type and subscription plan.
+You select add-on modules during **Step 4** of `/onboarding`, and after launch you can also toggle **Active Add-on Modules** per branch inside **Add New Branch** or **Edit Branch Details** (`/workspace/units`) within your subscription limits. New branches inherit default add-ons for their business unit type until customized.
 
 ---
 
 ## 7. Sign-In & Account Security (`/profile/security`)
 
-Click your profile card at the bottom-left of the sidebar and select **Settings** (`/profile/security`). The page contains **Account Profile**, **Navigation**, **Password & 2FA**, **POS & Online PINs**, and **Digital Signature** (for roles that sign documents).
+Click your profile card at the bottom-left of the sidebar and select **Settings** (`/profile/security`). The page contains **Account Profile** (update display name, avatar, and **Email & Phone Number** for your login email and document PIC contact), **Navigation** (configure up to **4 Quick Navigation shortcuts** synced across desktop sidebar and mobile bar), **Password & 2FA**, **POS & Online PINs**, and **Digital Signature** (for roles that sign documents).
+
+### Customizing Your Dashboard (`/dashboard`)
+Every ERP user can click **Customize** at the top-right of `/dashboard` to show, hide, or resize bento widgets and configure **Quick Access** shortcuts. Owners and Branch Managers can also set branch sales targets from the monthly target widget (**Set Monthly Sales Target**).
 
 ### Enable 2FA (TOTP)
 1. Open the **Password & 2FA** tab.

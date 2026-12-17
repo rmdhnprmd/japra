@@ -33,11 +33,14 @@ interface OpnamesTableProps {
   isFiltered?: boolean;
   canMutate: boolean;
   submitting: boolean;
+  downloadingPdf?: boolean;
   tenantTimezone?: string | null;
   sortKey: OpnameSortKey | null;
   sortDir: ErpSortDir;
   onToggleSort: (column: OpnameSortKey) => void;
   onStartNew: () => void;
+  onPreviewPrint?: (opname: StockOpnameDto) => void;
+  onDownloadPdf?: (opname: StockOpnameDto) => void;
   onRequestSubmit: (opname: StockOpnameDto) => void;
   onRequestCancel: (opname: StockOpnameDto) => void;
 }
@@ -47,11 +50,14 @@ export function OpnamesTable({
   isFiltered = false,
   canMutate,
   submitting,
+  downloadingPdf = false,
   tenantTimezone,
   sortKey,
   sortDir,
   onToggleSort,
   onStartNew,
+  onPreviewPrint,
+  onDownloadPdf,
   onRequestSubmit,
   onRequestCancel,
 }: OpnamesTableProps) {
@@ -97,7 +103,10 @@ export function OpnamesTable({
         opnames={opnames}
         canMutate={canMutate}
         submitting={submitting}
+        downloadingPdf={downloadingPdf}
         tenantTimezone={tenantTimezone}
+        onPreviewPrint={onPreviewPrint}
+        onDownloadPdf={onDownloadPdf}
         onRequestSubmit={onRequestSubmit}
         onRequestCancel={onRequestCancel}
       />
@@ -166,7 +175,10 @@ export function OpnamesTable({
             lineCount: metrics.lineCount,
             canMutate,
             submitting,
+            downloadingPdf,
             onViewDetails: () => router.push(`/inventory/opnames/${opname.id}`),
+            onPreviewPrint: onPreviewPrint ? () => onPreviewPrint(opname) : undefined,
+            onDownloadPdf: onDownloadPdf ? () => onDownloadPdf(opname) : undefined,
             onRequestSubmit,
             onRequestCancel,
           });

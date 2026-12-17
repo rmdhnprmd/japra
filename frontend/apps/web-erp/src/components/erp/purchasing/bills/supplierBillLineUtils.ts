@@ -9,10 +9,16 @@ import {
   computeSimpleLineAmounts,
 } from "@/components/erp/shared/line-items/lineItemUtils";
 
+export type SupplierBillLineCategory = "INVENTORY" | "EXPENSE" | "ASSET_CAPEX";
+
 export interface DraftBillLineState {
   key: string;
   purchase_order_line_id?: string;
   product_id?: string;
+  project_id?: string;
+  line_category: SupplierBillLineCategory;
+  is_asset_capex: boolean;
+  capex_asset_coa_code: string;
   description: string;
   qty: string;
   unit_price: string;
@@ -29,6 +35,10 @@ export interface DraftBillTotals {
 export function createEmptyBillLine(key: string): DraftBillLineState {
   return {
     key,
+    project_id: "",
+    line_category: "INVENTORY",
+    is_asset_capex: false,
+    capex_asset_coa_code: "1501",
     description: "",
     qty: "1",
     unit_price: "0",
@@ -40,32 +50,56 @@ export function buildDraftBillLinesFromBill(bill: SupplierBillDto): DraftBillLin
   if (bill.lines.length === 0) {
     return [createEmptyBillLine("bill-line-1")];
   }
-  return bill.lines.map((line, index) => ({
-    key: line.id || `bill-line-${index + 1}`,
-    purchase_order_line_id: line.purchase_order_line_id ?? undefined,
-    product_id: line.product_id ?? undefined,
-    description: line.description,
-    qty: String(line.qty),
-    unit_price: String(line.unit_price),
-    tax_rate: String(line.tax_rate),
-  }));
+  return bill.lines.map((line, index) => {
+    const isCapex = Boolean(line.is_asset_capex || line.line_category === "ASSET_CAPEX");
+    const lineCategory: SupplierBillLineCategory = isCapex
+      ? "ASSET_CAPEX"
+      : line.line_category === "EXPENSE"
+        ? "EXPENSE"
+        : "INVENTORY";
+    return {
+      key: line.id || `bill-line-${index + 1}`,
+      purchase_order_line_id: line.purchase_order_line_id ?? undefined,
+      product_id: line.product_id ?? undefined,
+      project_id: line.project_id ?? "",
+      line_category: lineCategory,
+      is_asset_capex: isCapex,
+      capex_asset_coa_code: line.capex_asset_coa_code ?? "1501",
+      description: line.description,
+      qty: String(line.qty),
+      unit_price: String(line.unit_price),
+      tax_rate: String(line.tax_rate),
+    };
+  });
 }
 
 export function buildDraftBillLinesFromPo(
   po: PurchaseOrderDto,
   allocateKey: () => string,
 ): DraftBillLineState[] {
-  return po.lines.map((line) => ({
-    key: allocateKey(),
-    purchase_order_line_id: line.id,
-    product_id: line.product_id,
-    description: line.sku
-      ? `${line.sku} — ${line.product_name ?? "Item"}`
-      : line.product_name ?? "Purchase Order Item",
-    qty: String(line.received_qty > 0 ? line.received_qty : line.ordered_qty),
-    unit_price: String(line.unit_price),
-    tax_rate: String(line.tax_rate),
-  }));
+  return po.lines.map((line) => {
+    const isCapex = Boolean(line.is_asset_capex || line.line_category === "ASSET_CAPEX");
+    const lineCategory: SupplierBillLineCategory = isCapex
+      ? "ASSET_CAPEX"
+      : line.line_category === "EXPENSE"
+        ? "EXPENSE"
+        : "INVENTORY";
+    return {
+      key: allocateKey(),
+      purchase_order_line_id: line.id,
+      product_id: line.product_id,
+      project_id: line.project_id ?? "",
+      line_category: lineCategory,
+      is_asset_capex: isCapex,
+      capex_asset_coa_code: line.capex_asset_coa_code ?? "1501",
+      description: line.sku
+        ? `${line.sku} — ${line.product_name ?? "Item"}`
+        : line.product_name ?? "Purchase Order Item",
+      qty: String(line.received_qty > 0 ? line.received_qty : line.ordered_qty),
+      unit_price: String(line.unit_price),
+      tax_rate: String(line.tax_rate),
+    };
+  });
 }
 
 export function calculateDraftBillTotals(lines: DraftBillLineState[]): DraftBillTotals {
@@ -87,6 +121,13 @@ export function serializeDraftBillLines(lines: DraftBillLineState[]) {
   return lines.map((line) => ({
     purchase_order_line_id: line.purchase_order_line_id,
     product_id: line.product_id,
+    project_id: line.project_id?.trim() || undefined,
+    line_category: line.line_category,
+    is_asset_capex: line.is_asset_capex || line.line_category === "ASSET_CAPEX",
+    capex_asset_coa_code:
+      line.is_asset_capex || line.line_category === "ASSET_CAPEX"
+        ? line.capex_asset_coa_code.trim() || "1501"
+        : undefined,
     description: line.description.trim(),
     qty: Math.max(0.01, Number(line.qty) || 1),
     unit_price: clampNonNegative(line.unit_price),

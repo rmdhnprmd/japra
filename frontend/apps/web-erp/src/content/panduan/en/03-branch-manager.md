@@ -28,10 +28,10 @@ The left sidebar adapts to the modules active at your branch (*DDNS*). Below is 
 | Menu | Sub-menu | Purpose |
 | --- | --- | --- |
 | **Approvals** | **Pending (Branch)**, **Escalated**, **My Submissions**, **History** *(plus **Needs my decision** when acting as Deputy)* | Decide Level 1 branch approvals, track transactions escalated to the Owner, and submit or track your own documents |
-| **Dashboard** | — | Monitor daily branch performance (sales, cash, stock, and work queues) and export reports |
+| **Dashboard** | — | Monitor daily branch performance (sales, monthly target via **Set Monthly Sales Target**, cash, stock, and work queues), customize bento widgets (**Customize**), and export reports |
 | **Sales** | **Quotations**, **Sales Orders**, **Invoices** *(view-only)*, **Receipts** *(view-only)*, **Credit Notes**, **Customers** | Create quotations, sales orders (SO), and draft credit notes, manage B2B customer records, and view invoices, customer receipts/deposits, and credit balances |
 | **Purchasing** | **Requisitions**, **RFQs & Quotes**, **Purchase Orders**, **Goods Received** *(if Inventory is active)*, **Supplier Bills**, **AP Payments**, **Debit Notes**, **Suppliers** | Create/review **PRs**, **RFQs**, and **POs**, record **GRNs** or physical **Debit Note** returns (**Dispatch Return**), monitor supplier bills, AP payments, and `1125` credits, and manage the supplier directory |
-| **Inventory** *(if the unit/branch has Inventory active)* | **Products**, **Stock Movements**, **Stock Opname**, **Branch Transfer** *(hidden on Trial)*, **Batch, Expiry & Bins** | Manage product catalogs and multi-unit conversions, monitor stock movements, run physical stock counts (*Stock Opname*), transfer stock between branches, and track batches and expiry dates |
+| **Inventory** *(if the unit/branch has Inventory active)* | **Products**, **Stock Movements**, **Stock Opname**, **Stock Adjustments**, **Replenishment**, **Valuation & Aging**, **Branch Transfer** *(hidden on Trial)*, **Batch, Expiry & Bins** | Manage product catalogs (archive/restore & SKU detail), stock movements & DO tracking, physical counts (*Stock Opname*), reason-coded *Stock Adjustments*, *Replenishment* (Draft PR/Transfer), *Valuation & Aging* reports, branch transfers, and batches/expiry dates |
 | **Finance** | **Accounts Payable**, **Cash & Bank**, **Journal Entries**, **Chart of Accounts**, **Accounting Periods**, **Financial Reports**, **Multi-Currency & Consolidation** | **View-only** access to financial reports, accounts payable (AP), cash/bank accounts, and branch journals |
 | **HR & Payroll** | **Staff & Compensation**, **Attendance**, **Work Shifts**, **Leave Requests** *(plus **Payroll Runs** only if the branch has no HR or Accountant staff)* | Manage branch staff profiles (salaries remain hidden), reset non-email staff passwords or PINs, record attendance, schedule shifts, and approve leave |
 | **Point of Sale** *(Add-on)* | **Terminals & Cover Shift**, **Closing & Z-Reports**, **Sync Resolution Center**, **Quarantined Batches**, **Void, Refund & Anomaly** | Pair POS tablets, open a **Cover Shift**, force-close cashier shifts, review Z-Reports (cashier shift-closing reports), resolve sync failures, import offline backups, and audit anomalies |
@@ -72,9 +72,12 @@ JapraERP enforces **SoD** (*Segregation of Duties*—separating transaction make
    - Once goods arrive from the supplier, you (or Warehouse Staff) record physical receipt in **Purchasing → Goods Received** (`/purchasing/grn/create`), or click **Dispatch Return** on approved **Debit Notes** (`/purchasing/debit-notes`).
    - For multi-bill disbursements or **DP PO (`1125`)** advances, you can also monitor or process **AP Payments** (`/purchasing/payments`) within SoD rules.
 3. **Inventory**:
-   - Manage product masters and multi-unit conversions in **Inventory → Products**.
-   - Run periodic physical counts in **Inventory → Stock Opname**: click **Start Stock Opname**, enter counted quantities, and click **Submit for Approval**.
+   - Manage product masters (including `/inventory/products/[id]`, **Archive Product**, and **Restore**), multi-unit conversions, and print/download PDFs for DOs, Opnames, Adjustments, and Transfers.
+   - Run periodic physical counts in **Inventory → Stock Opname**: click **Start Opname**, enter counted quantities, and click **Submit for approval** (or print PDF / **Cancel opname** while `IN_PROGRESS`).
+   - For reason-coded stock write-offs or surpluses (*Damaged / Broken*, *Expired / Spoilage*, *Shrinkage / Loss*, *Internal Use*, *Marketing / Sample*, *Found / Surplus*), open **Inventory → Stock Adjustments** (`/inventory/adjustments/create`), save or submit directly to **Approval Inbox** (or approve warehouse staff submissions within *Manager Limit* to post GL entries automatically).
+   - Monitor SKUs below reorder points in **Inventory → Replenishment** (`/inventory/replenishment`) and generate **Draft PR** or **Draft Transfer** in one click, and inspect GL `1130` valuation & dead stock in **Inventory → Valuation & Aging** (`/inventory/reports`).
    - To send or receive stock between branches (unavailable on Trial plans), use **Inventory → Branch Transfer** (`/inventory/transfers/create`).
+   - On `/dashboard`, use **Set Monthly Sales Target** on the monthly target widget to set branch sales targets and **Customize** to arrange dashboard widgets and Quick Access.
 4. **Branch HR (Schedules, Attendance, & Leave)**:
    - In **HR & Payroll → Staff & Compensation** (`/hr/staff`), click **Add Employee** to create operational profiles for branch staff. Salary figures, bank accounts, and allowances remain hidden from Branch Managers (*Branch Manager Privacy Mode*).
    - In **HR & Payroll → Work Shifts** (`/hr/shifts`), set weekly shift schedules for branch staff.
@@ -124,7 +127,7 @@ POS Cashiers and Warehouse Staff without a work email sign in using their **Staf
 ## 5. Handoffs with Other Roles
 
 - **Upstream (before you)**:
-  - **Sales Staff**, **Purchasing Staff**, **Warehouse Staff**, and **HR & Payroll** submit transactions (**PRs**, **POs**, **Debit Notes**, *Stock Opname*, schedules/overtime, approval requests) that arrive in **Approvals → Pending (Branch)**.
+  - **Sales Staff**, **Purchasing Staff**, **Warehouse Staff**, and **HR & Payroll** submit transactions (**PRs**, **POs**, **Debit Notes**, *Stock Opname*, *Stock Adjustment*, schedules/overtime, approval requests) that arrive in **Approvals → Pending (Branch)**.
   - **POS Cashiers** run daily shifts and request your **Manager POS PIN** for voids or offline clock calibration.
 - **Downstream (after you)**:
   - Transactions exceeding the **Manager Limit** (or *Cover Shifts* with cash variances) escalate to the **Owner / Co-Admin** (or cross-branch **Deputy Approver**) in Tier 2.

@@ -7,12 +7,13 @@ import type {
   BulkApproveResultDto,
   PaginationMetaDto,
 } from "@japra/api-contract";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useErpAsyncLoad } from "@/components/erp/shared/hooks/useErpAsyncLoad";
 import { useErpFeedback } from "@/components/erp/shared/hooks/useErpFeedback";
 import { useErpMutation } from "@/components/erp/shared/hooks/useErpMutation";
 import { useOverlayTarget } from "@/components/erp/shared/overlays/ErpOverlay";
 import { useWorkspaceContext } from "@/components/erp/WorkspaceContextProvider";
+import { getErpEchoHandle } from "@/lib/realtime/erpEchoClient";
 import { resolveApprovalAccess } from "@/lib/workspace/ddnsNav";
 import { bulkApproveItems, fetchApprovalsInbox } from "@/lib/workspace/workspaceClient";
 import {
@@ -106,6 +107,52 @@ export function useApprovalsInbox() {
   );
 
   const { loading, reload } = useErpAsyncLoad(fetchInbox);
+  const reloadTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const tenantId = context?.tenant?.id ?? context?.user.tenant_id;
+    const userId = context?.user.id;
+    if (!tenantId || !userId) return;
+
+    const handle = getErpEchoHandle();
+    if (!handle) return;
+
+    const canListenApprovals = isTa || isDeputy || isApprover || canViewBranchQueue;
+    const subscribedChannels: string[] = [];
+
+    const scheduleReload = () => {
+      if (reloadTimerRef.current !== null) {
+        window.clearTimeout(reloadTimerRef.current);
+      }
+      reloadTimerRef.current = window.setTimeout(() => {
+        reloadTimerRef.current = null;
+        void reload();
+      }, 250);
+    };
+
+    if (canListenApprovals) {
+      const approvalsChannel = `tenant.${tenantId}.approvals`;
+      subscribedChannels.push(approvalsChannel);
+      handle.echo.private(approvalsChannel).listen("Approvals.ApprovalItemUpdatedEvent", scheduleReload);
+    }
+
+    const userChannel = `tenant.${tenantId}.user.${userId}`;
+    subscribedChannels.push(userChannel);
+    handle.echo.private(userChannel).listen("Approvals.ApprovalItemUpdatedEvent", scheduleReload);
+
+    return () => {
+      if (reloadTimerRef.current !== null) {
+        window.clearTimeout(reloadTimerRef.current);
+        reloadTimerRef.current = null;
+      }
+      for (const ch of subscribedChannels) {
+        handle.echo.private(ch).stopListening("Approvals.ApprovalItemUpdatedEvent", scheduleReload);
+        if (ch.endsWith(".approvals")) {
+          handle.echo.leave(ch);
+        }
+      }
+    };
+  }, [context?.tenant?.id, context?.user.id, context?.user.tenant_id, isTa, isDeputy, isApprover, canViewBranchQueue, reload]);
 
   const loadInbox = useCallback(
     async (tabToLoad?: ApprovalTabKey) => {

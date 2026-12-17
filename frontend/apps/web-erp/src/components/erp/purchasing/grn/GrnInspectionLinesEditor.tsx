@@ -1,7 +1,11 @@
 "use client";
 
-import type { PurchaseOrderDto } from "@japra/api-contract";
-import { ErpFormField, ErpInput } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import type { PurchaseOrderDto, WarehouseBinRecord } from "@japra/api-contract";
+import {
+  ErpFormField,
+  ErpInput,
+  ErpSelect,
+} from "@/components/erp/shared/forms/ErpFormPrimitives";
 import {
   ERP_SHEET_LINE_CONTROL_CLASS,
   ErpInspectionLinesSection,
@@ -13,13 +17,20 @@ import { formatIdr } from "@/lib/workspace/formatters";
 
 interface GrnInspectionLinesEditorProps {
   selectedPo: PurchaseOrderDto | null;
+  bins?: WarehouseBinRecord[];
   goodQtyMap: Record<string, string>;
   damagedQtyMap: Record<string, string>;
   lineNotesMap: Record<string, string>;
+  batchNoMap?: Record<string, string>;
+  expiryDateMap?: Record<string, string>;
+  binIdMap?: Record<string, string>;
   disabled?: boolean;
   onGoodQtyChange: (lineId: string, value: string) => void;
   onDamagedQtyChange: (lineId: string, value: string) => void;
   onLineNotesChange: (lineId: string, value: string) => void;
+  onBatchNoChange?: (lineId: string, value: string) => void;
+  onExpiryDateChange?: (lineId: string, value: string) => void;
+  onBinIdChange?: (lineId: string, value: string) => void;
   onFillRemaining: () => void;
   onClearQty: () => void;
 }
@@ -29,13 +40,20 @@ interface GrnInspectionLinesEditorProps {
  */
 export function GrnInspectionLinesEditor({
   selectedPo,
+  bins = [],
   goodQtyMap,
   damagedQtyMap,
   lineNotesMap,
+  batchNoMap = {},
+  expiryDateMap = {},
+  binIdMap = {},
   disabled = false,
   onGoodQtyChange,
   onDamagedQtyChange,
   onLineNotesChange,
+  onBatchNoChange,
+  onExpiryDateChange,
+  onBinIdChange,
   onFillRemaining,
   onClearQty,
 }: GrnInspectionLinesEditorProps) {
@@ -165,6 +183,78 @@ export function GrnInspectionLinesEditor({
                 />
               </ErpFormField>
             </div>
+
+            {onBatchNoChange || onExpiryDateChange || onBinIdChange ? (
+              <div className="mt-2.5 grid gap-3 border-t border-line/50 pt-2.5 sm:grid-cols-12">
+                <ErpFormField
+                  htmlFor={`grn-batch-${line.id}`}
+                  label="Batch / Lot No."
+                  size="compact"
+                  labelTone="muted"
+                  className="sm:col-span-4"
+                >
+                  <ErpInput
+                    id={`grn-batch-${line.id}`}
+                    name={`batch_number_${line.id}`}
+                    sizeVariant="compact"
+                    noMargin
+                    mono
+                    disabled={disabled}
+                    maxLength={64}
+                    placeholder="e.g., LOT-2026-01"
+                    value={batchNoMap[line.id] ?? ""}
+                    onChange={(e) => onBatchNoChange?.(line.id, e.target.value)}
+                    className={ERP_SHEET_LINE_CONTROL_CLASS}
+                  />
+                </ErpFormField>
+                <ErpFormField
+                  htmlFor={`grn-expiry-${line.id}`}
+                  label="Expiry Date"
+                  size="compact"
+                  labelTone="muted"
+                  className="sm:col-span-4"
+                >
+                  <ErpInput
+                    id={`grn-expiry-${line.id}`}
+                    name={`expiry_date_${line.id}`}
+                    type="date"
+                    sizeVariant="compact"
+                    noMargin
+                    disabled={disabled}
+                    value={expiryDateMap[line.id] ?? ""}
+                    onChange={(e) => onExpiryDateChange?.(line.id, e.target.value)}
+                    className={ERP_SHEET_LINE_CONTROL_CLASS}
+                  />
+                </ErpFormField>
+                <ErpFormField
+                  htmlFor={`grn-bin-${line.id}`}
+                  label="Target Warehouse Bin"
+                  size="compact"
+                  labelTone="muted"
+                  className="sm:col-span-4"
+                >
+                  <ErpSelect
+                    id={`grn-bin-${line.id}`}
+                    name={`bin_id_${line.id}`}
+                    sizeVariant="compact"
+                    noMargin
+                    disabled={disabled}
+                    value={binIdMap[line.id] ?? ""}
+                    onChange={(e) => onBinIdChange?.(line.id, e.target.value)}
+                    className={ERP_SHEET_LINE_CONTROL_CLASS}
+                  >
+                    <option value="">{bins.length > 0 ? "Select target bin (optional unless required)..." : "No active warehouse bins"}</option>
+                    {bins
+                      .filter((b) => !selectedPo?.branch_id || b.branch_id === selectedPo.branch_id)
+                      .map((bin) => (
+                        <option key={bin.id} value={bin.id}>
+                          {bin.bin_code} — {bin.name}
+                        </option>
+                      ))}
+                  </ErpSelect>
+                </ErpFormField>
+              </div>
+            ) : null}
           </ErpInspectionRowShell>
         );
       })}

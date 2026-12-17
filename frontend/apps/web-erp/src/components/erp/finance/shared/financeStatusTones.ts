@@ -1,29 +1,52 @@
 import type { ApBillDto, JournalEntryDto } from "@japra/api-contract";
 import type { ErpStatusBadgeTone } from "@/components/erp/shared/ui/ErpStatusBadge";
+import { resolveErpStatusTone } from "@/components/erp/shared/utils/erpStatusTone";
 import { formatEnumLabel } from "@/lib/workspace/formatters";
 
-export const BILL_STATUS_TONES: Record<string, ErpStatusBadgeTone> = {
-  PAID: "mint",
-  PARTIALLY_PAID: "sky",
+const BILL_TONE_OVERRIDES = {
   APPROVED: "lavender",
   VERIFIED: "sky",
   PENDING_VERIFICATION: "warning",
-  PENDING_APPROVAL: "warning",
   DRAFT: "neutral",
-  CANCELLED: "danger",
-  REJECTED: "danger",
+} as const;
+
+export function resolveBillStatusTone(status: string): ErpStatusBadgeTone {
+  return resolveErpStatusTone(status, BILL_TONE_OVERRIDES);
+}
+
+export const BILL_STATUS_TONES: Record<string, ErpStatusBadgeTone> = {
+  PAID: resolveBillStatusTone("PAID"),
+  PARTIALLY_PAID: resolveBillStatusTone("PARTIALLY_PAID"),
+  APPROVED: resolveBillStatusTone("APPROVED"),
+  VERIFIED: resolveBillStatusTone("VERIFIED"),
+  PENDING_VERIFICATION: resolveBillStatusTone("PENDING_VERIFICATION"),
+  PENDING_APPROVAL: resolveBillStatusTone("PENDING_APPROVAL"),
+  DRAFT: resolveBillStatusTone("DRAFT"),
+  CANCELLED: resolveBillStatusTone("CANCELLED"),
+  REJECTED: resolveBillStatusTone("REJECTED"),
 };
 
-export const RECONCILIATION_STATUS_TONES: Record<string, ErpStatusBadgeTone> = {
+const RECONCILIATION_TONE_OVERRIDES = {
   RECONCILED: "mint",
   IN_PROGRESS: "warning",
-  DRAFT: "warning",
   PENDING_APPROVAL: "sky",
   PENDING_ADJUSTMENT_APPROVAL: "sky",
-  CANCELLED: "danger",
+} as const;
+
+export function resolveReconciliationStatusTone(status: string): ErpStatusBadgeTone {
+  return resolveErpStatusTone(status, RECONCILIATION_TONE_OVERRIDES, "surface");
+}
+
+export const RECONCILIATION_STATUS_TONES: Record<string, ErpStatusBadgeTone> = {
+  RECONCILED: resolveReconciliationStatusTone("RECONCILED"),
+  IN_PROGRESS: resolveReconciliationStatusTone("IN_PROGRESS"),
+  DRAFT: resolveReconciliationStatusTone("DRAFT"),
+  PENDING_APPROVAL: resolveReconciliationStatusTone("PENDING_APPROVAL"),
+  PENDING_ADJUSTMENT_APPROVAL: resolveReconciliationStatusTone("PENDING_ADJUSTMENT_APPROVAL"),
+  CANCELLED: resolveReconciliationStatusTone("CANCELLED"),
 };
 
-export const PERIOD_STATUS_TONES: Record<string, ErpStatusBadgeTone> = {
+const PERIOD_TONE_OVERRIDES = {
   OPEN: "mint",
   REOPENED_48H: "warning",
   LOCKED: "surface",
@@ -31,19 +54,56 @@ export const PERIOD_STATUS_TONES: Record<string, ErpStatusBadgeTone> = {
   PENDING_REOPEN: "lavender",
   PENDING_COMPLIANCE_CLEARANCE: "warning",
   REOPEN_REJECTED_BY_COMPLIANCE: "danger",
+} as const;
+
+export function resolvePeriodStatusTone(status: string): ErpStatusBadgeTone {
+  return resolveErpStatusTone(status, PERIOD_TONE_OVERRIDES, "surface");
+}
+
+export const PERIOD_STATUS_TONES: Record<string, ErpStatusBadgeTone> = {
+  OPEN: resolvePeriodStatusTone("OPEN"),
+  REOPENED_48H: resolvePeriodStatusTone("REOPENED_48H"),
+  LOCKED: resolvePeriodStatusTone("LOCKED"),
+  PENDING_LOCK: resolvePeriodStatusTone("PENDING_LOCK"),
+  PENDING_REOPEN: resolvePeriodStatusTone("PENDING_REOPEN"),
+  PENDING_COMPLIANCE_CLEARANCE: resolvePeriodStatusTone("PENDING_COMPLIANCE_CLEARANCE"),
+  REOPEN_REJECTED_BY_COMPLIANCE: resolvePeriodStatusTone("REOPEN_REJECTED_BY_COMPLIANCE"),
 };
 
-export const CLAIM_STATUS_TONES: Record<string, ErpStatusBadgeTone> = {
+const CLAIM_TONE_OVERRIDES = {
   OPEN: "danger",
   PARTIALLY_SETTLED: "warning",
   FULLY_SETTLED: "mint",
   WRITTEN_OFF: "surface",
+} as const;
+
+export function resolveClaimStatusTone(status: string): ErpStatusBadgeTone {
+  return resolveErpStatusTone(status, CLAIM_TONE_OVERRIDES, "surface");
+}
+
+export const CLAIM_STATUS_TONES: Record<string, ErpStatusBadgeTone> = {
+  OPEN: resolveClaimStatusTone("OPEN"),
+  PARTIALLY_SETTLED: resolveClaimStatusTone("PARTIALLY_SETTLED"),
+  FULLY_SETTLED: resolveClaimStatusTone("FULLY_SETTLED"),
+  WRITTEN_OFF: resolveClaimStatusTone("WRITTEN_OFF"),
 };
 
-export const TAX_AMENDMENT_TONES: Record<string, ErpStatusBadgeTone> = {
+const TAX_AMENDMENT_TONE_OVERRIDES = {
   AMENDMENT_FILED: "mint",
   EXPORTED_DRAFT: "sky",
   TAX_RETROACTIVE_AMENDMENT_REQUIRED: "warning",
+} as const;
+
+export function resolveTaxAmendmentTone(status: string): ErpStatusBadgeTone {
+  return resolveErpStatusTone(status, TAX_AMENDMENT_TONE_OVERRIDES, "surface");
+}
+
+export const TAX_AMENDMENT_TONES: Record<string, ErpStatusBadgeTone> = {
+  AMENDMENT_FILED: resolveTaxAmendmentTone("AMENDMENT_FILED"),
+  EXPORTED_DRAFT: resolveTaxAmendmentTone("EXPORTED_DRAFT"),
+  TAX_RETROACTIVE_AMENDMENT_REQUIRED: resolveTaxAmendmentTone(
+    "TAX_RETROACTIVE_AMENDMENT_REQUIRED",
+  ),
 };
 
 export function getApBillMatchMeta(bill: Pick<ApBillDto, "status" | "three_way_match">): {
@@ -62,16 +122,26 @@ export function getApBillMatchMeta(bill: Pick<ApBillDto, "status" | "three_way_m
   return { tone: "mint", label: "3-Way Matched" };
 }
 
-export const JOURNAL_SOURCE_TONES: Record<string, ErpStatusBadgeTone> = {
+const JOURNAL_SOURCE_TONE_OVERRIDES = {
   MANUAL: "lavender",
   REVERSAL: "warning",
   OPENING_BALANCE: "mint",
-  GRN: "surface",
-  SALES_DO: "surface",
-  SALES_INVOICE: "surface",
-  AR_RECEIPT: "surface",
-  AP_BILL_VERIFY: "surface",
-  AP_PAYMENT: "surface",
+} as const;
+
+export function resolveJournalSourceTone(sourceType: string): ErpStatusBadgeTone {
+  return resolveErpStatusTone(sourceType, JOURNAL_SOURCE_TONE_OVERRIDES, "surface");
+}
+
+export const JOURNAL_SOURCE_TONES: Record<string, ErpStatusBadgeTone> = {
+  MANUAL: resolveJournalSourceTone("MANUAL"),
+  REVERSAL: resolveJournalSourceTone("REVERSAL"),
+  OPENING_BALANCE: resolveJournalSourceTone("OPENING_BALANCE"),
+  GRN: resolveJournalSourceTone("GRN"),
+  SALES_DO: resolveJournalSourceTone("SALES_DO"),
+  SALES_INVOICE: resolveJournalSourceTone("SALES_INVOICE"),
+  AR_RECEIPT: resolveJournalSourceTone("AR_RECEIPT"),
+  AP_BILL_VERIFY: resolveJournalSourceTone("AP_BILL_VERIFY"),
+  AP_PAYMENT: resolveJournalSourceTone("AP_PAYMENT"),
 };
 
 export function getJournalStatusMeta(

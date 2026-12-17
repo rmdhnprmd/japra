@@ -21,11 +21,11 @@ When the workspace is active, your sidebar groups into three sections (**OPERATI
 | Group | Menu | Sub-menus | Purpose |
 | :--- | :--- | :--- | :--- |
 | **OPERATIONS** | **Approvals** | `Needs my decision`, `Payroll final`, `History` | Decide Tier 2 escalations, grant final payroll approval, and review decision history (`/approvals`). |
-| **OPERATIONS** | **Dashboard** | — | Cross-branch executive summary: sales charts, cash & bank, **AR** vs **AP**, approval health, and SoD alerts (`/dashboard`). |
+| **OPERATIONS** | **Dashboard** | — | Cross-branch executive summary: sales charts, monthly targets (**Set Monthly Sales Target**), cash & bank, **AR** vs **AP**, approval health, SoD alerts, and widget customization (**Customize**) (`/dashboard`). |
 | **OPERATIONS** | **Sales** | `Quotations`, `Sales Orders`, `Invoices`, `Receipts`, `Credit Notes`, `Customers` | Monitor quotations, **SO** (*Sales Orders*), sales invoices, customer **Receipts/Deposits**, credit notes, and customer credit balances. |
 | **OPERATIONS** | **Purchasing** | `Requisitions`, `RFQs & Quotes`, `Purchase Orders`, `Goods Received`, `Supplier Bills`, `AP Payments`, `Debit Notes`, `Suppliers` | Monitor **PRs**, **RFQs**, **POs** (*Purchase Orders*), **GRNs** (inventory units only), supplier bills, **AP Payments/DP**, **Debit Notes**, and **`1125`** supplier credit balances. |
-| **OPERATIONS** | **Inventory** *(inventory units only)* | `Products`, `Stock Movements`, `Stock Opname`, `Branch Transfer`, `Batch, Expiry & Bins` | Monitor product catalog, stock movements, **Stock Opname** (physical count), branch transfers (hidden during Trial or when multi-branch/inter-unit rules aren't met), and batch/expiry tracking. |
-| **OPERATIONS** | **Finance** | `Accounts Payable`, `Cash & Bank`, `Journal Entries`, `Chart of Accounts`, `Accounting Periods`, `Financial Reports`, `Multi-Currency & Consolidation` | Monitor AP, cash & bank, journal entries, COA, accounting periods, financial reports, and currency consolidation. |
+| **OPERATIONS** | **Inventory** *(inventory units only)* | `Products`, `Stock Movements`, `Stock Opname`, `Stock Adjustments`, `Replenishment`, `Valuation & Aging`, `Branch Transfer`, `Batch, Expiry & Bins` | Monitor product catalog, stock movements, **Stock Opname**, **Stock Adjustments**, **Replenishment**, **Valuation & Aging** (GL `1130` reconciliation & aging), branch transfers (hidden during Trial or when rules aren't met), and batch/expiry tracking. |
+| **OPERATIONS** | **Finance** | `Accounts Payable`, `Cash & Bank`, `Journal Entries`, `Chart of Accounts`, `Accounting Periods`, `Financial Reports`, `Multi-Currency & Consolidation` | Monitor AP, cash & bank, journal entries, COA, accounting periods, financial reports (including **Cash Flow** & CSV/PDF exports), and currency consolidation. |
 | **OPERATIONS** | **HR & Payroll** | `Staff & Compensation`, `Attendance`, `Work Shifts`, `Leave Requests`, `Payroll Runs` | Monitor staff records, attendance, work shifts, leave requests, and disburse (`Disburse`) approved payroll runs. |
 | **ADD-ON MODULES** *(when active on branch; `Upgrade` locked on Basic except POS)* | **Point of Sale** | `Closing & Z-Reports`, `Sync Resolution Center`, `Quarantined Batches` | Monitor **Z-Reports** (cashier shift close reports), offline sync status, and quarantined POS batches (`/pos`). |
 | **ADD-ON MODULES** | **Manufacturing** *(Add-on, Business+ plans)* | — | Monitor bills of materials (BOM) and *Work Orders* (`/manufacturing`). |
@@ -65,8 +65,9 @@ When the workspace is active, your sidebar groups into three sections (**OPERATI
 ### Manage Business Units, Branches & Company Identity
 1. Open **Workspace → Units & Branches** (`/workspace/units`).
 2. In **Company Profile & Main Logo**, update **Company Display Name** or upload a logo, then click **Save Changes**. Click **Edit Legal Name** (requires **Online PIN**) if your legal entity name changes.
-3. Use **Add Business Unit** and **Add New Branch** to add units or branches within your plan quota.
-4. Click **Edit**, **POS Devices**, or **Archive / Restore** on any branch row to update details or status.
+3. Use **Add Business Unit** and **Add New Branch** to add units or branches within your plan quota (including choosing **Active Add-on Modules** for the branch).
+4. Click **Edit** (**Edit Branch Details**, including toggling **Active Add-on Modules** per branch), **POS Devices**, or **Archive / Restore** on any branch row to update details or status.
+5. On `/dashboard`, you can also set monthly branch targets via **Set Monthly Sales Target** and tailor bento widgets via **Customize** (plus sidebar shortcuts under `/profile/security` → **Navigation**).
 
 ### Invite Members, Transfer Branches & Appoint a Deputy Approver
 1. Open **Workspace → Members** (`/workspace/members`) and click **Add Member** to register staff (use **Work Email** for office/manager roles, or **Direct Staff ID** for Cashiers and Warehouse Staff).

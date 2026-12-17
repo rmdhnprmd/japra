@@ -6,6 +6,7 @@ import type {
 import type { StatusLabelOption } from "@/components/erp/shared/hooks/useErpListFilter";
 import { resolveBranchStock } from "@/components/erp/shared/line-items/lineItemUtils";
 import type { ErpStatusBadgeTone } from "@/components/erp/shared/ui/ErpStatusBadge";
+import { resolveErpStatusTone } from "@/components/erp/shared/utils/erpStatusTone";
 
 export type RfqTabFilter = "ALL" | PurchaseRfqStatus;
 
@@ -19,18 +20,11 @@ export const RFQ_STATUS_TAB_LABELS: ReadonlyArray<StatusLabelOption<RfqTabFilter
 ];
 
 export function resolveRfqStatusTone(status: string): ErpStatusBadgeTone {
-  switch (status.toUpperCase()) {
-    case "AWARDED":
-      return "mint";
-    case "OPEN":
-      return "sky";
-    case "EVALUATING":
-      return "peach";
-    case "CANCELLED":
-      return "danger";
-    default:
-      return "neutral";
-  }
+  return resolveErpStatusTone(status, {
+    DRAFT: "neutral",
+    AWARDED: "mint",
+    EVALUATING: "peach",
+  });
 }
 
 export function resolveVendorQuoteStatusTone(status: string): ErpStatusBadgeTone {

@@ -2,9 +2,8 @@
 
 import { Checks } from "@phosphor-icons/react";
 import { ErpButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
-import { ErpSolidIcon } from "@/components/erp/shared/ui/ErpSolidIcon";
+import { ErpRefreshButton } from "@/components/erp/shared/ui/ErpRefreshButton";
 import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
-import { cn } from "@/lib/utils";
 
 interface NotificationsPopoverHeaderProps {
   unreadCount: number;
@@ -55,22 +54,18 @@ export function NotificationsPopoverHeader({
           </ErpButton>
         ) : null}
 
-        <ErpButton
-          type="button"
+        <ErpRefreshButton
+          refreshing={loading}
+          disabled={false}
+          onClick={onRefresh}
           variant="ghost"
           size="xs"
-          rounded="lg"
-          onClick={onRefresh}
+          ariaLabel="Refresh notifications"
           title="Refresh notifications"
-          aria-label="Refresh notifications"
-          className="size-7 p-0 text-muted hover:bg-surface-2 hover:text-ink"
-        >
-          <ErpSolidIcon
-            name="sync"
-            solid={false}
-            className={cn("size-3.5", loading && "animate-spin")}
-          />
-        </ErpButton>
+          toastMessage="Notifications refreshed"
+          toastId="erp-notifications-refresh"
+          className="size-7 text-muted hover:bg-surface-2 hover:text-ink"
+        />
       </div>
     </div>
   );

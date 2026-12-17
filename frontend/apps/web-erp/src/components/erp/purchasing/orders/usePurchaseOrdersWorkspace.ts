@@ -16,7 +16,7 @@ import {
   fetchSuppliers,
   type PurchaseOrdersSummaryDto,
 } from "@/lib/workspace/workspaceClient";
-import { usePurchasingPdfDownload } from "../shared/usePurchasingPdfDownload";
+import { useErpPdfDownload } from "@/components/erp/shared/hooks/useErpPdfDownload";
 import { createPurchaseOrderWorkspaceMutations } from "./purchaseOrdersMutationHandlers";
 import {
   buildPoRedirectBanner,
@@ -139,7 +139,7 @@ export function usePurchaseOrdersWorkspace() {
     fallbackError: "Failed to export Purchase Orders CSV.",
   });
 
-  const { downloadingPdf, handleDownloadPdf } = usePurchasingPdfDownload<PurchaseOrderDto>({
+  const { downloadingPdf, handleDownloadPdf } = useErpPdfDownload<PurchaseOrderDto>({
     downloader: (po, filename) => downloadPurchaseOrderPdf(po.id, filename),
     getFilename: (po) => `${po.po_number}.pdf`,
     onError: (msg) => feedback.setErrorMessage(msg),

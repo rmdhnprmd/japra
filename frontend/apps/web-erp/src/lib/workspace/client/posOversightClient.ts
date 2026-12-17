@@ -3,14 +3,20 @@ import type {
   PosAnomalyResolution,
   PosOpnameReviewDto,
   PosOrderDto,
+  PosPaymentCardType,
+  PosPaymentChannelDto,
+  PosPaymentMethod,
   PosQuarantinedBatchDto,
   PosQuarantineDecision,
   PosRefundDto,
   PosReturnCondition,
+  PosSelectableCoaDto,
+  PosSettlementBatchDto,
   PosShiftDto,
   PosSyncBatchSummaryDto,
   PosSyncFailedItemDto,
   PosSyncResolutionAction,
+  PosUnsettledChannelSummaryDto,
 } from "@japra/api-contract";
 import { apiRequest, type ApiResponse } from "@/lib/apiClient";
 import { buildQueryString, postJson } from "./helpers";
@@ -138,4 +144,87 @@ export function reconcilePosQuarantinedBatch(
   payload: { decision: PosQuarantineDecision; notes?: string },
 ): Promise<ApiResponse<{ data: PosQuarantinedBatchDto; approval_item_id?: string | null }>> {
   return postJson(`/api/pos/quarantined-batches/${batchId}/reconcile`, payload);
+}
+
+export function fetchPosPaymentChannels(branchId?: string | null): Promise<
+  ApiResponse<{
+    data: PosPaymentChannelDto[];
+    meta: { coas: PosSelectableCoaDto[] };
+  }>
+> {
+  const qs = buildQueryString({ branch_id: branchId });
+  return apiRequest(`/api/pos/payment-channels${qs}`, { method: "GET" });
+}
+
+export function createPosPaymentChannel(payload: {
+  branch_id?: string | null;
+  code: string;
+  name: string;
+  payment_method: Exclude<PosPaymentMethod, "SPLIT">;
+  card_type?: PosPaymentCardType | null;
+  clearing_coa_id: string;
+  settlement_coa_id?: string | null;
+  mdr_expense_coa_id?: string | null;
+  mdr_rate_pct?: number;
+  requires_edc_details?: boolean;
+  bank_name?: string | null;
+  terminal_tid?: string | null;
+  is_active?: boolean;
+  sort_order?: number;
+}): Promise<ApiResponse<{ data: PosPaymentChannelDto }>> {
+  return postJson("/api/pos/payment-channels", payload);
+}
+
+export function updatePosPaymentChannel(
+  channelId: string,
+  payload: Partial<{
+    name: string;
+    payment_method: Exclude<PosPaymentMethod, "SPLIT">;
+    card_type: PosPaymentCardType | null;
+    clearing_coa_id: string;
+    settlement_coa_id: string | null;
+    mdr_expense_coa_id: string | null;
+    mdr_rate_pct: number;
+    requires_edc_details: boolean;
+    bank_name: string | null;
+    terminal_tid: string | null;
+    is_active: boolean;
+    sort_order: number;
+  }>,
+): Promise<ApiResponse<{ data: PosPaymentChannelDto }>> {
+  return apiRequest(`/api/pos/payment-channels/${channelId}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function fetchPosSettlementBatches(branchId?: string | null): Promise<
+  ApiResponse<{
+    data: PosSettlementBatchDto[];
+    meta: { unsettled_summary: PosUnsettledChannelSummaryDto[] };
+  }>
+> {
+  const qs = buildQueryString({ branch_id: branchId });
+  return apiRequest(`/api/pos/settlement-batches${qs}`, { method: "GET" });
+}
+
+export function createPosSettlementBatch(payload: {
+  branch_id?: string | null;
+  pos_payment_channel_id: string;
+  period_from: string;
+  period_to: string;
+  settlement_date?: string;
+  settlement_coa_id?: string | null;
+  settled_bank_amount: number;
+  actual_mdr_amount?: number;
+  bank_reference?: string | null;
+  notes?: string | null;
+}): Promise<ApiResponse<{ data: PosSettlementBatchDto }>> {
+  return postJson("/api/pos/settlement-batches", payload);
+}
+
+export function postPosSettlementBatch(
+  batchId: string,
+): Promise<ApiResponse<{ data: PosSettlementBatchDto }>> {
+  return postJson(`/api/pos/settlement-batches/${batchId}/post`, {});
 }

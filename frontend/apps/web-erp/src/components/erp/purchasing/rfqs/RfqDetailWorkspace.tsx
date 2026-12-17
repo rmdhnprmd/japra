@@ -4,7 +4,7 @@ import { Award, Download, Edit3, Printer, Send, XCircle } from "lucide-react";
 import { ErpSplitFormCanvas } from "@/components/erp/shared/documents/ErpSplitCreateShell";
 import { ErpSplitDetailShell } from "@/components/erp/shared/documents/ErpSplitDetailShell";
 import { ErpButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
-import { ErpConfirmModal } from "@/components/erp/shared/overlays/ErpConfirmModal";
+import { ErpSheetConfirmModal } from "@/components/erp/shared/overlays/ErpSheetModal";
 import { ErpRowActionMenu, type ErpRowActionItem } from "@/components/erp/shared/ui/ErpRowActionMenu";
 import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
 import { formatEnumLabel } from "@/lib/workspace/formatters";
@@ -88,9 +88,9 @@ export function RfqDetailWorkspace({ rfqId }: { rfqId: string }) {
       <RfqPrintModal open={vm.printTarget.open} rfq={vm.printTarget.target} onClose={vm.printTarget.close} onExited={vm.printTarget.clear} />
       <RecordRfqQuoteModal open={vm.quoteModalOpen} rfq={rfq} initialSupplierId={vm.quoteSupplierId} submitting={submitting} errorMessage={vm.modalError} onClose={() => vm.setQuoteModalOpen(false)} onSubmit={vm.handleRecordQuote} />
       <AwardRfqModal open={vm.awardModalOpen} rfq={rfq} initialSupplierId={vm.awardSupplierId} submitting={submitting} errorMessage={vm.modalError} onClose={() => vm.setAwardModalOpen(false)} onSubmit={vm.handleAward} />
-      <ErpConfirmModal open={vm.cancelConfirmOpen} onClose={() => vm.setCancelConfirmOpen(false)} ariaLabel="Cancel RFQ" title={`Cancel ${rfq?.rfq_number ?? "RFQ"}?`} confirmLabel="Cancel RFQ" confirmTone="danger" submitting={submitting} errorMessage={vm.modalError} onConfirm={() => void vm.handleConfirmCancel()}>
-        <p className="text-muted">Cancelling this RFQ stops quote collection and prevents awarding a Purchase Order.</p>
-      </ErpConfirmModal>
+      <ErpSheetConfirmModal open={vm.cancelConfirmOpen} onClose={() => vm.setCancelConfirmOpen(false)} titleId="rfq-cancel-confirm-modal-title" code={rfq?.rfq_number} title={`Cancel ${rfq?.rfq_number ?? "RFQ"}?`} confirmLabel="Cancel RFQ" confirmVariant="danger" submitting={submitting} errorMessage={vm.modalError} onConfirm={() => void vm.handleConfirmCancel()}>
+        <p className="text-xs leading-relaxed text-muted">Cancelling this RFQ stops quote collection and prevents awarding a Purchase Order.</p>
+      </ErpSheetConfirmModal>
     </>
   );
 }

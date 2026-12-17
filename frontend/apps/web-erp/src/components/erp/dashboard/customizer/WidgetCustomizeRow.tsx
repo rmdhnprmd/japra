@@ -7,6 +7,7 @@ import type {
 } from "@japra/api-contract";
 import { ChevronDown } from "lucide-react";
 import {
+  ErpButton,
   ErpSegmentedControl,
   ErpSwitch,
 } from "@/components/erp/shared/forms/ErpFormPrimitives";
@@ -56,13 +57,15 @@ export function WidgetCustomizeRow({
 
         <div className="flex shrink-0 items-center gap-2 pt-0.5">
           {layout.visible ? (
-            <button
-              type="button"
+            <ErpButton
+              variant="ghost"
+              size="xs"
+              rounded="full"
               aria-expanded={expanded}
               aria-label={`Resize ${definition.title}`}
               onClick={onToggleExpand}
               className={cn(
-                "inline-flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium tabular-nums transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+                "gap-1 border py-1 text-[11px] tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
                 expanded
                   ? "border-ink/25 bg-surface-2 text-ink"
                   : "border-line bg-bg/80 text-muted hover:border-line-strong hover:text-ink",
@@ -75,7 +78,7 @@ export function WidgetCustomizeRow({
                 className={cn("size-3 transition-transform duration-150", expanded && "rotate-180")}
                 aria-hidden
               />
-            </button>
+            </ErpButton>
           ) : null}
 
           <ErpSwitch

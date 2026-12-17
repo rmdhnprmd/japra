@@ -31,15 +31,18 @@ Most warehouse menus appear only when your branch enables the **Inventory** modu
 
 | Menu | Sub-menu | Purpose |
 | --- | --- | --- |
-| **My Submissions** | **Active**, **History** | Track submissions awaiting approval (**Stock Opname** results, paid service tickets, or asset disposal requests) (`/approvals?tab=my_submissions`). |
+| **My Submissions** | **Active**, **History** | Track submissions awaiting approval (**Stock Opname** results, **Stock Adjustments**, paid service tickets, or asset disposal requests) (`/approvals?tab=my_submissions`). |
 | **Dashboard** | — | Overview of warehouse operations and branch dispatch queues (`/dashboard`). |
 | **Purchasing** | **Goods Received** | Record physical goods received (**GRN**) against approved POs *(shown when Inventory is active)* (`/purchasing/grn`). |
 | **Purchasing** | **Debit Notes** | Dispatch physical purchase returns (**Dispatch Return**) for approved **Debit Notes** (`/purchasing/debit-notes`). |
-| **Inventory** *(if Inventory is active)* | **Products** | Manage product catalogs, categories, and **Multi-UoM** (*Unit of Measure*) conversions (`/inventory/products`). |
-| **Inventory** | **Stock Movements** | View the **Stock Ledger Movements**, create and print **Delivery Orders (DO)**, and receive physical sales returns (`/inventory/movements`). |
-| **Inventory** | **Stock Opname** | Open physical count sessions, enter actual SKU quantities, and submit adjustments for approval (`/inventory/opnames`). |
-| **Inventory** | **Branch Transfer** | Create, **Dispatch**, and **Receive** stock transfers between branches *(hidden on Trial plans or when transfers are disabled)* (`/inventory/transfers`). |
-| **Inventory** | **Batch, Expiry & Bins** | Manage batch/lot numbers, bin/rack locations, expiry alerts, and **FEFO/FIFO** allocation (`/inventory/warehouse`). |
+| **Inventory** *(if Inventory is active)* | **Products** | Manage product catalogs (view detail, edit, archive/restore), categories, CSV export, and **Multi-UoM** (*Unit of Measure*) conversions (`/inventory/products`). |
+| **Inventory** | **Stock Movements** | View **Stock Ledger Movements**, create and print **Delivery Orders (DO)**, update courier/tracking numbers, export CSV, and receive physical sales returns (`/inventory/movements`). |
+| **Inventory** | **Stock Opname** | Open physical count sessions, enter actual SKU quantities, print/download PDF, export CSV, and submit adjustments for approval (`/inventory/opnames`). |
+| **Inventory** | **Stock Adjustments** | Create reason-coded stock adjustments/write-offs (*Damaged*, *Expired*, *Shrinkage*, *Internal Use*, *Sample*, *Found*), print/download PDF, export CSV, and submit to Approval Inbox (`/inventory/adjustments`). |
+| **Inventory** | **Replenishment** | Monitor SKUs below reorder levels (including incoming POs/transfers), export CSV, and generate **Draft PR** or **Draft Transfer** in one click (`/inventory/replenishment`). |
+| **Inventory** | **Valuation & Aging** | View *Moving Average* inventory valuation vs GL **`1130`** and stock aging/dead-stock reports with CSV/PDF export (`/inventory/reports`). |
+| **Inventory** | **Branch Transfer** | Create, **Dispatch**, print/download PDF, and **Receive** stock transfers between branches *(hidden on Trial plans or when transfers are disabled)* (`/inventory/transfers`). |
+| **Inventory** | **Batch, Expiry & Bins** | Manage batch/lot numbers, bin/rack locations (`/inventory/warehouse/create`), expiry alerts, CSV exports, and **FEFO/FIFO** allocation (`/inventory/warehouse`). |
 | **Manufacturing** *(Add-on, non-Basic)* | — | View production recipes (BOM) and Work Orders (read-only) (`/manufacturing`). |
 | **Asset & Maintenance** *(Add-on, non-Basic)* | — | Register physical assets, scan or print QR tags, schedule and log service tickets, and request asset disposals (`/assets`). |
 
@@ -79,10 +82,10 @@ When **Purchasing Staff** creates a vendor return **Debit Note** and it is appro
 **Multi-UoM** (*Multi-Unit of Measure*) lets you buy a product in bulk units (such as Carton or Box) and store or sell it in base units (such as Pcs).
 
 1. Open **Inventory → Products** (`/inventory/products`).
-2. Click **Manage Categories** to add or edit categories, or click **Create Product** (`/inventory/products/create`) to add a new SKU.
+2. Click **Manage Categories** to add or edit categories, **Export CSV** to download stock listings, or **Create Product** (`/inventory/products/create`) to add a new SKU.
 3. Fill in product details, SKU, **Base UoM** (smallest base unit, such as `Pcs`), and price.
 4. Under **Multi-UoM Conversions**, click **Add UoM** to define alternate units (for example, **UoM Name** = `Box`, **Qty in Pcs** = `12`).
-5. Save the product. To edit or archive an existing SKU, click the product row or use the action menu in the **Products** table.
+5. Save the product. Click any product row to view its detail page (`/inventory/products/[id]`) with branch stock and movement history, or use the table action menu to edit, soft-archive (**Archive Product**), or **Restore** archived SKUs.
 
 ---
 
@@ -96,7 +99,7 @@ When **Purchasing Staff** creates a vendor return **Debit Note** and it is appro
    - Switch to **Outbound Delivery Orders & Returns** and click **Dispatch Delivery Order** (`/inventory/movements/delivery-orders/create`).
    - Select a ready **Sales Order**, choose the **OOS Handling** mode for shortages, and enter **Courier** and **Tracking No.** (optional; can be added later).
    - Enter the quantity dispatched per SKU line (partial or full).
-   - Click **Dispatch Delivery Order**. Branch stock and COGS (*Moving Average*) update automatically on posting, and you can immediately click **Print Delivery Order** (A4 or Dot Matrix format).
+   - Click **Dispatch Delivery Order**. Branch stock and COGS (*Moving Average*) update automatically on posting. You can immediately click **Print Delivery Order** (A4 or Dot Matrix format), click **Download PDF**, open the DO detail view (`/inventory/movements/delivery-orders/[id]`), or add/update logistics later via **Add Tracking / Update Tracking** (**Export CSV** is also available for DOs and stock movements).
    - **SoD rule (Anti-Self-Dispatch):** A Sales Order creator cannot post a Delivery Order for their own SO.
 3. **Receiving Physical Sales Returns:**
    - Approved return **Credit Notes** appear in the **Pending Return Receipts** card on the **Outbound Delivery Orders & Returns** tab.
@@ -110,10 +113,35 @@ When **Purchasing Staff** creates a vendor return **Debit Note** and it is appro
 
 1. Open **Inventory → Stock Opname** (`/inventory/opnames`).
 2. Click **Start Opname** to open a new session; pick a scope preset or add **Session Notes** (such as aisle or rack names), then click **Start Session**.
-3. On an `IN_PROGRESS` session, click **Count SKUs** to open the **Opname Session Drawer**.
+3. On an `IN_PROGRESS` session, click **Count SKUs** (or open `/inventory/opnames/[id]`) to open the count workspace.
 4. Select each SKU, enter the actual **Counted Qty**, and add line notes for any discrepancy. The system records a snapshot of system stock at count time.
-5. Once all SKUs are counted, click **Submit for approval** (inside the drawer or from the table action menu).
+5. Once all SKUs are counted, click **Submit for approval** (from the detail page or table action menu). While `IN_PROGRESS`, you can also print/download PDF (**Print / PDF**, **Download PDF**), export CSV, or cancel via **Cancel opname**.
 6. The session awaits **Branch Manager** or **Tenant Admin** review in the **Approval Inbox** before any adjustment journal posts.
+
+---
+
+### Submitting Stock Adjustments (Reason-Coded Write-Offs & Surpluses)
+
+Use **Stock Adjustments** to record non-opname inventory adjustments (damaged goods, spoilage, shrinkage, internal use, marketing samples, or surplus findings).
+
+1. Open **Inventory → Stock Adjustments** (`/inventory/adjustments`) and click **+ Adjustment** (`/inventory/adjustments/create`).
+2. Choose a **Reason Code**:
+   - Outbound write-offs (*Write-Off −*): **Damaged / Broken**, **Expired / Spoilage**, **Shrinkage / Loss**, **Internal Use**, or **Marketing / Sample**.
+   - Inbound additions (*Inbound +*): **Found / Surplus**.
+3. Set the adjustment date and add SKU lines with adjustment quantities (the form blocks negative adjustments exceeding on-hand stock).
+4. Click **Save Draft Adjustment** (`DRAFT`, editable/cancellable at `/inventory/adjustments/[id]`), or toggle **Submit directly for approval** and click **Save & Submit Adjustment** to send straight to the **Approval Inbox**.
+5. Print or download PDFs (**Print / PDF**, **Download PDF**) and **Export CSV** anytime. Once approved by a **Branch Manager** or **Tenant Admin**, branch stock and GL postings (`5103` / `6102` against `1130 Inventory`) update automatically.
+
+---
+
+### Monitoring Replenishment, Valuation & Aging
+
+1. **Replenishment Workbench (`/inventory/replenishment`):**
+   - Track SKUs with projected stock below *Min Reorder Level* (factoring on-hand stock plus incoming POs and transfers) across **Needs Reorder**, **Critical**, **Low**, **Incoming Covered**, and **All Monitored**.
+   - Select items (adjusting order quantities if needed) and click **Draft Transfer** to source from a surplus branch (when transfers are enabled), click **Draft PR** to generate a Purchase Requisition (when permitted), or click **Export CSV**.
+2. **Valuation & Stock Aging (`/inventory/reports`):**
+   - The **Valuation & GL Reconciliation** tab reports as-of-date *Moving Average* valuation reconciled against GL COA **`1130`** (with **Export CSV** and **Export PDF**).
+   - The **Stock Aging / Dead Stock** tab groups stock age buckets (including never-sold or >90-day items) with **Export CSV**.
 
 ---
 
@@ -125,7 +153,7 @@ When **Purchasing Staff** creates a vendor return **Debit Note** and it is appro
 1. Open **Inventory → Branch Transfer** (`/inventory/transfers`).
 2. **Creating & Dispatching a Transfer (Origin Branch):**
    - Click **Create Transfer** (`/inventory/transfers/create`), choose the destination branch, add SKUs and quantities, and save (`DRAFT`).
-   - When the goods leave the origin warehouse, click **Dispatch** on the transfer card (status changes to `IN_TRANSIT`).
+   - When the goods leave the origin warehouse, click **Dispatch Transfer** (status changes to `IN_TRANSIT`). You can also open `/inventory/transfers/[id]`, print/download PDFs, and **Export CSV**.
 3. **Receiving a Transfer (Destination Branch):**
    - Open **Branch Transfer** at the destination branch, locate the `IN_TRANSIT` transfer, and click **Receive**.
    - Enter **Received Qty** per line. If the received quantity differs (short or over), select the appropriate *shortage/over-receive resolution* and confirm.
@@ -135,7 +163,7 @@ When **Purchasing Staff** creates a vendor return **Debit Note** and it is appro
 
 ### Managing Batches, Expiry, & Bins
 
-1. Open **Inventory → Batch, Expiry & Bins** (`/inventory/warehouse`). Three tabs are available:
+1. Open **Inventory → Batch, Expiry & Bins** (`/inventory/warehouse`). To register new lots or bins via the dedicated creation form, click the create action to open `/inventory/warehouse/create` (**Receive Lot / Batch** & **Create Bin / Rack Location**). Three tabs are available (all supporting **Export CSV**):
    - **Batches & Lots**: register new batches/lots with expiry dates, move batches between bins using the **Branch / Bin** dropdown, or switch batch status between **Quarantine** and **Active**.
    - **Bins & Racks**: create bin codes (zone, aisle, rack, level, capacity) and activate or deactivate bins.
    - **Expiry & FEFO/FIFO**: monitor items nearing expiration (`Expiring ≤ 30d` or `Expired`) and configure outbound allocation by **FEFO** (*First Expired, First Out*) or **FIFO** (*First In, First Out*).
@@ -163,7 +191,7 @@ When **Purchasing Staff** creates a vendor return **Debit Note** and it is appro
   - **Sales Staff** creates confirmed **Sales Orders (SO)** → you create and dispatch **Delivery Orders (DO)** and receive physical returns from **Credit Notes**.
 - **Downstream (after you):**
   - **Branch Accountant** uses your **GRN** for **3-Way Match** against the PO and **Supplier Bill**, posts **Debit Note** GL adjustments (**Post Adjustment**), reconciles opname conflicts with offline POS sales, and verifies depreciation and Net Book Value (NBV) on asset disposals you manage.
-  - **Branch Manager** / **Tenant Admin** approve **Stock Opname** adjustments, paid service tickets, and asset disposals in **Approvals** (`/approvals`).
+  - **Branch Manager** / **Tenant Admin** approve **Stock Opname** adjustments, **Stock Adjustments**, paid service tickets, and asset disposals in **Approvals** (`/approvals`), while **Purchasing Staff** process **Draft PRs** generated from **Replenishment**.
 
 ---
 
@@ -173,8 +201,8 @@ When **Purchasing Staff** creates a vendor return **Debit Note** and it is appro
   - **A:** Creating POs and managing vendor invoices belong to **Purchasing Staff**. To prevent fraud (SoD), warehouse staff who control physical stock cannot create POs or choose suppliers.
 - **Q: Why can't I record a GRN for a specific PO?**
   - **A:** Two reasons apply: (1) the PO is not yet `APPROVED` (still `DRAFT` or `PENDING_APPROVAL`), or (2) you (or your account) created that PO—the *anti-self-GRN* rule blocks it.
-- **Q: Why can't I approve my own Stock Opname results?**
-  - **A:** Stock adjustments directly change asset values and expenses in the general ledger. The **Branch Manager** or **Tenant Admin** must review and approve **Stock Opname** results in the **Approval Inbox**.
+- **Q: Why can't I approve my own Stock Opname or Stock Adjustment submissions?**
+  - **A:** Inventory adjustments (*Stock Opname* & *Stock Adjustments*) directly change asset values (`1130`) and expense accounts in the general ledger. Both **Stock Opname** and **Stock Adjustment** submissions must be reviewed and approved by a **Branch Manager** or **Tenant Admin** in the **Approval Inbox**.
 - **Q: Why can't I verify asset depreciation ("Depreciation Schedule") or approve asset disposals?**
   - **A:** You manage physical assets and maintenance on-site. Monthly depreciation verification and Net Book Value checks (**Verify NBV**) belong to the **Branch Accountant**, while final approval belongs to the **Branch Manager** or **Tenant Admin**.
 - **Q: Why can't I click "Receive" on an `IN_TRANSIT` Branch Transfer?**

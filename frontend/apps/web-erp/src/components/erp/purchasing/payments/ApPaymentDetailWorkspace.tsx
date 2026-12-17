@@ -9,6 +9,7 @@ import {
   type ErpRowActionItem,
 } from "@/components/erp/shared/ui/ErpRowActionMenu";
 import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
+import { resolveErpStatusTone } from "@/components/erp/shared/utils/erpStatusTone";
 import { formatDateId, formatEnumLabel } from "@/lib/workspace/formatters";
 import { ApPaymentDetailSections } from "./ApPaymentDetailSections";
 import { ApPaymentDetailSidebar } from "./ApPaymentDetailSidebar";
@@ -72,7 +73,7 @@ export function ApPaymentDetailWorkspace({
         statusBadge={
           payment && typeBadge ? (
             <>
-              <ErpStatusBadge tone={payment.status === "POSTED" ? "mint" : "neutral"}>
+              <ErpStatusBadge tone={resolveErpStatusTone(payment.status)}>
                 {formatEnumLabel(payment.status)}
               </ErpStatusBadge>
               <ErpStatusBadge tone={typeBadge.tone}>{typeBadge.label}</ErpStatusBadge>

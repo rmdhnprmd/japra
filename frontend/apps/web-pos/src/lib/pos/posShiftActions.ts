@@ -15,8 +15,16 @@ export function computeExpectedShiftClosingCash(
 ): number {
   const openingFloat = Number(shift.opening_cash_float) || 0;
   const cashSales = shiftOrders
-    .filter((o) => !o.is_voided && o.payment_method === "CASH")
-    .reduce((sum, o) => sum + (Number(o.total_amount) || 0), 0);
+    .filter((o) => !o.is_voided)
+    .reduce((sum, o) => {
+      if (o.payments && o.payments.length > 0) {
+        const cashLegSum = o.payments
+          .filter((p) => p.payment_method === "CASH")
+          .reduce((pSum, p) => pSum + (Number(p.amount) || 0), 0);
+        return sum + cashLegSum;
+      }
+      return o.payment_method === "CASH" ? sum + (Number(o.total_amount) || 0) : sum;
+    }, 0);
   const cashIn = shift.cash_movements
     .filter((m) => m.event_type === "CASH_IN")
     .reduce((sum, m) => sum + (Number(m.amount) || 0), 0);
@@ -24,6 +32,63 @@ export function computeExpectedShiftClosingCash(
     .filter((m) => m.event_type === "CASH_OUT")
     .reduce((sum, m) => sum + (Number(m.amount) || 0), 0);
   return roundRupiah(openingFloat + cashSales + cashIn - cashOut);
+}
+
+export interface ShiftChannelSummaryItem {
+  key: string;
+  channelName: string;
+  paymentMethod: string;
+  bankName: string | null;
+  txCount: number;
+  grossAmount: number;
+  mdrAmount: number;
+}
+
+export function computeShiftChannelBreakdown(
+  shiftOrders: readonly OfflineOrderRecord[],
+): ShiftChannelSummaryItem[] {
+  const buckets = new Map<string, ShiftChannelSummaryItem>();
+
+  for (const order of shiftOrders) {
+    if (order.is_voided) continue;
+
+    const legs =
+      order.payments && order.payments.length > 0
+        ? order.payments
+        : [
+            {
+              pos_payment_channel_id: null,
+              channel_name: order.payment_method,
+              bank_name: null,
+              payment_method:
+                order.payment_method === "SPLIT" ? "CASH" : order.payment_method,
+              amount: Number(order.total_amount) || 0,
+              mdr_amount: 0,
+            },
+          ];
+
+    for (const leg of legs) {
+      const key = leg.pos_payment_channel_id || leg.channel_name || leg.payment_method;
+      const existing = buckets.get(key);
+      if (existing) {
+        existing.txCount += 1;
+        existing.grossAmount = roundRupiah(existing.grossAmount + (Number(leg.amount) || 0));
+        existing.mdrAmount = roundRupiah(existing.mdrAmount + (Number(leg.mdr_amount) || 0));
+      } else {
+        buckets.set(key, {
+          key,
+          channelName: leg.channel_name || leg.payment_method,
+          paymentMethod: leg.payment_method,
+          bankName: leg.bank_name ?? null,
+          txCount: 1,
+          grossAmount: roundRupiah(Number(leg.amount) || 0),
+          mdrAmount: roundRupiah(Number(leg.mdr_amount) || 0),
+        });
+      }
+    }
+  }
+
+  return Array.from(buckets.values());
 }
 
 export async function performShiftOpen(params: {

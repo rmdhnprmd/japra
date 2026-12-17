@@ -2,8 +2,8 @@
 
 import type { SupplierBillDetailDto } from "@japra/api-contract";
 import { Download, FileCheck2, Paperclip, Upload } from "lucide-react";
-import { useRef } from "react";
 import { ErpSplitFormSection } from "@/components/erp/shared/documents/ErpSplitCreateShell";
+import { ErpFileTrigger } from "@/components/erp/shared/forms/ErpFileTrigger";
 import { ErpButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
 
 interface SupplierBillAttachmentCardProps {
@@ -23,7 +23,6 @@ export function SupplierBillAttachmentCard({
   onUpload,
   onDownload,
 }: SupplierBillAttachmentCardProps) {
-  const inputRef = useRef<HTMLInputElement | null>(null);
   const hasAttachment = Boolean(bill.attachment_key?.trim());
   const isEditableStatus =
     bill.status === "DRAFT" || bill.status === "PENDING_VERIFICATION";
@@ -50,37 +49,20 @@ export function SupplierBillAttachmentCard({
             </ErpButton>
           ) : null}
           {showUpload ? (
-            <>
-              <input
-                ref={inputRef}
-                type="file"
-                accept=".pdf,image/jpeg,image/png,image/webp"
-                className="hidden"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  e.target.value = "";
-                  if (file) onUpload(file);
-                }}
-              />
-              <ErpButton
-                type="button"
-                variant={hasAttachment ? "ghost" : "secondary"}
-                size="sm"
-                rounded="lg"
-                disabled={uploading || downloading}
-                onClick={() => inputRef.current?.click()}
-                className="gap-1.5"
-              >
-                <Upload className="size-3.5" aria-hidden />
-                <span>
-                  {uploading
-                    ? "Uploading..."
-                    : hasAttachment
-                      ? "Replace File"
-                      : "Upload Invoice File"}
-                </span>
-              </ErpButton>
-            </>
+            <ErpFileTrigger
+              accept=".pdf,image/jpeg,image/png,image/webp"
+              disabled={uploading || downloading}
+              tone={hasAttachment ? "bg" : "surface"}
+              icon={<Upload className="size-3.5" aria-hidden />}
+              label={
+                uploading
+                  ? "Uploading..."
+                  : hasAttachment
+                    ? "Replace File"
+                    : "Upload Invoice File"
+              }
+              onFileSelect={onUpload}
+            />
           ) : null}
         </div>
       }

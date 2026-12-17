@@ -39,9 +39,7 @@ export const COA_TYPE_FILTER_OPTIONS: ReadonlyArray<{
   ...COA_ACCOUNT_TYPES.map((item) => ({ value: item.value, label: item.label })),
 ];
 
-export function pluralize(count: number, singular: string, plural?: string): string {
-  return `${count} ${count === 1 ? singular : (plural ?? `${singular}s`)}`;
-}
+export { pluralize } from "@/lib/workspace/formatters";
 
 export interface CoaWorkspaceSummary {
   totalCount: number;

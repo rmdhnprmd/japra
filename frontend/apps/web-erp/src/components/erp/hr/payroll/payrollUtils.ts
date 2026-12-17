@@ -4,6 +4,7 @@ import type {
   PayrollBatchStatus,
 } from "@japra/api-contract";
 import type { ErpStatusBadgeTone } from "@/components/erp/shared/ui/ErpStatusBadge";
+import { resolveErpStatusTone } from "@/components/erp/shared/utils/erpStatusTone";
 import { formatEnumLabel } from "@/lib/workspace/formatters";
 
 export type PayrollFilterTab = "ALL" | "ACTION_REQUIRED" | "IN_REVIEW" | "DISBURSED";
@@ -50,9 +51,7 @@ export interface BatchActionState {
   needsAction: boolean;
 }
 
-export function pluralize(count: number, singular: string, plural?: string): string {
-  return `${count} ${count === 1 ? singular : (plural ?? `${singular}s`)}`;
-}
+export { pluralize } from "@/lib/workspace/formatters";
 
 /**
  * Formats a `YYYY-MM` payroll period into a human-readable month and year label
@@ -74,9 +73,8 @@ export function formatPayrollPeriod(ym: string): string {
   }).format(date);
 }
 
-const PAYROLL_STATUS_TONES: Record<PayrollBatchStatus, ErpStatusBadgeTone> = {
+const PAYROLL_STATUS_TONE_OVERRIDES: Partial<Record<PayrollBatchStatus, ErpStatusBadgeTone>> = {
   DRAFT: "surface",
-  SUBMITTED: "sky",
   VERIFIED: "lavender",
   VERIFIED_BY_ACCOUNTANT: "lavender",
   PENDING_APPROVAL: "lavender",
@@ -84,7 +82,6 @@ const PAYROLL_STATUS_TONES: Record<PayrollBatchStatus, ErpStatusBadgeTone> = {
   APPROVED_FOR_DISBURSEMENT: "sky",
   PARTIALLY_FAILED_DISBURSEMENT: "danger",
   DISBURSED: "mint",
-  REJECTED: "danger",
   REJECTED_BY_AUDITOR: "danger",
 };
 
@@ -94,7 +91,7 @@ export function getPayrollStatusMeta(status: PayrollBatchStatus): {
 } {
   return {
     label: formatEnumLabel(status),
-    tone: PAYROLL_STATUS_TONES[status] ?? "neutral",
+    tone: resolveErpStatusTone(status, PAYROLL_STATUS_TONE_OVERRIDES),
   };
 }
 

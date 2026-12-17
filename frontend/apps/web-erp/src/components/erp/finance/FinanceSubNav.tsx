@@ -8,6 +8,8 @@ const FINANCE_LABELS = {
   "finance-journals": "Journals & GL",
   "finance-cash-bank": "Cash, Bank & Recs",
   "finance-periods": "Periods, SPT & Claims",
+  "finance-dimensions": "Cost Centers & Depts",
+  "finance-tax-compliance": "Tax Compliance (DJP)",
   "finance-currencies": "Multi-Currency & FX",
 } as const;
 

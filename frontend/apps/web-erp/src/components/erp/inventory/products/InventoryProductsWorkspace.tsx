@@ -1,16 +1,16 @@
 "use client";
 
 import type { ProductDto } from "@japra/api-contract";
-import { Plus, Tags } from "lucide-react";
+import { Download, Tags } from "lucide-react";
 import { useState } from "react";
 import {
   ErpButton,
-  ErpLinkButton,
   ErpSelect,
 } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { ErpSearchInput } from "@/components/erp/shared/forms/ErpSearchInput";
 import { useOverlayTarget } from "@/components/erp/shared/overlays/ErpOverlay";
 import { ErpListWorkspaceShell } from "@/components/erp/shared/ui/ErpListWorkspaceShell";
+import { ErpRefreshButton } from "@/components/erp/shared/ui/ErpRefreshButton";
 import { ErpSuspenseBoundary } from "@/components/erp/shared/ui/ErpSuspenseBoundary";
 import { fetchProductCategories } from "@/lib/workspace/workspaceClient";
 import { InventorySubNav } from "../InventorySubNav";
@@ -33,6 +33,11 @@ function InventoryProductsContent() {
     <ErpListWorkspaceShell<ProductStatusFilter>
       title="Products & Branch Stock"
       description="Per-branch Moving Average valuation, categories, POS visuals, and low-stock monitoring."
+      createAction={{
+        href: "/inventory/products/create",
+        label: "Product",
+        visible: page.canMutate,
+      }}
       sheetActions={
         <div className="flex w-full min-w-0 flex-wrap items-center justify-end gap-2 sm:w-auto">
           <ErpSelect
@@ -68,22 +73,38 @@ function InventoryProductsContent() {
             containerClassName="w-48 max-w-full sm:w-52"
           />
 
+          <ErpRefreshButton
+            refreshing={page.loading}
+            disabled={page.loading || page.archiving || Boolean(page.restoringId)}
+            onClick={() => void page.reloadProducts()}
+            ariaLabel="Refresh products"
+            rounded="xl"
+            className="size-9 shrink-0 px-0"
+          />
+
+          <ErpButton
+            type="button"
+            variant="secondary"
+            size="sm"
+            rounded="xl"
+            className="min-h-9 shrink-0 gap-1.5 whitespace-nowrap px-3.5"
+            disabled={page.loading || page.exportingCsv}
+            onClick={() => void page.handleExportCsv()}
+          >
+            <Download className="size-3.5 shrink-0" aria-hidden />
+            <span>{page.exportingCsv ? "Exporting..." : "Export CSV"}</span>
+          </ErpButton>
+
           {page.canMutate ? (
-            <>
-              <ErpButton
-                variant="secondary"
-                rounded="xl"
-                onClick={() => setCategoryModalOpen(true)}
-                className="min-h-9 px-3.5 font-semibold"
-              >
-                <Tags className="size-3.5 text-accent" aria-hidden />
-                <span>Manage Categories</span>
-              </ErpButton>
-              <ErpLinkButton href="/inventory/products/create">
-                <Plus className="size-3.5" aria-hidden />
-                <span>Create Product</span>
-              </ErpLinkButton>
-            </>
+            <ErpButton
+              variant="secondary"
+              rounded="xl"
+              onClick={() => setCategoryModalOpen(true)}
+              className="min-h-9 px-3.5 font-semibold"
+            >
+              <Tags className="size-3.5 text-accent" aria-hidden />
+              <span>Manage Categories</span>
+            </ErpButton>
           ) : null}
         </div>
       }

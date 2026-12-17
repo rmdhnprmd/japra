@@ -43,7 +43,7 @@ This table shows the modules each role accesses by **default** (the Owner can cu
 | **Dashboard** | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | — |
 | **Sales (Quotation, SO, Credit Note)** | View | ✓ | View + Invoice + Receipt/AR | — | — | — | ✓ (no Invoice/Receipt) | — | — |
 | **Purchasing (PR, RFQ, PO, Bill, Debit Note, AP Payment)** | View | ✓ (+ GRN) | Verify, Post DN & Pay AP | ✓ (no GRN/Pay) | GRN & DN Return | — | — | — | — |
-| **Inventory** | View | ✓ | View + Reconcile | View stock | ✓ | — | View stock | — | — |
+| **Inventory** | View | ✓ | View + Reconcile & Valuation | View stock + Replenishment | ✓ | — | View stock & Valuation | — | — |
 | **Finance** | View | View | ✓ | — | — | — | — | — | — |
 | **HR & Payroll** | View + Final & Disburse | Staff, Shifts, Leave | Verify Payroll | — | — | ✓ (Draft Payroll) | — | — | — |
 | **Point of Sale** | Reports + Quarantine | Supervisor & Void PIN | Reports + Quarantine | — | — | — | — | — | ✓ (`web-pos`) |

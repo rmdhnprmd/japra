@@ -20,6 +20,7 @@ interface BalanceSheetReportViewProps {
   report: BalanceSheetReportDto;
   periodLabel: string;
   searchQuery: string;
+  onSelectAccount?: (coaId: string) => void;
 }
 
 /**
@@ -30,6 +31,7 @@ export function BalanceSheetReportView({
   report,
   periodLabel,
   searchQuery,
+  onSelectAccount,
 }: BalanceSheetReportViewProps) {
   const { summary, sections } = report;
   const isSearchActive = searchQuery.trim().length > 0;
@@ -137,6 +139,7 @@ export function BalanceSheetReportView({
           totalAmount={summary.total_assets}
           amountKey="balance"
           emptyMessage="No asset accounts posted as of this date."
+          onSelectAccount={onSelectAccount}
         />
 
         <FinancialReportSectionTable
@@ -149,6 +152,7 @@ export function BalanceSheetReportView({
           totalAmount={summary.total_liabilities}
           amountKey="balance"
           emptyMessage="No liability accounts posted as of this date."
+          onSelectAccount={onSelectAccount}
         />
 
         <FinancialReportSectionTable
@@ -161,6 +165,7 @@ export function BalanceSheetReportView({
           totalAmount={summary.total_equity}
           amountKey="balance"
           emptyMessage="No equity accounts posted as of this date."
+          onSelectAccount={onSelectAccount}
           extraFooterRows={[
             {
               label: "Current Period Net Profit / (Loss)",

@@ -1,12 +1,12 @@
 "use client";
 
-import { Download, Plus } from "lucide-react";
+import { Download } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { ErpFeedbackAlerts } from "./ErpFeedbackAlerts";
 import { ErpPageSheet } from "./ErpPageSheet";
 import { ErpRefreshButton } from "./ErpRefreshButton";
-import { ErpButton, ErpLinkButton } from "../forms/ErpFormPrimitives";
+import { ErpButton, ErpCtaPillLink } from "../forms/ErpFormPrimitives";
 import { ErpPageHeader } from "../navigation/ErpPageHeader";
 import { ErpSearchInput } from "../forms/ErpSearchInput";
 import { ErpStatusBox } from "./ErpStatusBox";
@@ -67,7 +67,9 @@ interface ErpListWorkspaceShellProps<T extends string> {
   exportAction?: ErpListExportAction;
   headerActions?: ReactNode;
   sheetActions?: ReactNode;
-  /** Where to render the built-in search & create toolbar (defaults to "header"). */
+  /** Optional extra toolbar controls (e.g., secondary filter selects) rendered alongside built-in actions. */
+  extraActions?: ReactNode;
+  /** Where to render the built-in search/filter/refresh/export toolbar (defaults to "header"). `createAction` always renders in the page header. */
   actionsPlacement?: "header" | "sheet";
   subNav?: ReactNode;
   tabs?: ErpListTabsConfig<T>;
@@ -97,6 +99,7 @@ export function ErpListWorkspaceShell<T extends string = string>({
   exportAction,
   headerActions,
   sheetActions,
+  extraActions,
   actionsPlacement = "header",
   subNav,
   tabs,
@@ -118,59 +121,69 @@ export function ErpListWorkspaceShell<T extends string = string>({
     feedback.notice ?? (redirectBanner?.kind === "notice" ? redirectBanner.text : null);
 
   const showCreate = Boolean(createAction && createAction.visible !== false);
-  const builtInActions =
-    search || refreshAction || exportAction || showCreate ? (
-      <div className="flex w-full min-w-0 flex-wrap items-center justify-end gap-2 sm:w-auto">
-        {search ? (
-          <ErpSearchInput
-            id={search.id}
-            name={search.name}
-            aria-label={search.ariaLabel}
-            value={search.value}
-            onChange={(e) => search.onChange(e.target.value)}
-            placeholder={search.placeholder}
-            containerClassName={cn("min-w-0 w-full", search.containerClassName ?? "sm:w-64")}
-          />
-        ) : null}
-        {refreshAction ? (
-          <ErpRefreshButton
-            refreshing={Boolean(refreshAction.refreshing)}
-            disabled={refreshAction.disabled}
-            onClick={refreshAction.onClick}
-            ariaLabel={refreshAction.ariaLabel}
-            rounded="xl"
-            className="size-9 shrink-0 px-0"
-          />
-        ) : null}
-        {exportAction ? (
-          <ErpButton
-            type="button"
-            variant="secondary"
-            size="sm"
-            rounded="xl"
-            className="min-h-9 shrink-0 gap-1.5 whitespace-nowrap px-3.5"
-            disabled={exportAction.disabled || exportAction.exporting}
-            onClick={exportAction.onClick}
-          >
-            <Download className="size-3.5 shrink-0" aria-hidden />
-            <span>
-              {exportAction.exporting ? "Exporting..." : (exportAction.label ?? "Export CSV")}
-            </span>
-          </ErpButton>
-        ) : null}
-        {showCreate && createAction ? (
-          <ErpLinkButton href={createAction.href}>
-            <Plus className="size-3.5" aria-hidden />
-            <span>{createAction.label}</span>
-          </ErpLinkButton>
-        ) : null}
-      </div>
-    ) : undefined;
+  const createActionNode =
+    showCreate && createAction ? (
+      <ErpCtaPillLink href={createAction.href}>
+        <span>{createAction.label}</span>
+      </ErpCtaPillLink>
+    ) : null;
 
-  const resolvedHeaderActions =
-    headerActions ?? (actionsPlacement === "header" ? builtInActions : undefined);
+  const hasToolbarControls = Boolean(search || extraActions || refreshAction || exportAction);
+  const renderToolbarContainer = (includeCreate: boolean) => (
+    <div className="flex w-full min-w-0 flex-wrap items-center justify-end gap-2 sm:w-auto">
+      {search ? (
+        <ErpSearchInput
+          id={search.id}
+          name={search.name}
+          aria-label={search.ariaLabel}
+          value={search.value}
+          onChange={(e) => search.onChange(e.target.value)}
+          placeholder={search.placeholder}
+          containerClassName={cn("min-w-0 w-full", search.containerClassName ?? "sm:w-64")}
+        />
+      ) : null}
+      {extraActions}
+      {refreshAction ? (
+        <ErpRefreshButton
+          refreshing={Boolean(refreshAction.refreshing)}
+          disabled={refreshAction.disabled}
+          onClick={refreshAction.onClick}
+          ariaLabel={refreshAction.ariaLabel}
+          rounded="xl"
+          className="size-9 shrink-0 px-0"
+        />
+      ) : null}
+      {exportAction ? (
+        <ErpButton
+          type="button"
+          variant="secondary"
+          size="sm"
+          rounded="xl"
+          className="min-h-9 shrink-0 gap-1.5 whitespace-nowrap px-3.5"
+          disabled={exportAction.disabled || exportAction.exporting}
+          onClick={exportAction.onClick}
+        >
+          <Download className="size-3.5 shrink-0" aria-hidden />
+          <span>
+            {exportAction.exporting ? "Exporting..." : (exportAction.label ?? "Export CSV")}
+          </span>
+        </ErpButton>
+      ) : null}
+      {includeCreate ? createActionNode : null}
+    </div>
+  );
+
+  const builtInToolbarActions = hasToolbarControls ? renderToolbarContainer(false) : undefined;
+  const builtInHeaderActions =
+    actionsPlacement === "header"
+      ? hasToolbarControls
+        ? renderToolbarContainer(true)
+        : (createActionNode ?? undefined)
+      : (createActionNode ?? undefined);
+
+  const resolvedHeaderActions = headerActions ?? builtInHeaderActions;
   const resolvedSheetActions =
-    sheetActions ?? (actionsPlacement === "sheet" ? builtInActions : undefined);
+    sheetActions ?? (actionsPlacement === "sheet" ? builtInToolbarActions : undefined);
 
   return (
     <>

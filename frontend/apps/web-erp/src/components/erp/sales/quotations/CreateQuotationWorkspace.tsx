@@ -1,5 +1,6 @@
 "use client";
 
+import { CurrencyRateSelector } from "@/components/erp/finance/shared/CurrencyRateSelector";
 import { SalesSubNav } from "@/components/erp/sales/SalesSubNav";
 import { QuotationDetailsSection } from "@/components/erp/sales/quotations/QuotationDetailsSection";
 import { QuotationSummarySidebar } from "@/components/erp/sales/quotations/QuotationSummarySidebar";
@@ -8,6 +9,7 @@ import { SalesLineItemsSheetSection } from "@/components/erp/sales/shared/SalesL
 import {
   ErpSplitCreateShell,
   ErpSplitFormCanvas,
+  ErpSplitFormSection,
 } from "@/components/erp/shared/documents/ErpSplitCreateShell";
 import { ErpSplitNotesSection } from "@/components/erp/shared/documents/ErpSplitNotesSection";
 
@@ -55,6 +57,22 @@ export function CreateQuotationWorkspace() {
             onUpdateLine={form.updateLine}
             onRemoveLine={form.removeLine}
           />
+
+          <ErpSplitFormSection
+            title="Transaction Currency"
+            description="Select IDR or foreign currency (auto-fetched via BI JISDOR or manual override)."
+          >
+            <CurrencyRateSelector
+              idPrefix="create-quotation-fx"
+              currencyCode={form.currencyCode}
+              exchangeRate={form.exchangeRate}
+              foreignTotal={form.totals.total}
+              onChange={({ currencyCode, exchangeRate }) => {
+                form.setCurrencyCode(currencyCode);
+                form.setExchangeRate(exchangeRate);
+              }}
+            />
+          </ErpSplitFormSection>
 
           <ErpSplitNotesSection
             id="create-quotation-notes"

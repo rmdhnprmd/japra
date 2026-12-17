@@ -31,6 +31,9 @@ export function useCreateSalesOrderForm() {
           customer_id: draft.customerId,
           payment_terms_type: paymentTermsType,
           has_special_discount: effectiveSpecialDiscount,
+          currency_code: draft.currencyCode,
+          exchange_rate:
+            draft.currencyCode === "IDR" ? 1 : Number(draft.exchangeRate) || 1,
           notes: draft.notes.trim() || undefined,
           lines: serializeDraftSalesOrderLines(draft.lines),
         }),

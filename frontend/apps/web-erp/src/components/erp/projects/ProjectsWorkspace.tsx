@@ -1,9 +1,8 @@
 "use client";
 
 import type { ProjectStatus } from "@japra/api-contract";
-import { Plus } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { ErpButton, ErpSelect } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { ErpCtaPillButton, ErpSelect } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { ErpListWorkspaceShell } from "@/components/erp/shared/ui/ErpListWorkspaceShell";
 import { ErpRefreshButton } from "@/components/erp/shared/ui/ErpRefreshButton";
 import { ErpStatCard } from "@/components/erp/shared/ui/ErpStatCard";
@@ -14,6 +13,7 @@ import { IssueInvoiceModal } from "./IssueInvoiceModal";
 import { ProjectBillingQueueTab } from "./ProjectBillingQueueTab";
 import { ProjectDetailPanel } from "./ProjectDetailPanel";
 import { ProjectModuleLockedNotice } from "./ProjectModuleLockedNotice";
+import { ProjectProfitabilityTab } from "./ProjectProfitabilityTab";
 import { ProjectsListTable } from "./ProjectsListTable";
 import { ProjectsModuleSubNav } from "./ProjectsModuleSubNav";
 import { useProjectsWorkspace } from "./useProjectsWorkspace";
@@ -43,7 +43,7 @@ export function ProjectsWorkspace() {
   const summary = ws.overview?.summary;
 
   return (
-    <ErpListWorkspaceShell<"projects" | "billing">
+    <ErpListWorkspaceShell<"projects" | "profitability" | "billing">
       title="Projects & Milestones"
       description="Manage client projects, team allocations, deliverable proof uploads, milestone billing approvals, and accountant invoicing."
       subNav={<ProjectsModuleSubNav />}
@@ -72,9 +72,9 @@ export function ProjectsWorkspace() {
           </ErpSelect>
           <ErpRefreshButton refreshing={ws.loading} onClick={() => void ws.reload()} />
           {ws.canManage && !ws.readOnly ? (
-            <ErpButton variant="cta" size="sm" onClick={() => ws.setCreateOpen(true)}>
-              <Plus className="size-3.5" aria-hidden /> New Project
-            </ErpButton>
+            <ErpCtaPillButton onClick={() => ws.setCreateOpen(true)}>
+              <span>New Project</span>
+            </ErpCtaPillButton>
           ) : null}
         </div>
       }
@@ -84,6 +84,7 @@ export function ProjectsWorkspace() {
         onChange: ws.setTab,
         items: [
           { key: "projects", label: "Projects", count: ws.overview?.projects.length },
+          { key: "profitability", label: "Profitabilitas Proyek (P&L)" },
           { key: "billing", label: "Billing & Invoice Queue", count: ws.billingQueue.length },
         ],
       }}
@@ -138,7 +139,15 @@ export function ProjectsWorkspace() {
         </>
       }
     >
-      {ws.tab === "billing" ? (
+      {ws.tab === "profitability" ? (
+        <ProjectProfitabilityTab
+          projects={ws.overview?.projects ?? []}
+          selectedProjectId={ws.selectedProjectId}
+          profitability={ws.profitability}
+          onSelectProject={(id) => void ws.selectProject(id, "profitability")}
+          onRefresh={() => void ws.reload()}
+        />
+      ) : ws.tab === "billing" ? (
         <ProjectBillingQueueTab
           items={ws.billingQueue}
           actorId={ws.context?.user.id ?? null}
@@ -184,6 +193,7 @@ export function ProjectsWorkspace() {
                   customerId: ws.detail!.project.customer_id,
                 })
               }
+              onOpenProfitability={() => ws.setTab("profitability")}
               onCloseProject={async () => { await ws.closeSelectedProject(); }}
             />
           ) : null}

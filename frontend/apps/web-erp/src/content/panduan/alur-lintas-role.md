@@ -21,7 +21,7 @@ flowchart LR
 ```
 
 ### Serah-terima penting
-- **PR & RFQ → PO (Opsional):** [Purchasing Staff](05-purchasing.md) dapat memulai dari **Purchase Requisition (PR)** (`/purchasing/requisitions`) lalu setelah disetujui mengonversinya menjadi **RFQ** (`/purchasing/rfqs`) untuk membandingkan penawaran vendor sebelum **Award & Create PO**, atau langsung membuat **Purchase Order (PO)**.
+- **Replenishment & PR / RFQ → PO (Opsional):** Jika stok cabang turun di bawah reorder point di **Inventory → Replenishment** (`/inventory/replenishment`), [Warehouse Staff](06-warehouse-staff.md) / [Purchasing Staff](05-purchasing.md) / [Branch Manager](03-branch-manager.md) dapat langsung membuat **Draft PR** (atau **Draft Transfer** antar cabang). [Purchasing Staff](05-purchasing.md) juga dapat memulai dari **Purchase Requisition (PR)** (`/purchasing/requisitions`) lalu mengonversinya menjadi **RFQ** (`/purchasing/rfqs`) untuk membandingkan penawaran vendor sebelum **Award & Create PO**, atau langsung membuat **Purchase Order (PO)**.
 - **PO → GRN:** [Purchasing Staff](05-purchasing.md) membuat PO, tetapi **tidak boleh** mencatat penerimaan barang. [Warehouse Staff](06-warehouse-staff.md) yang memeriksa fisik barang dan membuat **Goods Received Note (GRN)**.
 - **GRN → Supplier Bill → 3-Way Match → AP Payments:** Setelah barang diterima, [Purchasing Staff](05-purchasing.md) membuat draf **Supplier Bill**. [Branch Accountant](04-accountant.md) mencocokkan tiga dokumen (**3-Way Match**: PO vs GRN vs Tagihan) sebelum melunasi utang per bill di `/finance/ap/[id]` atau gabungan *multi-bill* / **Supplier Deposit (DP PO)** di **Purchasing → AP Payments** (`/purchasing/payments`).
 - **Debit Note & Saldo Kredit Supplier (`1125`):** Untuk retur pembelian atau koreksi tagihan, [Purchasing Staff](05-purchasing.md) mengajukan **Debit Note** (`/purchasing/debit-notes`) → disetujui di Approvals → [Warehouse Staff](06-warehouse-staff.md) menjalankan **Dispatch Return** (bila ada barang keluar) → [Branch Accountant](04-accountant.md) menjalankan **Post Adjustment**. Kelebihan bayar, DP PO, dan surplus Debit Note terkumpul di **Saldo Kredit Supplier (`1125`)** untuk dipotongkan secara FIFO (**Apply Credit**) ke tagihan berikutnya.
@@ -104,7 +104,7 @@ Ke mana dokumen pergi saat Anda klik **Submit for approval**?
 
 | Kondisi Dokumen | Tingkat Persetujuan | Siapa yang Memutuskan |
 | --- | --- | --- |
-| Transaksi cabang (PR, PO, SO, Debit Note, Jurnal, Opname) di bawah **Manager Limit** & ada pemeriksa independen | Level 1 (`PENDING`) | **Branch Manager** cabang tersebut (atau Deputy jika didelegasikan) |
+| Transaksi cabang (PR, PO, SO, Debit Note, Jurnal, Opname, Stock Adjustment) di bawah **Manager Limit** & ada pemeriksa independen | Level 1 (`PENDING`) | **Branch Manager** cabang tersebut (atau Deputy jika didelegasikan) |
 | Nilai melebihi **Manager Limit** cabang | Level 2 (`ESCALATED`) | **Owner (Tenant Admin)** atau **Co-Admin** |
 | Nilai melebihi **Hard Cap** workspace | Level 2 (`ESCALATED`) | **Owner / Co-Admin** (pada profil Ketat/Moderat bisa terkunci sesuai aturan Controls & SoD) |
 | Tidak ada **Branch Manager** independen di cabang (mis. pembuatnya sendiri adalah BM) | Level 2 (`ESCALATED`) | **Owner / Co-Admin** |

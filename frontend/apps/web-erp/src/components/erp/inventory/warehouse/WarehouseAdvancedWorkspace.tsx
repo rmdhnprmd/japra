@@ -1,9 +1,10 @@
 "use client";
 
-import { ArrowDownUp, Plus } from "lucide-react";
-import { ErpButton, ErpLinkButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { ArrowDownUp, Download } from "lucide-react";
+import { ErpButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { ErpSearchInput } from "@/components/erp/shared/forms/ErpSearchInput";
 import { ErpListWorkspaceShell } from "@/components/erp/shared/ui/ErpListWorkspaceShell";
+import { ErpRefreshButton } from "@/components/erp/shared/ui/ErpRefreshButton";
 import { ErpSuspenseBoundary } from "@/components/erp/shared/ui/ErpSuspenseBoundary";
 import { InventorySubNav } from "../InventorySubNav";
 import { BatchesTable } from "./BatchesTable";
@@ -34,6 +35,11 @@ function WarehouseAdvancedWorkspaceContent() {
     <ErpListWorkspaceShell<WarehouseTab>
       title="Batch, Expiry & Bins"
       description="Lot & batch traceability, bin location control, expiry monitoring, and FEFO/FIFO stock allocation."
+      createAction={{
+        href: createHref,
+        label: createLabel,
+        visible: ws.canMutate,
+      }}
       subNav={<InventorySubNav />}
       tabs={{
         ariaLabel: "Warehouse advanced sections",
@@ -53,23 +59,39 @@ function WarehouseAdvancedWorkspaceContent() {
             containerClassName="min-w-0 flex-1 sm:w-56 sm:flex-none"
           />
 
+          <ErpRefreshButton
+            refreshing={ws.loading}
+            disabled={ws.loading || ws.submitting}
+            onClick={() => void ws.reload()}
+            ariaLabel="Refresh warehouse records"
+            rounded="xl"
+            className="size-9 shrink-0 px-0"
+          />
+
+          <ErpButton
+            type="button"
+            variant="secondary"
+            size="sm"
+            rounded="xl"
+            className="min-h-9 shrink-0 gap-1.5 whitespace-nowrap px-3.5"
+            disabled={ws.loading || ws.exportingCsv}
+            onClick={() => void ws.handleExportCsv()}
+          >
+            <Download className="size-3.5 shrink-0" aria-hidden />
+            <span>{ws.exportingCsv ? "Exporting..." : "Export CSV"}</span>
+          </ErpButton>
+
           {ws.canMutate ? (
-            <>
-              <ErpButton
-                type="button"
-                variant="secondary"
-                rounded="xl"
-                onClick={() => ws.openAllocationDrawer()}
-                className="min-h-9 shrink-0 px-3.5 font-semibold"
-              >
-                <ArrowDownUp className="size-3.5 text-accent" aria-hidden />
-                <span>FEFO / FIFO Pick</span>
-              </ErpButton>
-              <ErpLinkButton href={createHref}>
-                <Plus className="size-3.5" aria-hidden />
-                <span>{createLabel}</span>
-              </ErpLinkButton>
-            </>
+            <ErpButton
+              type="button"
+              variant="secondary"
+              rounded="xl"
+              onClick={() => ws.openAllocationDrawer()}
+              className="min-h-9 shrink-0 px-3.5 font-semibold"
+            >
+              <ArrowDownUp className="size-3.5 text-accent" aria-hidden />
+              <span>FEFO / FIFO Pick</span>
+            </ErpButton>
           ) : null}
         </div>
       }

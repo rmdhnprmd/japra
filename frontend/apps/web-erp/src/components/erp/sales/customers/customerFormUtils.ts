@@ -3,6 +3,7 @@ import type { CustomerDto } from "@japra/api-contract";
 export interface CustomerFormValues {
   code: string;
   name: string;
+  customerGroupId: string;
   picName: string;
   locationName: string;
   avatarDataUrl: string | null;
@@ -17,6 +18,7 @@ export interface CustomerFormValues {
 export const INITIAL_CUSTOMER_FORM_VALUES: CustomerFormValues = {
   code: "",
   name: "",
+  customerGroupId: "",
   picName: "",
   locationName: "",
   avatarDataUrl: null,
@@ -61,6 +63,7 @@ export function buildCreateCustomerPayload(
     branch_id: branchId || undefined,
     code: values.code.trim(),
     name: values.name.trim(),
+    customer_group_id: values.customerGroupId || null,
     pic_name: values.picName.trim(),
     location_name: values.locationName.trim() || null,
     avatar_data_url: values.avatarDataUrl,
@@ -77,6 +80,7 @@ export function customerToFormValues(customer: CustomerDto): CustomerFormValues 
   return {
     code: customer.code,
     name: customer.name,
+    customerGroupId: customer.customer_group_id ?? "",
     picName: customer.pic_name ?? "",
     locationName: customer.location_name ?? "",
     avatarDataUrl: customer.avatar_data_url ?? null,
@@ -92,6 +96,7 @@ export function customerToFormValues(customer: CustomerDto): CustomerFormValues 
 export function buildUpdateCustomerProfilePayload(values: CustomerFormValues) {
   return {
     name: values.name.trim(),
+    customer_group_id: values.customerGroupId || null,
     pic_name: values.picName.trim(),
     location_name: values.locationName.trim() || null,
     avatar_data_url: values.avatarDataUrl,

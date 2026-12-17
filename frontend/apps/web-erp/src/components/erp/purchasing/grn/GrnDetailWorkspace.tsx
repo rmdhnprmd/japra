@@ -11,6 +11,7 @@ import {
   type ErpRowActionItem,
 } from "@/components/erp/shared/ui/ErpRowActionMenu";
 import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
+import { resolveErpStatusTone } from "@/components/erp/shared/utils/erpStatusTone";
 import { formatEnumLabel } from "@/lib/workspace/formatters";
 import {
   GrnDetailLinesSection,
@@ -41,7 +42,6 @@ export function GrnDetailWorkspace({ grnId }: GrnDetailWorkspaceProps) {
     canCreateBill,
     downloadingPdf,
     handleDownloadPdf,
-    isReversed,
     totals,
     handleReverse,
   } = useGrnDetail(grnId);
@@ -89,7 +89,7 @@ export function GrnDetailWorkspace({ grnId }: GrnDetailWorkspaceProps) {
         title={grn ? grn.grn_number : "GRN Details"}
         statusBadge={
           grn ? (
-            <ErpStatusBadge tone={isReversed ? "danger" : "mint"}>
+            <ErpStatusBadge tone={resolveErpStatusTone(grn.status, { REVERSED: "danger" })}>
               {formatEnumLabel(grn.status)}
             </ErpStatusBadge>
           ) : undefined

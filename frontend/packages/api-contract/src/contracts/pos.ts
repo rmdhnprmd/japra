@@ -37,7 +37,106 @@ export type PosQuarantineDecision =
 
 export type PosReturnCondition = "AVAILABLE_STOCK" | "DAMAGED_QUARANTINE";
 
-export type PosPaymentMethod = "CASH" | "QRIS" | "DEBIT_CARD" | "TRANSFER" | "SPLIT";
+export type PosPaymentMethod =
+  | "CASH"
+  | "QRIS"
+  | "DEBIT_CARD"
+  | "CREDIT_CARD"
+  | "TRANSFER"
+  | "EWALLET"
+  | "SPLIT";
+
+export type PosPaymentCardType =
+  | "CASH"
+  | "QRIS"
+  | "DEBIT"
+  | "CREDIT"
+  | "TRANSFER"
+  | "EWALLET";
+
+export interface PosSelectableCoaDto {
+  id: string;
+  code: string;
+  name: string;
+  account_type: string;
+}
+
+export interface PosPaymentChannelDto {
+  id: string;
+  branch_id: string | null;
+  branch_name?: string | null;
+  code: string;
+  name: string;
+  payment_method: Exclude<PosPaymentMethod, "SPLIT">;
+  card_type: PosPaymentCardType | null;
+  clearing_coa_id: string;
+  clearing_coa_code?: string | null;
+  clearing_coa_name?: string | null;
+  settlement_coa_id?: string | null;
+  settlement_coa_code?: string | null;
+  settlement_coa_name?: string | null;
+  mdr_expense_coa_id?: string | null;
+  mdr_expense_coa_code?: string | null;
+  mdr_expense_coa_name?: string | null;
+  mdr_rate_pct: number;
+  requires_edc_details: boolean;
+  bank_name: string | null;
+  terminal_tid: string | null;
+  is_active?: boolean;
+  sort_order: number;
+}
+
+export interface PosUnsettledChannelSummaryDto {
+  branch_id: string;
+  branch_name: string | null;
+  pos_payment_channel_id: string | null;
+  channel_code: string | null;
+  channel_name: string;
+  bank_name: string | null;
+  payment_method: string;
+  card_type: string | null;
+  mdr_rate_pct: number;
+  payment_count: number;
+  gross_amount: number;
+  expected_mdr_amount: number;
+  earliest_date: string;
+  latest_date: string;
+}
+
+export interface PosSettlementBatchDto {
+  id: string;
+  branch_id: string;
+  branch_name: string | null;
+  pos_payment_channel_id: string;
+  channel_code: string | null;
+  channel_name: string | null;
+  payment_method: string | null;
+  card_type: string | null;
+  bank_name: string | null;
+  settlement_number: string;
+  settlement_date: string | null;
+  period_from: string | null;
+  period_to: string | null;
+  settlement_coa_id: string;
+  settlement_coa_code: string | null;
+  settlement_coa_name: string | null;
+  gross_zreport_amount: number;
+  expected_mdr_amount: number;
+  settled_bank_amount: number;
+  actual_mdr_amount: number;
+  variance_amount: number;
+  status: "DRAFT" | "POSTED" | "REJECTED";
+  bank_reference: string | null;
+  notes: string | null;
+  order_payment_count: number;
+  journal_entry_id: string | null;
+  journal_number: string | null;
+  created_by: string;
+  created_by_name: string | null;
+  posted_by: string | null;
+  posted_by_name: string | null;
+  posted_at: string | null;
+}
 
 export type PosOrderType = "DIRECT" | "DINE_IN" | "TAKEAWAY" | "DELIVERY";
 

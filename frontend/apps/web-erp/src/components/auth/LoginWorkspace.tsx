@@ -30,6 +30,15 @@ export function LoginWorkspace({ initialTab = "email" }: { initialTab?: AuthTab 
         }}
       />
 
+      <SearchParamSync
+        paramName="reason"
+        onResolve={(value) => {
+          if (value === "idle_timeout") {
+            flow.handleIdleTimeoutNotice();
+          }
+        }}
+      />
+
       <AuthShell
         showBackToSignIn={!showSessionProbeSkeleton && !flow.isRedirecting && flow.step !== "sign-in"}
         onBackToSignIn={flow.handleBackToSignIn}

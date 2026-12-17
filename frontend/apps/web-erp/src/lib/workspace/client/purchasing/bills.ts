@@ -70,11 +70,29 @@ export function createSupplierBill(payload: {
   purchase_order_id?: string | null;
   vendor_invoice_no?: string;
   tax_invoice_no?: string;
+  is_vat_creditable?: boolean;
+  currency_code?: string;
+  exchange_rate?: number;
+  cost_center_id?: string | null;
+  department_id?: string | null;
+  project_id?: string | null;
+  pph_tax_mapping_id?: string | null;
+  pph_tax_category?: "PPH_23" | "PPH_4_2" | "PPH_22" | null;
+  pph_tax_object_code?: string | null;
+  pph_tax_rate?: number | null;
+  pph_dpp_amount?: number | null;
+  pph_withheld_amount?: number | null;
+  pph_certificate_number?: string | null;
+  pph_certificate_date?: string | null;
   due_date: string;
   notes?: string;
   lines: Array<{
     purchase_order_line_id?: string;
     product_id?: string;
+    project_id?: string | null;
+    line_category?: "INVENTORY" | "EXPENSE" | "ASSET_CAPEX";
+    is_asset_capex?: boolean;
+    capex_asset_coa_code?: string | null;
     description: string;
     qty: number;
     unit_price: number;
@@ -89,16 +107,55 @@ export interface UpdateSupplierBillPayload {
   purchase_order_id?: string | null;
   vendor_invoice_no?: string | null;
   tax_invoice_no?: string | null;
+  is_vat_creditable?: boolean;
+  currency_code?: string;
+  exchange_rate?: number;
+  cost_center_id?: string | null;
+  department_id?: string | null;
+  project_id?: string | null;
+  pph_tax_mapping_id?: string | null;
+  pph_tax_category?: "PPH_23" | "PPH_4_2" | "PPH_22" | null;
+  pph_tax_object_code?: string | null;
+  pph_tax_rate?: number | null;
+  pph_dpp_amount?: number | null;
+  pph_withheld_amount?: number | null;
+  pph_certificate_number?: string | null;
+  pph_certificate_date?: string | null;
   due_date?: string;
   notes?: string | null;
   lines?: Array<{
     purchase_order_line_id?: string;
     product_id?: string;
+    project_id?: string | null;
+    line_category?: "INVENTORY" | "EXPENSE" | "ASSET_CAPEX";
+    is_asset_capex?: boolean;
+    capex_asset_coa_code?: string | null;
     description: string;
     qty: number;
     unit_price: number;
     tax_rate?: number;
   }>;
+}
+
+export function capitalizeSupplierBillAssets(
+  billId: string,
+  payload: {
+    category?: string;
+    location_label?: string;
+    useful_life_months?: number;
+    depreciation_method?: "STRAIGHT_LINE" | "DECLINING_BALANCE" | "UNITS_OF_PRODUCTION";
+    fiscal_group?: string;
+    fiscal_depreciation_method?: "FISCAL_STRAIGHT_LINE" | "FISCAL_DECLINING_BALANCE";
+  } = {},
+): Promise<
+  ApiResponse<{
+    created_count: number;
+    existing_count: number;
+    assets: Array<{ id: string; asset_code: string; asset_tag: string; name: string }>;
+    bill: SupplierBillDto | null;
+  }>
+> {
+  return postJson(`/api/purchasing/bills/${billId}/capitalize-assets`, payload);
 }
 
 export function updateSupplierBill(

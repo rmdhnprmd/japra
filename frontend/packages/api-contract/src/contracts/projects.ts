@@ -1,3 +1,5 @@
+import type { DocumentSlaDto } from "./common";
+
 export type ProjectStatus =
   | "PROJECT_ACTIVE"
   | "TIMESHEET_SUBMITTED"
@@ -35,6 +37,7 @@ export interface ProjectSummaryDto {
   contract_reference: string | null;
   description: string | null;
   budget_hours: number;
+  cost_budget_amount?: number;
   contract_value: number;
   default_hourly_rate: number;
   start_date: string | null;
@@ -61,6 +64,7 @@ export interface ProjectMemberDto {
   email: string | null;
   role_label: string;
   hourly_billing_rate: number | null;
+  cost_rate_per_hour?: number | null;
   created_at: string | null;
 }
 
@@ -98,6 +102,7 @@ export interface ProjectMilestoneDto {
   approval_status: string | null;
   approval_tier_level: number | null;
   approval_rule_code: string | null;
+  approval_sla?: DocumentSlaDto | null;
   approved_by_name: string | null;
   approved_at: string | null;
   sales_invoice_id: string | null;
@@ -155,6 +160,7 @@ export interface ProjectTimesheetDto {
   approval_status: string | null;
   approval_tier_level: number | null;
   approval_rule_code: string | null;
+  approval_sla?: DocumentSlaDto | null;
   sales_invoice_id: string | null;
   entries: ProjectTimesheetEntryDto[];
   created_at: string | null;
@@ -186,6 +192,66 @@ export interface ProjectsOverviewResponse {
   };
 }
 
+export interface ProjectProfitabilityResponse {
+  project_id: string;
+  project_code: string;
+  project_name: string;
+  status: ProjectStatus | string;
+  summary: {
+    contract_value: number;
+    invoiced_milestone_revenue: number;
+    gl_project_revenue: number;
+    recognized_revenue: number;
+    cost_budget_amount: number;
+    internal_labor_cost: number;
+    total_approved_hours: number;
+    po_committed_cost: number;
+    supplier_bill_cost: number;
+    manual_journal_cost: number;
+    direct_cost: number;
+    total_actual_cost: number;
+    budget_variance: number;
+    budget_utilization_pct: number | null;
+    net_profit: number;
+    profit_margin_pct: number;
+  };
+  labor_breakdown: Array<{
+    user_id: string;
+    member_name: string;
+    role_label: string;
+    cost_rate_per_hour: number;
+    approved_hours: number;
+    billable_hours: number;
+    labor_cost: number;
+  }>;
+  purchase_orders: Array<{
+    id: string;
+    po_number: string;
+    supplier_name: string;
+    status: string;
+    currency_code: string;
+    amount_idr: number;
+  }>;
+  supplier_bills: Array<{
+    id: string;
+    bill_number: string;
+    supplier_name: string;
+    status: string;
+    currency_code: string;
+    due_date: string | null;
+    amount_idr: number;
+  }>;
+  manual_journals: Array<{
+    journal_id: string;
+    journal_number: string;
+    posting_date: string;
+    description: string;
+    coa_code: string;
+    coa_name: string;
+    amount_idr: number;
+  }>;
+}
+
 export interface ProjectDetailResponse {
   project: ProjectSummaryDto;
   hours_breakdown: {
@@ -200,6 +266,7 @@ export interface ProjectDetailResponse {
   members: ProjectMemberDto[];
   milestones: ProjectMilestoneDto[];
   timesheets: ProjectTimesheetDto[];
+  profitability?: ProjectProfitabilityResponse;
 }
 
 export interface ProjectBillingQueueItemDto extends ProjectMilestoneDto {

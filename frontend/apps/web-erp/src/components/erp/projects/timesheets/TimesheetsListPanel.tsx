@@ -3,6 +3,7 @@
 import type { ProjectTimesheetDto } from "@japra/api-contract";
 import { CheckCircle2, Edit3, Send } from "lucide-react";
 import { ErpButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { ErpSlaBadge } from "@/components/erp/shared/sla/ErpSlaBadge";
 import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
 import { ErpTableEmptyRow, ErpTableShell } from "@/components/erp/shared/ui/ErpTableShell";
 import { formatDateId, formatEnumLabel } from "@/lib/workspace/formatters";
@@ -82,6 +83,11 @@ export function TimesheetsListPanel({
                   <ErpStatusBadge tone={TIMESHEET_STATUS_TONE[ts.status]}>
                     {formatEnumLabel(ts.status)}
                   </ErpStatusBadge>
+                  {ts.approval_sla ? (
+                    <div>
+                      <ErpSlaBadge sla={ts.approval_sla} showDueDate />
+                    </div>
+                  ) : null}
                   {ts.decision_notes ? (
                     <p className="text-[11px] text-muted">{ts.decision_notes}</p>
                   ) : null}

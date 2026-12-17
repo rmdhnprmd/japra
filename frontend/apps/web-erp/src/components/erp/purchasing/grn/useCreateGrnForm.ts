@@ -1,11 +1,15 @@
 "use client";
 
-import type { PurchaseOrderDto } from "@japra/api-contract";
+import type { PurchaseOrderDto, WarehouseBinRecord } from "@japra/api-contract";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useMemo, useState, type FormEvent } from "react";
 import { useErpAsyncLoad } from "@/components/erp/shared/hooks/useErpAsyncLoad";
 import { useErpWorkspaceBootstrap } from "@/components/erp/shared/hooks/useErpWorkspaceBootstrap";
-import { fetchPurchaseOrders, recordGrn } from "@/lib/workspace/workspaceClient";
+import {
+  fetchPurchaseOrders,
+  fetchWarehouseBins,
+  recordGrn,
+} from "@/lib/workspace/workspaceClient";
 import {
   buildGrnPoLineMaps,
   buildGrnZeroQtyMap,
@@ -24,6 +28,7 @@ export function useCreateGrnForm() {
   const { branchParam, feedback, submitting, runMutation } = useErpWorkspaceBootstrap();
   const { handleApiError } = feedback;
   const [receivableOrders, setReceivableOrders] = useState<PurchaseOrderDto[]>([]);
+  const [bins, setBins] = useState<WarehouseBinRecord[]>([]);
 
   const [selectedPoId, setSelectedPoId] = useState("");
   const [deliveryNo, setDeliveryNo] = useState("");
@@ -31,21 +36,31 @@ export function useCreateGrnForm() {
   const [goodQtyMap, setGoodQtyMap] = useState<Record<string, string>>({});
   const [damagedQtyMap, setDamagedQtyMap] = useState<Record<string, string>>({});
   const [lineNotesMap, setLineNotesMap] = useState<Record<string, string>>({});
+  const [batchNoMap, setBatchNoMap] = useState<Record<string, string>>({});
+  const [expiryDateMap, setExpiryDateMap] = useState<Record<string, string>>({});
+  const [binIdMap, setBinIdMap] = useState<Record<string, string>>({});
 
   const applyPoLineDefaults = useCallback((po: PurchaseOrderDto | undefined) => {
     const maps = buildGrnPoLineMaps(po);
     setGoodQtyMap(maps.goodQtyMap);
     setDamagedQtyMap(maps.damagedQtyMap);
     setLineNotesMap(maps.lineNotesMap);
+    setBatchNoMap(maps.batchNoMap);
+    setExpiryDateMap(maps.expiryDateMap);
+    setBinIdMap(maps.binIdMap);
   }, []);
 
   const loadOrders = useCallback(
     async (isCurrent: () => boolean) => {
-      const poRes = await fetchPurchaseOrders({
-        branch_id: branchParam,
-        receivable_only: "true",
-      });
+      const [poRes, binsRes] = await Promise.all([
+        fetchPurchaseOrders({
+          branch_id: branchParam,
+          receivable_only: "true",
+        }),
+        fetchWarehouseBins(branchParam || undefined).catch(() => ({ bins: [] as WarehouseBinRecord[] })),
+      ]);
       if (!isCurrent()) return;
+      setBins((binsRes.bins ?? []).filter((b) => b.is_active));
       if (poRes.ok && poRes.data) {
         const list = poRes.data.data;
         setReceivableOrders(list);
@@ -98,6 +113,18 @@ export function useCreateGrnForm() {
     setLineNotesMap((prev) => ({ ...prev, [lineId]: value }));
   }, []);
 
+  const setBatchNo = useCallback((lineId: string, value: string) => {
+    setBatchNoMap((prev) => ({ ...prev, [lineId]: value }));
+  }, []);
+
+  const setExpiryDate = useCallback((lineId: string, value: string) => {
+    setExpiryDateMap((prev) => ({ ...prev, [lineId]: value }));
+  }, []);
+
+  const setBinId = useCallback((lineId: string, value: string) => {
+    setBinIdMap((prev) => ({ ...prev, [lineId]: value }));
+  }, []);
+
   const summary = useMemo(
     () => computeGrnSummary(selectedPo, goodQtyMap, damagedQtyMap),
     [selectedPo, goodQtyMap, damagedQtyMap],
@@ -116,6 +143,9 @@ export function useCreateGrnForm() {
       goodQtyMap,
       damagedQtyMap,
       lineNotesMap,
+      batchNoMap,
+      expiryDateMap,
+      binIdMap,
     });
     if (!validation.ok) {
       feedback.setErrorMessage(validation.error);
@@ -137,6 +167,7 @@ export function useCreateGrnForm() {
     loading,
     submitting,
     receivableOrders,
+    bins,
     selectedPoId,
     selectedPo,
     deliveryNo,
@@ -149,6 +180,12 @@ export function useCreateGrnForm() {
     setDamagedQty,
     lineNotesMap,
     setLineNote,
+    batchNoMap,
+    setBatchNo,
+    expiryDateMap,
+    setExpiryDate,
+    binIdMap,
+    setBinId,
     summary,
     handleSelectPo,
     handleFillRemaining,

@@ -16,7 +16,7 @@ import {
   downloadApPaymentPdf,
   fetchApPayments,
 } from "@/lib/workspace/workspaceClient";
-import { usePurchasingPdfDownload } from "../shared/usePurchasingPdfDownload";
+import { useErpPdfDownload } from "@/components/erp/shared/hooks/useErpPdfDownload";
 import type {
   ApPaymentSortKey,
   ApPaymentTabFilter,
@@ -134,7 +134,7 @@ export function useApPaymentsWorkspace() {
   });
 
   const { downloadingPdf, handleDownloadPdf } =
-    usePurchasingPdfDownload<ApPaymentDto>({
+    useErpPdfDownload<ApPaymentDto>({
       downloader: (doc, filename) => downloadApPaymentPdf(doc.id, filename),
       getFilename: (doc) => `${doc.payment_number}.pdf`,
       onError: setErrorMessage,

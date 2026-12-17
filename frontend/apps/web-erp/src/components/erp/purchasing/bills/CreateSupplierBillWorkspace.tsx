@@ -1,9 +1,13 @@
 "use client";
 
+import { AnalyticDimensionSelectors } from "@/components/erp/finance/shared/AnalyticDimensionSelectors";
+import { CurrencyRateSelector } from "@/components/erp/finance/shared/CurrencyRateSelector";
 import { PurchasingSubNav } from "@/components/erp/purchasing/PurchasingSubNav";
+import { PurchasingWithholdingSection } from "@/components/erp/purchasing/shared/PurchasingWithholdingSection";
 import {
   ErpSplitCreateShell,
   ErpSplitFormCanvas,
+  ErpSplitFormSection,
 } from "@/components/erp/shared/documents/ErpSplitCreateShell";
 import { ErpSplitNotesSection } from "@/components/erp/shared/documents/ErpSplitNotesSection";
 import { ErpSuspenseBoundary } from "@/components/erp/shared/ui/ErpSuspenseBoundary";
@@ -63,12 +67,59 @@ function CreateSupplierBillWorkspaceContent() {
             variant="sheet"
             idPrefix={ID_PREFIX}
             title="Bill Line Items"
-            description="Add 1–100 bill lines with quantity, unit price, and PPN rate."
+            description="Add 1–100 bill lines with quantity, unit price, PPN rate, CapEx category, and optional project tag."
             lines={form.lines}
+            projects={form.projects}
             submitting={submitting}
             onAddLine={form.addLine}
             onUpdateLine={form.updateLine}
             onRemoveLine={form.removeLine}
+          />
+
+          <ErpSplitFormSection
+            title="Currency, PPN Creditability & Dimensions"
+            description="Configure transaction currency, SPT Masa PPN 1111 creditability, and GL analytic tags."
+          >
+            <div className="space-y-4">
+              <label className="flex items-center gap-2 text-sm text-foreground cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={form.isVatCreditable}
+                  onChange={(e) => form.setIsVatCreditable(e.target.checked)}
+                  disabled={submitting}
+                  className="h-4 w-4 rounded border-border"
+                />
+                <span>PPN Masukan dapat dikreditkan (SPT Masa PPN 1111)</span>
+              </label>
+              <CurrencyRateSelector
+                idPrefix={`${ID_PREFIX}-fx`}
+                currencyCode={form.currencyCode}
+                exchangeRate={form.exchangeRate}
+                foreignTotal={form.totals.total}
+                onChange={({ currencyCode, exchangeRate }) => {
+                  form.setCurrencyCode(currencyCode);
+                  form.setExchangeRate(exchangeRate);
+                }}
+              />
+              <AnalyticDimensionSelectors
+                idPrefix={`${ID_PREFIX}-dim`}
+                branchId={branchScope.effectiveBranchId}
+                value={form.dimensions}
+                onChange={form.setDimensions}
+              />
+            </div>
+          </ErpSplitFormSection>
+
+          <PurchasingWithholdingSection
+            idPrefix={`${ID_PREFIX}-pph`}
+            hasNpwp={Boolean(form.selectedSupplier?.tax_id_npwp?.trim())}
+            supplierNpwp={form.selectedSupplier?.tax_id_npwp}
+            defaultDpp={form.totals.subtotal}
+            grossAmount={form.totals.total}
+            value={form.pph}
+            onChange={form.setPph}
+            disabled={submitting}
+            netLabel="Net AP Payable After PPh"
           />
 
           <ErpSplitNotesSection

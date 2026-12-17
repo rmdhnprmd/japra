@@ -3,7 +3,7 @@
 import type { ProductCategoryDto } from "@japra/api-contract";
 import { Check, Plus, Tags } from "lucide-react";
 import { ErpButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
-import { ErpSheetModal } from "@/components/erp/shared/overlays/ErpModalFrame";
+import { ErpSheetModal } from "@/components/erp/shared/overlays/ErpSheetModal";
 import { ProductCategoryForm } from "./ProductCategoryForm";
 import { ProductCategoryList } from "./ProductCategoryList";
 import { useProductCategoryManager } from "./useProductCategoryManager";
@@ -41,14 +41,15 @@ export function ProductCategoryManagerModal({
       <span className="font-medium text-ink">
         Editing &ldquo;{manager.editingCategory.name}&rdquo;
       </span>
-      <button
-        type="button"
+      <ErpButton
+        variant="ghost"
+        size="xs"
         disabled={manager.submitting}
         onClick={manager.resetForm}
-        className="cursor-pointer font-medium text-muted underline underline-offset-4 transition hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
+        className="h-auto px-0 py-0 font-medium text-muted underline underline-offset-4 hover:bg-transparent hover:text-ink"
       >
         Cancel edit
-      </button>
+      </ErpButton>
     </span>
   ) : (
     <span>New category · appears in ERP filters and POS tabs</span>

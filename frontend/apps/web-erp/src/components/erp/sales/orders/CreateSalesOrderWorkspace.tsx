@@ -1,5 +1,6 @@
 "use client";
 
+import { CurrencyRateSelector } from "@/components/erp/finance/shared/CurrencyRateSelector";
 import {
   SalesOrderDetailsSection,
   SalesOrderPricingSection,
@@ -11,6 +12,7 @@ import { SalesLineItemsSheetSection } from "@/components/erp/sales/shared/SalesL
 import {
   ErpSplitCreateShell,
   ErpSplitFormCanvas,
+  ErpSplitFormSection,
 } from "@/components/erp/shared/documents/ErpSplitCreateShell";
 import { ErpSplitNotesSection } from "@/components/erp/shared/documents/ErpSplitNotesSection";
 
@@ -70,6 +72,22 @@ export function CreateSalesOrderWorkspace() {
             onSpecialDiscountChange={form.setHasSpecialDiscount}
             disabled={submitting}
           />
+
+          <ErpSplitFormSection
+            title="Transaction Currency"
+            description="Select IDR or foreign currency (auto-fetched via BI JISDOR or manual override)."
+          >
+            <CurrencyRateSelector
+              idPrefix={`${ID_PREFIX}-fx`}
+              currencyCode={form.currencyCode}
+              exchangeRate={form.exchangeRate}
+              foreignTotal={form.totals.total}
+              onChange={({ currencyCode, exchangeRate }) => {
+                form.setCurrencyCode(currencyCode);
+                form.setExchangeRate(exchangeRate);
+              }}
+            />
+          </ErpSplitFormSection>
 
           <ErpSplitNotesSection
             id={`${ID_PREFIX}-notes`}

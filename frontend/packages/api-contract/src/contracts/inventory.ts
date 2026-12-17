@@ -52,6 +52,8 @@ export interface BranchProductStockDto {
   is_low_stock: boolean;
 }
 
+export type InventoryValuationMethod = "AVCO" | "FIFO" | "STANDARD";
+
 export interface ProductDto {
   id: string;
   business_unit_id: string;
@@ -67,6 +69,12 @@ export interface ProductDto {
   default_sell_price: number;
   tax_rate: number;
   is_stock_tracked: boolean;
+  track_batches?: boolean;
+  track_batch_expiry?: boolean;
+  use_bins?: boolean;
+  valuation_method?: InventoryValuationMethod | null;
+  standard_cost?: number;
+  unit_weight_kg?: number;
   is_sample_data: boolean;
   deleted_at?: string | null;
   uoms: ProductUomDto[];
@@ -82,7 +90,12 @@ export interface StockMovementDto {
   sku: string | null;
   product_name: string | null;
   base_uom: string | null;
+  batch_id?: string | null;
+  batch_number?: string | null;
+  bin_id?: string | null;
+  bin_code?: string | null;
   movement_type: string;
+  valuation_method?: InventoryValuationMethod | string | null;
   reference_type: string;
   reference_id: string;
   qty: number;
@@ -133,6 +146,13 @@ export interface BranchTransferLineDto {
   sku: string | null;
   product_name: string | null;
   base_uom: string | null;
+  batch_id?: string | null;
+  batch_number?: string | null;
+  expiry_date?: string | null;
+  bin_id?: string | null;
+  bin_code?: string | null;
+  destination_bin_id?: string | null;
+  destination_bin_code?: string | null;
   requested_qty: number;
   dispatched_qty: number;
   received_qty: number;

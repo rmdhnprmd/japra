@@ -26,6 +26,7 @@ Sidebar menus appear dynamically based on your default permissions and active br
 | **Sales** | **Credit Notes** (`/sales/credit-notes`) | Create and submit credit note drafts against sales invoices for returns or price adjustments. |
 | **Sales** | **Customers** (`/sales/customers`) | Manage B2B customer profiles, view **Customer Credit Balance (`2115`)** (read-only), and submit credit limit change requests (**Propose limit**). |
 | **Inventory** *(if active)* | **Products** (`/inventory/products`) | View the product catalog, units of measure (UoM), and available stock in read-only mode. Appears in inventory-enabled business units (Retail/Manufacturing). |
+| **Inventory** *(if active)* | **Valuation & Aging** (`/inventory/reports`) | View inventory valuation and stock aging reports in read-only mode. |
 | **Inventory** *(if active)* | **Batch, Expiry & Bins** (`/inventory/warehouse`) | View batch numbers, expiration dates, and bin locations in read-only mode. |
 | **CRM & Loyalty** *(Add-on, Business+ plans)* | `/crm` | Manage loyalty point accounts, member tiers, promo vouchers, and customer activity/follow-up logs. Appears only when the **CRM** add-on is active on a plan above Basic. |
 | **Sales Channels** *(Add-on, Business+ plans)* | `/sales-channels` | Monitor marketplace stores (Shopee, Tokopedia, TikTok Shop), set stock safety buffers, and resolve orders held for unmapped SKUs. Appears only when the **Sales Channels** add-on is active on a plan above Basic. |
@@ -98,13 +99,13 @@ Open **CRM & Loyalty** (`/crm`) when enabled for your branch.
 3. **Vouchers**: create promo codes via **Create Voucher / Promo Rule** → **Create Voucher** (percentage or fixed amount, minimum order, maximum discount cap, and minimum tier), then test discount calculations in **Simulate Checkout** → **Validate**.
 4. **Activities**: record customer interactions and follow-ups in **Log Customer Activity & Follow-up** (choose channel `WhatsApp`, `Phone Call`, `Email`, `Meeting`, `Follow-up`, or `Retention Note`, fill in **Subject**, **Outcome**, and **Next Follow-up**, then click **Log Activity**).
 
-### G. Monitoring Sales Channels (Add-on)
+### G. Managing & Monitoring Sales Channels (Add-on)
 
 Open **Sales Channels** (`/sales-channels`) when enabled for your branch.
 
-1. In **Connected Marketplace Stores**, monitor store connections (Shopee, Tokopedia, TikTok Shop) and click `−` / `+` in the **Safety Buffer** column to adjust reserved stock buffers.
-2. Check the **SKU Mappings** table and the **Marketplace Orders & Settlement Queue**.
-3. If an order enters `UNMAPPED_SKU_HOLD`, map the product SKU and click **Re-check Mapping** so processing can continue.
+1. **Connect & Manage Stores:** click **Connect Store** at the top right to link a marketplace store (Shopee, Tokopedia, TikTok Shop) to a branch, or use **Edit**, **Disconnect / Reconnect**, and `−` / `+` under **Safety Buffer** in **Connected Marketplace Stores** to adjust reserved stock buffers.
+2. **SKU Mappings:** click **Map SKU** (or **Remap** on an existing row) to link external marketplace SKUs to internal JapraERP products.
+3. **Orders & Holds:** check the **Marketplace Orders & Settlement Queue**; if an order enters `UNMAPPED_SKU_HOLD`, map the product SKU first and click **Re-check Mapping** so processing can continue.
 
 ## 5. Handoffs With Other Roles
 

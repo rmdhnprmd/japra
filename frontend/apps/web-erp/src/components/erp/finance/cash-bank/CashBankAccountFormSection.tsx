@@ -17,6 +17,7 @@ import {
   ErpFormField,
   ErpInput,
   ErpSegmentedControl,
+  ErpSelect,
 } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import type {
   ActiveModuleBranch,
@@ -167,25 +168,47 @@ export function CashBankAccountFormSection({
             />
           </ErpFormField>
 
+            <ErpFormField
+              htmlFor="cb-coa-code"
+              label="COA Code Override"
+              hint="Leave blank to link automatically to the default Cash/Bank COA."
+            >
+              <ErpInput
+                id="cb-coa-code"
+                name="coa_code"
+                disabled={disabled}
+                maxLength={30}
+                mono
+                placeholder="e.g., 1110 (optional)"
+                value={values.coaCode}
+                onChange={(e) => onChange({ coaCode: e.target.value })}
+                noMargin
+                className={ERP_SPLIT_INPUT_CLASS}
+              />
+            </ErpFormField>
+          </div>
+
           <ErpFormField
-            htmlFor="cb-coa-code"
-            label="COA Code Override"
-            hint="Leave blank to link automatically to the default Cash/Bank COA."
+            htmlFor="cb-currency-code"
+            label="Account Currency"
+            hint="Functional base is IDR; choose USD/SGD/EUR for foreign currency bank accounts."
           >
-            <ErpInput
-              id="cb-coa-code"
-              name="coa_code"
+            <ErpSelect
+              id="cb-currency-code"
+              name="currency_code"
               disabled={disabled}
-              maxLength={30}
-              mono
-              placeholder="e.g., 1110 (optional)"
-              value={values.coaCode}
-              onChange={(e) => onChange({ coaCode: e.target.value })}
               noMargin
+              value={values.currencyCode}
+              onChange={(e) => onChange({ currencyCode: e.target.value })}
               className={ERP_SPLIT_INPUT_CLASS}
-            />
+            >
+              <option value="IDR">IDR (Indonesian Rupiah)</option>
+              <option value="USD">USD (US Dollar)</option>
+              <option value="SGD">SGD (Singapore Dollar)</option>
+              <option value="EUR">EUR (Euro)</option>
+              <option value="JPY">JPY (Japanese Yen)</option>
+            </ErpSelect>
           </ErpFormField>
-        </div>
       </ErpSplitFormSection>
     </ErpSplitFormCanvas>
   );

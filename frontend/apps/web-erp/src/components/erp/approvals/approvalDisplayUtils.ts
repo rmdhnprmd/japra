@@ -1,13 +1,22 @@
 import type { ApprovalItemDto, WorkspaceContextDto } from "@japra/api-contract";
 import type { ErpDocumentAuditEntry } from "@/components/erp/shared/documents/ErpDocumentAuditCard";
 import type { ErpStatusBadgeTone } from "@/components/erp/shared/ui/ErpStatusBadge";
+import { resolveErpStatusTone } from "@/components/erp/shared/utils/erpStatusTone";
 import { formatEnumLabel } from "@/lib/workspace/formatters";
 
-export const APPROVAL_STATUS_TONE: Record<string, ErpStatusBadgeTone> = {
-  APPROVED: "mint",
-  REJECTED: "danger",
+const APPROVAL_TONE_OVERRIDES = {
   ESCALATED: "peach",
-  REQUEST_CHANGES: "warning",
+} as const;
+
+export function resolveApprovalStatusTone(status: string): ErpStatusBadgeTone {
+  return resolveErpStatusTone(status, APPROVAL_TONE_OVERRIDES, "surface");
+}
+
+export const APPROVAL_STATUS_TONE: Record<string, ErpStatusBadgeTone> = {
+  APPROVED: resolveApprovalStatusTone("APPROVED"),
+  REJECTED: resolveApprovalStatusTone("REJECTED"),
+  ESCALATED: resolveApprovalStatusTone("ESCALATED"),
+  REQUEST_CHANGES: resolveApprovalStatusTone("REQUEST_CHANGES"),
 };
 
 export function isApprovalQueueStatus(status: string): boolean {

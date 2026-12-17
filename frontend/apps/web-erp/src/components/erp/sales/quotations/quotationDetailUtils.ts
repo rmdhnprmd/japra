@@ -4,23 +4,17 @@ import type {
 } from "@japra/api-contract";
 import type { ErpDocumentAuditEntry } from "@/components/erp/shared/documents/ErpDocumentAuditCard";
 import type { ErpStatusBadgeTone } from "@/components/erp/shared/ui/ErpStatusBadge";
+import { resolveErpStatusTone } from "@/components/erp/shared/utils/erpStatusTone";
 
 export function resolveQuotationStatusTone(
   status: SalesQuotationStatus,
 ): ErpStatusBadgeTone {
-  switch (status) {
-    case "ACCEPTED":
-    case "CONVERTED":
-      return "mint";
-    case "SENT":
-      return "sky";
-    case "REJECTED":
-      return "danger";
-    case "EXPIRED":
-      return "warning";
-    default:
-      return "neutral";
-  }
+  return resolveErpStatusTone(status, {
+    DRAFT: "neutral",
+    ACCEPTED: "mint",
+    CONVERTED: "mint",
+    EXPIRED: "warning",
+  });
 }
 
 export function getTotalQuotationLineQty(quotation: SalesQuotationDetailDto): number {

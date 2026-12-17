@@ -122,8 +122,11 @@ export function deriveApPaymentTotals(params: {
   paidAmountInput: string;
   openBills: ReadonlyArray<ApPaymentContextOpenBillDto>;
   allocationsMap: Readonly<Record<string, string>>;
+  pphWithheldAmount?: number;
 }) {
   const paidAmount = parsePositiveAmount(params.paidAmountInput);
+  const pphWithheld = Math.max(0, roundCurrency4(params.pphWithheldAmount ?? 0));
+  const grossSettlement = roundCurrency4(paidAmount + pphWithheld);
   const parsedAllocations = computeParsedBillAllocations(
     params.mode,
     params.openBills,
@@ -132,9 +135,9 @@ export function deriveApPaymentTotals(params: {
   const allocatedTotal = roundCurrency4(
     parsedAllocations.reduce((sum, row) => sum + row.amount, 0),
   );
-  const unallocatedAmount = Math.max(0, roundCurrency4(paidAmount - allocatedTotal));
+  const unallocatedAmount = Math.max(0, roundCurrency4(grossSettlement - allocatedTotal));
   const allocationExceedsPayment =
-    params.mode === "settlement" && allocatedTotal > paidAmount + 0.0001;
+    params.mode === "settlement" && allocatedTotal > grossSettlement + 0.0001;
   const hasBillExceedingBalance =
     params.mode === "settlement" &&
     params.openBills.some((bill) => {

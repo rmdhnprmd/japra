@@ -40,8 +40,13 @@ export interface SupplierRecentOrderDto {
   pr_number?: string | null;
   purchase_rfq_id?: string | null;
   rfq_number?: string | null;
+  project_id?: string | null;
   status: string;
   total_amount: number;
+  currency_code?: string;
+  exchange_rate?: number;
+  foreign_amount?: number;
+  base_amount?: number;
   expected_delivery_date: string | null;
   branch_name: string | null;
   created_at: string | null;
@@ -56,6 +61,16 @@ export interface SupplierRecentBillDto {
   total_amount: number;
   paid_amount: number;
   debited_amount?: number;
+  pph_tax_mapping_id?: string | null;
+  pph_tax_category?: PurchasingWithholdingCategory | null;
+  pph_tax_object_code?: string | null;
+  pph_tax_rate?: number | null;
+  pph_dpp_amount?: number;
+  pph_withheld_amount?: number;
+  net_payable_amount?: number;
+  pph_certificate_number?: string | null;
+  pph_certificate_date?: string | null;
+  withholding_tax_certificate_id?: string | null;
   open_amount?: number;
   due_date: string | null;
   created_at: string | null;
@@ -85,6 +100,10 @@ export interface PurchaseOrderLineDto {
   product_id: string;
   sku: string | null;
   product_name: string | null;
+  project_id?: string | null;
+  line_category?: "INVENTORY" | "EXPENSE" | "ASSET_CAPEX" | string;
+  is_asset_capex?: boolean;
+  capex_asset_coa_code?: string | null;
   uom_name: string;
   conversion_to_base: number;
   ordered_qty: number;
@@ -121,8 +140,13 @@ export interface PurchaseOrderDto {
   pr_number?: string | null;
   purchase_rfq_id?: string | null;
   rfq_number?: string | null;
+  project_id?: string | null;
   status: string;
   total_amount: number;
+  currency_code?: string;
+  exchange_rate?: number;
+  foreign_amount?: number;
+  base_amount?: number;
   expected_delivery_date: string | null;
   notes: string | null;
   created_by: string;
@@ -151,7 +175,17 @@ export interface GrnLineDto {
   product_id: string;
   sku: string | null;
   product_name: string | null;
+  project_id?: string | null;
+  line_category?: "INVENTORY" | "EXPENSE" | "ASSET_CAPEX" | string;
+  is_asset_capex?: boolean;
+  capex_asset_coa_code?: string | null;
   uom_name: string;
+  batch_id?: string | null;
+  batch_number?: string | null;
+  expiry_date?: string | null;
+  bin_id?: string | null;
+  bin_code?: string | null;
+  bin_name?: string | null;
   received_qty: number;
   damaged_qty: number;
   unit_cost: number;
@@ -188,6 +222,10 @@ export interface SupplierBillLineDto {
   id: string;
   purchase_order_line_id?: string | null;
   product_id?: string | null;
+  project_id?: string | null;
+  line_category?: "INVENTORY" | "EXPENSE" | "ASSET_CAPEX" | string;
+  is_asset_capex?: boolean;
+  capex_asset_coa_code?: string | null;
   description: string;
   qty: number;
   unit_price: number;
@@ -211,11 +249,29 @@ export interface SupplierBillDto {
   bill_number: string;
   vendor_invoice_no: string | null;
   tax_invoice_no: string | null;
+  is_vat_creditable?: boolean;
   attachment_key: string | null;
   status: string;
   total_amount: number;
+  currency_code?: string;
+  exchange_rate?: number;
+  foreign_amount?: number;
+  base_amount?: number;
+  cost_center_id?: string | null;
+  department_id?: string | null;
+  project_id?: string | null;
   paid_amount: number;
   debited_amount?: number;
+  pph_tax_mapping_id?: string | null;
+  pph_tax_category?: PurchasingWithholdingCategory | null;
+  pph_tax_object_code?: string | null;
+  pph_tax_rate?: number | null;
+  pph_dpp_amount?: number;
+  pph_withheld_amount?: number;
+  net_payable_amount?: number;
+  pph_certificate_number?: string | null;
+  pph_certificate_date?: string | null;
+  withholding_tax_certificate_id?: string | null;
   open_amount?: number;
   due_date: string | null;
   notes: string | null;
@@ -231,6 +287,17 @@ export interface SupplierBillDto {
   submitted_at: string | null;
   created_at: string | null;
   lines: SupplierBillLineDto[];
+  capex_lines_count?: number;
+  capitalized_assets_count?: number;
+  capitalized_assets?: Array<{
+    id: string;
+    supplier_bill_line_id: string | null;
+    asset_code: string;
+    asset_tag: string;
+    name: string;
+    status: string;
+    acquisition_cost: number;
+  }>;
 }
 
 export interface PurchaseOrderDetailDto extends PurchaseOrderDto {
@@ -315,6 +382,7 @@ export interface DebitNoteDto {
 }
 
 export interface DebitNoteDetailDto extends DebitNoteDto {
+  trace?: DocumentTraceDto | null;
   audit_timeline?: ApprovalTimelineEntryDto[];
 }
 
@@ -326,6 +394,8 @@ export interface ApPaymentAllocationDto {
   bill_number: string;
   bill_status: string | null;
   bill_total: number | null;
+  bill_pph_withheld?: number | null;
+  bill_net_payable?: number | null;
   bill_remaining_balance: number | null;
   due_date: string | null;
   allocated_amount: number;
@@ -366,6 +436,21 @@ export interface ApPaymentDto {
   transfer_reference: string | null;
   has_payment_proof: boolean;
   paid_amount: number;
+  pph_tax_mapping_id?: string | null;
+  pph_tax_category?: PurchasingWithholdingCategory | null;
+  pph_tax_object_code?: string | null;
+  pph_tax_rate?: number | null;
+  pph_dpp_amount?: number | null;
+  pph_withheld_amount?: number;
+  gross_settlement_amount?: number;
+  pph_certificate_number?: string | null;
+  pph_certificate_date?: string | null;
+  withholding_tax_certificate_id?: string | null;
+  currency_code?: string;
+  exchange_rate?: number;
+  foreign_amount?: number;
+  base_amount?: number;
+  realized_fx_gain_loss?: number;
   allocated_amount: number;
   unallocated_amount: number;
   journal_entry_id: string | null;
@@ -392,7 +477,12 @@ export interface ApPaymentContextOpenBillDto {
   po_number: string | null;
   status: string;
   branch_id: string;
+  currency_code?: string;
+  exchange_rate?: number;
+  subtotal_amount?: number;
   total_amount: number;
+  pph_withheld_amount?: number;
+  net_payable_amount?: number;
   paid_amount: number;
   debited_amount: number;
   remaining_balance: number;
@@ -407,6 +497,7 @@ export interface ApPaymentContextOrderDto {
   pr_number?: string | null;
   purchase_rfq_id?: string | null;
   rfq_number?: string | null;
+  project_id?: string | null;
   status: string;
   total_amount: number;
   created_at: string | null;
@@ -415,6 +506,7 @@ export interface ApPaymentContextOrderDto {
 export interface ApPaymentSupplierContextDto {
   branch_id: string;
   supplier_id: string;
+  supplier_has_npwp?: boolean;
   available_credit_balance: number;
   open_bills: ApPaymentContextOpenBillDto[];
   active_purchase_orders: ApPaymentContextOrderDto[];
@@ -569,6 +661,7 @@ export interface PurchaseRequisitionDto {
 }
 
 export interface PurchaseRequisitionDetailDto extends PurchaseRequisitionDto {
+  trace?: DocumentTraceDto | null;
   audit_timeline?: ApprovalTimelineEntryDto[];
 }
 
@@ -731,4 +824,145 @@ export interface PurchaseRfqIndexSummaryDto {
   draft_count: number;
   active_count: number;
   awarded_count: number;
+}
+
+export type LandedCostAllocationMethod =
+  | "BY_VALUE"
+  | "BY_QTY"
+  | "BY_WEIGHT"
+  | "EQUAL";
+
+export type LandedCostVoucherStatus = "DRAFT" | "POSTED" | "CANCELLED";
+
+export interface LandedCostComponentDto {
+  type: string;
+  description?: string | null;
+  amount: number;
+}
+
+export interface LandedCostLinkedGrnDto {
+  id: string;
+  grn_number: string;
+  received_at: string | null;
+}
+
+export interface LandedCostAllocationDto {
+  id: string;
+  goods_received_note_id: string;
+  grn_number?: string | null;
+  goods_received_note_line_id: string;
+  product_id: string;
+  sku?: string | null;
+  product_name?: string | null;
+  base_uom?: string | null;
+  base_qty: number;
+  remaining_qty: number;
+  sold_qty: number;
+  weight_basis: number;
+  value_basis: number;
+  allocated_cost: number;
+  inventory_capitalized_amount: number;
+  cogs_adjustment_amount: number;
+  variance_amount: number;
+  unit_cost_increment: number;
+}
+
+export interface LandedCostVoucherDto {
+  id: string;
+  branch_id: string;
+  branch_code?: string | null;
+  branch_name?: string | null;
+  voucher_number: string;
+  voucher_date: string | null;
+  status: LandedCostVoucherStatus;
+  allocation_method: LandedCostAllocationMethod;
+  supplier_bill_id: string | null;
+  bill_number?: string | null;
+  expense_coa_id: string | null;
+  expense_coa_code?: string | null;
+  expense_coa_name?: string | null;
+  currency_code: string;
+  exchange_rate: number;
+  foreign_total_cost: number;
+  total_cost: number;
+  cost_center_id?: string | null;
+  department_id?: string | null;
+  project_id?: string | null;
+  cost_components: LandedCostComponentDto[];
+  notes: string | null;
+  journal_entry_id: string | null;
+  journal_number?: string | null;
+  created_by_name: string | null;
+  posted_by_name: string | null;
+  posted_at: string | null;
+  created_at: string | null;
+  grns: LandedCostLinkedGrnDto[];
+  allocations?: LandedCostAllocationDto[];
+}
+
+export interface StoreLandedCostPayload {
+  branch_id?: string;
+  voucher_date?: string;
+  allocation_method: LandedCostAllocationMethod;
+  supplier_bill_id?: string | null;
+  expense_coa_id?: string | null;
+  currency_code?: string;
+  exchange_rate?: number;
+  cost_center_id?: string | null;
+  department_id?: string | null;
+  project_id?: string | null;
+  grn_ids: string[];
+  cost_components: LandedCostComponentDto[];
+  notes?: string | null;
+}
+
+export type PurchasingWithholdingCategory = "PPH_23" | "PPH_4_2" | "PPH_22";
+
+export interface PurchasingWithholdingMappingDto {
+  id: string;
+  code: string;
+  name: string;
+  tax_category: PurchasingWithholdingCategory | string;
+  tax_object_code: string;
+  rate_npwp: number;
+  rate_non_npwp: number;
+  coa_payable_id: string | null;
+  is_active: boolean;
+}
+
+export interface PurchasingWithholdingPresetDto {
+  code: string;
+  name: string;
+  tax_category: PurchasingWithholdingCategory;
+  tax_object_code: string;
+  rate_npwp: number;
+  rate_non_npwp: number;
+}
+
+export interface PurchasingWithholdingCertificateDto {
+  id: string;
+  branch_id: string;
+  branch_code?: string | null;
+  branch_name?: string | null;
+  period_ym: string;
+  direction: "PAYABLE" | "RECEIVABLE" | string;
+  tax_category: PurchasingWithholdingCategory | string;
+  tax_mapping_id: string | null;
+  mapping_code?: string | null;
+  mapping_name?: string | null;
+  tax_object_code: string;
+  certificate_number: string;
+  certificate_date: string | null;
+  counterparty_type: string;
+  counterparty_id: string | null;
+  counterparty_name: string;
+  counterparty_npwp: string | null;
+  source_type: string;
+  source_id: string | null;
+  dpp_amount: number;
+  tax_rate: number;
+  tax_amount: number;
+  status: "DRAFT" | "ISSUED" | "REPORTED" | "VOID" | string;
+  notes: string | null;
+  created_at: string | null;
 }

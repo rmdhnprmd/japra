@@ -1,10 +1,11 @@
 "use client";
 
 import { ArrowRightLeft, Download, FileSpreadsheet, Pencil, Printer, Send, XCircle } from "lucide-react";
+import { ErpDocumentTraceWidget } from "@/components/erp/shared/documents/ErpDocumentTraceWidget";
 import { ErpSplitFormCanvas } from "@/components/erp/shared/documents/ErpSplitCreateShell";
 import { ErpSplitDetailShell } from "@/components/erp/shared/documents/ErpSplitDetailShell";
 import { ErpButton, ErpLinkButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
-import { ErpConfirmModal } from "@/components/erp/shared/overlays/ErpConfirmModal";
+import { ErpSheetConfirmModal } from "@/components/erp/shared/overlays/ErpSheetModal";
 import { ErpRowActionMenu, type ErpRowActionItem } from "@/components/erp/shared/ui/ErpRowActionMenu";
 import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
 import { formatEnumLabel } from "@/lib/workspace/formatters";
@@ -81,6 +82,7 @@ export function RequisitionDetailWorkspace({ prId }: { prId: string }) {
         blockPayload={feedback.blockPayload}
         onDismissBlock={() => feedback.setBlockPayload(null)}
         onRetry={() => void vm.reload()}
+        topBand={pr?.trace ? <ErpDocumentTraceWidget trace={pr.trace} variant="sheet" /> : null}
         mainCanvas={pr ? <ErpSplitFormCanvas><RequisitionDetailSections requisition={pr} /></ErpSplitFormCanvas> : null}
         dossierRail={pr ? <RequisitionDetailSidebar requisition={pr} /> : null}
       />
@@ -88,9 +90,9 @@ export function RequisitionDetailWorkspace({ prId }: { prId: string }) {
       <RequisitionPrintModal open={vm.printTarget.open} requisition={vm.printTarget.target} onClose={vm.printTarget.close} onExited={vm.printTarget.clear} />
       <RequisitionEditModal open={vm.editTarget.open} requisition={vm.editTarget.target} products={vm.products} suppliers={vm.suppliers} submitting={submitting} errorMessage={vm.modalError} onClose={vm.editTarget.close} onExited={vm.editTarget.clear} onSave={vm.handleUpdateDraft} />
       <ConvertRequisitionToPoModal open={vm.convertOpen} requisition={pr} suppliers={vm.suppliers} submitting={submitting} errorMessage={vm.modalError} onClose={() => vm.setConvertOpen(false)} onSubmit={vm.handleConvertToPo} />
-      <ErpConfirmModal open={vm.cancelConfirmOpen} onClose={() => vm.setCancelConfirmOpen(false)} ariaLabel="Cancel Draft Requisition" title={`Cancel ${pr?.pr_number ?? "Requisition"}?`} confirmLabel="Cancel Draft PR" confirmTone="danger" submitting={submitting} errorMessage={vm.modalError} onConfirm={() => void vm.handleConfirmCancel()}>
-        <p className="text-muted">Cancelling a draft Purchase Requisition locks it permanently and prevents approval submission.</p>
-      </ErpConfirmModal>
+      <ErpSheetConfirmModal open={vm.cancelConfirmOpen} onClose={() => vm.setCancelConfirmOpen(false)} titleId="pr-cancel-confirm-modal-title" code={pr?.pr_number} title={`Cancel ${pr?.pr_number ?? "Requisition"}?`} confirmLabel="Cancel Draft PR" confirmVariant="danger" submitting={submitting} errorMessage={vm.modalError} onConfirm={() => void vm.handleConfirmCancel()}>
+        <p className="text-xs leading-relaxed text-muted">Cancelling a draft Purchase Requisition locks it permanently and prevents approval submission.</p>
+      </ErpSheetConfirmModal>
     </>
   );
 }

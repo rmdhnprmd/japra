@@ -12,12 +12,16 @@ const KNOWN_ERROR_CODES: ReadonlySet<string> = new Set([
   "MFA_SETUP_REQUIRED",
   "INVALID_CREDENTIALS",
   "INVALID_MFA_CODE",
+  "TURNSTILE_VERIFICATION_FAILED",
+  "SESSION_IDLE_TIMEOUT",
 ]);
 
 const ERROR_TITLES: Partial<Record<AuthErrorCode, string>> = {
   MFA_SETUP_REQUIRED: "Two-Factor Authentication Required",
   SUBSCRIPTION_HARD_SUSPENDED: "Workspace Temporarily Unavailable",
   RATE_LIMIT_EXCEEDED: "Too Many Sign-In Attempts",
+  TURNSTILE_VERIFICATION_FAILED: "Human Verification Required",
+  SESSION_IDLE_TIMEOUT: "Session Timed Out",
 };
 
 export interface NetworkAuthErrorOptions {
@@ -60,7 +64,9 @@ export function mapError(status: number, raw: Record<string, unknown>): AuthErro
   const rawCode = String(raw.rule_code ?? raw.code ?? "INVALID_CREDENTIALS");
   const code = (KNOWN_ERROR_CODES.has(rawCode) ? rawCode : "INVALID_CREDENTIALS") as AuthErrorCode;
   const httpStatus = (
-    status === 400 || status === 401 || status === 403 || status === 429 ? status : 401
+    status === 400 || status === 401 || status === 403 || status === 422 || status === 429
+      ? status
+      : 401
   ) as AuthErrorPayload["httpStatus"];
 
   const auditMeta = (raw.audit_metadata ?? {}) as Record<string, unknown>;

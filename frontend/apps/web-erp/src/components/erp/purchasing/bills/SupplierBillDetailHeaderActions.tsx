@@ -4,6 +4,7 @@ import {
   ArrowRightLeft,
   ArrowUpRight,
   Download,
+  PackageCheck,
   Pencil,
   Printer,
   Send,
@@ -37,12 +38,17 @@ export function SupplierBillDetailHeaderActions({
     submitTarget,
     cancelTarget,
     handleDownloadPdf,
+    handleCapitalizeAssets,
     handleOpenEdit,
   } = state;
 
   if (!bill) {
     return null;
   }
+
+  const hasPendingCapex =
+    ["APPROVED", "PARTIALLY_PAID", "PAID"].includes(bill.status) &&
+    (bill.capex_lines_count ?? 0) > (bill.capitalized_assets_count ?? 0);
 
   const overflowActions: ErpRowActionItem[] = [];
   if (bill.status !== "CANCELLED") {
@@ -90,6 +96,20 @@ export function SupplierBillDetailHeaderActions({
 
   return (
     <>
+      {hasPendingCapex ? (
+        <ErpButton
+          type="button"
+          variant="positive"
+          size="sm"
+          rounded="lg"
+          disabled={submitting}
+          onClick={() => void handleCapitalizeAssets()}
+          className="gap-1.5"
+        >
+          <PackageCheck className="size-3.5" aria-hidden />
+          <span>Capitalize CapEx Asset</span>
+        </ErpButton>
+      ) : null}
       {credit.canApply &&
       credit.isEligibleBill &&
       credit.availableCredit > 0.0001 &&

@@ -33,6 +33,8 @@ You manage supplier records (**Suppliers**), prepare purchase requests (**Requis
 | **Purchasing** | **Debit Notes** | Draft vendor Debit Notes / purchase returns against Supplier Bills or GRNs and submit them to the Approval Inbox (`/purchasing/debit-notes`). |
 | **Purchasing** | **Suppliers** | View, create, edit, soft-delete, or restore supplier records, and view **Supplier Credit (`1125`)** balances (`/purchasing/suppliers`). |
 | **Inventory** *(if Inventory is active)* | **Products** | View products, SKUs, and remaining branch stock before ordering *(view-only)* (`/inventory/products`). |
+| **Inventory** *(if Inventory is active)* | **Replenishment** | Monitor SKUs below reorder levels (*Critical* / *Low*) and generate **Draft PRs** directly from selected items (`/inventory/replenishment`). |
+| **Inventory** *(if Inventory is active)* | **Valuation & Aging** | View branch inventory valuation and stock aging reports *(view-only)* (`/inventory/reports`). |
 | **Inventory** | **Batch, Expiry & Bins** | View batch and expiry details *(view-only)* (`/inventory/warehouse`). |
 | **Manufacturing** *(Add-on, non-Basic)* | — | View Bills of Materials (BOM) and Work Orders for raw-material planning *(read-only)* (`/manufacturing`). |
 
@@ -57,7 +59,8 @@ You manage supplier records (**Suppliers**), prepare purchase requests (**Requis
 
 When a purchase requires upfront request approval or competitive vendor quotes:
 
-1. **Purchase Requisition (PR):**
+1. **From Replenishment or Purchase Requisition (PR):**
+   - Open **Inventory → Replenishment** (`/inventory/replenishment`) to see SKUs with projected stock below reorder thresholds (factoring on-hand stock plus incoming POs and transfers), select items, and click **Draft PR** to create a draft PR automatically; or
    - Open **Purchasing → Requisitions** (`/purchasing/requisitions`) and click **+ Requisition** (`/purchasing/requisitions/create`).
    - Select the branch, enter requested items and estimated costs, then click **Save as Draft** or **Save & Submit for Approval**.
    - Once `APPROVED`, open the PR detail page (`/purchasing/requisitions/[id]`) to create an RFQ or click **Convert to PO** to generate a draft PO.
@@ -121,7 +124,7 @@ Use **Debit Notes** when returning goods to a supplier or claiming an invoice/pr
 ## 5. Handoffs with Other Roles
 
 - **Upstream (before you):**
-  - **Warehouse Staff** or **Branch Manager** monitors low stock in **Inventory → Products** and requests replenishment.
+  - **Warehouse Staff** or **Branch Manager** monitors low stock in **Inventory → Products** or **Inventory → Replenishment** and requests replenishment (or generates a Draft PR).
 - **Downstream (after you):**
   - **Branch Manager** or **Tenant Admin** approves your **PRs**, **POs**, and **Debit Notes** in **Approvals** (`/approvals`).
   - **Warehouse Staff** (or **Branch Manager**) receives physical goods against the `APPROVED` PO by recording a **GRN** in **Purchasing → Goods Received** (`/purchasing/grn`), and dispatches physical returns (**Dispatch Return**) on approved **Debit Notes**.

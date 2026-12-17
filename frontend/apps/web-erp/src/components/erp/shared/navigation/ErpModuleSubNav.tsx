@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useMemo } from "react";
+import { useMemo, type MouseEvent } from "react";
 import { useWorkspaceContext } from "@/components/erp/WorkspaceContextProvider";
 import { ErpLinkTabBar } from "@/components/erp/shared/navigation/ErpTabBar";
 import { resolveOperationChildren } from "@/lib/workspace/ddnsNav";
@@ -10,16 +10,19 @@ export interface ModuleSubTab {
   href: string;
   label: string;
   visible?: boolean;
+  active?: boolean;
 }
 
 interface ErpModuleSubNavProps {
   tabs: readonly ModuleSubTab[];
   ariaLabel?: string;
+  onGuardNavigate?: (href: string) => boolean;
 }
 
 export function ErpModuleSubNav({
   tabs,
   ariaLabel,
+  onGuardNavigate,
 }: ErpModuleSubNavProps) {
   const pathname = usePathname();
   const visibleTabs = tabs
@@ -27,16 +30,35 @@ export function ErpModuleSubNav({
     .map((tab) => ({
       href: tab.href,
       label: tab.label,
-      active: pathname === tab.href || pathname.startsWith(`${tab.href}/`),
+      active:
+        tab.active ??
+        (pathname === tab.href || pathname.startsWith(`${tab.href}/`)),
     }));
 
-  return <ErpLinkTabBar items={visibleTabs} ariaLabel={ariaLabel} />;
+  const tabBar = <ErpLinkTabBar items={visibleTabs} ariaLabel={ariaLabel} />;
+
+  if (!onGuardNavigate) {
+    return tabBar;
+  }
+
+  function handleClickCapture(e: MouseEvent<HTMLDivElement>) {
+    if (!onGuardNavigate) return;
+    const anchor = (e.target as HTMLElement).closest("a");
+    const href = anchor?.getAttribute("href");
+    if (href && !onGuardNavigate(href)) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }
+
+  return <div onClickCapture={handleClickCapture}>{tabBar}</div>;
 }
 
 interface DdnsModuleSubNavProps {
   operationKey: string;
   labelOverrides?: Readonly<Record<string, string>>;
   ariaLabel?: string;
+  onGuardNavigate?: (href: string) => boolean;
 }
 
 /**
@@ -47,6 +69,7 @@ export function DdnsModuleSubNav({
   operationKey,
   labelOverrides,
   ariaLabel,
+  onGuardNavigate,
 }: DdnsModuleSubNavProps) {
   const { context, selectedScope } = useWorkspaceContext();
   const tabs = useMemo<ModuleSubTab[]>(
@@ -58,5 +81,11 @@ export function DdnsModuleSubNav({
     [context, selectedScope, operationKey, labelOverrides],
   );
 
-  return <ErpModuleSubNav tabs={tabs} ariaLabel={ariaLabel} />;
+  return (
+    <ErpModuleSubNav
+      tabs={tabs}
+      ariaLabel={ariaLabel}
+      onGuardNavigate={onGuardNavigate}
+    />
+  );
 }

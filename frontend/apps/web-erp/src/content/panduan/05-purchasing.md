@@ -33,6 +33,8 @@ Anda bertugas mengelola data pemasok (**Suppliers**), menyusun permintaan pembel
 | **Purchasing** | **Debit Notes** | Membuat draf nota debit/retur pembelian terhadap tagihan/GRN supplier dan mengajukannya ke Approval Inbox (`/purchasing/debit-notes`). |
 | **Purchasing** | **Suppliers** | Melihat, menambah, mengubah, menghapus, memulihkan data pemasok, serta memantau saldo kredit supplier **`1125`** (`/purchasing/suppliers`). |
 | **Inventory** *(jika modul Inventory aktif)* | **Products** | Melihat daftar produk, SKU, dan sisa stok di cabang sebagai acuan sebelum membeli *(hanya lihat)* (`/inventory/products`). |
+| **Inventory** *(jika modul Inventory aktif)* | **Replenishment** | Memantau stok di bawah batas reorder (*Critical* / *Low*) dan membuat **Draft PR** langsung dari item terpilih (`/inventory/replenishment`). |
+| **Inventory** *(jika modul Inventory aktif)* | **Valuation & Aging** | Melihat valuasi persediaan dan laporan umur stok cabang *(hanya lihat)* (`/inventory/reports`). |
 | **Inventory** | **Batch, Expiry & Bins** | Melihat informasi batch dan masa kedaluwarsa barang *(hanya lihat)* (`/inventory/warehouse`). |
 | **Manufacturing** *(Add-on, non-Basic)* | — | Melihat Bill of Materials (BOM) dan Work Orders secara baca-saja untuk kebutuhan bahan baku (`/manufacturing`). |
 
@@ -57,7 +59,8 @@ Anda bertugas mengelola data pemasok (**Suppliers**), menyusun permintaan pembel
 
 Jika pembelian memerlukan persetujuan kebutuhan terlebih dahulu atau perbandingan harga antar pemasok:
 
-1. **Purchase Requisition (PR):**
+1. **Dari Replenishment atau Purchase Requisition (PR):**
+   - Buka **Inventory → Replenishment** (`/inventory/replenishment`) untuk melihat SKU yang stok proyeksinya berada di bawah batas reorder (memperhitungkan stok saat ini serta PO & transfer yang sedang masuk), centang item yang dibutuhkan, lalu klik **Draft PR** untuk langsung membuat draf PR; atau
    - Buka **Purchasing → Requisitions** (`/purchasing/requisitions`) lalu klik **+ Requisition** (`/purchasing/requisitions/create`).
    - Pilih cabang, isi kebutuhan item/estimasi biaya, lalu pilih **Save as Draft** atau **Save & Submit for Approval**.
    - Setelah PR berstatus `APPROVED`, buka detail PR (`/purchasing/requisitions/[id]`) untuk langsung mengonversinya menjadi RFQ (**Create RFQ**) atau langsung ke draf PO (**Convert to PO**).
@@ -121,7 +124,7 @@ Gunakan **Debit Notes** bila ada pengembalian barang ke supplier atau koreksi pe
 ## 5. Serah-terima dengan role lain
 
 - **Sebelum Anda:**
-  - **Warehouse Staff** atau **Branch Manager** memantau stok menipis di **Inventory → Products** dan memberi tahu kebutuhan pengadaan barang.
+  - **Warehouse Staff** atau **Branch Manager** memantau stok menipis di **Inventory → Products** atau **Inventory → Replenishment** dan memberi tahu kebutuhan pengadaan barang (atau membuatkan draf PR).
 - **Sesudah Anda:**
   - **Branch Manager** atau **Tenant Admin** menyetujui **PR**, **PO**, dan **Debit Note** Anda di **Approvals** (`/approvals`).
   - **Warehouse Staff** (atau **Branch Manager**) menerima barang fisik berdasarkan PO yang sudah `APPROVED` dengan membuat **GRN** di **Purchasing → Goods Received** (`/purchasing/grn`), serta mengirim fisik retur (**Dispatch Return**) pada **Debit Note** yang disetujui.

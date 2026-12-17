@@ -4,10 +4,16 @@ import { useCallback } from "react";
 import type { ReportTab } from "@/components/erp/finance/reports/reportUtils";
 import { ErpPrintPreviewModal } from "@/components/erp/shared/print/ErpPrintPreviewModal";
 import {
+  downloadAccountLedgerPdf,
+  downloadApAgingPdf,
+  downloadArAgingPdf,
   downloadBalanceSheetPdf,
   downloadCashFlowPdf,
   downloadProfitLossPdf,
   downloadTrialBalancePdf,
+  fetchAccountLedgerPdfBlob,
+  fetchApAgingPdfBlob,
+  fetchArAgingPdfBlob,
   fetchBalanceSheetPdfBlob,
   fetchCashFlowPdfBlob,
   fetchProfitLossPdfBlob,
@@ -23,6 +29,10 @@ export interface FinancialReportPdfPreviewTarget {
   dateFrom: string;
   dateTo: string;
   asOfDate: string;
+  coaId?: string;
+  costCenterId?: string;
+  departmentId?: string;
+  projectId?: string;
   periodLabel: string;
   filename: string;
 }
@@ -39,6 +49,9 @@ const REPORT_LABELS: Record<ReportTab, string> = {
   PL: "Profit & Loss",
   BS: "Balance Sheet",
   CF: "Cash Flow",
+  GL: "Account Ledger",
+  AR_AGING: "AR Aging",
+  AP_AGING: "AP Aging",
 };
 
 /**
@@ -58,7 +71,7 @@ export function FinancialReportPrintModal({
     : "";
 
   const documentKey = target
-    ? `${target.reportTab}:${target.isConsolidated ? "consolidated" : (target.branchId ?? "branch")}:${target.dateFrom}:${target.dateTo}:${target.asOfDate}`
+    ? `${target.reportTab}:${target.isConsolidated ? "consolidated" : (target.branchId ?? "branch")}:${target.coaId ?? ""}:${target.costCenterId ?? ""}:${target.departmentId ?? ""}:${target.projectId ?? ""}:${target.dateFrom}:${target.dateTo}:${target.asOfDate}`
     : "";
 
   const fetchPdfBlob = useCallback(
@@ -84,6 +97,9 @@ export function FinancialReportPrintModal({
             branch_id: target.branchId,
             date_from: target.dateFrom || undefined,
             date_to: target.dateTo || undefined,
+            cost_center_id: target.costCenterId,
+            department_id: target.departmentId,
+            project_id: target.projectId,
           },
           signal,
         );
@@ -99,11 +115,46 @@ export function FinancialReportPrintModal({
         );
       }
 
-      return fetchCashFlowPdfBlob(
+      if (target.reportTab === "CF") {
+        return fetchCashFlowPdfBlob(
+          {
+            branch_id: target.branchId,
+            date_from: target.dateFrom || undefined,
+            date_to: target.dateTo || undefined,
+          },
+          signal,
+        );
+      }
+
+      if (target.reportTab === "GL") {
+        return fetchAccountLedgerPdfBlob(
+          {
+            coa_id: target.coaId ?? "",
+            branch_id: target.branchId,
+            date_from: target.dateFrom || undefined,
+            date_to: target.dateTo || undefined,
+            cost_center_id: target.costCenterId,
+            department_id: target.departmentId,
+            project_id: target.projectId,
+          },
+          signal,
+        );
+      }
+
+      if (target.reportTab === "AR_AGING") {
+        return fetchArAgingPdfBlob(
+          {
+            branch_id: target.branchId,
+            as_of_date: target.asOfDate || undefined,
+          },
+          signal,
+        );
+      }
+
+      return fetchApAgingPdfBlob(
         {
           branch_id: target.branchId,
-          date_from: target.dateFrom || undefined,
-          date_to: target.dateTo || undefined,
+          as_of_date: target.asOfDate || undefined,
         },
         signal,
       );
@@ -133,6 +184,9 @@ export function FinancialReportPrintModal({
           branch_id: target.branchId,
           date_from: target.dateFrom || undefined,
           date_to: target.dateTo || undefined,
+          cost_center_id: target.costCenterId,
+          department_id: target.departmentId,
+          project_id: target.projectId,
         },
         target.filename,
       );
@@ -148,11 +202,46 @@ export function FinancialReportPrintModal({
       );
     }
 
-    return downloadCashFlowPdf(
+    if (target.reportTab === "CF") {
+      return downloadCashFlowPdf(
+        {
+          branch_id: target.branchId,
+          date_from: target.dateFrom || undefined,
+          date_to: target.dateTo || undefined,
+        },
+        target.filename,
+      );
+    }
+
+    if (target.reportTab === "GL") {
+      return downloadAccountLedgerPdf(
+        {
+          coa_id: target.coaId ?? "",
+          branch_id: target.branchId,
+          date_from: target.dateFrom || undefined,
+          date_to: target.dateTo || undefined,
+          cost_center_id: target.costCenterId,
+          department_id: target.departmentId,
+          project_id: target.projectId,
+        },
+        target.filename,
+      );
+    }
+
+    if (target.reportTab === "AR_AGING") {
+      return downloadArAgingPdf(
+        {
+          branch_id: target.branchId,
+          as_of_date: target.asOfDate || undefined,
+        },
+        target.filename,
+      );
+    }
+
+    return downloadApAgingPdf(
       {
         branch_id: target.branchId,
-        date_from: target.dateFrom || undefined,
-        date_to: target.dateTo || undefined,
+        as_of_date: target.asOfDate || undefined,
       },
       target.filename,
     );

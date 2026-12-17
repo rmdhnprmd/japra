@@ -1,4 +1,6 @@
 import type {
+  AssetDualBookResponse,
+  AssetFiscalReconciliationResponse,
   AssetMaintenanceScheduleRecord,
   AssetMaintenanceTicketRecord,
   AssetsOverviewResponse,
@@ -10,7 +12,7 @@ import type {
   AssetApprovalDecisionPayload,
 } from "@japra/api-contract";
 import { apiRequest, type ApiResponse } from "@/lib/apiClient";
-import { buildQueryString, patchJson, postJson } from "./helpers";
+import { buildQueryString, downloadCsvBlobFile, patchJson, postJson } from "./helpers";
 
 export function fetchAssetsOverview(params: {
   branch_id?: string;
@@ -24,6 +26,33 @@ export function fetchAssetsOverview(params: {
 
 export function fetchFixedAssetDetail(assetId: string): Promise<ApiResponse<FixedAssetDetailResponse>> {
   return apiRequest<FixedAssetDetailResponse>(`/api/assets/${assetId}`, { method: "GET" });
+}
+
+export function fetchAssetDualBook(assetId: string): Promise<ApiResponse<AssetDualBookResponse>> {
+  return apiRequest<AssetDualBookResponse>(`/api/assets/${assetId}/dual-book`, { method: "GET" });
+}
+
+export function fetchFiscalReconciliation(params: {
+  branch_id?: string;
+  fiscal_year?: number;
+} = {}): Promise<ApiResponse<AssetFiscalReconciliationResponse>> {
+  const qs = buildQueryString(params);
+  return apiRequest<AssetFiscalReconciliationResponse>(`/api/assets/fiscal/reconciliation${qs}`, {
+    method: "GET",
+  });
+}
+
+export function downloadFiscalReconciliationCsv(params: {
+  branch_id?: string;
+  fiscal_year?: number;
+} = {}): Promise<{ ok: boolean; error?: string }> {
+  const qs = buildQueryString(params);
+  const year = params.fiscal_year ?? new Date().getFullYear();
+  return downloadCsvBlobFile(
+    `/api/assets/fiscal/reconciliation/export${qs}`,
+    `rekonsiliasi-penyusutan-fiskal-${year}.csv`,
+    "Failed to export fiscal depreciation reconciliation CSV.",
+  );
 }
 
 export function fetchAssetTag(assetId: string): Promise<ApiResponse<{ tag_payload: AssetTagPayload }>> {

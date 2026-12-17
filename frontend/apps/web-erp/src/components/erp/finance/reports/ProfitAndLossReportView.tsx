@@ -22,6 +22,7 @@ interface ProfitAndLossReportViewProps {
   report: ProfitAndLossReportDto;
   periodLabel: string;
   searchQuery: string;
+  onSelectAccount?: (coaId: string) => void;
 }
 
 /**
@@ -32,6 +33,7 @@ export function ProfitAndLossReportView({
   report,
   periodLabel,
   searchQuery,
+  onSelectAccount,
 }: ProfitAndLossReportViewProps) {
   const { summary, sections } = report;
   const isSearchActive = searchQuery.trim().length > 0;
@@ -159,6 +161,7 @@ export function ProfitAndLossReportView({
           totalAmount={summary.total_revenue}
           amountKey="amount"
           emptyMessage="No revenue accounts posted in this period."
+          onSelectAccount={onSelectAccount}
         />
 
         <FinancialReportSectionTable
@@ -171,6 +174,7 @@ export function ProfitAndLossReportView({
           totalAmount={summary.total_cogs}
           amountKey="amount"
           emptyMessage="No COGS accounts posted in this period."
+          onSelectAccount={onSelectAccount}
         />
 
         <FinancialReportSectionTable
@@ -183,6 +187,7 @@ export function ProfitAndLossReportView({
           totalAmount={summary.total_expenses}
           amountKey="amount"
           emptyMessage="No operating expense accounts posted in this period."
+          onSelectAccount={onSelectAccount}
           extraFooterRows={[
             {
               label: "Net Profit / (Loss)",

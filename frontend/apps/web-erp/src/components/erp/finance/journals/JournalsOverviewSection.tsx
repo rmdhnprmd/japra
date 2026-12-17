@@ -141,12 +141,6 @@ export function JournalsOverviewSection({
                 <FileSpreadsheet className="size-3.5" aria-hidden />
                 <span>{exportingCsv ? "Exporting..." : "Export CSV"}</span>
               </ErpButton>
-              {canCreateJournal ? (
-                <ErpLinkButton href={JOURNAL_ROUTES.create} variant="cta">
-                  <Plus className="size-3.5" aria-hidden />
-                  <span>Manual Journal</span>
-                </ErpLinkButton>
-              ) : null}
             </div>
           }
         />

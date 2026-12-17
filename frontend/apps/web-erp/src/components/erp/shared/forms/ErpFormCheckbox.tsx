@@ -1,16 +1,17 @@
 "use client";
 
-import type { InputHTMLAttributes, ReactNode } from "react";
+import type { ComponentPropsWithRef, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
-type ErpCheckboxProps = Omit<InputHTMLAttributes<HTMLInputElement>, "type">;
+type ErpCheckboxProps = Omit<ComponentPropsWithRef<"input">, "type">;
 
 /**
  * Standalone standardized ERP checkbox control for tables and permission matrices.
  */
-export function ErpCheckbox({ className, ...props }: ErpCheckboxProps) {
+export function ErpCheckbox({ className, ref, ...props }: ErpCheckboxProps) {
   return (
     <input
+      ref={ref}
       type="checkbox"
       {...props}
       className={cn("rounded border-line-strong accent-accent disabled:opacity-60", className)}

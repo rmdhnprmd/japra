@@ -86,6 +86,13 @@ export function createCustomerReceipt(payload: {
   payment_date?: string;
   transfer_reference: string;
   received_amount: number;
+  pph_withheld_amount?: number;
+  pph_tax_category?: "PPH_23" | "PPH_4_2";
+  pph_tax_rate?: number;
+  pph_certificate_number?: string;
+  pph_certificate_date?: string;
+  currency_code?: string;
+  exchange_rate?: number;
   receipt_type?: CustomerReceiptType;
   sales_order_id?: string;
   allow_overpayment?: boolean;
@@ -109,6 +116,17 @@ export function createCustomerReceipt(payload: {
     if (payload.payment_date) form.append("payment_date", payload.payment_date);
     form.append("transfer_reference", payload.transfer_reference);
     form.append("received_amount", String(payload.received_amount));
+    if (payload.pph_withheld_amount !== undefined && payload.pph_withheld_amount > 0) {
+      form.append("pph_withheld_amount", String(payload.pph_withheld_amount));
+    }
+    if (payload.pph_tax_category) form.append("pph_tax_category", payload.pph_tax_category);
+    if (payload.pph_tax_rate !== undefined) form.append("pph_tax_rate", String(payload.pph_tax_rate));
+    if (payload.pph_certificate_number) form.append("pph_certificate_number", payload.pph_certificate_number);
+    if (payload.pph_certificate_date) form.append("pph_certificate_date", payload.pph_certificate_date);
+    if (payload.currency_code) form.append("currency_code", payload.currency_code);
+    if (payload.exchange_rate !== undefined) {
+      form.append("exchange_rate", String(payload.exchange_rate));
+    }
     if (payload.receipt_type) form.append("receipt_type", payload.receipt_type);
     if (payload.sales_order_id) form.append("sales_order_id", payload.sales_order_id);
     if (payload.allow_overpayment !== undefined) {

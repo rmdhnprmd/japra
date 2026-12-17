@@ -12,12 +12,8 @@ import {
   ErpButton,
   ErpLinkButton,
 } from "@/components/erp/shared/forms/ErpFormPrimitives";
-import { formatIdr } from "@/lib/workspace/formatters";
+import { formatIdr, formatQty } from "@/lib/workspace/formatters";
 import { summarizeProductStock } from "./productStockUtils";
-
-const qtyFormatter = new Intl.NumberFormat("id-ID", {
-  maximumFractionDigits: 2,
-});
 
 /**
  * Sticky right-hand dossier rail summarizing total inventory valuation (PSAK 202),
@@ -153,15 +149,15 @@ export function ProductDetailSidebar({
               items={[
                 {
                   label: "On-Hand",
-                  value: qtyFormatter.format(summary.onHandQty),
+                  value: formatQty(summary.onHandQty),
                 },
                 {
                   label: "Available",
-                  value: qtyFormatter.format(summary.availableQty),
+                  value: formatQty(summary.availableQty),
                 },
                 {
                   label: "In-Transit",
-                  value: qtyFormatter.format(summary.inTransitQty),
+                  value: formatQty(summary.inTransitQty),
                 },
               ]}
             />

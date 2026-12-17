@@ -4,6 +4,7 @@ import type { AssetApprovalDecision, AssetDisposalRecord } from "@japra/api-cont
 import { AlertTriangle, ShieldCheck } from "lucide-react";
 import { ErpButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { ErpCallout } from "@/components/erp/shared/ui/ErpCallout";
+import { ErpSlaBadge } from "@/components/erp/shared/sla/ErpSlaBadge";
 import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
 import { ErpTableEmptyRow, ErpTableShell } from "@/components/erp/shared/ui/ErpTableShell";
 import { formatDateId, formatIdr } from "@/lib/workspace/formatters";
@@ -105,6 +106,11 @@ export function AssetDisposalTab({
                 </td>
                 <td className="px-4 py-3">
                   <ErpStatusBadge tone={meta.tone}>{meta.label}</ErpStatusBadge>
+                  {d.approval_sla ? (
+                    <div className="mt-1">
+                      <ErpSlaBadge sla={d.approval_sla} showDueDate />
+                    </div>
+                  ) : null}
                   {d.verifier_name ? (
                     <p className="mt-1 text-[10.5px] text-muted">NBV checked: {d.verifier_name}</p>
                   ) : null}

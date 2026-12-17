@@ -5,6 +5,9 @@ export interface GrnLineMaps {
   goodQtyMap: Record<string, string>;
   damagedQtyMap: Record<string, string>;
   lineNotesMap: Record<string, string>;
+  batchNoMap: Record<string, string>;
+  expiryDateMap: Record<string, string>;
+  binIdMap: Record<string, string>;
 }
 
 export interface GrnSummary {
@@ -20,17 +23,30 @@ export interface GrnSummary {
  */
 export function buildGrnPoLineMaps(po: PurchaseOrderDto | undefined): GrnLineMaps {
   if (!po) {
-    return { goodQtyMap: {}, damagedQtyMap: {}, lineNotesMap: {} };
+    return {
+      goodQtyMap: {},
+      damagedQtyMap: {},
+      lineNotesMap: {},
+      batchNoMap: {},
+      expiryDateMap: {},
+      binIdMap: {},
+    };
   }
   const goodQtyMap: Record<string, string> = {};
   const damagedQtyMap: Record<string, string> = {};
   const lineNotesMap: Record<string, string> = {};
+  const batchNoMap: Record<string, string> = {};
+  const expiryDateMap: Record<string, string> = {};
+  const binIdMap: Record<string, string> = {};
   for (const line of po.lines) {
     goodQtyMap[line.id] = String(line.remaining_qty);
     damagedQtyMap[line.id] = "0";
     lineNotesMap[line.id] = "";
+    batchNoMap[line.id] = "";
+    expiryDateMap[line.id] = "";
+    binIdMap[line.id] = "";
   }
-  return { goodQtyMap, damagedQtyMap, lineNotesMap };
+  return { goodQtyMap, damagedQtyMap, lineNotesMap, batchNoMap, expiryDateMap, binIdMap };
 }
 
 /**
@@ -97,6 +113,9 @@ export function validateAndBuildGrnPayload(input: {
   goodQtyMap: Readonly<Record<string, string>>;
   damagedQtyMap: Readonly<Record<string, string>>;
   lineNotesMap: Readonly<Record<string, string>>;
+  batchNoMap?: Readonly<Record<string, string>>;
+  expiryDateMap?: Readonly<Record<string, string>>;
+  binIdMap?: Readonly<Record<string, string>>;
 }):
   | { ok: false; error: string }
   | {
@@ -110,6 +129,9 @@ export function validateAndBuildGrnPayload(input: {
           purchase_order_line_id: string;
           received_qty: number;
           damaged_qty?: number;
+          batch_number?: string | null;
+          expiry_date?: string | null;
+          bin_id?: string | null;
           notes?: string;
         }>;
       };
@@ -146,6 +168,9 @@ export function validateAndBuildGrnPayload(input: {
         purchase_order_line_id: line.id,
         received_qty: Number(input.goodQtyMap[line.id] ?? 0) || 0,
         damaged_qty: Number(input.damagedQtyMap[line.id] ?? 0) || 0,
+        batch_number: input.batchNoMap?.[line.id]?.trim() || undefined,
+        expiry_date: input.expiryDateMap?.[line.id]?.trim() || undefined,
+        bin_id: input.binIdMap?.[line.id]?.trim() || undefined,
         notes: input.lineNotesMap[line.id]?.trim() || undefined,
       })),
     },

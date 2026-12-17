@@ -5,12 +5,13 @@ import { formatIdr } from "@japra/shared";
 import { AlertTriangle } from "lucide-react";
 import { type RefObject, useState } from "react";
 import {
+  ErpCheckboxField,
   ErpFormField,
   ErpInput,
   ErpSelect,
 } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { ErpPaymentProofField } from "@/components/erp/shared/forms/ErpPaymentProofField";
-import { ErpConfirmModal } from "@/components/erp/shared/overlays/ErpConfirmModal";
+import { ErpSheetConfirmModal } from "@/components/erp/shared/overlays/ErpSheetModal";
 import { ErpCallout } from "@/components/erp/shared/ui/ErpCallout";
 
 interface SalesInvoiceEscalationModalProps {
@@ -68,139 +69,143 @@ export function SalesInvoiceEscalationModal({
   const confirmDisabled = parsedAmount <= 0 || (isOverpayment && !allowOverpayment);
 
   return (
-    <ErpConfirmModal
+    <ErpSheetConfirmModal
       open={open}
       onClose={onClose}
       returnFocusRef={returnFocusRef}
-      ariaLabel={`Escalate ${invoiceNumber} AR verification to Tenant Admin`}
-      eyebrow="Tenant Admin Escalation"
-      eyebrowTone="accent"
+      titleId="sales-invoice-escalation-modal-title"
+      subtitle="Tenant Admin Escalation"
+      code={invoiceNumber}
       title={`Escalate ${invoiceNumber}`}
+      panelClassName="w-full max-w-lg"
       submitting={submitting}
       confirmDisabled={confirmDisabled}
       confirmLabel={submitting ? "Escalating..." : "Escalate to Tenant Admin"}
-      confirmTone="accent"
+      confirmVariant="primary"
       onConfirm={() => onConfirm(isOverpayment && allowOverpayment)}
     >
-      <p className="text-muted">
-        Send this open invoice to the Tenant Admin Approval Inbox so AR settlement can be verified directly.
-      </p>
-      <div className="space-y-1 rounded-xl border border-line bg-bg/70 px-3 py-2.5">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-muted">Customer</span>
-          <span className="font-medium text-ink">{customerName}</span>
+      <div className="space-y-3 text-xs">
+        <p className="text-muted">
+          Send this open invoice to the Tenant Admin Approval Inbox so AR settlement can be verified directly.
+        </p>
+        <div className="space-y-1 rounded-xl border border-line bg-bg/70 px-3 py-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-muted">Customer</span>
+            <span className="font-medium text-ink">{customerName}</span>
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-muted">Open AR Balance</span>
+            <span className="font-mono font-medium tabular-nums text-ink">
+              {formatIdr(remainingBalance)}
+            </span>
+          </div>
         </div>
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-muted">Open AR Balance</span>
-          <span className="font-mono font-medium tabular-nums text-ink">
-            {formatIdr(remainingBalance)}
-          </span>
-        </div>
-      </div>
 
-      {onAmountChange ? (
-        <ErpFormField
-          htmlFor="escalate-pay-amount"
-          label="Transfer Amount (IDR)"
-          hint="Defaults to current open AR balance; enter full transfer amount if customer overpaid."
-        >
-          <ErpInput
-            id="escalate-pay-amount"
-            type="number"
-            min="0.01"
-            step="0.01"
-            mono
-            value={effectiveAmount}
-            disabled={submitting}
-            onChange={(e) => onAmountChange(e.target.value)}
-          />
-        </ErpFormField>
-      ) : null}
+        {onAmountChange ? (
+          <ErpFormField
+            htmlFor="escalate-pay-amount"
+            label="Transfer Amount (IDR)"
+            hint="Defaults to current open AR balance; enter full transfer amount if customer overpaid."
+          >
+            <ErpInput
+              id="escalate-pay-amount"
+              type="number"
+              min="0.01"
+              step="0.01"
+              mono
+              value={effectiveAmount}
+              disabled={submitting}
+              onChange={(e) => onAmountChange(e.target.value)}
+            />
+          </ErpFormField>
+        ) : null}
 
-      {pendingCreditNotesCount > 0 && pendingCreditNotesAmount > 0 ? (
-        <ErpCallout
-          tone="caution"
-          size="sm"
-          icon={<AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />}
-        >
-          <span>
-            Unposted Credit Note{pendingCreditNotesCount === 1 ? "" : "s"} active:{" "}
-            <strong className="font-mono">{formatIdr(pendingCreditNotesAmount)}</strong>.
-          </span>
-        </ErpCallout>
-      ) : null}
+        {pendingCreditNotesCount > 0 && pendingCreditNotesAmount > 0 ? (
+          <ErpCallout
+            tone="caution"
+            size="sm"
+            icon={<AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />}
+          >
+            <span>
+              Unposted Credit Note{pendingCreditNotesCount === 1 ? "" : "s"} active:{" "}
+              <strong className="font-mono">{formatIdr(pendingCreditNotesAmount)}</strong>.
+            </span>
+          </ErpCallout>
+        ) : null}
 
-      {isOverpayment ? (
-        <ErpCallout
-          tone="warning"
-          size="sm"
-          icon={<AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />}
-        >
-          <div className="space-y-1.5">
-            <p className="font-semibold">
-              Overpayment Split: {formatIdr(openBalance)} → AR (1120) + {formatIdr(overpaymentAmount)} → Customer Credit (2115)
-            </p>
-            <label className="flex cursor-pointer items-start gap-2 text-xs text-ink">
-              <input
-                type="checkbox"
-                className="mt-0.5 size-4 shrink-0 accent-[var(--accent)]"
+        {isOverpayment ? (
+          <ErpCallout
+            tone="warning"
+            size="sm"
+            icon={<AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />}
+          >
+            <div className="space-y-1.5">
+              <p className="font-semibold">
+                Overpayment Split: {formatIdr(openBalance)} → AR (1120) + {formatIdr(overpaymentAmount)} → Customer Credit (2115)
+              </p>
+              <ErpCheckboxField
+                alignTop
+                className="size-4 shrink-0"
+                labelClassName="cursor-pointer"
                 checked={allowOverpayment}
                 onChange={(e) =>
                   setConfirmedOverpayKey(e.target.checked ? overpayKey : null)
                 }
+                label={
+                  <>
+                    Confirm escalation for full transfer{" "}
+                    <strong className="font-mono">{formatIdr(parsedAmount)}</strong> including{" "}
+                    <strong className="font-mono">{formatIdr(overpaymentAmount)}</strong> overpayment.
+                  </>
+                }
               />
-              <span>
-                Confirm escalation for full transfer{" "}
-                <strong className="font-mono">{formatIdr(parsedAmount)}</strong> including{" "}
-                <strong className="font-mono">{formatIdr(overpaymentAmount)}</strong> overpayment.
-              </span>
-            </label>
-          </div>
-        </ErpCallout>
-      ) : null}
+            </div>
+          </ErpCallout>
+        ) : null}
 
-      <ErpFormField
-        htmlFor="escalate-cash-bank-account"
-        label="Cash / Bank Account (Optional)"
-        hint="Optionally specify the receiving bank account for Tenant Admin review."
-      >
-        <ErpSelect
-          id="escalate-cash-bank-account"
-          value={cashBankAccountId}
-          disabled={submitting}
-          onChange={(e) => onAccountChange(e.target.value)}
+        <ErpFormField
+          htmlFor="escalate-cash-bank-account"
+          label="Cash / Bank Account (Optional)"
+          hint="Optionally specify the receiving bank account for Tenant Admin review."
         >
-          <option value="">Let Tenant Admin choose</option>
-          {accounts.map((account) => (
-            <option key={account.id} value={account.id}>
-              {account.name} ({formatIdr(account.balance)})
-            </option>
-          ))}
-        </ErpSelect>
-      </ErpFormField>
-      <ErpFormField
-        htmlFor="escalate-transfer-ref"
-        label="Transfer / Escalation Reference (Optional)"
-      >
-        <ErpInput
-          id="escalate-transfer-ref"
-          mono
-          value={transferRef}
-          disabled={submitting}
-          autoComplete="off"
-          spellCheck={false}
-          placeholder={`AR-REQ-${invoiceNumber}`}
-          onChange={(e) => onTransferRefChange(e.target.value)}
-        />
-      </ErpFormField>
-      {onPaymentProofChange ? (
-        <ErpPaymentProofField
-          id="escalate-payment-proof"
-          file={paymentProofFile}
-          onChange={onPaymentProofChange}
-          disabled={submitting}
-        />
-      ) : null}
-    </ErpConfirmModal>
+          <ErpSelect
+            id="escalate-cash-bank-account"
+            value={cashBankAccountId}
+            disabled={submitting}
+            onChange={(e) => onAccountChange(e.target.value)}
+          >
+            <option value="">Let Tenant Admin choose</option>
+            {accounts.map((account) => (
+              <option key={account.id} value={account.id}>
+                {account.name} ({formatIdr(account.balance)})
+              </option>
+            ))}
+          </ErpSelect>
+        </ErpFormField>
+        <ErpFormField
+          htmlFor="escalate-transfer-ref"
+          label="Transfer / Escalation Reference (Optional)"
+        >
+          <ErpInput
+            id="escalate-transfer-ref"
+            mono
+            value={transferRef}
+            disabled={submitting}
+            autoComplete="off"
+            spellCheck={false}
+            placeholder={`AR-REQ-${invoiceNumber}`}
+            onChange={(e) => onTransferRefChange(e.target.value)}
+          />
+        </ErpFormField>
+        {onPaymentProofChange ? (
+          <ErpPaymentProofField
+            id="escalate-payment-proof"
+            file={paymentProofFile}
+            onChange={onPaymentProofChange}
+            disabled={submitting}
+          />
+        ) : null}
+      </div>
+    </ErpSheetConfirmModal>
   );
 }

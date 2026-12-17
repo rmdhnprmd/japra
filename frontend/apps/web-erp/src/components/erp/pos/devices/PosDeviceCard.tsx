@@ -10,6 +10,7 @@ import {
 import { ErpDocumentCard } from "@/components/erp/shared/documents/ErpDocumentCard";
 import { ErpButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
+import { resolveErpStatusTone } from "@/components/erp/shared/utils/erpStatusTone";
 import { formatDateTimeId, formatEnumLabel } from "@/lib/workspace/formatters";
 
 interface PosDeviceCardProps {
@@ -54,7 +55,7 @@ export function PosDeviceCard({
             </ErpStatusBadge>
           ) : null}
           <ErpStatusBadge
-            tone={device.status === "ACTIVE" ? "mint" : "danger"}
+            tone={resolveErpStatusTone(device.status, { INACTIVE: "danger" }, "danger")}
             mono={false}
             className="border-transparent px-2"
           >

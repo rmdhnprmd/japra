@@ -4,6 +4,7 @@ import type { PaginationMetaDto, StockOpnameDto } from "@japra/api-contract";
 import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
 import { useErpAsyncLoad } from "@/components/erp/shared/hooks/useErpAsyncLoad";
+import { useErpCsvExport } from "@/components/erp/shared/hooks/useErpCsvExport";
 import { useErpListFilter } from "@/components/erp/shared/hooks/useErpListFilter";
 import { useErpPagination } from "@/components/erp/shared/hooks/useErpPagination";
 import { useErpSort } from "@/components/erp/shared/hooks/useErpSort";
@@ -13,10 +14,13 @@ import type { ErpTablePaginationProps } from "@/components/erp/shared/ui/ErpTabl
 import { canOperationalMutate } from "@/components/erp/shared/utils/erpPermissions";
 import {
   cancelStockOpname,
+  downloadStockOpnamePdf,
+  downloadStockOpnamesCsv,
   fetchStockOpnames,
   startStockOpname,
   submitStockOpname,
 } from "@/lib/workspace/workspaceClient";
+import { useErpPdfDownload } from "@/components/erp/shared/hooks/useErpPdfDownload";
 import {
   matchesOpnameSearch,
   matchesOpnameStatusFilter,
@@ -38,6 +42,13 @@ export function useOpnamesWorkspace() {
 
   const submitTarget = useOverlayTarget<StockOpnameDto>();
   const cancelTarget = useOverlayTarget<StockOpnameDto>();
+  const printTarget = useOverlayTarget<StockOpnameDto>();
+  const { downloadingPdf, handleDownloadPdf } = useErpPdfDownload<StockOpnameDto>({
+    downloader: (doc, filename) => downloadStockOpnamePdf(doc.id, filename),
+    getFilename: (doc) => `${doc.opname_number}.pdf`,
+    onError: feedback.setErrorMessage,
+    fallbackError: "Failed to download Stock Opname PDF.",
+  });
 
   const canMutate = canOperationalMutate(context, "inventory.stock_opname");
   const tenantTimezone = context?.tenant?.default_timezone ?? null;
@@ -56,6 +67,22 @@ export function useOpnamesWorkspace() {
 
   const filter = useErpListFilter(opnames, OPNAME_STATUS_TABS, matchesOpnameSearch, {
     matchesStatus: matchesOpnameStatusFilter,
+  });
+
+  const exportCsv = useCallback(
+    () =>
+      downloadStockOpnamesCsv({
+        branch_id: branchParam,
+        status: filter.statusFilter,
+        q: filter.search.trim() || undefined,
+      }),
+    [branchParam, filter.search, filter.statusFilter],
+  );
+
+  const { exportingCsv, handleExportCsv } = useErpCsvExport({
+    exporter: exportCsv,
+    onError: feedback.setErrorMessage,
+    fallbackError: "Failed to export Stock Opnames CSV.",
   });
 
   const pagination = useErpPagination({ defaultPerPage: 10 });
@@ -188,7 +215,10 @@ export function useOpnamesWorkspace() {
   return {
     feedback,
     loading,
+    reload,
     submitting,
+    exportingCsv,
+    handleExportCsv,
     canMutate,
     branchParam,
     tenantTimezone,
@@ -202,6 +232,9 @@ export function useOpnamesWorkspace() {
     setStartModalOpen,
     submitTarget,
     cancelTarget,
+    printTarget,
+    downloadingPdf,
+    handleDownloadPdf,
     handleStart,
     handleConfirmSubmit,
     handleConfirmCancel,

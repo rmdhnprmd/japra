@@ -20,6 +20,7 @@ interface TrialBalanceReportViewProps {
   hasDateFilter: boolean;
   onClearSearch: () => void;
   onResetDates: () => void;
+  onSelectAccount?: (coaId: string) => void;
 }
 
 /**
@@ -33,6 +34,7 @@ export function TrialBalanceReportView({
   hasDateFilter,
   onClearSearch,
   onResetDates,
+  onSelectAccount,
 }: TrialBalanceReportViewProps) {
   const filteredRows = filterAccountRows(report.rows, searchQuery);
   const isSearchActive = searchQuery.trim().length > 0;
@@ -163,7 +165,18 @@ export function TrialBalanceReportView({
             {filteredRows.map((row) => (
               <tr key={row.coa_id} className="transition-colors hover:bg-surface-2/40">
                 <td className="px-4 py-3 font-mono text-xs font-semibold text-accent">
-                  {row.code}
+                  {onSelectAccount && row.coa_id !== "interbranch-in-transit" ? (
+                    <button
+                      type="button"
+                      onClick={() => onSelectAccount(row.coa_id)}
+                      className="cursor-pointer font-mono text-xs font-semibold text-accent underline-offset-4 hover:underline"
+                      title={`View Account Ledger for ${row.code}`}
+                    >
+                      {row.code}
+                    </button>
+                  ) : (
+                    row.code
+                  )}
                 </td>
                 <td className="px-4 py-3 text-xs text-ink">{row.name}</td>
                 <td

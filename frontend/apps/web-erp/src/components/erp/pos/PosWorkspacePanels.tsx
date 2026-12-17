@@ -1,6 +1,7 @@
 "use client";
 
 import { PosAnomalyAuditsPanel } from "./sync-audit/PosAnomalyAuditsPanel";
+import { PosChannelsAndSettlementPanel } from "./channels/PosChannelsAndSettlementPanel";
 import { PosDevicesPanel } from "./devices/PosDevicesPanel";
 import { PosOrdersAndRefundsPanel } from "./orders/PosOrdersAndRefundsPanel";
 import { PosQuarantineAndOpnamePanel } from "./sync-audit/PosQuarantineAndOpnamePanel";
@@ -34,6 +35,24 @@ export function PosWorkspacePanels({ ws }: PosWorkspacePanelsProps) {
           onRotateEoek={actions.rotateEoek}
           onForceCloseShift={actions.forceCloseShift}
           onForceDecommission={actions.forceDecommission}
+        />
+      );
+
+    case "channels":
+      return (
+        <PosChannelsAndSettlementPanel
+          channels={ws.channels}
+          coas={ws.channelCoas}
+          settlementBatches={ws.settlementBatches}
+          unsettledSummary={ws.unsettledSummary}
+          canManageChannels={ws.canManageChannels}
+          canPostSettlement={ws.canPostSettlement}
+          currentUserId={ws.currentUserId}
+          submitting={ws.submitting}
+          onCreateChannel={actions.createChannel}
+          onToggleChannelActive={actions.toggleChannelActive}
+          onCreateSettlementBatch={actions.createSettlementBatch}
+          onPostSettlementBatch={actions.postSettlementBatch}
         />
       );
 

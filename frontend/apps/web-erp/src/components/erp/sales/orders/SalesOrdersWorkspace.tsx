@@ -36,7 +36,7 @@ function SalesOrdersWorkspaceContent() {
       }}
       createAction={{
         href: "/sales/orders/create",
-        label: "SO",
+        label: "Sales Order",
         visible: ws.canMutate,
       }}
       refreshAction={{

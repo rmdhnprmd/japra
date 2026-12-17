@@ -90,6 +90,7 @@ export function createCustomer(payload: {
   branch_id?: string;
   code: string;
   name: string;
+  customer_group_id?: string | null;
   pic_name?: string | null;
   location_name?: string | null;
   avatar_data_url?: string | null;

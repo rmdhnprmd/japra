@@ -1,6 +1,10 @@
 "use client";
 
-import type { ProductDto } from "@japra/api-contract";
+import type {
+  InventoryBatchRecord,
+  ProductDto,
+  WarehouseBinRecord,
+} from "@japra/api-contract";
 import { ErpSplitFormSection } from "@/components/erp/shared/documents/ErpSplitCreateShell";
 import {
   ErpFormField,
@@ -25,6 +29,8 @@ interface TransferLineItemsEditorProps {
   lines: TransferLineState[];
   products: ProductDto[];
   productMap: Map<string, ProductDto>;
+  batches?: InventoryBatchRecord[];
+  bins?: WarehouseBinRecord[];
   originBranchId: string;
   submitting: boolean;
   onAddLine: () => void;
@@ -40,6 +46,8 @@ export function TransferLineItemsEditor({
   lines,
   products,
   productMap,
+  batches = [],
+  bins = [],
   originBranchId,
   submitting,
   onAddLine,
@@ -170,6 +178,68 @@ export function TransferLineItemsEditor({
                 />
               </ErpFormField>
             </div>
+
+            {(selectedProduct?.track_batches ||
+              selectedProduct?.use_bins ||
+              batches.some((b) => b.product_id === line.product_id) ||
+              bins.length > 0) &&
+            line.product_id ? (
+              <div className="mt-2.5 grid gap-3 border-t border-line/50 pt-2.5 sm:grid-cols-12">
+                <ErpFormField
+                  htmlFor={`${line.key}-batch`}
+                  label="Source Batch / FEFO"
+                  size="compact"
+                  labelTone="muted"
+                  className="sm:col-span-6"
+                >
+                  <ErpSelect
+                    id={`${line.key}-batch`}
+                    disabled={submitting}
+                    value={line.batch_id ?? ""}
+                    onChange={(e) => onUpdateLine(line.key, { batch_id: e.target.value })}
+                    className={ERP_SHEET_LINE_CONTROL_CLASS}
+                  >
+                    <option value="">Auto FEFO at dispatch</option>
+                    {batches
+                      .filter(
+                        (b) =>
+                          b.product_id === line.product_id &&
+                          (!originBranchId || b.branch_id === originBranchId),
+                      )
+                      .map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.batch_number} · Qty {b.qty_on_hand}
+                          {b.expiry_date ? ` · Exp ${b.expiry_date}` : ""}
+                        </option>
+                      ))}
+                  </ErpSelect>
+                </ErpFormField>
+                <ErpFormField
+                  htmlFor={`${line.key}-bin`}
+                  label="Origin Bin (Optional)"
+                  size="compact"
+                  labelTone="muted"
+                  className="sm:col-span-6"
+                >
+                  <ErpSelect
+                    id={`${line.key}-bin`}
+                    disabled={submitting}
+                    value={line.bin_id ?? ""}
+                    onChange={(e) => onUpdateLine(line.key, { bin_id: e.target.value })}
+                    className={ERP_SHEET_LINE_CONTROL_CLASS}
+                  >
+                    <option value="">Auto / Any Origin Bin</option>
+                    {bins
+                      .filter((b) => !originBranchId || b.branch_id === originBranchId)
+                      .map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.bin_code} — {b.name}
+                        </option>
+                      ))}
+                  </ErpSelect>
+                </ErpFormField>
+              </div>
+            ) : null}
           </ErpLineItemRowShell>
         );
       })}

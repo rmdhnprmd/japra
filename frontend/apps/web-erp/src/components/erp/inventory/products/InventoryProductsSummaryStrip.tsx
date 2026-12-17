@@ -1,6 +1,5 @@
-import { ErpLegendDot } from "@/components/erp/shared/ui/ErpLegendDot";
-import { ErpProgressBar } from "@/components/erp/shared/ui/ErpProgressBar";
 import {
+  ErpSummaryBreakdown,
   ErpSummaryStrip,
   type ErpSummaryFigure,
 } from "@/components/erp/shared/ui/ErpSummaryStrip";
@@ -13,11 +12,6 @@ const RESTOCK_COLOR = "var(--muted)";
 interface InventoryProductsSummaryStripProps {
   summary: InventoryProductsSummaryDto;
   className?: string;
-}
-
-function sharePercent(part: number, total: number): string {
-  if (total <= 0) return "0%";
-  return `${Math.round((part / total) * 100)}%`;
 }
 
 /**
@@ -81,33 +75,23 @@ export function InventoryProductsSummaryStrip({
         value: formatIdr(summary.total_stock_value),
         hint: primaryHint,
         children: canChart ? (
-          <div className="max-w-md space-y-2.5">
-            <ErpProgressBar
-              height="xs"
-              trackTone="line"
-              max={summary.tracked_skus}
-              segments={[
-                { value: summary.healthy_skus, color: HEALTHY_COLOR },
-                { value: summary.at_risk_skus, color: RESTOCK_COLOR },
-              ]}
-            />
-            <div className="flex flex-wrap gap-x-5 gap-y-1 text-[11.5px] text-muted">
-              <span className="inline-flex items-center gap-1.5">
-                <ErpLegendDot color={HEALTHY_COLOR} />
-                Healthy{" "}
-                <span className="tabular-nums text-ink">
-                  {sharePercent(summary.healthy_skus, summary.tracked_skus)}
-                </span>
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <ErpLegendDot color={RESTOCK_COLOR} />
-                Needs restock{" "}
-                <span className="tabular-nums text-ink">
-                  {sharePercent(summary.at_risk_skus, summary.tracked_skus)}
-                </span>
-              </span>
-            </div>
-          </div>
+          <ErpSummaryBreakdown
+            total={summary.tracked_skus}
+            items={[
+              {
+                key: "healthy",
+                label: "Healthy",
+                value: summary.healthy_skus,
+                color: HEALTHY_COLOR,
+              },
+              {
+                key: "needs-restock",
+                label: "Needs restock",
+                value: summary.at_risk_skus,
+                color: RESTOCK_COLOR,
+              },
+            ]}
+          />
         ) : null,
       }}
       figures={figures}

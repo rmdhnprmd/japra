@@ -215,3 +215,32 @@ export function resolveApiBaseUrl(
 
   return (options.fallbackUrl ?? "http://localhost:8000").replace(/\/+$/, "");
 }
+
+export {
+  ensureCsrfToken,
+  fetchCsrfCookie,
+  isMutatingHttpMethod,
+  readXsrfTokenCookie,
+} from "./csrf";
+
+export {
+  createReverbEchoClient,
+  resolveReverbEnvConfig,
+  type ReverbAuthPayload,
+  type ReverbChannelAuthResult,
+  type ReverbChannelAuthorizer,
+  type ReverbClientOptions,
+  type ReverbConnectionState,
+  type ReverbEchoHandle,
+} from "./realtime";
+
+export {
+  JAPRA_SENTRY_DATA_COLLECTION,
+  REDACTED_VALUE,
+  isSensitiveObservabilityKey,
+  resolveSentryDsnOrigin,
+  scrubSensitiveString,
+  scrubSensitiveValue,
+  scrubSentryEvent,
+  type ScrubbableSentryEvent,
+} from "./observability";

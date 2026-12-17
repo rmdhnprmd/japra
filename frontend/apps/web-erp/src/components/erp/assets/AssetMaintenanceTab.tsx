@@ -7,6 +7,7 @@ import type {
 } from "@japra/api-contract";
 import { Wrench } from "lucide-react";
 import { ErpButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { ErpSlaBadge } from "@/components/erp/shared/sla/ErpSlaBadge";
 import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
 import { ErpTableEmptyRow, ErpTableShell } from "@/components/erp/shared/ui/ErpTableShell";
 import { formatDateId, formatIdr } from "@/lib/workspace/formatters";
@@ -103,6 +104,11 @@ export function AssetMaintenanceTab({
                   </td>
                   <td className="px-4 py-3">
                     <ErpStatusBadge tone={meta.tone}>{meta.label}</ErpStatusBadge>
+                    {t.approval_sla ? (
+                      <div className="mt-1">
+                        <ErpSlaBadge sla={t.approval_sla} showDueDate />
+                      </div>
+                    ) : null}
                     {t.approval_rule_code ? (
                       <p className="mt-1 font-mono text-[10px] text-muted">
                         T{t.approval_tier_level ?? 1} · {t.approval_rule_code}

@@ -17,6 +17,7 @@ import {
   type ErpDetailStatItem,
 } from "@/components/erp/shared/documents/ErpSplitDetailShell";
 import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
+import { resolveErpStatusTone } from "@/components/erp/shared/utils/erpStatusTone";
 import { formatEnumLabel, formatGroupedNumber } from "@/lib/workspace/formatters";
 
 function buildGrnAuditEntries(grn: GrnDetailDto): ErpDocumentAuditEntry[] {
@@ -91,7 +92,7 @@ export function GrnDetailSidebar({
     {
       label: "Status",
       value: (
-        <ErpStatusBadge tone={isReversed ? "danger" : "mint"}>
+        <ErpStatusBadge tone={resolveErpStatusTone(grn.status, { REVERSED: "danger" })}>
           {formatEnumLabel(grn.status)}
         </ErpStatusBadge>
       ),

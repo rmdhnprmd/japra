@@ -1,7 +1,9 @@
 "use client";
 
+import type { ProjectSummaryDto } from "@japra/api-contract";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { fetchProjects } from "@/lib/workspace/client/projectsClient";
 import { JOURNAL_ROUTES } from "@/components/erp/finance/journals/journalUtils";
 import {
   MANUAL_JOURNAL_MIN_LINES,
@@ -36,9 +38,27 @@ export function useCreateManualJournal() {
     new Date().toISOString().slice(0, 10),
   );
   const [description, setDescription] = useState("");
+  const [dimensions, setDimensions] = useState({
+    costCenterId: "",
+    departmentId: "",
+    projectId: "",
+  });
+  const [projects, setProjects] = useState<ProjectSummaryDto[]>([]);
 
   const effectiveBranchId =
     branchScope.effectiveBranchId || branchScope.branchParam;
+
+  useEffect(() => {
+    let active = true;
+    void fetchProjects({ branch_id: effectiveBranchId || undefined }).then((res) => {
+      if (active && res.ok && res.data) {
+        setProjects(res.data.projects);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [effectiveBranchId]);
 
   const { coas, loading: loadingMaster } = useFinanceCoaOptions(
     effectiveBranchId,
@@ -155,6 +175,7 @@ export function useCreateManualJournal() {
       postingDate,
       description,
       lines: ledger.lines,
+      dimensions,
     });
 
     await executeMutation(() => submitManualJournal(payload), {
@@ -171,11 +192,14 @@ export function useCreateManualJournal() {
     feedback,
     submitting,
     coas,
+    projects,
     loadingMaster,
     postingDate,
     setPostingDate,
     description,
     setDescription,
+    dimensions,
+    setDimensions,
     ledger,
     hasDuplicateSingleCoa,
     readiness,

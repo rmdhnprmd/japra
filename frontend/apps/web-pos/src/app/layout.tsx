@@ -1,6 +1,7 @@
 import { PosThemeProvider } from "@/components/pos/theme/PosThemeProvider";
 import { PosToaster } from "@/components/pos/ui";
 import { PosSessionProvider } from "@/lib/pos/PosSessionContext";
+import { POS_THEME_BOOT_SCRIPT } from "@/lib/security/csp";
 import type { Metadata, Viewport } from "next";
 import { JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
@@ -32,19 +33,6 @@ export const viewport: Viewport = {
   ],
 };
 
-/**
- * Prevents theme flash before hydration on both online and offline cold starts.
- */
-const posThemeBootScript = `
-(function(){try{
-  var el=document.documentElement;
-  var stored=window.localStorage.getItem('japra:pos:theme');
-  var next=(stored==='light'||stored==='dark')?stored:'light';
-  el.classList.remove('light','dark');
-  el.classList.add(next);
-}catch(_){}})();
-`;
-
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -57,7 +45,7 @@ export default function RootLayout({
       className={`light ${plusJakarta.variable} ${jetbrainsMono.variable} antialiased`}
     >
       <head>
-        <script dangerouslySetInnerHTML={{ __html: posThemeBootScript }} />
+        <script dangerouslySetInnerHTML={{ __html: POS_THEME_BOOT_SCRIPT }} />
       </head>
       <body className="relative isolate min-h-svh bg-bg text-ink antialiased">
         <div aria-hidden="true" className="pos-warm-glow no-print" />

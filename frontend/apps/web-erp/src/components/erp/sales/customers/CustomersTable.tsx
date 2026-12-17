@@ -153,7 +153,7 @@ export function CustomersTable({
                       </span>
                     ) : undefined
                   }
-                  nameClassName="group-hover:underline"
+                  nameClassName="transition-colors group-hover:text-accent group-hover:underline"
                   subtitle={c.pic_name ? `PIC: ${c.pic_name}` : undefined}
                   subtitleClassName="truncate font-sans text-[11px]"
                   size="sm"

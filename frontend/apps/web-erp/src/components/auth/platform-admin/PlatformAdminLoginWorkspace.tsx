@@ -9,6 +9,7 @@ import { PlatformAdminSignInSkeleton } from "../skeletons/SignInSkeletons";
 import { PlatformAdminAuthenticatedView } from "./PlatformAdminAuthenticatedView";
 import { PlatformAdminCredentialForm } from "./PlatformAdminCredentialForm";
 import { PlatformAdminMfaForm } from "./PlatformAdminMfaForm";
+import { PlatformAdminMfaSetupForm } from "./PlatformAdminMfaSetupForm";
 import { usePlatformAdminLogin } from "./usePlatformAdminLogin";
 
 function PlatformAdminHeader() {
@@ -61,6 +62,14 @@ export function PlatformAdminLoginWorkspace() {
           />
         ) : flow.authenticatedInfo ? (
           <PlatformAdminAuthenticatedView info={flow.authenticatedInfo} />
+        ) : flow.mfaSetup ? (
+          <PlatformAdminMfaSetupForm
+            setup={flow.mfaSetup}
+            code={flow.mfaCode}
+            isPending={flow.isPending}
+            onCodeChange={flow.setMfaCode}
+            onSubmit={flow.handleMfaSetupSubmit}
+          />
         ) : flow.challenge ? (
           <PlatformAdminMfaForm
             challenge={flow.challenge}

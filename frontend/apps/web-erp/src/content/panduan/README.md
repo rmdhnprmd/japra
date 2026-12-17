@@ -43,7 +43,7 @@ Tabel ini menunjukkan gambaran singkat modul yang bisa diakses tiap role secara 
 | **Dashboard** | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | — |
 | **Sales (Quotation, SO, Credit Note)** | Lihat | ✓ | Lihat + Invoice + Receipt/AR | — | — | — | ✓ (tanpa Invoice/Receipt) | — | — |
 | **Purchasing (PR, RFQ, PO, Bill, Debit Note, AP Payment)** | Lihat | ✓ (+ GRN) | Verifikasi, Post DN & Bayar AP | ✓ (tanpa GRN/Bayar) | GRN & Retur DN | — | — | — | — |
-| **Inventory** | Lihat | ✓ | Lihat + Rekonsiliasi | Lihat stok | ✓ | — | Lihat stok | — | — |
+| **Inventory** | Lihat | ✓ | Lihat + Rekonsiliasi & Valuasi | Lihat stok + Replenishment | ✓ | — | Lihat stok & Valuasi | — | — |
 | **Finance** | Lihat | Lihat | ✓ | — | — | — | — | — | — |
 | **HR & Payroll** | Lihat + Final & Cairkan | Staf, Shift, Cuti | Verifikasi Payroll | — | — | ✓ (Draft Payroll) | — | — | — |
 | **Point of Sale** | Laporan + Quarantine | Supervisor & PIN Void | Laporan + Quarantine | — | — | — | — | — | ✓ (`web-pos`) |

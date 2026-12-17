@@ -7,6 +7,9 @@ import { AuthCard } from "../primitives/AuthCard";
 import { AuthStatusCardHeader, AuthSummaryList } from "../primitives/AuthSummaryList";
 
 export function SignupHandoffCard({ completed }: { completed: TenantSignupSuccess }) {
+  const planIntent = completed.tenant.selectedPlanIntent.toLowerCase();
+  const isPaidIntent = planIntent === "basic" || planIntent === "business";
+
   return (
     <AuthCard className="auth-card-enter space-y-4">
       <AuthStatusCardHeader
@@ -40,6 +43,17 @@ export function SignupHandoffCard({ completed }: { completed: TenantSignupSucces
         <span>Continue to setup</span>
         <ArrowRight className="size-4" aria-hidden />
       </AuthLinkButton>
+
+      {isPaidIntent ? (
+        <AuthLinkButton
+          href={`/workspace/billing?plan=${encodeURIComponent(planIntent)}&intent=checkout`}
+          variant="ghost"
+          size="sm"
+          fullWidth
+        >
+          <span>Or proceed to {completed.tenant.selectedPlanIntent} Xendit checkout</span>
+        </AuthLinkButton>
+      ) : null}
     </AuthCard>
   );
 }

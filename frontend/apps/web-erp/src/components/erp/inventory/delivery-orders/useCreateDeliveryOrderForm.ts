@@ -1,11 +1,15 @@
 "use client";
 
-import type { SalesOrderDto } from "@japra/api-contract";
+import type { InventoryBatchRecord, SalesOrderDto } from "@japra/api-contract";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useMemo, useState, type FormEvent } from "react";
 import { useErpAsyncLoad } from "@/components/erp/shared/hooks/useErpAsyncLoad";
 import { useErpWorkspaceBootstrap } from "@/components/erp/shared/hooks/useErpWorkspaceBootstrap";
-import { dispatchDeliveryOrder, fetchSalesOrders } from "@/lib/workspace/workspaceClient";
+import {
+  dispatchDeliveryOrder,
+  fetchInventoryBatches,
+  fetchSalesOrders,
+} from "@/lib/workspace/workspaceClient";
 import {
   buildDeliveryLineDefaults,
   buildZeroDeliveryLineQtys,
@@ -30,6 +34,7 @@ export function useCreateDeliveryOrderForm() {
     useErpWorkspaceBootstrap();
   const { handleApiError } = feedback;
   const [deliverableSos, setDeliverableSos] = useState<SalesOrderDto[]>([]);
+  const [batches, setBatches] = useState<InventoryBatchRecord[]>([]);
 
   const [selectedSoId, setSelectedSoId] = useState("");
   const [resolutionMode, setResolutionMode] = useState<DeliveryResolutionMode>("NORMAL");
@@ -37,14 +42,23 @@ export function useCreateDeliveryOrderForm() {
   const [trackingNo, setTrackingNo] = useState("");
   const [notes, setNotes] = useState("");
   const [lineQtys, setLineQtys] = useState<Record<string, string>>({});
+  const [strategyMap, setStrategyMap] = useState<Record<string, "FEFO" | "FIFO">>({});
+  const [batchIdMap, setBatchIdMap] = useState<Record<string, string>>({});
 
   const loadOrders = useCallback(
     async (isCurrent: () => boolean) => {
-      const soRes = await fetchSalesOrders({
-        branch_id: branchParam,
-        deliverable_only: true,
-      });
+      const [soRes, batchRes] = await Promise.all([
+        fetchSalesOrders({
+          branch_id: branchParam,
+          deliverable_only: true,
+        }),
+        fetchInventoryBatches({
+          branch_id: branchParam || undefined,
+          status: "ACTIVE",
+        }).catch(() => ({ batches: [] as InventoryBatchRecord[] })),
+      ]);
       if (!isCurrent()) return;
+      setBatches(batchRes.batches ?? []);
       if (soRes.ok && soRes.data) {
         const list = soRes.data.data;
         setDeliverableSos(list);
@@ -93,6 +107,14 @@ export function useCreateDeliveryOrderForm() {
     setLineQtys((prev) => ({ ...prev, [lineId]: value }));
   }
 
+  function updateLineStrategy(lineId: string, value: "FEFO" | "FIFO") {
+    setStrategyMap((prev) => ({ ...prev, [lineId]: value }));
+  }
+
+  function updateLineBatchId(lineId: string, value: string) {
+    setBatchIdMap((prev) => ({ ...prev, [lineId]: value }));
+  }
+
   const summary = useMemo(
     () => computeDeliveryOrderSummary(selectedSo, deliverableLines, lineQtys),
     [deliverableLines, lineQtys, selectedSo],
@@ -110,6 +132,8 @@ export function useCreateDeliveryOrderForm() {
       selectedSo,
       deliverableLines,
       lineQtys,
+      strategyMap,
+      batchIdMap,
       summary,
       branchParam,
       courier,
@@ -140,6 +164,7 @@ export function useCreateDeliveryOrderForm() {
     loading,
     submitting,
     deliverableSos,
+    batches,
     selectedSoId,
     selectedSo,
     deliverableLines,
@@ -152,12 +177,16 @@ export function useCreateDeliveryOrderForm() {
     notes,
     setNotes,
     lineQtys,
+    strategyMap,
+    batchIdMap,
     summary,
     isSameMaker,
     handleSelectSo,
     handleFillRemaining,
     handleClearQty,
     updateLineQty,
+    updateLineStrategy,
+    updateLineBatchId,
     handleSubmit,
   };
 }

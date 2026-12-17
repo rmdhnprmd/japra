@@ -1,4 +1,4 @@
-import type { SalesOrderDto } from "@japra/api-contract";
+import type { DeliveryOrderDto, SalesInvoiceMode, SalesOrderDto } from "@japra/api-contract";
 import type { DraftSalesTotals } from "@/components/erp/sales/shared/salesLineUtils";
 import {
   clampNonNegative,
@@ -28,6 +28,8 @@ export const INVOICABLE_SALES_ORDER_STATUSES = [
   "CONFIRMED",
   "PARTIALLY_DELIVERED",
   "DELIVERED",
+  "INVOICED",
+  "PARTIALLY_PAID",
 ] as const;
 
 export function getDefaultDueDate(daysAhead = 30, timezone?: string | null): string {
@@ -87,12 +89,77 @@ export function calculateDraftSalesInvoiceTotals(
 
 export function calculateSalesOrderPreviewTotals(
   salesOrder: SalesOrderDto,
+  invoiceMode: SalesInvoiceMode = "FULL",
+  progressPercent = 0,
+  selectedDeliveryOrders: DeliveryOrderDto[] = [],
 ): DraftSalesTotals {
+  if (invoiceMode === "PROGRESS_TERMIN" && progressPercent > 0) {
+    const ratio = Math.min(1, progressPercent / 100);
+    const full = salesOrder.lines.reduce<DraftSalesTotals>(
+      (acc, line) => {
+        const qty = Math.max(0, Number(line.ordered_qty) || 0);
+        const unitPrice = Math.max(0, Number(line.unit_price) || 0);
+        const discount = Math.max(0, Number(line.discount_amount) || 0);
+        const taxRate = Math.max(0, Number(line.tax_rate) || 0);
+        const netSubtotal = Math.max(0, qty * unitPrice - discount);
+        const taxAmount = netSubtotal * taxRate;
+        return {
+          subtotal: acc.subtotal + netSubtotal * ratio,
+          discount: 0,
+          tax: acc.tax + taxAmount * ratio,
+          total: acc.total + (netSubtotal + taxAmount) * ratio,
+          totalQty: acc.totalQty + 1,
+        };
+      },
+      { subtotal: 0, discount: 0, tax: 0, total: 0, totalQty: 0 },
+    );
+    return full;
+  }
+
+  if (invoiceMode === "DO_BASED" && selectedDeliveryOrders.length > 0) {
+    const soLineMap = new Map(salesOrder.lines.map((l) => [l.id, l]));
+    return selectedDeliveryOrders.reduce<DraftSalesTotals>(
+      (acc, doItem) => {
+        for (const doLine of doItem.lines) {
+          const billQty = Math.max(
+            0,
+            doLine.remaining_to_invoice_qty ??
+              Math.max(0, (doLine.dispatched_qty ?? 0) - (doLine.invoiced_qty ?? 0)),
+          );
+          if (billQty <= 0.0001) continue;
+          const soLine = doLine.sales_order_line_id
+            ? soLineMap.get(doLine.sales_order_line_id)
+            : salesOrder.lines.find((l) => l.product_id === doLine.product_id);
+          if (!soLine) continue;
+          const orderedQty = Math.max(0.0001, Number(soLine.ordered_qty) || 1);
+          const unitPrice = Math.max(0, Number(soLine.unit_price) || 0);
+          const proRatedDiscount =
+            (Math.max(0, Number(soLine.discount_amount) || 0) * billQty) / orderedQty;
+          const netSub = Math.max(0, billQty * unitPrice - proRatedDiscount);
+          const taxAmt = netSub * Math.max(0, Number(soLine.tax_rate) || 0);
+          acc.subtotal += billQty * unitPrice;
+          acc.discount += proRatedDiscount;
+          acc.tax += taxAmt;
+          acc.total += netSub + taxAmt;
+          acc.totalQty += billQty;
+        }
+        return acc;
+      },
+      { subtotal: 0, discount: 0, tax: 0, total: 0, totalQty: 0 },
+    );
+  }
+
   return salesOrder.lines.reduce<DraftSalesTotals>(
     (acc, line) => {
-      const qty = Math.max(0, Number(line.ordered_qty) || 0);
+      const qty = Math.max(
+        0,
+        line.remaining_to_invoice_qty ??
+          Math.max(0, (Number(line.ordered_qty) || 0) - (Number(line.invoiced_qty) || 0)),
+      );
+      const orderedQty = Math.max(0.0001, Number(line.ordered_qty) || 1);
       const unitPrice = Math.max(0, Number(line.unit_price) || 0);
-      const discount = Math.max(0, Number(line.discount_amount) || 0);
+      const discount =
+        (Math.max(0, Number(line.discount_amount) || 0) * qty) / orderedQty;
       const taxRate = Math.max(0, Number(line.tax_rate) || 0);
       const grossSubtotal = qty * unitPrice;
       const clampedDiscount = Math.min(grossSubtotal, discount);

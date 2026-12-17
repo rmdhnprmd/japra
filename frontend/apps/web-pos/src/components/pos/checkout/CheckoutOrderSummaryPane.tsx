@@ -12,6 +12,11 @@ interface CheckoutOrderSummaryPaneProps {
   lines: readonly CartLine[];
   totals: ReturnType<typeof calculatePosCartTotals>;
   discountAmount: number;
+  voucherCode?: string | null;
+  voucherDiscountAmount?: number;
+  redeemedPoints?: number;
+  loyaltyRedeemAmount?: number;
+  netPayableTotal?: number;
   orderType: PosOrderType;
   orderLabel: string;
   customerName: string | null;
@@ -30,6 +35,11 @@ export function CheckoutOrderSummaryPane({
   lines,
   totals,
   discountAmount,
+  voucherCode,
+  voucherDiscountAmount = 0,
+  redeemedPoints = 0,
+  loyaltyRedeemAmount = 0,
+  netPayableTotal,
   orderType,
   orderLabel,
   customerName,
@@ -109,8 +119,14 @@ export function CheckoutOrderSummaryPane({
         </div>
         {discountAmount > 0 ? (
           <div className="flex items-center justify-between text-positive">
-            <span>Diskon</span>
+            <span>Diskon Manual</span>
             <span className="font-mono tabular-nums">-{formatIdr(discountAmount)}</span>
+          </div>
+        ) : null}
+        {voucherDiscountAmount > 0 ? (
+          <div className="flex items-center justify-between text-positive">
+            <span>Voucher ({voucherCode})</span>
+            <span className="font-mono tabular-nums">-{formatIdr(voucherDiscountAmount)}</span>
           </div>
         ) : null}
         {totals.taxAmount > 0 ? (
@@ -127,10 +143,16 @@ export function CheckoutOrderSummaryPane({
             <span className="font-mono tabular-nums">{formatIdr(totals.serviceChargeAmount)}</span>
           </div>
         ) : null}
+        {loyaltyRedeemAmount > 0 ? (
+          <div className="flex items-center justify-between text-positive">
+            <span>Tukar Poin ({redeemedPoints} pts)</span>
+            <span className="font-mono tabular-nums">-{formatIdr(loyaltyRedeemAmount)}</span>
+          </div>
+        ) : null}
         <div className="flex items-baseline justify-between border-t border-line pt-2">
           <span className="font-display text-sm font-bold text-ink">{m.pos.register.totalLabel}</span>
           <span className="font-display text-xl font-extrabold text-ink tabular-nums">
-            {formatIdr(totals.grandTotal)}
+            {formatIdr(netPayableTotal ?? totals.grandTotal)}
           </span>
         </div>
       </div>

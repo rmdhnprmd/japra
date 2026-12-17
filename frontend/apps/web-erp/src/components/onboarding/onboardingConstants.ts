@@ -42,7 +42,7 @@ export const STEP_META: Record<number, OnboardingStepMeta> = {
     shortLabel: "Approval Limits",
     title: "Approval limits & SLAs",
     description:
-      "Set manager spending limits and response times across five transaction types.",
+      "Set manager spending limits and response times across eight governance categories.",
   },
   6: {
     step: 6,
@@ -305,6 +305,9 @@ export const APPROVAL_GOVERNED_TRANSACTIONS = [
   "B2B Credit Sales",
   "POS Voids",
   "Stock Adjustments",
+  "Finance Journals & Payroll",
+  "Customer Refunds",
+  "Projects & Fixed Assets",
 ] as const;
 
 export const BRANCH_ROLE_OPTIONS = [

@@ -1,6 +1,6 @@
 "use client";
 
-import { ErpConfirmModal } from "@/components/erp/shared/overlays/ErpConfirmModal";
+import { ErpSheetConfirmModal } from "@/components/erp/shared/overlays/ErpSheetModal";
 import { formatIdr } from "@/lib/workspace/formatters";
 import { PurchaseOrderCancelModal } from "./PurchaseOrderCancelModal";
 import { PurchaseOrderCloseConfirmModal } from "./PurchaseOrderCloseConfirmModal";
@@ -80,38 +80,40 @@ export function PurchaseOrderDetailModals({ state }: { state: PoDetailState }) {
         onConfirm={handleClose}
       />
 
-      <ErpConfirmModal
+      <ErpSheetConfirmModal
         open={submitTarget.open}
         onClose={() => {
           setModalError(null);
           submitTarget.close();
         }}
         onExited={submitTarget.clear}
-        ariaLabel="Confirm Purchase Order submission"
-        eyebrow="Submit for Approval"
-        eyebrowTone="accent"
+        titleId="purchase-order-submit-modal-title"
+        subtitle="Submit for Approval"
+        code={submitPo?.po_number}
         title={submitPo ? `Submit ${submitPo.po_number}?` : "Submit Purchase Order?"}
         errorMessage={modalError}
         submitting={submitting}
         confirmLabel="Submit for Approval"
-        confirmTone="cta"
+        confirmVariant="cta"
         onConfirm={() => {
           void handleConfirmSubmit();
         }}
       >
-        <p className="text-muted">
-          Submitting this draft will lock further edits and route it to the Approval Inbox for
-          branch approval.
-        </p>
-        {submitPo ? (
-          <div className="rounded-xl border border-line bg-surface-2/60 p-3 text-xs">
-            <p className="font-semibold text-ink">{submitPo.po_number}</p>
-            <p className="mt-0.5 text-muted">
-              {submitPo.supplier_name ?? "Supplier"} · {formatIdr(submitPo.total_amount)}
-            </p>
-          </div>
-        ) : null}
-      </ErpConfirmModal>
+        <div className="space-y-3 text-xs">
+          <p className="leading-relaxed text-muted">
+            Submitting this draft will lock further edits and route it to the Approval Inbox for
+            branch approval.
+          </p>
+          {submitPo ? (
+            <div className="rounded-xl border border-line bg-surface-2/60 p-3">
+              <p className="font-semibold text-ink">{submitPo.po_number}</p>
+              <p className="mt-0.5 text-muted">
+                {submitPo.supplier_name ?? "Supplier"} · {formatIdr(submitPo.total_amount)}
+              </p>
+            </div>
+          ) : null}
+        </div>
+      </ErpSheetConfirmModal>
 
       <PurchaseOrderPrintModal
         open={printTarget.open}

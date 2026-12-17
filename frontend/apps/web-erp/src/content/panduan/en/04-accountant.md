@@ -46,14 +46,17 @@ Sidebar menus adjust automatically to your branch and active workspace add-ons.
 | **Inventory** *(if Inventory is active)* | **Products** | View product catalogs, branch stock, and *Moving Average* valuations (`/inventory/products`). |
 | **Inventory** | **Stock Movements** | View the branch stock movement ledger (`/inventory/movements`). |
 | **Inventory** | **Stock Opname** | View physical stock count (**Stock Opname**) sessions (`/inventory/opnames`). |
+| **Inventory** | **Stock Adjustments** | View stock adjustment documents and their GL value impact (`/inventory/adjustments`). |
+| **Inventory** | **Replenishment** | Monitor SKUs below reorder points and incoming PO/transfer supply (`/inventory/replenishment`). |
+| **Inventory** | **Valuation & Aging** | Open inventory valuation reconciled against GL COA **`1130`** & stock aging/dead-stock reports with CSV/PDF export (`/inventory/reports`). |
 | **Inventory** | **Batch, Expiry & Bins** | View batches, expiry dates, and bin locations (`/inventory/warehouse`). |
 | **Finance** | **Accounts Payable** | Perform **3-way match** (*PO vs. GRN vs. Supplier Bill*) and pay supplier payables (**AP**) (`/finance/ap`). |
-| **Finance** | **Cash & Bank** | Manage branch cash/bank accounts and reconcile bank statements (`/finance/cash-bank`). |
-| **Finance** | **Journal Entries** | View **GL** (*General Ledger*) journals, create **Manual Journals**, and post **Reversals** (`/finance/journals`). |
+| **Finance** | **Cash & Bank** | Manage branch cash/bank accounts, run internal transfers between accounts, and reconcile bank statements (`/finance/cash-bank`). |
+| **Finance** | **Journal Entries** | View **GL** (*General Ledger*) journals, create **Manual Journals**, export CSV/PDF, and post **Reversals** (`/finance/journals`). |
 | **Finance** | **Chart of Accounts** | Manage the **COA** (*Chart of Accounts*) and submit **Opening Balances** (`/finance/coa`). |
 | **Finance** | **Accounting Periods** | Close/lock accounting periods, file **Tax Amendments** (SPT Pembetulan), and resolve cashier **Shortage Claims** (`/finance/periods`). |
-| **Finance** | **Financial Reports** | View Trial Balance, Profit & Loss, and Balance Sheet reports (`/finance/reports`). |
-| **Finance** | **Multi-Currency & Consolidation** | Manage foreign currencies, exchange rates, and FX Gain/Loss revaluation (`/finance/currencies`). |
+| **Finance** | **Financial Reports** | View and export (CSV/PDF) Trial Balance, Profit & Loss, Balance Sheet, and Cash Flow reports (`/finance/reports`). |
+| **Finance** | **Multi-Currency & Consolidation** | Manage foreign currencies, sync **BI JISDOR** exchange rates, and run FX Gain/Loss revaluation (`/finance/currencies`). |
 | **HR & Payroll** | **Payroll Runs** | Verify regular employee payroll batches before they enter the approval queue (`/hr/payroll`). |
 | **Point of Sale** *(POS Add-on)* | **Closing & Z-Reports**, **Sync Resolution Center**, **Quarantined Batches** | View cashier closing reports (**Z-Report**), monitor POS sync status, reconcile quarantined offline batches, and resolve offline opname conflicts (`/pos`). |
 | **Manufacturing** *(Add-on, non-Basic)* | — | View Bills of Materials (BOM) and Work Orders (read-only) (`/manufacturing`). |
@@ -180,17 +183,18 @@ JapraERP's **GL** (*General Ledger*) is *append-only*—posted journals cannot b
 
 ---
 
-### Cash & Bank and Bank Statement Reconciliation
+### Cash & Bank, Internal Transfers & Bank Statement Reconciliation
 
 1. Open **Finance → Cash & Bank** (`/finance/cash-bank`).
-2. To register a new cash or bank account, click **New Cash / Bank Account** (`/finance/cash-bank/accounts/create`) and link it to the matching COA account.
-3. To reconcile a bank statement:
+2. To register a new cash or bank account, click **New Cash / Bank Account** (`/finance/cash-bank/accounts/create`) and link it to the matching COA account. You can also edit account details or toggle active/inactive status from the account list.
+3. To transfer funds between two active Cash/Bank accounts in the same branch, click **Internal Transfer**, select the source and destination accounts, enter amount, date, and reference, and confirm to post a balanced transfer journal automatically.
+4. To reconcile a bank statement:
    - Click **Start Bank Reconciliation** (`/finance/cash-bank/reconciliations/create`).
    - Select the bank account, **Statement Date**, and **Statement Ending Balance**, then upload or enter statement lines.
    - Open the draft reconciliation detail (`/finance/cash-bank/reconciliations/[id]`).
    - Check each row in **Statement Lines** that matches the ledger.
    - If the balance matches with zero variance, click **Match & Reconcile**.
-   - If a *variance* remains, check **Create adjustment entry for ... variance**, add adjustment notes, and click **Match & Escalate Adjustment** to route the adjustment journal through the Approval Inbox.
+   - If a *variance* remains, check **Create adjustment entry for ... variance**, add adjustment notes, and click **Match & Escalate Adjustment** to route the adjustment journal through the Approval Inbox. You can also print or download the reconciliation PDF.
 
 ---
 
@@ -216,7 +220,7 @@ JapraERP's **GL** (*General Ledger*) is *append-only*—posted journals cannot b
 1. Open **HR & Payroll → Payroll Runs** (`/hr/payroll`).
 2. Review payroll batches prepared by HR & Payroll (`DRAFT` or `SUBMITTED`).
 3. Verify recipients, allowances, PPh 21/BPJS deductions, and cashier shortage deductions in the **Regular Staff** sub-batch.
-4. Click **Accountant Verify → Approval** to certify the calculation. The batch moves to `VERIFIED` and enters the **Approval Inbox** (Tenant Admin) for final approval before disbursement.
+4. Click **Verify → Approval** to certify the calculation (or **Disburse & Post GL** on approved `REGULAR_STAFF` sub-batches when disbursement applies). The batch moves to `VERIFIED` and enters the **Approval Inbox** (Tenant Admin) for final approval before disbursement.
 
 ---
 
@@ -248,12 +252,13 @@ JapraERP's **GL** (*General Ledger*) is *append-only*—posted journals cannot b
 
 ---
 
-### Viewing Financial Reports & Multi-Currency
+### Viewing Financial Reports, Inventory Valuation & Multi-Currency
 
 1. Open **Finance → Financial Reports** (`/finance/reports`).
-2. Select the report tab you need: **Trial Balance**, **Profit & Loss**, or **Balance Sheet**.
-3. Set the date filter (**Date From** / **Date To**, or **As of Date** for the Balance Sheet).
-4. If your branch transacts in foreign currencies, open **Finance → Multi-Currency & Consolidation** (`/finance/currencies`) to review **Currencies & Exchange Rates** and **FX Gain/Loss & Revaluation**.
+2. Select the statement tab you need: **Trial Balance**, **Profit & Loss**, **Balance Sheet**, or **Cash Flow**. Owners/Co-Admins can also toggle between **Branch Scope** and **Consolidated** views.
+3. Set the date filter (**Date From** / **Date To**, or **As of Date** for the Balance Sheet), use the account search or quick range presets, and click **Export CSV** or **Export PDF** to download or print official statements.
+4. To verify inventory subledger alignment against GL account **`1130`** (*Inventory*) and inspect dead stock, open **Inventory → Valuation & Aging** (`/inventory/reports`), which also provides **Export CSV** and **Export PDF**.
+5. If your branch transacts in foreign currencies, open **Finance → Multi-Currency & Consolidation** (`/finance/currencies`) to review **Currencies & Exchange Rates** (including **Sync BI JISDOR** to pull Bank Indonesia reference rates, plus editing or deleting rates) and **FX Gain/Loss & Revaluation**. PDF and CSV exports are also available across **Journals**, **Cash & Bank**, **Tax Amendments**, and **Multi-Currency**.
 
 ---
 

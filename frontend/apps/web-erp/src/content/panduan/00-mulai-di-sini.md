@@ -64,8 +64,8 @@ Buka **Workspace → Units & Branches** (`/workspace/units`) untuk mengelola str
 
 - **Company Profile & Main Logo**: ubah **Company Display Name** dan unggah logo (PNG, JPG, atau WEBP, maks. 2 MB) untuk dokumen dan struk POS, lalu klik **Save Changes**. Untuk mengoreksi nama badan hukum, klik **Edit Legal Name** (memerlukan **Online PIN**).
 - **Add Business Unit**: isi **Business Unit Name** dan pilih **Business Unit Type** (`Retail`, `Services`, `Manufacturing`, atau `Agency`), lalu klik **Save Business Unit**. Pada paket `Basic`, hanya tipe `Retail` dan `Services` yang tersedia.
-- **Add New Branch**: pilih **Business Unit**, isi **Branch Code** (unik), **Branch Name**, **Timezone**, dan **Tax Scheme** (`PPN` atau skema pajak cabang), serta opsional alamat dan telepon, lalu klik **Save Branch**.
-- **Edit / Arsip Cabang**: klik **Edit** pada baris cabang untuk memperbarui identitas, alamat pengiriman dokumen **PO** (*Purchase Order* — Pesanan Pembelian) dan **SO** (*Sales Order* — Pesanan Penjualan), zona waktu, atau pajak. Klik **Archive** untuk menonaktifkan cabang (diblokir jika cabang masih menjadi satu-satunya cabang aktif atau masih ada shift POS berstatus `OPEN`).
+- **Add New Branch**: pilih **Business Unit**, isi **Branch Code** (unik), **Branch Name**, **Timezone**, **Tax Scheme** (`PPN` atau skema pajak cabang), opsional alamat dan telepon, serta centang **Active Add-on Modules** yang diinginkan untuk cabang tersebut (sesuai batas paket), lalu klik **Save Branch**.
+- **Edit / Arsip Cabang**: klik **Edit** pada baris cabang untuk memperbarui identitas, alamat pengiriman dokumen **PO** (*Purchase Order* — Pesanan Pembelian) dan **SO** (*Sales Order* — Pesanan Penjualan), zona waktu, pajak, maupun menyalakan/mematikan **Active Add-on Modules** cabang (**Edit Branch Details**). Klik **Archive** untuk menonaktifkan cabang (diblokir jika cabang masih menjadi satu-satunya cabang aktif atau masih ada shift POS berstatus `OPEN`).
 
 Kuota unit bisnis dan cabang mengikuti paket langganan:
 
@@ -131,15 +131,16 @@ JapraERP menyediakan 6 modul add-on yang hanya muncul di sidebar apabila aktif d
 5. **Asset & Maintenance** *(Business+ / Trial)*
 6. **Sales Channels** *(Business+ / Trial)*
 
-Modul add-on dipilih pada **Step 4** wizard `/onboarding`, dan cabang baru yang dibuat lewat **Add New Branch** di `/workspace/units` otomatis mewarisi add-on bawaan dari tipe unit bisnisnya yang diizinkan paket.
-
-> [!NOTE] Perlu konfirmasi: Pada antarmuka `/workspace/units` (**Add New Branch** dan **Edit Branch Details**) setelah onboarding selesai, tidak tersedia pilihan UI untuk menyalakan atau mematikan modul add-on (`active_modules`) per cabang secara manual, meskipun endpoint API cabang mendukung pembaruan field tersebut.
+Modul add-on dipilih pada **Step 4** wizard `/onboarding`, dan setelah onboarding Anda juga tetap bisa menyalakan atau mematikannya per cabang melalui bagian **Active Add-on Modules** di formulir **Add New Branch** maupun modal **Edit Branch Details** (`/workspace/units`) sesuai batas paket langganan. Cabang baru otomatis mendapatkan preset add-on bawaan dari tipe unit bisnisnya hingga Anda ubah manual.
 
 ---
 
 ## 7. Login & Keamanan Akun (`/profile/security`)
 
-Klik kartu profil Anda di pojok kiri bawah sidebar, lalu pilih **Settings** (`/profile/security`). Halaman ini memiliki tab **Account Profile**, **Navigation**, **Password & 2FA**, **POS & Online PINs**, dan **Digital Signature** (khusus role yang memerlukan tanda tangan dokumen).
+Klik kartu profil Anda di pojok kiri bawah sidebar, lalu pilih **Settings** (`/profile/security`). Halaman ini memiliki tab **Account Profile** (ubah nama tampilan, foto profil, serta **Email & Phone Number** untuk memperbarui email kerja dan nomor telepon/WhatsApp PIC dokumen), **Navigation** (atur hingga **4 shortcut Quick Navigation** yang sinkron di sidebar desktop dan bilah bawah seluler), **Password & 2FA**, **POS & Online PINs**, dan **Digital Signature** (khusus role yang memerlukan tanda tangan dokumen).
+
+### Kustomisasi Dashboard (`/dashboard`)
+Setiap pengguna ERP dapat mengklik tombol **Customize** di kanan atas `/dashboard` untuk menyembunyikan/menampilkan atau mengubah ukuran kartu widget bento serta mengatur pintasan **Quick Access** sesuai tugas hariannya. Owner dan Branch Manager juga dapat menetapkan target penjualan bulanan cabang melalui kartu target bulanan (**Set Monthly Sales Target**).
 
 ### Mengaktifkan 2FA (TOTP)
 1. Buka tab **Password & 2FA**.

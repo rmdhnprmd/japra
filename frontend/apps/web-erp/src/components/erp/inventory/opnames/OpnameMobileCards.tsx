@@ -14,7 +14,10 @@ interface OpnameMobileCardsProps {
   opnames: StockOpnameDto[];
   canMutate: boolean;
   submitting: boolean;
+  downloadingPdf?: boolean;
   tenantTimezone?: string | null;
+  onPreviewPrint?: (opname: StockOpnameDto) => void;
+  onDownloadPdf?: (opname: StockOpnameDto) => void;
   onRequestSubmit: (opname: StockOpnameDto) => void;
   onRequestCancel: (opname: StockOpnameDto) => void;
 }
@@ -23,7 +26,10 @@ export function OpnameMobileCards({
   opnames,
   canMutate,
   submitting,
+  downloadingPdf = false,
   tenantTimezone,
+  onPreviewPrint,
+  onDownloadPdf,
   onRequestSubmit,
   onRequestCancel,
 }: OpnameMobileCardsProps) {
@@ -43,7 +49,10 @@ export function OpnameMobileCards({
           lineCount: metrics.lineCount,
           canMutate,
           submitting,
+          downloadingPdf,
           onViewDetails: () => router.push(`/inventory/opnames/${opname.id}`),
+          onPreviewPrint: onPreviewPrint ? () => onPreviewPrint(opname) : undefined,
+          onDownloadPdf: onDownloadPdf ? () => onDownloadPdf(opname) : undefined,
           onRequestSubmit,
           onRequestCancel,
         });

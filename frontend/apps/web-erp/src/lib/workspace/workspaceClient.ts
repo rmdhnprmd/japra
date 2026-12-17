@@ -12,6 +12,8 @@ export * from "./client/rolesClient";
 export * from "./client/membersClient";
 export * from "./client/securityClient";
 export * from "./client/controlsClient";
+export * from "./client/supportSessionsClient";
+export * from "./client/billingClient";
 export * from "./client/approvalsClient";
 export * from "./client/inventoryClient";
 export * from "./client/purchasingClient";

@@ -1,21 +1,8 @@
 "use client";
 
 import type { CashBankAccountDto, CustomerDto } from "@japra/api-contract";
-import { formatIdr } from "@japra/shared";
 import { SalesCustomerField } from "@/components/erp/sales/shared/SalesCustomerField";
-import {
-  ERP_SPLIT_INPUT_CLASS,
-  ErpSplitFormSection,
-} from "@/components/erp/shared/documents/ErpSplitCreateShell";
-import { ErpBranchScopeField } from "@/components/erp/shared/forms/ErpBranchScopeField";
-import {
-  ErpAffixedInput,
-  ErpFormField,
-  ErpInput,
-  ErpSelect,
-} from "@/components/erp/shared/forms/ErpFormPrimitives";
-import { ErpPaymentProofField } from "@/components/erp/shared/forms/ErpPaymentProofField";
-import { ErpSegmentedControl } from "@/components/erp/shared/forms/ErpSegmentedControl";
+import { ErpSettlementTransferSection } from "@/components/erp/shared/documents/ErpSettlementTransferSection";
 import type {
   ActiveModuleBranch,
   EffectiveBranchInfo,
@@ -92,52 +79,23 @@ export function ReceiptTransferSection({
   disabled = false,
 }: ReceiptTransferSectionProps) {
   return (
-    <ErpSplitFormSection
-      title="Receipt Mode & Transfer Details"
-      description="Choose whether this transfer settles open invoices now or enters Customer Credit Liability (2115) as an advance deposit."
-    >
-      <div className="mb-5 max-w-md">
-        <ErpSegmentedControl<ReceiptCreateMode>
-          id={`${idPrefix}-mode`}
-          ariaLabel="Receipt mode"
-          options={MODE_OPTIONS}
-          value={mode}
-          onChange={onModeChange}
-          disabled={disabled}
-        />
-      </div>
-
-      <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
-        <ErpBranchScopeField
-          id={`${idPrefix}-branch`}
-          variant="sheet"
-          isAllBranchesScope={isAllBranchesScope}
-          effectiveBranchId={effectiveBranchId}
-          effectiveBranch={effectiveBranch}
-          activeBranches={branches}
-          onChange={onBranchChange}
-          disabled={disabled}
-        />
-
-        <ErpFormField
-          htmlFor={`${idPrefix}-payment-date`}
-          label="Receipt / Value Date"
-          required
-        >
-          <ErpInput
-            id={`${idPrefix}-payment-date`}
-            name="payment_date"
-            type="date"
-            mono
-            required
-            value={paymentDate}
-            onChange={(e) => onPaymentDateChange(e.target.value)}
-            disabled={disabled}
-            noMargin
-            className={`${ERP_SPLIT_INPUT_CLASS} tabular-nums`}
-          />
-        </ErpFormField>
-
+    <ErpSettlementTransferSection<ReceiptCreateMode>
+      idPrefix={idPrefix}
+      sectionTitle="Receipt Mode & Transfer Details"
+      sectionDescription="Choose whether this transfer settles open invoices now or enters Customer Credit Liability (2115) as an advance deposit."
+      modeAriaLabel="Receipt mode"
+      modeOptions={MODE_OPTIONS}
+      mode={mode}
+      onModeChange={onModeChange}
+      isAllBranchesScope={isAllBranchesScope}
+      branches={branches}
+      effectiveBranchId={effectiveBranchId}
+      effectiveBranch={effectiveBranch}
+      onBranchChange={onBranchChange}
+      dateLabel="Receipt / Value Date"
+      paymentDate={paymentDate}
+      onPaymentDateChange={onPaymentDateChange}
+      partyField={
         <SalesCustomerField
           idPrefix={idPrefix}
           variant="sheet"
@@ -147,102 +105,24 @@ export function ReceiptTransferSection({
           onCustomerChange={onCustomerChange}
           disabled={disabled}
         />
-
-        <ErpFormField
-          htmlFor={`${idPrefix}-cash-bank`}
-          label="Cash / Bank Account"
-          required
-        >
-          <ErpSelect
-            id={`${idPrefix}-cash-bank`}
-            name="cash_bank_account_id"
-            required
-            value={cashBankAccountId}
-            onChange={(e) => onCashBankAccountChange(e.target.value)}
-            disabled={disabled || accounts.length === 0}
-            noMargin
-            className={ERP_SPLIT_INPUT_CLASS}
-          >
-            <option value="">
-              {effectiveBranchId
-                ? accounts.length > 0
-                  ? "Select Cash/Bank account..."
-                  : "No active Cash/Bank accounts in branch"
-                : "Select a branch first"}
-            </option>
-            {accounts.map((acc) => (
-              <option key={acc.id} value={acc.id}>
-                {acc.name} ({acc.account_type}) — {formatIdr(acc.balance)}
-              </option>
-            ))}
-          </ErpSelect>
-        </ErpFormField>
-
-        <ErpFormField
-          htmlFor={`${idPrefix}-amount`}
-          label="Gross Amount Received"
-          required
-          labelAction={
-            mode === "settlement" && allocatedTotal > 0 ? (
-              <button
-                type="button"
-                onClick={onMatchAllocated}
-                disabled={disabled}
-                className="cursor-pointer text-[11px] font-medium text-accent hover:underline disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                Match Allocated ({formatIdr(allocatedTotal)})
-              </button>
-            ) : undefined
-          }
-        >
-          <ErpAffixedInput
-            id={`${idPrefix}-amount`}
-            name="received_amount"
-            prefix="Rp"
-            type="number"
-            step="any"
-            min="1"
-            required
-            value={receivedAmountInput}
-            onChange={(e) => onReceivedAmountChange(e.target.value)}
-            placeholder="0"
-            disabled={disabled}
-            containerClassName="mt-1.5 h-10 border-line-strong/80 px-3 shadow-2xs"
-            className="text-[13px]"
-          />
-        </ErpFormField>
-
-        <ErpFormField
-          htmlFor={`${idPrefix}-reference`}
-          label="Bank Transfer / Mutasi Reference"
-          required
-          className="sm:col-span-2"
-        >
-          <ErpInput
-            id={`${idPrefix}-reference`}
-            name="transfer_reference"
-            type="text"
-            mono
-            required
-            maxLength={120}
-            value={transferReference}
-            onChange={(e) => onTransferReferenceChange(e.target.value)}
-            placeholder="e.g. BCA-TRF-20261209-001"
-            disabled={disabled}
-            noMargin
-            className={ERP_SPLIT_INPUT_CLASS}
-          />
-        </ErpFormField>
-
-        <div className="sm:col-span-2 pt-1">
-          <ErpPaymentProofField
-            id={`${idPrefix}-payment-proof`}
-            file={paymentProofFile}
-            onChange={onPaymentProofChange}
-            disabled={disabled}
-          />
-        </div>
-      </div>
-    </ErpSplitFormSection>
+      }
+      accounts={accounts}
+      cashBankAccountId={cashBankAccountId}
+      onCashBankAccountChange={onCashBankAccountChange}
+      amountLabel="Gross Amount Received"
+      amountInputName="received_amount"
+      amountValue={receivedAmountInput}
+      onAmountChange={onReceivedAmountChange}
+      showMatchAllocated={mode === "settlement"}
+      allocatedTotal={allocatedTotal}
+      onMatchAllocated={onMatchAllocated}
+      referenceLabel="Bank Transfer / Mutasi Reference"
+      referencePlaceholder="e.g. BCA-TRF-20261209-001"
+      transferReference={transferReference}
+      onTransferReferenceChange={onTransferReferenceChange}
+      paymentProofFile={paymentProofFile}
+      onPaymentProofChange={onPaymentProofChange}
+      disabled={disabled}
+    />
   );
 }

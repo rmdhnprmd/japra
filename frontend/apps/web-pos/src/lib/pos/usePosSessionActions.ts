@@ -89,7 +89,7 @@ export function usePosSessionActions(params: UsePosSessionActionsParams): Sessio
       if (res.ok) await unlockSession();
       return res;
     },
-    completeLocalSale: async (paymentMethod, cashTendered, abortedQrisIntentId) => {
+    completeLocalSale: async (paymentMethod, cashTendered, abortedQrisIntentId, saleOptions) => {
       if (!bootstrap || !activeShift || cart.cartLines.length === 0) {
         return { ok: false, message: "Shift aktif dan item keranjang diperlukan." };
       }
@@ -100,6 +100,7 @@ export function usePosSessionActions(params: UsePosSessionActionsParams): Sessio
         orderType: cart.orderType, orderLabel: cart.orderLabel,
         customerId: cart.selectedCustomer?.id ?? null, abortedQrisIntentId,
         isOnline, leaseState, guard, existingShiftOrders: shiftOrders,
+        saleOptions,
       });
       if (!res.ok) return res;
       await adjustLocalCatalogStock(soldLines.map((l) => ({ product_id: l.product_id, baseQtyDelta: -(l.qty * l.conversion_to_base) })));

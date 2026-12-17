@@ -12,6 +12,7 @@ import { loadAndReconcilePosStores } from "./posStoreSync";
 import { usePosBootstrapAndInit } from "./usePosBootstrapAndInit";
 import { usePosCartState } from "./usePosCartState";
 import { usePosHeldBillTabs } from "./usePosHeldBillTabs";
+import { usePosRealtimeEvents } from "./usePosRealtimeEvents";
 import { usePosSessionActions } from "./usePosSessionActions";
 import { usePosSyncLoop } from "./usePosSyncLoop";
 import { usePosSyncRunner } from "./usePosSyncRunner";
@@ -117,6 +118,15 @@ export function PosSessionProvider({ children }: { children: React.ReactNode }) 
     credentialsRef, bootstrapRef, leaseStateRef, isSyncingRef, retryAttemptRef,
     setIsOnline, setIsSyncing, setLeaseState, setDecommissionedNotice,
     setHardSuspendedNotice, setSyncBannerError, refreshBootstrapWithCreds, reloadLocalStores,
+  });
+
+  usePosRealtimeEvents({
+    isOnline,
+    credentials,
+    credentialsRef,
+    bootstrap,
+    reloadLocalStores,
+    refreshBootstrapWithCreds,
   });
 
   const pendingQueueCount = pendingOrders.length + pendingShifts.length;

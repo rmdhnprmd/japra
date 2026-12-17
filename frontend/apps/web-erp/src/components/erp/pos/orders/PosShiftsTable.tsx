@@ -1,4 +1,5 @@
 import type { PosShiftDto } from "@japra/api-contract";
+import { ErpSectionHeader } from "@/components/erp/shared/ui/ErpSectionHeader";
 import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
 import { ErpTableShell } from "@/components/erp/shared/ui/ErpTableShell";
 import { formatEnumLabel, formatIdr } from "@/lib/workspace/formatters";
@@ -12,10 +13,12 @@ interface PosShiftsTableProps {
  */
 export function PosShiftsTable({ shifts }: PosShiftsTableProps) {
   return (
-    <section className="space-y-3">
-      <h2 className="font-display text-sm font-semibold text-ink">
-        Cashier Shift History ({shifts.length})
-      </h2>
+    <section aria-labelledby="pos-shifts-history-heading" className="space-y-3">
+      <ErpSectionHeader
+        id="pos-shifts-history-heading"
+        title="Cashier Shift History"
+        meta={`${shifts.length} ${shifts.length === 1 ? "shift" : "shifts"}`}
+      />
       <ErpTableShell
         isEmpty={shifts.length === 0}
         emptyMessage="No cashier shifts recorded yet."
@@ -34,6 +37,18 @@ export function PosShiftsTable({ shifts }: PosShiftsTableProps) {
           <tr key={s.id}>
             <td className="px-4 py-2.5 font-mono text-ink">
               {s.shift_number} · <span className="text-muted">{s.device_name ?? ""}</span>
+              {s.channel_breakdown && s.channel_breakdown.length > 0 ? (
+                <div className="mt-1 flex flex-wrap gap-1.5 font-sans text-[10px] text-muted">
+                  {s.channel_breakdown.map((cb, idx) => (
+                    <span
+                      key={`${cb.pos_payment_channel_id ?? cb.payment_method}-${idx}`}
+                      className="rounded border border-line bg-surface-2 px-1.5 py-0.5"
+                    >
+                      {cb.channel_name}: {formatIdr(cb.gross_amount)}
+                    </span>
+                  ))}
+                </div>
+              ) : null}
             </td>
             <td className="px-4 py-2.5 text-ink">
               {s.cashier_name ?? "—"}

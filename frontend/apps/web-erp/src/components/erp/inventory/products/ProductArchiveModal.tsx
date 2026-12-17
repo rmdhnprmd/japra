@@ -7,11 +7,8 @@ import {
   ErpSheetSummaryStrip,
 } from "@/components/erp/shared/overlays/ErpSheetModal";
 import { ErpGovernanceNote } from "@/components/erp/shared/ui/ErpGovernanceNote";
+import { formatQty } from "@/lib/workspace/formatters";
 import { summarizeProductStock } from "./productStockUtils";
-
-const qtyFormatter = new Intl.NumberFormat("id-ID", {
-  maximumFractionDigits: 2,
-});
 
 interface ProductArchiveModalProps {
   open: boolean;
@@ -69,13 +66,13 @@ export function ProductArchiveModal({
             items={[
               {
                 label: "On-Hand Qty",
-                value: `${qtyFormatter.format(summary.onHandQty)} ${product?.base_uom ?? ""}`.trim(),
+                value: `${formatQty(summary.onHandQty)} ${product?.base_uom ?? ""}`.trim(),
                 mono: true,
                 tone: "default",
               },
               {
                 label: "In-Transit Qty",
-                value: `${qtyFormatter.format(summary.inTransitQty)} ${product?.base_uom ?? ""}`.trim(),
+                value: `${formatQty(summary.inTransitQty)} ${product?.base_uom ?? ""}`.trim(),
                 mono: true,
                 tone: summary.inTransitQty > 0 ? "danger" : "muted",
               },

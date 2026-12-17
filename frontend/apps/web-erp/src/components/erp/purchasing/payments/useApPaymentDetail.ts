@@ -9,7 +9,7 @@ import {
   downloadApPaymentProof,
   fetchApPaymentDetail,
 } from "@/lib/workspace/workspaceClient";
-import { usePurchasingPdfDownload } from "../shared/usePurchasingPdfDownload";
+import { useErpPdfDownload } from "@/components/erp/shared/hooks/useErpPdfDownload";
 
 export function useApPaymentDetail(paymentId: string) {
   const fetcher = useCallback(
@@ -28,7 +28,7 @@ export function useApPaymentDetail(paymentId: string) {
   const [downloadingProof, setDownloadingProof] = useState(false);
 
   const { downloadingPdf, handleDownloadPdf } =
-    usePurchasingPdfDownload<ApPaymentDetailDto>({
+    useErpPdfDownload<ApPaymentDetailDto>({
       downloader: (doc, filename) => downloadApPaymentPdf(doc.id, filename),
       getFilename: (doc) => `${doc.payment_number}.pdf`,
       onError: (msg) => feedback.setErrorMessage(msg),

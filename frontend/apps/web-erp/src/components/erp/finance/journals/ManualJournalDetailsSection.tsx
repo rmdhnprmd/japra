@@ -1,6 +1,10 @@
 "use client";
 
 import type { CoaAccountDto } from "@japra/api-contract";
+import {
+  AnalyticDimensionSelectors,
+  type AnalyticDimensionSelection,
+} from "@/components/erp/finance/shared/AnalyticDimensionSelectors";
 import { MANUAL_JOURNAL_DESCRIPTION_MAX_LENGTH } from "@/components/erp/finance/journals/manualJournalFormUtils";
 import {
   ERP_SPLIT_INPUT_CLASS,
@@ -24,9 +28,11 @@ interface ManualJournalDetailsSectionProps {
   coas: CoaAccountDto[];
   postingDate: string;
   description: string;
+  dimensions: AnalyticDimensionSelection;
   disabled: boolean;
   onPostingDateChange: (date: string) => void;
   onDescriptionChange: (description: string) => void;
+  onDimensionsChange: (dimensions: AnalyticDimensionSelection) => void;
 }
 
 /**
@@ -37,9 +43,11 @@ export function ManualJournalDetailsSection({
   coas,
   postingDate,
   description,
+  dimensions,
   disabled,
   onPostingDateChange,
   onDescriptionChange,
+  onDimensionsChange,
 }: ManualJournalDetailsSectionProps) {
   const showBranchSelector =
     branchScope.isAllBranchesScope && branchScope.activeBranches.length > 0;
@@ -133,6 +141,13 @@ export function ManualJournalDetailsSection({
             className={ERP_SPLIT_TEXTAREA_CLASS}
           />
         </ErpFormField>
+
+        <AnalyticDimensionSelectors
+          branchId={branchScope.effectiveBranchId || undefined}
+          value={dimensions}
+          onChange={onDimensionsChange}
+          idPrefix="mj-dim"
+        />
       </div>
     </ErpSplitFormSection>
   );

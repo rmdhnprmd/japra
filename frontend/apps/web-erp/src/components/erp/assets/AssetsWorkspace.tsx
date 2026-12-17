@@ -1,7 +1,6 @@
 "use client";
 
-import { Plus } from "lucide-react";
-import { ErpButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { ErpCtaPillButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { ErpListWorkspaceShell } from "@/components/erp/shared/ui/ErpListWorkspaceShell";
 import { ErpRefreshButton } from "@/components/erp/shared/ui/ErpRefreshButton";
 import { ErpStatCard } from "@/components/erp/shared/ui/ErpStatCard";
@@ -47,9 +46,9 @@ export function AssetsWorkspace() {
         <div className="flex flex-wrap items-center gap-2">
           <ErpRefreshButton refreshing={ws.loading} onClick={() => void ws.reload()} />
           {ws.canManage && !ws.readOnly ? (
-            <ErpButton variant="cta" size="sm" onClick={() => ws.setRegisterOpen(true)}>
-              <Plus className="size-3.5" aria-hidden /> Register Asset
-            </ErpButton>
+            <ErpCtaPillButton onClick={() => ws.setRegisterOpen(true)}>
+              <span>Register Asset</span>
+            </ErpCtaPillButton>
           ) : null}
         </div>
       }
@@ -150,6 +149,10 @@ export function AssetsWorkspace() {
           period={ws.depPeriod}
           preview={ws.depPreview}
           runs={runs}
+          assets={assets}
+          fiscalYear={ws.fiscalYear}
+          fiscalRecon={ws.fiscalRecon}
+          unitsByAsset={ws.unitsByAsset}
           branchId={defaultBranchId}
           canManage={ws.canManage}
           canVerifyDep={ws.canVerifyDep}
@@ -157,7 +160,14 @@ export function AssetsWorkspace() {
           canApproveTier2={ws.canApproveTier2}
           submitting={ws.submitting}
           onPeriodChange={ws.setDepPeriod}
-          onCreateRun={(p, verifyImmediately, bId) => void ws.createDepRun(p, verifyImmediately, bId)}
+          onFiscalYearChange={ws.setFiscalYear}
+          onUnitsChange={(assetId, units) =>
+            ws.setUnitsByAsset((prev) => ({ ...prev, [assetId]: units }))
+          }
+          onExportFiscalCsv={() => void ws.exportFiscalCsv()}
+          onCreateRun={(p, verifyImmediately, bId, units) =>
+            void ws.createDepRun(p, verifyImmediately, bId, units)
+          }
           onVerifyRun={(run) => void ws.verifyDepRun(run)}
           onEscalateRun={(run) => void ws.escalateDepRun(run)}
           onDecideRun={(run, d) => void ws.decideDepRun(run, d)}

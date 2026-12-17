@@ -4,30 +4,61 @@ import type {
   ProjectTimesheetStatus,
 } from "@japra/api-contract";
 import type { ErpStatusBadgeTone } from "@/components/erp/shared/ui/ErpStatusBadge";
+import { resolveErpStatusTone } from "@/components/erp/shared/utils/erpStatusTone";
 
-export const PROJECT_STATUS_TONE: Record<ProjectStatus, ErpStatusBadgeTone> = {
+const PROJECT_TONE_OVERRIDES = {
   PROJECT_ACTIVE: "sky",
   TIMESHEET_SUBMITTED: "warning",
   MILESTONE_BILLED: "peach",
-  INVOICED: "mint",
-  CLOSED: "neutral",
+} as const;
+
+const MILESTONE_TONE_OVERRIDES = {
+  PENDING: "neutral",
+  DELIVERABLE_UPLOADED: "lavender",
+  BILLING_REQUESTED: "warning",
+} as const;
+
+const TIMESHEET_TONE_OVERRIDES = {
+  DRAFT: "neutral",
+  SUBMITTED: "warning",
+  BILLED: "sky",
+} as const;
+
+export function resolveProjectStatusTone(status: ProjectStatus): ErpStatusBadgeTone {
+  return resolveErpStatusTone(status, PROJECT_TONE_OVERRIDES);
+}
+
+export function resolveMilestoneStatusTone(status: ProjectMilestoneStatus): ErpStatusBadgeTone {
+  return resolveErpStatusTone(status, MILESTONE_TONE_OVERRIDES);
+}
+
+export function resolveTimesheetStatusTone(status: ProjectTimesheetStatus): ErpStatusBadgeTone {
+  return resolveErpStatusTone(status, TIMESHEET_TONE_OVERRIDES);
+}
+
+export const PROJECT_STATUS_TONE: Record<ProjectStatus, ErpStatusBadgeTone> = {
+  PROJECT_ACTIVE: resolveProjectStatusTone("PROJECT_ACTIVE"),
+  TIMESHEET_SUBMITTED: resolveProjectStatusTone("TIMESHEET_SUBMITTED"),
+  MILESTONE_BILLED: resolveProjectStatusTone("MILESTONE_BILLED"),
+  INVOICED: resolveProjectStatusTone("INVOICED"),
+  CLOSED: resolveProjectStatusTone("CLOSED"),
 };
 
 export const MILESTONE_STATUS_TONE: Record<ProjectMilestoneStatus, ErpStatusBadgeTone> = {
-  PENDING: "neutral",
-  IN_PROGRESS: "sky",
-  DELIVERABLE_UPLOADED: "lavender",
-  BILLING_REQUESTED: "warning",
-  APPROVED: "mint",
-  INVOICED: "mint",
+  PENDING: resolveMilestoneStatusTone("PENDING"),
+  IN_PROGRESS: resolveMilestoneStatusTone("IN_PROGRESS"),
+  DELIVERABLE_UPLOADED: resolveMilestoneStatusTone("DELIVERABLE_UPLOADED"),
+  BILLING_REQUESTED: resolveMilestoneStatusTone("BILLING_REQUESTED"),
+  APPROVED: resolveMilestoneStatusTone("APPROVED"),
+  INVOICED: resolveMilestoneStatusTone("INVOICED"),
 };
 
 export const TIMESHEET_STATUS_TONE: Record<ProjectTimesheetStatus, ErpStatusBadgeTone> = {
-  DRAFT: "neutral",
-  SUBMITTED: "warning",
-  APPROVED: "mint",
-  REJECTED: "danger",
-  BILLED: "sky",
+  DRAFT: resolveTimesheetStatusTone("DRAFT"),
+  SUBMITTED: resolveTimesheetStatusTone("SUBMITTED"),
+  APPROVED: resolveTimesheetStatusTone("APPROVED"),
+  REJECTED: resolveTimesheetStatusTone("REJECTED"),
+  BILLED: resolveTimesheetStatusTone("BILLED"),
 };
 
 export function currentMondayIso(): string {

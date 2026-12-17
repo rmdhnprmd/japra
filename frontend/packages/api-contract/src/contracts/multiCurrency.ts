@@ -32,6 +32,13 @@ export interface ExchangeRateRecord {
   notes: string | null;
 }
 
+export interface ResolvedTransactionCurrencyRateDto {
+  ok: true;
+  currency_code: string;
+  exchange_rate: number;
+  source: "BASE" | "OVERRIDE" | "EXCHANGE_RATES_TABLE" | "BI_JISDOR" | string;
+}
+
 export interface SyncBiJisdorResultDto {
   synced_count: number;
   provider: "BI_JISDOR";

@@ -11,7 +11,7 @@ import {
   updateDebitNote,
   type UpdateDebitNotePayload,
 } from "@/lib/workspace/workspaceClient";
-import { usePurchasingPdfDownload } from "../shared/usePurchasingPdfDownload";
+import { useErpPdfDownload } from "@/components/erp/shared/hooks/useErpPdfDownload";
 
 type WorkspaceBootstrap = ReturnType<typeof useErpWorkspaceWithRedirect>;
 
@@ -29,7 +29,7 @@ export function useDebitNoteWorkspaceMutations({
   closeCancelTarget,
 }: UseDebitNoteWorkspaceMutationsParams) {
   const { downloadingPdf, handleDownloadPdf } =
-    usePurchasingPdfDownload<DebitNoteDto>({
+    useErpPdfDownload<DebitNoteDto>({
       downloader: (dn, filename) => downloadDebitNotePdf(dn.id, filename),
       getFilename: (dn) => `${dn.dn_number}.pdf`,
       onError: (msg) => feedback.setErrorMessage(msg),

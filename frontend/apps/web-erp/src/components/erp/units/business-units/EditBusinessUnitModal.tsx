@@ -4,13 +4,8 @@ import type { BusinessUnitSummaryDto } from "@japra/api-contract";
 import { Building } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { ErpFormField, ErpInput } from "@/components/erp/shared/forms/ErpFormPrimitives";
-import {
-  ErpModalError,
-  ErpModalFooter,
-  ErpModalFrame,
-} from "@/components/erp/shared/overlays/ErpModalFrame";
-import { ErpModal } from "@/components/erp/shared/overlays/ErpOverlay";
 import { useErpMutation } from "@/components/erp/shared/hooks/useErpMutation";
+import { ErpSheetModal } from "@/components/erp/shared/overlays/ErpSheetModal";
 import { BrandLogoField } from "@/components/erp/units/BrandLogoField";
 import { formatEnumLabel } from "@/lib/workspace/formatters";
 import { isStructuredBlockPayload, updateBusinessUnit } from "@/lib/workspace/workspaceClient";
@@ -46,7 +41,7 @@ export function EditBusinessUnitModal({
 
   const previewLogo = draftLogo !== undefined ? draftLogo : (unit.logo_data_url ?? null);
 
-  async function handleSubmit(e: FormEvent) {
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const trimmedName = name.trim();
     if (!trimmedName) {
@@ -77,82 +72,73 @@ export function EditBusinessUnitModal({
   }
 
   return (
-    <ErpModal
+    <ErpSheetModal
       open={open}
       onClose={onClose}
       onExited={onExited}
-      ariaLabelledBy="edit-business-unit-title"
+      titleId="edit-business-unit-title"
+      title={
+        <span className="flex items-center gap-2">
+          <Building className="size-4 text-accent" aria-hidden />
+          <span>Edit Business Unit &amp; Brand</span>
+        </span>
+      }
+      subtitle={`${formatEnumLabel(unit.unit_type)} · ${formatEnumLabel(unit.status)}`}
+      closeDisabled={isPending}
       panelClassName="w-full max-w-lg"
+      bodyClassName="px-5 py-5 sm:px-7 sm:py-6"
+      errorMessage={localError}
+      onSubmit={handleSubmit}
+      submitting={isPending}
+      submitVariant="cta"
+      submitLabel={isPending ? "Saving..." : "Save Unit"}
     >
-      <ErpModalFrame
-        titleId="edit-business-unit-title"
-        title={
-          <span className="flex items-center gap-2">
-            <Building className="size-4 text-accent" aria-hidden />
-            <span>Edit Business Unit &amp; Brand</span>
-          </span>
-        }
-        subtitle={`${formatEnumLabel(unit.unit_type)} · ${formatEnumLabel(unit.status)}`}
-        onClose={onClose}
-        closeDisabled={isPending}
-        closeIconOnly
-      >
-        <form onSubmit={handleSubmit} className="mt-4 space-y-3 text-xs">
-          <ErpFormField htmlFor="edit-bu-name" label="Unit Name" size="compact" labelTone="muted" required>
-            <ErpInput
-              id="edit-bu-name"
-              type="text"
-              required
-              maxLength={120}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-          </ErpFormField>
-
-          <ErpFormField
-            htmlFor="edit-bu-brand-name"
-            label="Brand Display Name (Optional Override)"
-            size="compact"
-            labelTone="muted"
-          >
-            <ErpInput
-              id="edit-bu-brand-name"
-              type="text"
-              maxLength={120}
-              value={brandName}
-              onChange={(e) => setBrandName(e.target.value)}
-              placeholder="Defaults to company display name"
-            />
-          </ErpFormField>
-
-          <div className="space-y-2 rounded-xl border border-line bg-bg/60 p-3">
-            <p className="text-[11px] font-medium text-muted">Unit Brand Logo Override</p>
-            <BrandLogoField
-              inputId="unit-logo-upload"
-              previewLogo={previewLogo}
-              alt={`${brandName || name} logo`}
-              emptyLabel="Uses company logo"
-              removeLabel="Reset to Default"
-              disabled={isPending}
-              onSelectLogo={(url) => {
-                setLocalError(null);
-                setDraftLogo(url);
-              }}
-              onRemoveLogo={() => setDraftLogo(null)}
-              onError={setLocalError}
-            />
-          </div>
-
-          <ErpModalError message={localError} />
-
-          <ErpModalFooter
-            onCancel={onClose}
-            submitting={isPending}
-            submitTone="cta"
-            submitLabel={isPending ? "Saving..." : "Save Unit"}
+      <div className="space-y-3 text-xs">
+        <ErpFormField htmlFor="edit-bu-name" label="Unit Name" size="compact" labelTone="muted" required>
+          <ErpInput
+            id="edit-bu-name"
+            type="text"
+            required
+            maxLength={120}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
           />
-        </form>
-      </ErpModalFrame>
-    </ErpModal>
+        </ErpFormField>
+
+        <ErpFormField
+          htmlFor="edit-bu-brand-name"
+          label="Brand Display Name (Optional Override)"
+          size="compact"
+          labelTone="muted"
+        >
+          <ErpInput
+            id="edit-bu-brand-name"
+            type="text"
+            maxLength={120}
+            value={brandName}
+            onChange={(e) => setBrandName(e.target.value)}
+            placeholder="Defaults to company display name"
+          />
+        </ErpFormField>
+
+        <div className="space-y-2 rounded-xl border border-line bg-bg/60 p-3">
+          <p className="text-[11px] font-medium text-muted">Unit Brand Logo Override</p>
+          <BrandLogoField
+            inputId="unit-logo-upload"
+            previewLogo={previewLogo}
+            alt={`${brandName || name} logo`}
+            emptyLabel="Uses company logo"
+            removeLabel="Reset to Default"
+            disabled={isPending}
+            onSelectLogo={(url) => {
+              setLocalError(null);
+              setDraftLogo(url);
+            }}
+            onRemoveLogo={() => setDraftLogo(null)}
+            onError={setLocalError}
+          />
+        </div>
+      </div>
+    </ErpSheetModal>
   );
 }

@@ -11,7 +11,7 @@ import {
   ErpSheetSummaryStrip,
   type ErpSheetSummaryItem,
 } from "@/components/erp/shared/overlays/ErpSheetModal";
-import { formatIdr } from "@/lib/workspace/formatters";
+import { formatIdr, formatQty } from "@/lib/workspace/formatters";
 import { ProductBranchField } from "./ProductBranchField";
 import { ProductFormFields } from "./ProductFormFields";
 import { ProductImageUploader } from "./ProductImageUploader";
@@ -27,8 +27,6 @@ interface ProductEditDrawerProps {
   onExited?: () => void;
   onSaved: (updated: ProductDto) => void;
 }
-
-const qtyFormatter = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 });
 
 export function ProductEditDrawer({
   open,
@@ -86,7 +84,7 @@ function ProductEditDrawerBody({
     {
       label: "On-Hand Stock",
       value: product.is_stock_tracked
-        ? `${qtyFormatter.format(onHand)} ${normalizedBaseUom}`
+        ? `${formatQty(onHand)} ${normalizedBaseUom}`
         : "Non-stock",
       mono: product.is_stock_tracked,
       tone: !product.is_stock_tracked

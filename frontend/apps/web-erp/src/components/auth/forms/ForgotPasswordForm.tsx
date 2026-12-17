@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useCallback, useState, type FormEvent } from "react";
 import { Mail } from "lucide-react";
+import { TurnstileWidget } from "@/components/shared/TurnstileWidget";
 import { useValidationError } from "../hooks/useValidationError";
 import { AuthFormHeader } from "../primitives/AuthFormHeader";
 import { AuthTextField } from "../primitives/AuthTextField";
@@ -14,7 +15,7 @@ interface ForgotPasswordFormProps {
   initialEmail?: string;
   sentTo: string | null;
   isPending: boolean;
-  onRequestReset: (email: string) => void;
+  onRequestReset: (email: string, turnstileToken?: string | null) => void;
   onBackToSignIn: () => void;
 }
 
@@ -26,8 +27,17 @@ export function ForgotPasswordForm({
   onBackToSignIn,
 }: ForgotPasswordFormProps) {
   const [email, setEmail] = useState(initialEmail);
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const { validationError, setValidationError, clearValidationError, bindClearError } =
     useValidationError();
+
+  const handleTurnstileToken = useCallback(
+    (token: string | null) => {
+      setTurnstileToken(token);
+      if (token) clearValidationError();
+    },
+    [clearValidationError],
+  );
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -36,8 +46,12 @@ export function ForgotPasswordForm({
       setValidationError(result.error);
       return;
     }
+    if (!turnstileToken) {
+      setValidationError("Complete the browser security check before sending the reset link.");
+      return;
+    }
     clearValidationError();
-    onRequestReset(result.payload);
+    onRequestReset(result.payload, turnstileToken);
   };
 
   if (sentTo) {
@@ -64,6 +78,8 @@ export function ForgotPasswordForm({
           onChange={bindClearError(setEmail)}
           placeholder="budi@kopinusantara.co.id"
         />
+
+        <TurnstileWidget disabled={isPending} onTokenChange={handleTurnstileToken} />
 
         <FormValidationError message={validationError} />
 

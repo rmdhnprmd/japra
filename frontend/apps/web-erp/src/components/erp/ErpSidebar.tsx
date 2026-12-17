@@ -7,6 +7,7 @@ import {
   resolveRoleAccentVar,
   resolveScopeMeta,
   resolveSidebarStatusCard,
+  type DdnsNavGroup,
 } from "@/lib/workspace/ddnsNav";
 import type { SelectedScope } from "./WorkspaceContextProvider";
 import { ErpButton } from "./shared/forms/ErpFormPrimitives";
@@ -24,9 +25,11 @@ interface ErpSidebarProps {
   context: WorkspaceContextDto;
   selectedScope: SelectedScope;
   currentSearch?: string;
+  groups?: DdnsNavGroup[];
+  scopeMeta?: ReturnType<typeof resolveScopeMeta>;
   onSelectScope: (scope: SelectedScope) => void;
   onOpenCommandPalette: () => void;
-  onRefresh?: () => void;
+  onRefresh?: () => void | Promise<unknown>;
   refreshing?: boolean;
   onSignOut: () => void;
   collapsed: boolean;
@@ -53,6 +56,8 @@ export function ErpSidebar({
   context,
   selectedScope,
   currentSearch = "",
+  groups,
+  scopeMeta,
   onSelectScope,
   onOpenCommandPalette,
   onRefresh,
@@ -64,10 +69,10 @@ export function ErpSidebar({
   onCloseMobile,
 }: ErpSidebarProps) {
   const pathname = usePathname();
-  const groups = buildDdnsNavigation(context, selectedScope);
+  const resolvedGroups = groups ?? buildDdnsNavigation(context, selectedScope);
   const statusCard = resolveSidebarStatusCard(context);
   const roleAccent = resolveRoleAccentVar(context.user.roles);
-  const scopeMeta = resolveScopeMeta(context, selectedScope);
+  const resolvedScopeMeta = scopeMeta ?? resolveScopeMeta(context, selectedScope);
   const headerLogoUrl = resolveHeaderLogoUrl(context, selectedScope);
 
   function renderAside(isCollapsed: boolean, mobileDrawer = false) {
@@ -81,10 +86,10 @@ export function ErpSidebar({
           tenantName={context.tenant?.display_name ?? "JapraERP"}
           logoDataUrl={headerLogoUrl}
           subscriptionTier={context.tenant?.subscription_tier ?? "TRIAL"}
-          unitCount={scopeMeta.unitCount}
-          branchCount={scopeMeta.branchCount}
-          unitName={scopeMeta.unitName}
-          branchName={scopeMeta.branchName}
+          unitCount={resolvedScopeMeta.unitCount}
+          branchCount={resolvedScopeMeta.branchCount}
+          unitName={resolvedScopeMeta.unitName}
+          branchName={resolvedScopeMeta.branchName}
           isTenantAdmin={context.user.is_tenant_admin}
           roleLabel={roleAccent.label}
           roleColorVar={roleAccent.colorVar}
@@ -105,7 +110,7 @@ export function ErpSidebar({
 
         {!isCollapsed && !mobileDrawer ? (
           <SidebarQuickTiles
-            groups={groups}
+            groups={resolvedGroups}
             pathname={pathname}
             currentSearch={currentSearch}
             quickNavPreferences={context.user.quick_nav_slots}
@@ -136,7 +141,7 @@ export function ErpSidebar({
         ) : null}
 
         <SidebarNavGroups
-          groups={groups}
+          groups={resolvedGroups}
           pathname={pathname}
           currentSearch={currentSearch}
           collapsed={isCollapsed}

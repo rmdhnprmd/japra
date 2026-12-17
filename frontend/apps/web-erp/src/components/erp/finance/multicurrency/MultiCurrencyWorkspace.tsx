@@ -5,10 +5,15 @@ import type {
   FxTransactionRecord,
   TenantCurrencyRecord,
 } from "@japra/api-contract";
+import { Plus, Scale } from "lucide-react";
 import { useState } from "react";
 import { FinanceSubNav } from "@/components/erp/finance/FinanceSubNav";
+import {
+  ErpButton,
+  ErpCtaPillButton,
+} from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { ErpTabBar } from "@/components/erp/shared/navigation/ErpTabBar";
-import { ErpConfirmModal } from "@/components/erp/shared/overlays/ErpConfirmModal";
+import { ErpSheetConfirmModal } from "@/components/erp/shared/overlays/ErpSheetModal";
 import { ErpListWorkspaceShell } from "@/components/erp/shared/ui/ErpListWorkspaceShell";
 import { ErpRefreshButton } from "@/components/erp/shared/ui/ErpRefreshButton";
 import { ErpSuspenseBoundary } from "@/components/erp/shared/ui/ErpSuspenseBoundary";
@@ -92,12 +97,11 @@ function MultiCurrencyWorkspaceContent() {
         foreignCurrencies={ws.foreignCurrencies}
         onSubmit={ws.saveExchangeRate}
       />
-      <ErpConfirmModal
+      <ErpSheetConfirmModal
         open={Boolean(deletingRate)}
         onClose={() => setDeletingRate(null)}
-        ariaLabel="Delete exchange rate"
-        eyebrow="Delete Exchange Rate"
-        eyebrowTone="danger"
+        titleId="fx-rate-delete-modal-title"
+        subtitle="Delete Exchange Rate"
         title={
           deletingRate
             ? `Delete ${deletingRate.from_currency}/${deletingRate.to_currency} (${deletingRate.effective_date})?`
@@ -105,7 +109,7 @@ function MultiCurrencyWorkspaceContent() {
         }
         submitting={ws.submitting}
         confirmLabel={ws.submitting ? "Deleting..." : "Delete Rate"}
-        confirmTone="danger"
+        confirmVariant="danger"
         onConfirm={() => {
           if (!deletingRate) return;
           void ws.removeExchangeRate(deletingRate).then((ok) => {
@@ -115,11 +119,11 @@ function MultiCurrencyWorkspaceContent() {
           });
         }}
       >
-        <p className="text-muted">
+        <p className="text-xs leading-relaxed text-muted">
           Deleting this effective-dated rate cannot be undone. Rates already referenced by
           posted FX transactions or revaluations are protected and cannot be removed.
         </p>
-      </ErpConfirmModal>
+      </ErpSheetConfirmModal>
       <FxPositionFormModal
         open={positionModalOpen}
         onClose={() => setPositionModalOpen(false)}
@@ -147,10 +151,55 @@ function MultiCurrencyWorkspaceContent() {
     </>
   ) : undefined;
 
+  const headerActions = ws.canMutate ? (
+    ws.activeTab === "rates" ? (
+      <div className="flex flex-wrap items-center gap-2">
+        <ErpButton
+          type="button"
+          variant="secondary"
+          rounded="xl"
+          className="min-h-9 bg-surface px-3.5"
+          onClick={() => {
+            setEditingCurrency(null);
+            setCurrencyModalOpen(true);
+          }}
+        >
+          <Plus className="size-3.5" aria-hidden />
+          <span>Add Currency</span>
+        </ErpButton>
+        <ErpCtaPillButton
+          onClick={() => {
+            setEditingRate(null);
+            setRateModalOpen(true);
+          }}
+        >
+          <span>Record Rate</span>
+        </ErpCtaPillButton>
+      </div>
+    ) : ws.activeTab === "fx" ? (
+      <div className="flex flex-wrap items-center gap-2">
+        <ErpButton
+          type="button"
+          variant="secondary"
+          rounded="xl"
+          className="min-h-9 bg-surface px-3.5"
+          onClick={() => setRevalModalOpen(true)}
+        >
+          <Scale className="size-3.5" aria-hidden />
+          <span>Run Revaluation</span>
+        </ErpButton>
+        <ErpCtaPillButton onClick={() => setPositionModalOpen(true)}>
+          <span>Book Position</span>
+        </ErpCtaPillButton>
+      </div>
+    ) : undefined
+  ) : undefined;
+
   return (
     <ErpListWorkspaceShell
       title="Multi-Currency & FX"
       description="Foreign currencies, effective-dated exchange rates, PSAK 10 FX gain/loss journals, and inter-branch consolidation."
+      headerActions={headerActions}
       subNav={<FinanceSubNav />}
       feedback={ws.feedback}
       loading={ws.loading}

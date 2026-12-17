@@ -1,6 +1,11 @@
 "use client";
 
-import type { BranchTransferDestinationDto, ProductDto } from "@japra/api-contract";
+import type {
+  BranchTransferDestinationDto,
+  InventoryBatchRecord,
+  ProductDto,
+  WarehouseBinRecord,
+} from "@japra/api-contract";
 import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useState, type FormEvent } from "react";
 import { useModuleBranchScope } from "@/components/erp/shared/utils/moduleBranchScope";
@@ -11,7 +16,9 @@ import { useErpMutation } from "@/components/erp/shared/hooks/useErpMutation";
 import {
   createBranchTransfer,
   fetchBranchTransfers,
+  fetchInventoryBatches,
   fetchInventoryProducts,
+  fetchWarehouseBins,
 } from "@/lib/workspace/workspaceClient";
 import {
   buildTransferDestinationOptions,
@@ -45,6 +52,8 @@ export function useCreateTransferForm() {
   const { submitting, runMutation } = useErpMutation(feedback);
   const [destinationBranches, setDestinationBranches] = useState<BranchTransferDestinationDto[]>([]);
   const [products, setProducts] = useState<ProductDto[]>([]);
+  const [batches, setBatches] = useState<InventoryBatchRecord[]>([]);
+  const [bins, setBins] = useState<WarehouseBinRecord[]>([]);
 
   const [destBranchId, setDestBranchId] = useState("");
   const [scope, setScope] = useState<TransferScope>("INTERNAL_UNIT");
@@ -67,11 +76,20 @@ export function useCreateTransferForm() {
 
   const loadMasterData = useCallback(
     async (isCurrent: () => boolean) => {
-      const [trfRes, prodRes] = await Promise.all([
+      const [trfRes, prodRes, batchRes, binRes] = await Promise.all([
         fetchBranchTransfers(effectiveBranchId || undefined),
         fetchInventoryProducts({ branch_id: effectiveBranchId || undefined }),
+        fetchInventoryBatches({
+          branch_id: effectiveBranchId || undefined,
+          status: "ACTIVE",
+        }).catch(() => ({ batches: [] as InventoryBatchRecord[] })),
+        fetchWarehouseBins(effectiveBranchId || undefined).catch(() => ({
+          bins: [] as WarehouseBinRecord[],
+        })),
       ]);
       if (!isCurrent()) return;
+      setBatches(batchRes.batches ?? []);
+      setBins((binRes.bins ?? []).filter((b) => b.is_active));
       if (trfRes.ok && trfRes.data) {
         if (trfRes.data.destination_branches) {
           setDestinationBranches(trfRes.data.destination_branches);
@@ -180,6 +198,8 @@ export function useCreateTransferForm() {
     isCrossUnit,
     products,
     productMap,
+    batches,
+    bins,
     loadingMaster,
     submitting,
     destBranchId,

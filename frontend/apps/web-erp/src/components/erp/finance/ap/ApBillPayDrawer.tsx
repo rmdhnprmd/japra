@@ -1,10 +1,11 @@
 "use client";
 
 import type { ApBillDto, CashBankAccountDto } from "@japra/api-contract";
-import { Landmark, Paperclip, X } from "lucide-react";
+import { Landmark } from "lucide-react";
 import type { ReactNode } from "react";
 import { formatSupplierBeneficiaryAccount } from "@/components/erp/finance/ap/apBillsUtils";
 import { ErpCashSettlementForm } from "@/components/erp/shared/forms/ErpCashSettlementForm";
+import { ErpPaymentProofField } from "@/components/erp/shared/forms/ErpPaymentProofField";
 import { ErpCopyableText } from "@/components/erp/shared/ui/ErpCopyButton";
 import { ErpGovernanceNote } from "@/components/erp/shared/ui/ErpGovernanceNote";
 
@@ -108,45 +109,13 @@ export function ApBillPayDrawer({
       header={header}
       belowFields={
         onPaymentProofChange ? (
-          <div className="space-y-1.5">
-            <label
-              htmlFor={`ap-payment-proof-${bill.id}`}
-              className="block text-[11.5px] font-medium text-muted"
-            >
-              Transfer Proof Attachment (Optional)
-            </label>
-            <div className="flex flex-wrap items-center gap-2">
-              <label
-                htmlFor={`ap-payment-proof-${bill.id}`}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:bg-surface-2"
-              >
-                <Paperclip className="size-3.5 text-muted" aria-hidden />
-                <span>
-                  {paymentProofFile ? paymentProofFile.name : "Upload Proof (PDF / Image)"}
-                </span>
-              </label>
-              <input
-                id={`ap-payment-proof-${bill.id}`}
-                name="payment_proof"
-                type="file"
-                accept=".pdf,.jpg,.jpeg,.png,.webp"
-                disabled={submitting}
-                className="sr-only"
-                onChange={(e) => onPaymentProofChange(e.target.files?.[0] ?? null)}
-              />
-              {paymentProofFile ? (
-                <button
-                  type="button"
-                  disabled={submitting}
-                  onClick={() => onPaymentProofChange(null)}
-                  className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-muted hover:bg-surface-2 hover:text-ink"
-                >
-                  <X className="size-3" aria-hidden />
-                  <span>Clear</span>
-                </button>
-              ) : null}
-            </div>
-          </div>
+          <ErpPaymentProofField
+            id={`ap-payment-proof-${bill.id}`}
+            file={paymentProofFile}
+            onChange={onPaymentProofChange}
+            disabled={submitting}
+            hint=""
+          />
         ) : undefined
       }
     />

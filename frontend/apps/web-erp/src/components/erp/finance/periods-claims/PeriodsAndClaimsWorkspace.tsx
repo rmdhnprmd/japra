@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarPlus, Plus } from "lucide-react";
+import { CalendarPlus } from "lucide-react";
 import { useState } from "react";
 import { FinanceSubNav } from "@/components/erp/finance/FinanceSubNav";
 import { EnsurePeriodModal } from "@/components/erp/finance/periods-claims/EnsurePeriodModal";
@@ -9,13 +9,14 @@ import { PERIODS_CLAIMS_ROUTES } from "@/components/erp/finance/periods-claims/p
 import { PeriodsPanel } from "@/components/erp/finance/periods-claims/PeriodsPanel";
 import { ShortageClaimsPanel } from "@/components/erp/finance/periods-claims/ShortageClaimsPanel";
 import { TaxAmendmentsPanel } from "@/components/erp/finance/periods-claims/TaxAmendmentsPanel";
+import { YearEndClosingPanel } from "@/components/erp/finance/periods-claims/YearEndClosingPanel";
 import {
   usePeriodsAndClaimsWorkspace,
   type PeriodsAndClaimsTab,
 } from "@/components/erp/finance/periods-claims/usePeriodsAndClaimsWorkspace";
 import {
   ErpButton,
-  ErpLinkButton,
+  ErpCtaPillLink,
 } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { ErpTabBar } from "@/components/erp/shared/navigation/ErpTabBar";
 import { ErpListWorkspaceShell } from "@/components/erp/shared/ui/ErpListWorkspaceShell";
@@ -24,8 +25,10 @@ import { ErpSuspenseBoundary } from "@/components/erp/shared/ui/ErpSuspenseBound
 import {
   downloadShortageClaimsCsv,
   ensureAccountingPeriod,
+  executeFiscalYearClosing,
   lockAccountingPeriod,
   requestAccountingPeriodLock,
+  reverseFiscalYearClosing,
 } from "@/lib/workspace/workspaceClient";
 
 const LOADING_MESSAGE = "Loading periods and compliance data...";
@@ -52,40 +55,34 @@ function PeriodsAndClaimsWorkspaceContent() {
     }
   }
 
-  const headerActions = (
-    <div className="flex flex-wrap items-center gap-2">
-      <ErpRefreshButton
-        refreshing={ws.loading}
-        onClick={() => void ws.reload()}
-        ariaLabel="Refresh periods and compliance"
-        rounded="xl"
-        className="size-9 px-0"
-      />
-      {ws.canEnsurePeriod ? (
-        <ErpButton
-          type="button"
-          variant="secondary"
-          rounded="xl"
-          className="min-h-9 bg-surface px-3.5"
-          onClick={() => setEnsureModalOpen(true)}
-        >
-          <CalendarPlus className="size-3.5" aria-hidden />
-          <span>Open Period</span>
-        </ErpButton>
-      ) : null}
-      {ws.canCreateTaxAmendment ? (
-        <ErpLinkButton href={PERIODS_CLAIMS_ROUTES.createTaxAmendment} variant="cta">
-          <Plus className="size-3.5" aria-hidden />
-          <span>New Tax Amendment</span>
-        </ErpLinkButton>
-      ) : null}
-    </div>
-  );
+  const headerActions =
+    ws.canEnsurePeriod || ws.canCreateTaxAmendment ? (
+      <div className="flex flex-wrap items-center gap-2">
+        {ws.canEnsurePeriod ? (
+          <ErpButton
+            type="button"
+            variant="secondary"
+            rounded="xl"
+            className="min-h-9 bg-surface px-3.5"
+            onClick={() => setEnsureModalOpen(true)}
+          >
+            <CalendarPlus className="size-3.5" aria-hidden />
+            <span>Open Period</span>
+          </ErpButton>
+        ) : null}
+        {ws.canCreateTaxAmendment ? (
+          <ErpCtaPillLink href={PERIODS_CLAIMS_ROUTES.createTaxAmendment}>
+            <span>New Tax Amendment</span>
+          </ErpCtaPillLink>
+        ) : null}
+      </div>
+    ) : undefined;
 
   return (
     <ErpListWorkspaceShell
       title="Periods & Compliance"
       description="Accounting period locks, post-lock tax amendments (SPT Pembetulan), and cashier shortage claim resolutions."
+      headerActions={headerActions}
       subNav={<FinanceSubNav />}
       feedback={feedback}
       redirectBanner={redirectBanner}
@@ -119,12 +116,25 @@ function PeriodsAndClaimsWorkspaceContent() {
             ariaLabel="Periods, Tax Amendments, and Shortage Claims"
             activeKey={ws.tab}
             onChange={ws.setTab}
-            actions={headerActions}
+            actions={
+              <ErpRefreshButton
+                refreshing={ws.loading}
+                onClick={() => void ws.reload()}
+                ariaLabel="Refresh periods and compliance"
+                rounded="xl"
+                className="size-9 px-0"
+              />
+            }
             items={[
               {
                 key: "PERIODS",
                 label: "Accounting Periods",
                 count: ws.periods.length,
+              },
+              {
+                key: "YEAR_END",
+                label: "Year-End Closing",
+                count: ws.closings.length,
               },
               {
                 key: "SPT",
@@ -159,6 +169,25 @@ function PeriodsAndClaimsWorkspaceContent() {
                 runAction(
                   () => requestAccountingPeriodLock(id),
                   "Period Lock request submitted to Tenant Admin Approval Inbox.",
+                )
+              }
+            />
+          ) : ws.tab === "YEAR_END" ? (
+            <YearEndClosingPanel
+              branchParam={branchParam}
+              closings={ws.closings}
+              canManageClosing={ws.canManageYearEndClosing}
+              submitting={ws.submitting}
+              onExecuteClosing={(payload) =>
+                runAction(
+                  () => executeFiscalYearClosing(payload),
+                  `Fiscal Year ${payload.fiscal_year} closed into Retained Earnings.`,
+                )
+              }
+              onReverseClosing={(closingId, reason) =>
+                runAction(
+                  () => reverseFiscalYearClosing(closingId, { reason }),
+                  "Fiscal year-end closing reversed cleanly.",
                 )
               }
             />

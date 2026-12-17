@@ -28,12 +28,20 @@ Halaman ini mengumpulkan pertanyaan yang paling sering muncul saat mencoba Japra
 ### Q: Kenapa saya melihat lencana *View Only* di sidebar (khusus Owner / Co-Admin)?
 **A:** Pada profil SoD **Strict**, Owner dan Co-Admin berfungsi sebagai pengawas dan pemberi persetujuan akhir, bukan pembuat transaksi harian di cabang. Karena itu muncul penanda *View Only* pada menu operasional. Jika memang perlu bertindak sebagai pelaksana cabang sementara (atau jika Anda mencoba di masa **Trial**), ikuti aturan di [01-owner-tenant-admin.md](01-owner-tenant-admin.md).
 
+### Q: Bagaimana cara melihat laporan Valuasi Persediaan, Stock Aging, serta Cash Flow & ekspor CSV/PDF?
+**A:**
+- Untuk stok & akuntansi persediaan: buka **Inventory → Valuation & Aging** (`/inventory/reports`) guna melihat rekonsiliasi *Moving Average* terhadap GL COA **`1130`** (*Export CSV* & *Export PDF*) dan tab **Stock Aging / Dead Stock** (*Export CSV*).
+- Untuk laporan keuangan lengkap: buka **Finance → Financial Reports** (`/finance/reports`) yang menyediakan tab **Trial Balance**, **Profit & Loss**, **Balance Sheet**, dan **Cash Flow** lengkap dengan tombol **Export CSV** dan **Export PDF**.
+
 ---
 
 ## 2. Persetujuan (Approvals) & Pemisahan Tugas (SoD)
 
 ### Q: Kenapa saya tidak bisa menyetujui (Approve) dokumen yang saya buat sendiri?
 **A:** Sistem memblokir **Self-Approval** (`Anda tidak bisa menyetujui, memverifikasi, menerima, atau membayar transaksi yang Anda buat sendiri`). Kirim dokumen tersebut agar diputuskan oleh **Branch Manager** cabang atau **Owner / Co-Admin**.
+
+### Q: Kenapa hasil *Stock Opname* maupun *Stock Adjustment* tidak langsung mengubah saldo stok tanpa approval?
+**A:** Baik **Stock Opname** maupun **Stock Adjustment** (`DAMAGED`, `EXPIRED`, `SHRINKAGE`, `INTERNAL_USE`, `SAMPLE`, `FOUND`) memengaruhi saldo stok sekaligus jurnal aset persediaan **`1130`** dan akun beban/penyesuaian di GL. Karena itu, pengajuannya dikunci harus lewat **Approval Inbox** (**Branch Manager** atau **Owner / Co-Admin**) sebelum stok dan jurnal diposting.
 
 ### Q: Saya Branch Manager, kenapa dokumen ini tidak bisa saya setujui dan malah naik ke Owner?
 **A:** Biasanya karena salah satu dari tiga hal berikut:

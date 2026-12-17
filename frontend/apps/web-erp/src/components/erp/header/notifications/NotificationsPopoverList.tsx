@@ -5,6 +5,7 @@ import {
   ErpScrollFadeArea,
   type ScrollFadeState,
 } from "@/components/erp/shared/ui/ErpScrollFadeArea";
+import { ErpSkeleton } from "@/components/erp/shared/ui/ErpSkeleton";
 import { ErpSolidIcon } from "@/components/erp/shared/ui/ErpSolidIcon";
 import { NotificationItemRow } from "./NotificationItemRow";
 
@@ -22,10 +23,10 @@ function NotificationsLoadingSkeleton() {
     <div className="space-y-1 p-2.5" aria-busy="true" aria-label="Loading notifications">
       {SKELETON_ROWS.map((row) => (
         <div key={row} className="flex items-start gap-3 rounded-xl px-3 py-2.5">
-          <div className="size-8 shrink-0 animate-pulse rounded-[10px] bg-surface-2" />
+          <ErpSkeleton className="size-8 shrink-0 rounded-[10px]" />
           <div className="min-w-0 flex-1 space-y-2 pt-0.5">
-            <div className="h-3.5 w-3/4 animate-pulse rounded-md bg-surface-2" />
-            <div className="h-3 w-full animate-pulse rounded-md bg-surface-2/70" />
+            <ErpSkeleton className="h-3.5 w-3/4" />
+            <ErpSkeleton className="h-3 w-full bg-surface-2/70" />
           </div>
         </div>
       ))}

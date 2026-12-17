@@ -44,6 +44,9 @@ export function useCreateQuotationForm() {
           branch_id: draft.branchScope.effectiveBranchId,
           customer_id: draft.customerId,
           valid_until: validUntil,
+          currency_code: draft.currencyCode,
+          exchange_rate:
+            draft.currencyCode === "IDR" ? 1 : Number(draft.exchangeRate) || 1,
           notes: draft.notes.trim() || undefined,
           lines: serializeDraftQuotationLines(draft.lines),
         }),

@@ -9,8 +9,7 @@ import {
   ErpTextarea,
 } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { useErpMutation } from "@/components/erp/shared/hooks/useErpMutation";
-import { ErpModalError, ErpModalFooter, ErpModalFrame } from "@/components/erp/shared/overlays/ErpModalChrome";
-import { ErpModal } from "@/components/erp/shared/overlays/ErpOverlay";
+import { ErpCodeBadge, ErpSheetModal } from "@/components/erp/shared/overlays/ErpSheetModal";
 import { completeMaintenanceTicket } from "@/lib/workspace/client/assetsClient";
 import { MAINTENANCE_COA_OPTIONS } from "./assetStatusMeta";
 
@@ -32,7 +31,7 @@ export function CompleteTicketModal({
   if (!ticket) return null;
   const resolvedCost = actualCost !== "" ? Number(actualCost) : ticket.estimated_cost;
 
-  async function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!ticket) return;
     await runMutation(
@@ -58,29 +57,55 @@ export function CompleteTicketModal({
   }
 
   return (
-    <ErpModal open={Boolean(ticket)} onClose={onClose} ariaLabel="Complete Maintenance Ticket" panelClassName="max-w-md">
-      <ErpModalFrame eyebrow={ticket.ticket_number} title="Complete Service & Post Expense" subtitle={ticket.title} onClose={onClose}>
-        <form onSubmit={handleSubmit} className="mt-4 space-y-3 text-xs">
-          <ErpModalError message={errorMessage} />
-          <div className="grid gap-3 sm:grid-cols-2">
-            <ErpFormField label="Actual Cost (IDR)" required>
-              <ErpInput type="number" min="0" step="1000" value={actualCost === "" ? String(ticket.estimated_cost) : actualCost} onChange={(e) => setActualCost(e.target.value)} required />
-            </ErpFormField>
-            <ErpFormField label="Completion Date" required>
-              <ErpInput type="date" value={completedDate} onChange={(e) => setCompletedDate(e.target.value)} required />
-            </ErpFormField>
-          </div>
-          <ErpFormField label="Settlement COA (6302 vs Cash/Bank/AP)">
-            <ErpSelect value={coaCode} onChange={(e) => setCoaCode(e.target.value as typeof coaCode)}>
-              {MAINTENANCE_COA_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-            </ErpSelect>
+    <ErpSheetModal
+      open={Boolean(ticket)}
+      onClose={onClose}
+      titleId="complete-ticket-modal-title"
+      title="Complete Service & Post Expense"
+      titleBadge={<ErpCodeBadge code={ticket.ticket_number} />}
+      subtitle={ticket.title}
+      panelClassName="w-full max-w-md"
+      bodyClassName="px-5 py-5 sm:px-7 sm:py-6"
+      errorMessage={errorMessage}
+      onSubmit={handleSubmit}
+      submitLabel={submitting ? "Posting..." : "Complete Ticket"}
+      submitVariant="positive"
+      submitting={submitting}
+    >
+      <div className="space-y-3 text-xs">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <ErpFormField label="Actual Cost (IDR)" required>
+            <ErpInput
+              type="number"
+              min="0"
+              step="1000"
+              value={actualCost === "" ? String(ticket.estimated_cost) : actualCost}
+              onChange={(e) => setActualCost(e.target.value)}
+              required
+            />
           </ErpFormField>
-          <ErpFormField label="Completion Notes">
-            <ErpTextarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
+          <ErpFormField label="Completion Date" required>
+            <ErpInput
+              type="date"
+              value={completedDate}
+              onChange={(e) => setCompletedDate(e.target.value)}
+              required
+            />
           </ErpFormField>
-          <ErpModalFooter onCancel={onClose} submitLabel={submitting ? "Posting..." : "Complete Ticket"} submitTone="positive" submitting={submitting} />
-        </form>
-      </ErpModalFrame>
-    </ErpModal>
+        </div>
+        <ErpFormField label="Settlement COA (6302 vs Cash/Bank/AP)">
+          <ErpSelect value={coaCode} onChange={(e) => setCoaCode(e.target.value as typeof coaCode)}>
+            {MAINTENANCE_COA_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </ErpSelect>
+        </ErpFormField>
+        <ErpFormField label="Completion Notes">
+          <ErpTextarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
+        </ErpFormField>
+      </div>
+    </ErpSheetModal>
   );
 }

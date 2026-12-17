@@ -23,8 +23,9 @@ const SUGGESTED_TOPICS = [
   "3-way match",
   "pin",
   "offline",
-  "payroll",
-  "invoice",
+  "cash flow",
+  "stock adjustment",
+  "valuation",
 ] as const;
 
 function SearchMatchRow({ match }: { match: GuideSearchEntry }) {

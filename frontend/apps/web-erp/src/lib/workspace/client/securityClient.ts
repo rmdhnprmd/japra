@@ -1,4 +1,8 @@
-import type { MfaSetupPayloadDto, QuickNavSlotPreferenceDto } from "@japra/api-contract";
+import type {
+  MfaSetupPayloadDto,
+  MfaStepUpCredentialPayload,
+  QuickNavSlotPreferenceDto,
+} from "@japra/api-contract";
 import { apiRequest, type ApiResponse } from "@/lib/apiClient";
 import { patchJson, postJson } from "./helpers";
 
@@ -88,12 +92,20 @@ export async function updateProfileOnlinePin(
   return postJson("/api/profile/security/online-pin", payload);
 }
 
-export async function setupProfileMfa(): Promise<ApiResponse<MfaSetupPayloadDto>> {
-  return postJson<MfaSetupPayloadDto>("/api/profile/security/mfa/setup");
+export async function setupProfileMfa(
+  stepUp?: MfaStepUpCredentialPayload,
+): Promise<ApiResponse<MfaSetupPayloadDto>> {
+  return postJson<MfaSetupPayloadDto>("/api/profile/security/mfa/setup", stepUp ?? {});
 }
 
 export async function enableProfileMfa(code: string): Promise<ApiResponse<Record<string, unknown>>> {
   return postJson("/api/profile/security/mfa/enable", { code });
+}
+
+export async function resetProfileMfa(
+  stepUp: MfaStepUpCredentialPayload,
+): Promise<ApiResponse<Record<string, unknown>>> {
+  return postJson("/api/profile/security/mfa/reset", stepUp);
 }
 
 export async function updateProfileSignature(

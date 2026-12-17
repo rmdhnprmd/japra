@@ -4,8 +4,8 @@ import { PurchasingSubNav } from "@/components/erp/purchasing/PurchasingSubNav";
 import { ErpSelect } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { ErpListWorkspaceShell } from "@/components/erp/shared/ui/ErpListWorkspaceShell";
 import { ErpSuspenseBoundary } from "@/components/erp/shared/ui/ErpSuspenseBoundary";
-import { formatIdr } from "@/lib/workspace/formatters";
 import { RequisitionPrintModal } from "./RequisitionPrintModal";
+import { RequisitionsSummaryStrip } from "./RequisitionsSummaryStrip";
 import { RequisitionsTable } from "./RequisitionsTable";
 import { PR_PRIORITY_OPTIONS, type PrTabFilter } from "./prUtils";
 import { useRequisitionsWorkspace } from "./useRequisitionsWorkspace";
@@ -27,7 +27,7 @@ function RequisitionsWorkspaceContent() {
       }}
       createAction={{
         href: "/purchasing/requisitions/create",
-        label: "New Requisition",
+        label: "Requisition",
         visible: vm.canCreate,
       }}
       refreshAction={{
@@ -41,12 +41,15 @@ function RequisitionsWorkspaceContent() {
         disabled: vm.loading || vm.exportingCsv,
         onClick: () => void vm.handleExportCsv(),
       }}
-      sheetActions={
+      extraActions={
         <ErpSelect
           aria-label="Filter by priority"
+          noMargin
+          rounded="xl"
+          containerClassName="w-full sm:w-auto"
           value={vm.priorityFilter}
           onChange={(e) => vm.setPriorityFilter(e.target.value)}
-          className="h-9 min-w-[130px] text-xs"
+          className="h-9 min-w-[136px] text-xs"
         >
           <option value="ALL">All Priorities</option>
           {PR_PRIORITY_OPTIONS.map((opt) => (
@@ -65,26 +68,8 @@ function RequisitionsWorkspaceContent() {
         items: vm.filter.statusTabs,
       }}
       beforeContent={
-        vm.summary ? (
-          <div className="mb-3 flex flex-wrap items-center gap-4 border-b border-line pb-3 text-xs text-muted">
-            <span>
-              Total: <strong className="font-mono text-ink">{vm.summary.total_count}</strong>
-            </span>
-            <span>
-              Pending Approval:{" "}
-              <strong className="font-mono text-ink">{vm.summary.pending_approval_count}</strong>
-            </span>
-            <span>
-              Ready to Source:{" "}
-              <strong className="font-mono text-ink">{vm.summary.approved_count}</strong>
-            </span>
-            <span>
-              Open Est. Value:{" "}
-              <strong className="font-mono text-ink">
-                {formatIdr(vm.summary.open_estimated_total)}
-              </strong>
-            </span>
-          </div>
+        !vm.loading && vm.summary && vm.summary.total_count > 0 ? (
+          <RequisitionsSummaryStrip summary={vm.summary} />
         ) : undefined
       }
       feedback={vm.feedback}

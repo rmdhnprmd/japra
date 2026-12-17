@@ -6,9 +6,9 @@ import { ApBillsTableRow } from "@/components/erp/finance/ap/ApBillsTableRow";
 import type { ApBillSortKey } from "@/components/erp/finance/ap/apBillsUtils";
 import type { ErpSortDir } from "@/components/erp/shared/hooks/useErpSort";
 import {
-  ErpMobileSortBar,
-  type ErpMobileSortOption,
-} from "@/components/erp/shared/ui/ErpMobileSortBar";
+  ApMobileSortBar,
+  type ApMobileSortOption,
+} from "@/components/erp/finance/ap/ApMobileSortBar";
 import { ErpSortableTableHeader } from "@/components/erp/shared/ui/ErpSortableTableHeader";
 import { ErpStatusBox } from "@/components/erp/shared/ui/ErpStatusBox";
 import { ErpAttachedPagination } from "@/components/erp/shared/ui/ErpTablePagination";
@@ -27,7 +27,7 @@ const AP_TABLE_COLUMNS: ReadonlyArray<{
   { column: "status", label: "Status" },
 ];
 
-const AP_MOBILE_SORT_OPTIONS: ReadonlyArray<ErpMobileSortOption<ApBillSortKey>> =
+const AP_MOBILE_SORT_OPTIONS: ReadonlyArray<ApMobileSortOption<ApBillSortKey>> =
   AP_TABLE_COLUMNS.map(({ column, label }) => ({ column, label }));
 
 interface ApBillsListProps {
@@ -80,7 +80,7 @@ export function ApBillsList({
   return (
     <div className="space-y-3">
       {sort ? (
-        <ErpMobileSortBar
+        <ApMobileSortBar
           options={AP_MOBILE_SORT_OPTIONS}
           sortKey={sort.sortKey}
           sortDir={sort.sortDir}

@@ -1,3 +1,4 @@
+import type { DocumentSlaDto } from "./common";
 import type {
   AssetMaintenanceScheduleRecord,
   AssetMaintenanceTicketRecord,
@@ -24,6 +25,7 @@ export interface AssetDepreciationLineRecord {
   asset_name: string | null;
   asset_tag: string | null;
   period_year_month: string;
+  units_produced?: number | null;
   opening_accumulated_depreciation: number;
   depreciation_amount: number;
   closing_accumulated_depreciation: number;
@@ -46,6 +48,7 @@ export interface AssetDepreciationRunRecord {
   approval_status: string | null;
   approval_tier_level: number | null;
   approval_rule_code: string | null;
+  approval_sla?: DocumentSlaDto | null;
   created_by: string | null;
   creator_name: string | null;
   verified_by: string | null;
@@ -63,9 +66,13 @@ export interface AssetDepreciationPreviewLine {
   asset_code: string;
   asset_tag: string;
   asset_name: string;
+  depreciation_method?: string;
   acquisition_cost: number;
   salvage_value: number;
   useful_life_months: number;
+  total_units?: number | null;
+  units_produced_total?: number;
+  units_produced?: number | null;
   opening_accumulated_depreciation: number;
   depreciation_amount: number;
   closing_accumulated_depreciation: number;
@@ -113,6 +120,7 @@ export interface AssetDisposalRecord {
   approval_status: string | null;
   approval_tier_level: number | null;
   approval_rule_code: string | null;
+  approval_sla?: DocumentSlaDto | null;
   approved_by: string | null;
   approver_name: string | null;
   approved_at: string | null;
@@ -131,12 +139,97 @@ export interface AssetsOverviewResponse {
   lookups: {
     suppliers: Array<{ id: string; code: string; name: string }>;
     categories: string[];
+    depreciation_methods?: string[];
+    fiscal_groups?: Array<{
+      code: string;
+      label: string;
+      years: number;
+      sl_rate: number;
+      db_rate: number | null;
+      allows_db: boolean;
+    }>;
   };
+}
+
+export interface DualBookScheduleRow {
+  fiscal_year: number;
+  year_index: number | null;
+  commercial_projected_depreciation: number;
+  commercial_posted_depreciation: number;
+  commercial_depreciation_amount: number;
+  opening_fiscal_nbv: number | null;
+  fiscal_depreciation_amount: number;
+  closing_fiscal_accumulated: number | null;
+  closing_fiscal_nbv: number | null;
+  fiscal_correction_amount: number;
+  correction_type: "POSITIVE" | "NEGATIVE" | "NONE";
+}
+
+export interface AssetDualBookResponse {
+  asset_id: string;
+  asset_code: string;
+  asset_name: string;
+  commercial_method: string;
+  useful_life_months: number;
+  fiscal_group: string | null;
+  fiscal_group_label: string | null;
+  fiscal_depreciation_method: string | null;
+  fiscal_useful_life_years: number | null;
+  fiscal_rate: number | null;
+  summary: {
+    total_commercial_projected: number;
+    total_commercial_posted: number;
+    total_fiscal_depreciation: number;
+    total_positive_correction: number;
+    total_negative_correction: number;
+    net_fiscal_correction: number;
+  };
+  rows: DualBookScheduleRow[];
+}
+
+export interface FiscalReconciliationItem {
+  asset_id: string;
+  asset_code: string;
+  asset_tag: string;
+  asset_name: string;
+  branch_id: string;
+  branch_name: string | null;
+  category: string;
+  acquisition_date: string | null;
+  acquisition_cost: number;
+  commercial_method: string;
+  fiscal_group: string | null;
+  fiscal_depreciation_method: string | null;
+  fiscal_rate: number | null;
+  opening_fiscal_nbv: number;
+  fiscal_depreciation_amount: number;
+  closing_fiscal_nbv: number;
+  posted_commercial_depreciation: number;
+  projected_commercial_depreciation: number;
+  commercial_depreciation_amount: number;
+  fiscal_correction_amount: number;
+  correction_type: "POSITIVE" | "NEGATIVE" | "NONE";
+}
+
+export interface AssetFiscalReconciliationResponse {
+  fiscal_year: number;
+  branch_id: string | null;
+  summary: {
+    asset_count: number;
+    total_commercial_depreciation: number;
+    total_posted_commercial_depreciation: number;
+    total_fiscal_depreciation: number;
+    total_positive_correction: number;
+    total_negative_correction: number;
+    net_fiscal_correction: number;
+  };
+  items: FiscalReconciliationItem[];
 }
 
 export interface FixedAssetDetailResponse {
   asset: FixedAssetRecord;
   tag_payload: AssetTagPayload;
+  dual_book?: AssetDualBookResponse;
   schedules: AssetMaintenanceScheduleRecord[];
   tickets: AssetMaintenanceTicketRecord[];
   depreciation_lines: AssetDepreciationLineRecord[];
@@ -148,6 +241,7 @@ export interface CreateDepreciationRunPayload {
   period_year_month: string;
   posting_date?: string;
   verify_immediately?: boolean;
+  units_by_asset?: Record<string, number>;
   notes?: string | null;
 }
 

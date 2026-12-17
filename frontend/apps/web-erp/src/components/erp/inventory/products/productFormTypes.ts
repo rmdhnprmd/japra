@@ -1,4 +1,8 @@
-import type { ProductCategoryIconKey, ProductDto } from "@japra/api-contract";
+import type {
+  InventoryValuationMethod,
+  ProductCategoryIconKey,
+  ProductDto,
+} from "@japra/api-contract";
 import { resolveBranchStock } from "@/components/erp/shared/line-items/lineItemUtils";
 import type { UpsertProductUomInput } from "@/lib/workspace/workspaceClient";
 
@@ -24,6 +28,11 @@ export interface ProductFormValues {
   reorderLevel: string;
   rackLocation: string;
   isStockTracked: boolean;
+  trackBatches: boolean;
+  useBins: boolean;
+  valuationMethod: "" | InventoryValuationMethod;
+  standardCost: string;
+  unitWeightKg: string;
 }
 
 export const MAX_ALT_UOMS = 10;
@@ -47,6 +56,11 @@ export function buildInitialFormValues(
       reorderLevel: "5",
       rackLocation: "",
       isStockTracked: true,
+      trackBatches: false,
+      useBins: false,
+      valuationMethod: "",
+      standardCost: "0",
+      unitWeightKg: "0",
     };
   }
 
@@ -70,6 +84,11 @@ export function buildInitialFormValues(
     reorderLevel: String(branchStock?.min_reorder_level ?? 0),
     rackLocation: branchStock?.rack_location ?? "",
     isStockTracked: product.is_stock_tracked,
+    trackBatches: Boolean(product.track_batches || product.track_batch_expiry),
+    useBins: Boolean(product.use_bins),
+    valuationMethod: product.valuation_method ?? "",
+    standardCost: String(product.standard_cost ?? 0),
+    unitWeightKg: String(product.unit_weight_kg ?? 0),
   };
 }
 
@@ -148,7 +167,12 @@ export function hasProductFormChanges(
     (Number(current.taxRate) || 0) !== (Number(initial.taxRate) || 0) ||
     (Number(current.reorderLevel) || 0) !== (Number(initial.reorderLevel) || 0) ||
     current.rackLocation.trim() !== initial.rackLocation.trim() ||
-    current.isStockTracked !== initial.isStockTracked
+    current.isStockTracked !== initial.isStockTracked ||
+    current.trackBatches !== initial.trackBatches ||
+    current.useBins !== initial.useBins ||
+    current.valuationMethod !== initial.valuationMethod ||
+    (Number(current.standardCost) || 0) !== (Number(initial.standardCost) || 0) ||
+    (Number(current.unitWeightKg) || 0) !== (Number(initial.unitWeightKg) || 0)
   ) {
     return true;
   }

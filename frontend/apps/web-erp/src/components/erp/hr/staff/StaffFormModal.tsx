@@ -2,8 +2,7 @@
 
 import type { HrEmployeeDto, UpsertEmployeePayload } from "@japra/api-contract";
 import type { FormEvent } from "react";
-import { ErpModalFooter, ErpModalFrame } from "@/components/erp/shared/overlays/ErpModalFrame";
-import { ErpModal } from "@/components/erp/shared/overlays/ErpOverlay";
+import { ErpSheetModal } from "@/components/erp/shared/overlays/ErpSheetModal";
 import { StaffBasicInfoFields } from "./StaffBasicInfoFields";
 import { StaffCompensationFields } from "./StaffCompensationFields";
 import { buildUpsertEmployeePayload, useStaffForm } from "./useStaffForm";
@@ -32,39 +31,35 @@ export function StaffFormModal({
   onSubmit,
 }: StaffFormModalProps) {
   return (
-    <ErpModal
+    <StaffFormModalContent
+      key={editing?.id ?? "new"}
       open={open}
+      editing={editing}
+      branchId={branchId}
+      canEditSalary={canEditSalary}
+      isTa={isTa}
+      submitting={submitting}
       onClose={onClose}
       onExited={onExited}
-      panelClassName="w-full max-w-2xl"
-      ariaLabel={editing ? `Edit Staff · ${editing.full_name}` : "Add Employee Profile"}
-    >
-      <StaffFormModalContent
-        key={editing?.id ?? "new"}
-        editing={editing}
-        branchId={branchId}
-        canEditSalary={canEditSalary}
-        isTa={isTa}
-        submitting={submitting}
-        onClose={onClose}
-        onSubmit={onSubmit}
-      />
-    </ErpModal>
+      onSubmit={onSubmit}
+    />
   );
 }
 
 function StaffFormModalContent({
+  open,
   editing,
   branchId,
   canEditSalary,
   isTa,
   submitting,
   onClose,
+  onExited,
   onSubmit,
-}: Omit<StaffFormModalProps, "open" | "onExited">) {
+}: StaffFormModalProps) {
   const { values, updateValues } = useStaffForm(editing);
 
-  async function handleSubmit(e: FormEvent) {
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const payload = buildUpsertEmployeePayload(values, {
       editing,
@@ -76,12 +71,19 @@ function StaffFormModalContent({
   }
 
   return (
-    <ErpModalFrame
-      title={editing ? `Edit Staff · ${editing.full_name}` : "Add Employee Profile"}
-      align="center"
+    <ErpSheetModal
+      open={open}
       onClose={onClose}
+      onExited={onExited}
+      titleId="staff-form-modal-title"
+      title={editing ? `Edit Staff · ${editing.full_name}` : "Add Employee Profile"}
+      panelClassName="w-full max-w-2xl"
+      bodyClassName="px-5 py-5 sm:px-7 sm:py-6"
+      onSubmit={handleSubmit}
+      submitting={submitting}
+      submitLabel={submitting ? "Saving..." : editing ? "Save Changes" : "Add Employee"}
     >
-      <form onSubmit={handleSubmit} className="mt-4 space-y-4 text-xs">
+      <div className="space-y-4 text-xs">
         <StaffBasicInfoFields
           values={values}
           isEditing={Boolean(editing)}
@@ -95,14 +97,7 @@ function StaffFormModalContent({
           isTa={isTa}
           onChange={updateValues}
         />
-
-        <ErpModalFooter
-          bordered={false}
-          onCancel={onClose}
-          submitting={submitting}
-          submitLabel={submitting ? "Saving..." : editing ? "Save Changes" : "Add Employee"}
-        />
-      </form>
-    </ErpModalFrame>
+      </div>
+    </ErpSheetModal>
   );
 }

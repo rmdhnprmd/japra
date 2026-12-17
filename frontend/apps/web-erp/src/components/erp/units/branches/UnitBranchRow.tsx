@@ -4,6 +4,7 @@ import type { BranchSummaryDto } from "@japra/api-contract";
 import { MapPin, Pencil, Phone } from "lucide-react";
 import { ErpButton, ErpLinkButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
+import { resolveErpStatusTone } from "@/components/erp/shared/utils/erpStatusTone";
 import { formatEnumLabel, formatTaxSchemeLabel } from "@/lib/workspace/formatters";
 
 interface UnitBranchRowProps {
@@ -33,7 +34,7 @@ export function UnitBranchRow({
             {branch.member_count ?? 0} staff
           </span>
           <ErpStatusBadge
-            tone={branch.status === "ACTIVE" ? "mint" : "neutral"}
+            tone={resolveErpStatusTone(branch.status)}
             mono={false}
             className={`px-2 text-[10.5px] font-medium ${
               branch.status !== "ACTIVE" ? "text-muted" : ""

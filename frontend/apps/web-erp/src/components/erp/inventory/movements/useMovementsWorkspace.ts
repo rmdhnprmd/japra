@@ -1,51 +1,29 @@
 "use client";
 
-import type {
-  CreditNoteDto,
-  DeliveryOrderDto,
-  PaginationMetaDto,
-  ProductDto,
-  StockMovementDto,
-} from "@japra/api-contract";
+import type { PaginationMetaDto, ProductDto, StockMovementDto } from "@japra/api-contract";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { canOperationalMutate } from "@/components/erp/shared/utils/erpPermissions";
 import { useErpAsyncLoad } from "@/components/erp/shared/hooks/useErpAsyncLoad";
-import { type StatusLabelOption } from "@/components/erp/shared/hooks/useErpListFilter";
 import { useErpPagination } from "@/components/erp/shared/hooks/useErpPagination";
 import { createCreatedRedirectBannerBuilder } from "@/components/erp/shared/hooks/useErpRedirectBanner";
-import { useErpServerListFilter } from "@/components/erp/shared/hooks/useErpServerListFilter";
 import { useErpSort } from "@/components/erp/shared/hooks/useErpSort";
 import { useErpWorkspaceWithRedirect } from "@/components/erp/shared/hooks/useErpWorkspaceBootstrap";
-import { useOverlayTarget } from "@/components/erp/shared/overlays/ErpOverlay";
+import { canOperationalMutate } from "@/components/erp/shared/utils/erpPermissions";
 import {
-  downloadDeliveryOrderPdf,
-  fetchCreditNotes,
-  fetchDeliveryOrders,
   fetchInventoryProducts,
-  fetchSalesOrders,
   fetchStockMovements,
-  receiveSalesReturn,
-  updateDeliveryOrderLogistics,
 } from "@/lib/workspace/workspaceClient";
-import type { DeliveryOrderLogisticsPayload } from "../delivery-orders/DeliveryOrderLogisticsModal";
-import {
-  DELIVERY_ORDER_SORT_DEFAULT_DIRS,
-  type DeliveryOrderSortKey,
-} from "../delivery-orders/deliveryOrderUtils";
 import {
   MOVEMENT_SORT_DEFAULT_DIRS,
   type MovementSortKey,
 } from "./MovementsTable";
+import {
+  type DeliveryOrderStatusFilter,
+  useDeliveryOrdersTab,
+} from "./useDeliveryOrdersTab";
+import { useMovementsActions } from "./useMovementsActions";
 
-export type DeliveryOrderStatusFilter = "ALL" | "DISPATCHED" | "PARTIAL" | "HOLD";
-
-const DO_STATUS_FILTERS: ReadonlyArray<StatusLabelOption<DeliveryOrderStatusFilter>> = [
-  { key: "ALL", label: "All" },
-  { key: "DISPATCHED", label: "Dispatched" },
-  { key: "PARTIAL", label: "Partial" },
-  { key: "HOLD", label: "Hold (OOS)" },
-];
+export type { DeliveryOrderStatusFilter };
 
 const REDIRECT_KEYS = ["dispatched"] as const;
 const buildRedirectBanner = createCreatedRedirectBannerBuilder(
@@ -86,9 +64,6 @@ export function useMovementsWorkspace() {
   const [movementsPagination, setMovementsPagination] =
     useState<PaginationMetaDto | null>(null);
   const [products, setProducts] = useState<ProductDto[]>([]);
-  const [deliveryOrders, setDeliveryOrders] = useState<DeliveryOrderDto[]>([]);
-  const [deliverableCount, setDeliverableCount] = useState(0);
-  const [pendingReturnNotes, setPendingReturnNotes] = useState<CreditNoteDto[]>([]);
   const [movementType, setMovementTypeState] = useState("");
   const [productId, setProductIdState] = useState("");
   const [branchFilter, setBranchFilterState] = useState("");
@@ -135,24 +110,8 @@ export function useMovementsWorkspace() {
     [resetPage],
   );
 
-  const doFilter = useErpServerListFilter<DeliveryOrderStatusFilter, DeliveryOrderSortKey>(
-    DO_STATUS_FILTERS,
-    {
-      branchKey: branchParam,
-      defaultSortKey: "dispatched_at",
-      defaultSortDir: "desc",
-      defaultSortDirs: DELIVERY_ORDER_SORT_DEFAULT_DIRS,
-    },
-  );
-  const { setPaginationMeta: setDoPaginationMeta, setStatusCounts: setDoStatusCounts } = doFilter;
-
   const canDispatch = canOperationalMutate(context, "inventory.dispatch_outbound");
   const canReceiveReturn = canOperationalMutate(context, "inventory.receive_stock");
-  const logisticsTarget = useOverlayTarget<DeliveryOrderDto>();
-  const printTarget = useOverlayTarget<DeliveryOrderDto>();
-  const [dispatchedDoNumber, setDispatchedDoNumber] = useState<string | null>(
-    () => searchParams.get("dispatched")?.trim() || null,
-  );
 
   const loadProducts = useCallback(
     async (isCurrent: () => boolean) => {
@@ -185,66 +144,28 @@ export function useMovementsWorkspace() {
     [effectiveBranchId, productId, movementType, page, perPage, sortKey, sortDir, handleApiError],
   );
 
-  const loadDeliveryOrders = useCallback(
-    async (isCurrent: () => boolean) => {
-      const doRes = await fetchDeliveryOrders({
-        branch_id: branchParam,
-        q: doFilter.debouncedSearch || undefined,
-        status: doFilter.statusFilter,
-        page: doFilter.page,
-        per_page: doFilter.perPage,
-        sort: doFilter.sortKey,
-        dir: doFilter.sortDir,
-      });
-      if (!isCurrent()) return;
-      if (doRes.ok && doRes.data) {
-        setDeliveryOrders(doRes.data.data);
-        setDoPaginationMeta(doRes.data.pagination ?? null);
-        setDoStatusCounts(doRes.data.status_counts ?? null);
-      } else {
-        handleApiError(doRes.data, "Failed to load delivery orders.");
-      }
-    },
-    [
-      branchParam,
-      doFilter.debouncedSearch,
-      doFilter.statusFilter,
-      doFilter.page,
-      doFilter.perPage,
-      doFilter.sortKey,
-      doFilter.sortDir,
-      setDoPaginationMeta,
-      setDoStatusCounts,
-      handleApiError,
-    ],
-  );
-
-  const loadDeliveryAuxData = useCallback(
-    async (isCurrent: () => boolean) => {
-      const [soRes, cnRes] = await Promise.all([
-        fetchSalesOrders({ branch_id: branchParam, deliverable_only: true }),
-        fetchCreditNotes(branchParam),
-      ]);
-      if (!isCurrent()) return;
-      if (soRes.ok && soRes.data) setDeliverableCount(soRes.data.data.length);
-      if (cnRes.ok && cnRes.data) {
-        setPendingReturnNotes(
-          cnRes.data.data.filter((c) => c.status === "APPROVED" && !c.return_received_at),
-        );
-      }
-    },
-    [branchParam],
-  );
-
   useErpAsyncLoad(loadProducts);
   const { loading: loadingMovements, reload: reloadMovements } = useErpAsyncLoad(loadMovements);
-  const { loading: loadingDeliveryOrders, reload: reloadDeliveryOrders } =
-    useErpAsyncLoad(loadDeliveryOrders);
-  const { reload: reloadDeliveryAuxData } = useErpAsyncLoad(loadDeliveryAuxData);
+
+  const deliveryTab = useDeliveryOrdersTab({
+    tab,
+    branchParam,
+    initialDispatchedDoNumber: searchParams.get("dispatched")?.trim() || null,
+    handleApiError,
+    clearRedirectBanner,
+  });
+
+  const { reloadDeliveryOrders, reloadDeliveryAuxData } = deliveryTab;
+  const reload = useCallback(() => {
+    if (tab === "movements") {
+      return reloadMovements();
+    }
+    return Promise.all([reloadDeliveryOrders(), reloadDeliveryAuxData()]);
+  }, [tab, reloadMovements, reloadDeliveryOrders, reloadDeliveryAuxData]);
 
   function handleTabChange(nextTab: "movements" | "delivery-orders") {
     clearRedirectBanner();
-    setDispatchedDoNumber(null);
+    deliveryTab.setDispatchedDoNumber(null);
     router.replace(
       nextTab === "delivery-orders"
         ? "/inventory/movements?tab=delivery-orders"
@@ -253,60 +174,25 @@ export function useMovementsWorkspace() {
     );
   }
 
-  const { setSearch: setDoSearch } = doFilter;
-
-  function handleDoSearchChange(nextValue: string) {
-    clearRedirectBanner();
-    setDispatchedDoNumber(null);
-    setDoSearch(nextValue);
-  }
-
-  function dismissDispatchedBanner() {
-    clearRedirectBanner();
-    setDispatchedDoNumber(null);
-  }
-
-  async function handleReceiveReturn(creditNoteId: string) {
-    await runMutation(() => receiveSalesReturn(creditNoteId), {
-      errorFallback: "Failed to receive physical sales return.",
-      successNotice:
-        "Sales return physical inventory restored and Inventory/COGS GL posted.",
-      onSuccess: async () => {
-        await Promise.all([reloadMovements(), reloadDeliveryOrders(), reloadDeliveryAuxData()]);
-      },
-    });
-  }
-
-  async function handleUpdateLogistics(
-    order: DeliveryOrderDto,
-    payload: DeliveryOrderLogisticsPayload,
-  ) {
-    await runMutation(() => updateDeliveryOrderLogistics(order.id, payload), {
-      errorFallback: "Failed to update delivery order logistics.",
-      successNotice: `Logistics updated for ${order.do_number}.`,
-      onSuccess: async () => {
-        logisticsTarget.close();
-        await reloadDeliveryOrders();
-      },
-    });
-  }
-
-  async function handleDownloadDoPdf(order: DeliveryOrderDto) {
-    const res = await downloadDeliveryOrderPdf(order.id, `${order.do_number}.pdf`, "a4");
-    if (!res.ok) {
-      feedback.setErrorMessage(res.error ?? "Failed to download the Delivery Order PDF.");
-    }
-  }
-
-  const recentlyDispatchedOrder = useMemo(
-    () =>
-      dispatchedDoNumber
-        ? (deliveryOrders.find((o) => o.do_number === dispatchedDoNumber) ?? null)
-        : null,
-    [deliveryOrders, dispatchedDoNumber],
-  );
-  const showDispatchedShortcut =
-    tab === "delivery-orders" && Boolean(dispatchedDoNumber);
+  const actions = useMovementsActions({
+    tab,
+    branchParam,
+    effectiveBranchId,
+    productId,
+    movementType,
+    sortKey,
+    sortDir,
+    doSearch: deliveryTab.doFilter.debouncedSearch,
+    doStatusFilter: deliveryTab.doFilter.statusFilter,
+    doSortKey: deliveryTab.doFilter.sortKey,
+    doSortDir: deliveryTab.doFilter.sortDir,
+    runMutation,
+    setErrorMessage: feedback.setErrorMessage,
+    closeLogistics: deliveryTab.logisticsTarget.close,
+    reloadMovements,
+    reloadDeliveryOrders: deliveryTab.reloadDeliveryOrders,
+    reloadDeliveryAuxData: deliveryTab.reloadDeliveryAuxData,
+  });
 
   const isMovementsFiltered = Boolean(branchFilter || productId || movementType);
 
@@ -315,14 +201,15 @@ export function useMovementsWorkspace() {
     feedback,
     activeNotice:
       feedback.notice ??
-      (!showDispatchedShortcut && redirectBanner?.kind === "notice"
+      (!deliveryTab.showDispatchedShortcut && redirectBanner?.kind === "notice"
         ? redirectBanner.text
         : null),
-    dispatchedDoNumber,
-    recentlyDispatchedOrder,
-    showDispatchedShortcut,
-    dismissDispatchedBanner,
-    loading: tab === "movements" ? loadingMovements : loadingDeliveryOrders,
+    dispatchedDoNumber: deliveryTab.dispatchedDoNumber,
+    recentlyDispatchedOrder: deliveryTab.recentlyDispatchedOrder,
+    showDispatchedShortcut: deliveryTab.showDispatchedShortcut,
+    dismissDispatchedBanner: deliveryTab.dismissDispatchedBanner,
+    loading: tab === "movements" ? loadingMovements : deliveryTab.loadingDeliveryOrders,
+    reload,
     submitting,
     movements,
     movementsPagination,
@@ -334,24 +221,22 @@ export function useMovementsWorkspace() {
     isMovementsFiltered,
     products,
     branches,
-    deliveryOrders,
-    deliverableCount,
-    pendingReturnNotes,
+    deliveryOrders: deliveryTab.deliveryOrders,
+    deliverableCount: deliveryTab.deliverableCount,
+    pendingReturnNotes: deliveryTab.pendingReturnNotes,
     movementType,
     setMovementType,
     productId,
     setProductId,
     branchFilter,
     setBranchFilter,
-    doFilter,
-    handleDoSearchChange,
+    doFilter: deliveryTab.doFilter,
+    handleDoSearchChange: deliveryTab.handleDoSearchChange,
     canDispatch,
     canReceiveReturn,
-    logisticsTarget,
-    printTarget,
+    logisticsTarget: deliveryTab.logisticsTarget,
+    printTarget: deliveryTab.printTarget,
     handleTabChange,
-    handleReceiveReturn,
-    handleUpdateLogistics,
-    handleDownloadDoPdf,
+    ...actions,
   };
 }

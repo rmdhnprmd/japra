@@ -1,10 +1,14 @@
 "use client";
 
 import type { SalesInvoiceArRecentReferenceDto } from "@japra/api-contract";
-import { ChevronDown, Loader2 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { ChevronDown } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
 import { ERP_SPLIT_INPUT_CLASS } from "@/components/erp/shared/documents/ErpSplitCreateShell";
-import { ErpInput } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import {
+  ErpButton,
+  ErpInput,
+} from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { Spinner } from "@/components/shared/Spinner";
 import { cn } from "@/lib/utils";
 import { SalesInvoiceArReferenceDropdown } from "./SalesInvoiceArReferenceDropdown";
 
@@ -46,20 +50,6 @@ export function SalesInvoiceArReferencePicker({
         item.invoice_numbers.some((num) => num.toLowerCase().includes(needle)),
     );
   }, [recentReferences, value]);
-
-  useEffect(() => {
-    if (!open) return;
-    function handlePointerDown(event: MouseEvent) {
-      if (
-        containerRef.current &&
-        !containerRef.current.contains(event.target as Node)
-      ) {
-        setOpen(false);
-      }
-    }
-    document.addEventListener("mousedown", handlePointerDown);
-    return () => document.removeEventListener("mousedown", handlePointerDown);
-  }, [open]);
 
   const showDropdown = open && filtered.length > 0;
   const hasRecent = recentReferences.length > 0;
@@ -132,15 +122,16 @@ export function SalesInvoiceArReferencePicker({
             className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-muted"
             aria-hidden
           >
-            <Loader2 className="size-3.5 animate-spin" />
+            <Spinner className="size-3.5" />
           </span>
         ) : hasRecent ? (
-          <button
-            type="button"
+          <ErpButton
+            variant="ghost"
+            size="xs"
             tabIndex={-1}
             aria-label="Toggle recent customer transfer references"
             onClick={() => setOpen((prev) => !prev)}
-            className="absolute inset-y-0 right-1.5 flex cursor-pointer items-center rounded px-1 text-muted transition hover:text-ink"
+            className="absolute inset-y-0 right-1.5 h-auto px-1 py-0 hover:bg-transparent"
           >
             <ChevronDown
               className={cn(
@@ -149,18 +140,22 @@ export function SalesInvoiceArReferencePicker({
               )}
               aria-hidden
             />
-          </button>
+          </ErpButton>
         ) : null}
       </div>
 
-      {showDropdown ? (
-        <SalesInvoiceArReferenceDropdown
-          items={filtered}
-          value={value}
-          activeIndex={activeIndex}
-          onSelect={handleSelect}
-        />
-      ) : null}
+      <SalesInvoiceArReferenceDropdown
+        open={showDropdown}
+        onClose={() => {
+          setOpen(false);
+          setActiveIndex(-1);
+        }}
+        dismissRefs={[containerRef]}
+        items={filtered}
+        value={value}
+        activeIndex={activeIndex}
+        onSelect={handleSelect}
+      />
     </div>
   );
 }

@@ -28,12 +28,20 @@ This page answers the most common questions about JapraERP—especially disabled
 ### Q: Why do I see a *View Only* badge in the sidebar (Owner / Co-Admin only)?
 **A:** Under the **Strict** SoD profile, Owners and Co-Admins act as reviewers and final approvers rather than daily branch operators, so operational menus display *View Only*. If you must act as a temporary branch operator (or are testing in **Trial**), follow the steps in [01-owner-tenant-admin.md](01-owner-tenant-admin.md).
 
+### Q: Where can I view Inventory Valuation, Stock Aging, and Cash Flow reports with CSV/PDF export?
+**A:**
+- For inventory valuation & aging: open **Inventory → Valuation & Aging** (`/inventory/reports`) for *Moving Average* reconciliation against GL COA **`1130`** (**Export CSV** & **Export PDF**) and the **Stock Aging / Dead Stock** tab (**Export CSV**).
+- For financial statements: open **Finance → Financial Reports** (`/finance/reports`) for **Trial Balance**, **Profit & Loss**, **Balance Sheet**, and **Cash Flow** with **Export CSV** and **Export PDF**.
+
 ---
 
 ## 2. Approvals & Segregation of Duties (SoD)
 
 ### Q: Why can't I approve a document I created myself?
 **A:** The system blocks **Self-Approval** (`You cannot approve, verify, receive, or pay a transaction you created yourself`). Submit the document to your **Branch Manager** or **Owner / Co-Admin**.
+
+### Q: Why don't *Stock Opname* or *Stock Adjustment* submissions change stock immediately without approval?
+**A:** Both **Stock Opname** and **Stock Adjustments** (`DAMAGED`, `EXPIRED`, `SHRINKAGE`, `INTERNAL_USE`, `SAMPLE`, `FOUND`) update physical stock alongside GL asset account **`1130`** and expense/variance accounts. Submissions must pass **Approval Inbox** review (**Branch Manager** or **Owner / Co-Admin**) before stock and GL entries post.
 
 ### Q: I'm a Branch Manager—why did this document escalate to the Owner instead of letting me approve it?
 **A:** Usually for one of three reasons:

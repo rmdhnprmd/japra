@@ -2,12 +2,15 @@
 
 import dynamic from "next/dynamic";
 
-const Agentation = dynamic(
-  () => import("agentation").then((m) => m.Agentation),
-  { ssr: false },
-);
+const Agentation =
+  process.env.NODE_ENV === "development"
+    ? dynamic(() => import("agentation").then((m) => m.Agentation), { ssr: false })
+    : null;
 
 export function AgentationDev() {
+  if (!Agentation) {
+    return null;
+  }
+
   return <Agentation endpoint="http://localhost:4747" />;
 }
-

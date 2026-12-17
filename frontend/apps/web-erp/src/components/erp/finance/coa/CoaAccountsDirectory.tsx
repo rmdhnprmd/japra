@@ -1,7 +1,7 @@
 "use client";
 
 import type { CoaAccountDto, CoaAccountType } from "@japra/api-contract";
-import { BookMarked, Download, Plus, Scale } from "lucide-react";
+import { BookMarked, Download, Plus } from "lucide-react";
 import { CoaAccountRow } from "@/components/erp/finance/coa/CoaAccountRow";
 import {
   COA_ROUTES,
@@ -100,18 +100,6 @@ export function CoaAccountsDirectory({
               <Download className="size-3.5" aria-hidden />
               <span>{exportingCsv ? "Exporting..." : "Export CSV"}</span>
             </ErpButton>
-            {canManage ? (
-              <>
-                <ErpLinkButton href={COA_ROUTES.createOpeningBalance} variant="secondary">
-                  <Scale className="size-3.5" aria-hidden />
-                  <span>Opening Balance</span>
-                </ErpLinkButton>
-                <ErpLinkButton href={COA_ROUTES.createAccount} variant="cta">
-                  <Plus className="size-3.5" aria-hidden />
-                  <span>New Account</span>
-                </ErpLinkButton>
-              </>
-            ) : null}
           </div>
         }
       />

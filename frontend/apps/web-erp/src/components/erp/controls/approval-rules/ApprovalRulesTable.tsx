@@ -4,6 +4,7 @@ import type { ControlsApprovalRuleDto } from "@japra/api-contract";
 import { SlidersHorizontal } from "lucide-react";
 import { useState } from "react";
 import { ErpFormSectionCard } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { ErpEmptyState } from "@/components/erp/shared/ui/ErpEmptyState";
 import { ErpTableShell } from "@/components/erp/shared/ui/ErpTableShell";
 import { useErpMutation } from "@/components/erp/shared/hooks/useErpMutation";
 import { updateApprovalRule } from "@/lib/workspace/workspaceClient";
@@ -87,9 +88,7 @@ export function ApprovalRulesTable({
     >
       <div className="space-y-3 md:hidden">
         {rules.length === 0 ? (
-          <div className="rounded-xl border border-line bg-surface-2/25 px-4 py-8 text-center text-sm text-muted">
-            No approval rules configured.
-          </div>
+          <ErpEmptyState variant="panel" title="No approval rules configured." />
         ) : (
           rules.map((rule) => {
             const draft = getDraft(rule);

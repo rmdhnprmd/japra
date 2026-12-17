@@ -47,6 +47,36 @@ export const ASSET_CATEGORIES = [
   { value: "FACILITY", label: "Facility" },
 ];
 
+export const COMMERCIAL_DEPRECIATION_METHODS: Array<{
+  value: "STRAIGHT_LINE" | "DECLINING_BALANCE" | "UNITS_OF_PRODUCTION";
+  label: string;
+}> = [
+  { value: "STRAIGHT_LINE", label: "Straight-Line (Garis Lurus PSAK 16)" },
+  { value: "DECLINING_BALANCE", label: "Declining Balance (Saldo Menurun Ganda)" },
+  { value: "UNITS_OF_PRODUCTION", label: "Units of Production (Unit Produksi)" },
+];
+
+export const FISCAL_GROUPS_OPTIONS: Array<{
+  value: "KEL_1" | "KEL_2" | "KEL_3" | "KEL_4" | "BANGUNAN_PERMANEN" | "BANGUNAN_NON_PERMANEN";
+  label: string;
+  allowsDb: boolean;
+}> = [
+  { value: "KEL_1", label: "Kelompok 1 — 4 Thn (SL 25% / DB 50%)", allowsDb: true },
+  { value: "KEL_2", label: "Kelompok 2 — 8 Thn (SL 12,5% / DB 25%)", allowsDb: true },
+  { value: "KEL_3", label: "Kelompok 3 — 16 Thn (SL 6,25% / DB 12,5%)", allowsDb: true },
+  { value: "KEL_4", label: "Kelompok 4 — 20 Thn (SL 5% / DB 10%)", allowsDb: true },
+  { value: "BANGUNAN_PERMANEN", label: "Bangunan Permanen — 20 Thn (SL 5%)", allowsDb: false },
+  { value: "BANGUNAN_NON_PERMANEN", label: "Bangunan Tidak Permanen — 10 Thn (SL 10%)", allowsDb: false },
+];
+
+export const FISCAL_METHODS_OPTIONS: Array<{
+  value: "FISCAL_STRAIGHT_LINE" | "FISCAL_DECLINING_BALANCE";
+  label: string;
+}> = [
+  { value: "FISCAL_STRAIGHT_LINE", label: "Garis Lurus Fiskal (UU PPh Pasal 11)" },
+  { value: "FISCAL_DECLINING_BALANCE", label: "Saldo Menurun Fiskal (UU PPh Pasal 11)" },
+];
+
 export const FUNDING_COA_OPTIONS: Array<{ value: "1102" | "1101" | "2101" | "3999"; label: string }> = [
   { value: "1102", label: "1102 · Bank Transfer" },
   { value: "1101", label: "1101 · Petty / Cash on Hand" },

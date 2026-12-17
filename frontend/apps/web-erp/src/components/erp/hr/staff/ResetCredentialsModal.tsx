@@ -3,8 +3,7 @@
 import type { HrEmployeeDto, ResetStaffCredentialsPayload } from "@japra/api-contract";
 import { useState, type FormEvent } from "react";
 import { ErpFormField, ErpInput, ErpPinInput } from "@/components/erp/shared/forms/ErpFormPrimitives";
-import { ErpModalFooter, ErpModalFrame } from "@/components/erp/shared/overlays/ErpModalFrame";
-import { ErpModal } from "@/components/erp/shared/overlays/ErpOverlay";
+import { ErpCodeBadge, ErpSheetModal } from "@/components/erp/shared/overlays/ErpSheetModal";
 
 interface ResetCredentialsModalProps {
   open: boolean;
@@ -26,42 +25,35 @@ export function ResetCredentialsModal({
   onSubmit,
 }: ResetCredentialsModalProps) {
   return (
-    <ErpModal
+    <ResetCredentialsModalContent
+      key={employee?.id ?? "empty"}
       open={open && Boolean(employee)}
+      employee={employee}
+      isTa={isTa}
+      submitting={submitting}
       onClose={onClose}
       onExited={onExited}
-      panelClassName="w-full max-w-md"
-      ariaLabel="Reset Non-Email Staff Credentials"
-    >
-      {employee ? (
-        <ResetCredentialsModalContent
-          key={employee.id}
-          employee={employee}
-          isTa={isTa}
-          submitting={submitting}
-          onClose={onClose}
-          onSubmit={onSubmit}
-        />
-      ) : null}
-    </ErpModal>
+      onSubmit={onSubmit}
+    />
   );
 }
 
 function ResetCredentialsModalContent({
+  open,
   employee,
   isTa,
   submitting,
   onClose,
+  onExited,
   onSubmit,
-}: Omit<ResetCredentialsModalProps, "open" | "onExited" | "employee"> & {
-  employee: HrEmployeeDto;
-}) {
+}: ResetCredentialsModalProps) {
   const [newPassword, setNewPassword] = useState("");
   const [newPosPin, setNewPosPin] = useState("");
   const [actorPin, setActorPin] = useState("");
 
-  async function handleSubmit(e: FormEvent) {
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (!employee) return;
     await onSubmit(employee.id, {
       ...(newPassword.trim() ? { new_password: newPassword.trim() } : {}),
       ...(newPosPin.trim() ? { new_pos_pin: newPosPin.trim() } : {}),
@@ -70,20 +62,33 @@ function ResetCredentialsModalContent({
   }
 
   return (
-    <ErpModalFrame
-      eyebrow={employee.staff_id ?? employee.employee_code}
-      title="Reset Non-Email Staff Credentials"
-      subtitle={
-        <>
-          Target: <strong className="text-ink">{employee.full_name}</strong>. This revokes all
-          active sessions and requires a credential change on next sign-in.
-        </>
-      }
+    <ErpSheetModal
+      open={open}
       onClose={onClose}
+      onExited={onExited}
+      titleId="reset-staff-credentials-modal-title"
+      title="Reset Non-Email Staff Credentials"
+      titleBadge={
+        employee ? <ErpCodeBadge code={employee.staff_id ?? employee.employee_code} /> : undefined
+      }
+      subtitle={
+        employee ? (
+          <>
+            Target: <strong className="text-ink">{employee.full_name}</strong>. This revokes all
+            active sessions and requires a credential change on next sign-in.
+          </>
+        ) : undefined
+      }
       closeDisabled={submitting}
-      scrollable={false}
+      panelClassName="w-full max-w-md"
+      bodyClassName="px-5 py-5 sm:px-7 sm:py-6"
+      onSubmit={handleSubmit}
+      submitting={submitting}
+      submitDisabled={!newPassword.trim() && !newPosPin.trim()}
+      submitVariant="warning"
+      submitLabel={submitting ? "Processing..." : "Reset & Revoke Sessions"}
     >
-      <form onSubmit={handleSubmit} className="mt-4 space-y-3 text-xs">
+      <div className="space-y-3 text-xs">
         <ErpFormField htmlFor="reset-cred-password" label="New Temporary Password (optional)">
           <ErpInput
             id="reset-cred-password"
@@ -119,15 +124,7 @@ function ResetCredentialsModalContent({
             }
           />
         </ErpFormField>
-
-        <ErpModalFooter
-          onCancel={onClose}
-          submitting={submitting}
-          submitDisabled={!newPassword.trim() && !newPosPin.trim()}
-          submitTone="warning"
-          submitLabel={submitting ? "Processing..." : "Reset & Revoke Sessions"}
-        />
-      </form>
-    </ErpModalFrame>
+      </div>
+    </ErpSheetModal>
   );
 }

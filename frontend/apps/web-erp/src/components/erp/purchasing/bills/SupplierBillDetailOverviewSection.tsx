@@ -150,6 +150,27 @@ export function SupplierBillDetailOverviewSection({
           </ErpDetailField>
         )}
       </ErpDetailFieldGrid>
+
+      {bill.capitalized_assets && bill.capitalized_assets.length > 0 ? (
+        <div className="mt-5 rounded-xl border border-line bg-surface-2/50 p-3 text-xs">
+          <p className="font-mono text-[10px] uppercase text-muted">
+            Capitalized Fixed Assets ({bill.capitalized_assets.length})
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {bill.capitalized_assets.map((fa) => (
+              <Link
+                key={fa.id}
+                href="/assets"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-bg px-2.5 py-1 font-mono text-[11px] font-medium text-accent hover:underline"
+              >
+                <span>{fa.asset_code}</span>
+                <span className="text-muted">({fa.asset_tag})</span>
+                <span>· {fa.name}</span>
+              </Link>
+            ))}
+          </div>
+        </div>
+      ) : null}
     </section>
   );
 }

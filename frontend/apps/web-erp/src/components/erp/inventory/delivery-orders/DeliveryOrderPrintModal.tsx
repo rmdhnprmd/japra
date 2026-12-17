@@ -3,11 +3,11 @@
 import type { DeliveryOrderDto } from "@japra/api-contract";
 import { FileText, Printer } from "lucide-react";
 import { useState, type RefObject } from "react";
+import { ErpSegmentedControl } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import {
   ErpDocumentPrintModal,
   ErpWatermarkPrintWarning,
 } from "@/components/erp/shared/print/ErpDocumentPrintModal";
-import { cn } from "@/lib/utils";
 import {
   downloadDeliveryOrderPdf,
   fetchDeliveryOrderPdfBlob,
@@ -78,41 +78,26 @@ export function DeliveryOrderPrintModal({
       }
       toolbar={
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface-2/60 px-3 py-2">
-          <div
-            role="group"
-            aria-label="Delivery order paper format"
-            className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-line bg-surface p-0.5"
-          >
-            {FORMAT_OPTIONS.map((opt) => {
-              const active = format === opt.key;
+          <ErpSegmentedControl<DeliveryOrderPdfFormat>
+            ariaLabel="Delivery order paper format"
+            size="sm"
+            value={format}
+            onChange={setFormat}
+            className="w-auto"
+            options={FORMAT_OPTIONS.map((opt) => {
               const Icon = opt.key === "dot_matrix" ? Printer : FileText;
-              return (
-                <button
-                  key={opt.key}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setFormat(opt.key)}
-                  className={cn(
-                    "inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors",
-                    active
-                      ? "bg-accent font-semibold text-accent-ink shadow-2xs"
-                      : "text-muted hover:bg-surface-2 hover:text-ink",
-                  )}
-                >
-                  <Icon className="size-3.5 shrink-0" aria-hidden />
-                  <span>{opt.label}</span>
-                  <span
-                    className={cn(
-                      "font-mono text-[10.5px]",
-                      active ? "text-accent-ink/75" : "text-muted/80",
-                    )}
-                  >
-                    {opt.spec}
+              return {
+                value: opt.key,
+                label: (
+                  <span className="inline-flex items-center gap-1.5 whitespace-nowrap px-1">
+                    <Icon className="size-3.5 shrink-0" aria-hidden />
+                    <span>{opt.label}</span>
+                    <span className="font-mono text-[10.5px] opacity-75">{opt.spec}</span>
                   </span>
-                </button>
-              );
+                ),
+              };
             })}
-          </div>
+          />
           <p className="text-[11px] text-muted">{formatHelper}</p>
         </div>
       }

@@ -5,14 +5,13 @@ import type {
   ResetStaffCredentialsPayload,
   UpsertEmployeePayload,
 } from "@japra/api-contract";
-import { Plus } from "lucide-react";
 import { useCallback, useState } from "react";
 import { HrSubNav } from "@/components/erp/hr/HrSubNav";
 import { ResetCredentialsModal } from "@/components/erp/hr/staff/ResetCredentialsModal";
 import { StaffDirectoryTable } from "@/components/erp/hr/staff/StaffDirectoryTable";
 import { StaffFormModal } from "@/components/erp/hr/staff/StaffFormModal";
 import { ErpCallout } from "@/components/erp/shared/ui/ErpCallout";
-import { ErpButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { ErpCtaPillButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { ErpListWorkspaceShell } from "@/components/erp/shared/ui/ErpListWorkspaceShell";
 import { useOverlayTarget } from "@/components/erp/shared/overlays/ErpOverlay";
 import { ErpStatusBox } from "@/components/erp/shared/ui/ErpStatusBox";
@@ -92,14 +91,9 @@ export function StaffWorkspace() {
       description="Manage branch staff profiles with automatic Branch Manager salary redaction, an encrypted NIK/NPWP vault, and non-email credential resets."
       headerActions={
         canManageStaff ? (
-          <ErpButton
-            variant="cta"
-            onClick={() => staffModal.openWith({ editing: null })}
-            className="px-4 py-2.5"
-          >
-            <Plus className="size-4" aria-hidden />
+          <ErpCtaPillButton onClick={() => staffModal.openWith({ editing: null })}>
             <span>Add Employee</span>
-          </ErpButton>
+          </ErpCtaPillButton>
         ) : undefined
       }
       subNav={<HrSubNav />}

@@ -2,9 +2,8 @@ import {
   type JournalsSummary,
   pluralize,
 } from "@/components/erp/finance/journals/journalUtils";
-import { ErpLegendDot } from "@/components/erp/shared/ui/ErpLegendDot";
-import { ErpProgressBar } from "@/components/erp/shared/ui/ErpProgressBar";
 import {
+  ErpSummaryBreakdown,
   ErpSummaryStrip,
   type ErpSummaryFigure,
 } from "@/components/erp/shared/ui/ErpSummaryStrip";
@@ -15,11 +14,6 @@ const MANUAL_COLOR = "var(--muted)";
 
 interface JournalsSummaryStripProps {
   summary: JournalsSummary;
-}
-
-function sharePercent(part: number, total: number): string {
-  if (total <= 0) return "0%";
-  return `${Math.round((part / total) * 100)}%`;
 }
 
 /**
@@ -65,33 +59,23 @@ export function JournalsSummaryStrip({ summary }: JournalsSummaryStripProps) {
         value: formatIdr(summary.activeVolume),
         hint: `Across ${pluralize(summary.activeCount, "active posting")} in this branch scope`,
         children: canChart ? (
-          <div className="max-w-md space-y-2.5">
-            <ErpProgressBar
-              height="xs"
-              trackTone="line"
-              max={summary.activeVolume}
-              segments={[
-                { value: summary.automatedVolume, color: AUTOMATED_COLOR },
-                { value: summary.manualVolume, color: MANUAL_COLOR },
-              ]}
-            />
-            <div className="flex flex-wrap gap-x-5 gap-y-1 text-[11.5px] text-muted">
-              <span className="inline-flex items-center gap-1.5">
-                <ErpLegendDot color={AUTOMATED_COLOR} />
-                Automated{" "}
-                <span className="tabular-nums text-ink">
-                  {sharePercent(summary.automatedVolume, summary.activeVolume)}
-                </span>
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <ErpLegendDot color={MANUAL_COLOR} />
-                Manual{" "}
-                <span className="tabular-nums text-ink">
-                  {sharePercent(summary.manualVolume, summary.activeVolume)}
-                </span>
-              </span>
-            </div>
-          </div>
+          <ErpSummaryBreakdown
+            total={summary.activeVolume}
+            items={[
+              {
+                key: "automated",
+                label: "Automated",
+                value: summary.automatedVolume,
+                color: AUTOMATED_COLOR,
+              },
+              {
+                key: "manual",
+                label: "Manual",
+                value: summary.manualVolume,
+                color: MANUAL_COLOR,
+              },
+            ]}
+          />
         ) : null,
       }}
       figures={figures}

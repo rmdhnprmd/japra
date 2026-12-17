@@ -3,6 +3,7 @@ import type {
   SalesInvoiceArReferenceContextDto,
   SalesInvoiceDetailDto,
   SalesInvoiceDto,
+  SalesInvoiceMode,
 } from "@japra/api-contract";
 import { apiRequest, type ApiResponse } from "@/lib/apiClient";
 import {
@@ -59,16 +60,30 @@ export function createSalesInvoice(payload: {
   branch_id?: string;
   sales_order_id?: string;
   delivery_order_id?: string;
+  delivery_order_ids?: string[];
+  invoice_mode?: SalesInvoiceMode;
+  progress_percent?: number;
+  progress_label?: string;
+  do_lines?: Array<{ delivery_order_line_id: string; qty: number }>;
   customer_id?: string;
   due_date: string;
   tax_invoice_no?: string;
+  auto_allocate_nsfp?: boolean;
+  nsfp_allocation_id?: string;
+  tax_transaction_code?: string;
+  currency_code?: string;
+  exchange_rate?: number;
+  cost_center_id?: string | null;
+  department_id?: string | null;
+  project_id?: string | null;
   notes?: string;
   save_as_draft?: boolean;
+  auto_resolve_price?: boolean;
   lines?: Array<{
     product_id?: string;
     description: string;
     qty: number;
-    unit_price: number;
+    unit_price?: number;
     tax_rate?: number;
   }>;
 }): Promise<ApiResponse<{ data: SalesInvoiceDto }>> {

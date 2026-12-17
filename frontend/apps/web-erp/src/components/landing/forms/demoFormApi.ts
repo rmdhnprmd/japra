@@ -43,6 +43,7 @@ export function validateDemoForm(values: DemoFormPayload): DemoFormErrors {
     errors.whatsapp = "Enter 9–16 digits, e.g. +62 812-xxxx-xxxx.";
   }
   if (!values.branch_count_tier) errors.branch_count_tier = "Select your branch count.";
+  if (!values.turnstile_token) errors.turnstile_token = "Wait for the security check to finish.";
   return errors;
 }
 
@@ -62,6 +63,13 @@ export async function submitDemoRequest(values: DemoFormPayload): Promise<DemoFo
 
     if (res.status === 429) {
       return { kind: "error", message: "Too many requests. Try again in 1 hour." };
+    }
+    if (res.status === 422) {
+      const payload = (await res.json().catch(() => null)) as { message?: string } | null;
+      return {
+        kind: "error",
+        message: payload?.message || "Verification failed or fields are invalid. Please try again.",
+      };
     }
     if (!res.ok) {
       return { kind: "error", message: "We couldn't send your request. Please try again." };

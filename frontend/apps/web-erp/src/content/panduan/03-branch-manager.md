@@ -28,10 +28,10 @@ Menu di sidebar kiri menyesuaikan modul yang aktif di cabang Anda (*DDNS*). Beri
 | Menu | Sub-menu | Untuk apa |
 | --- | --- | --- |
 | **Approvals** | **Pending (Branch)**, **Escalated**, **My Submissions**, **History** *(ditambah **Needs my decision** jika sedang menjadi Deputy)* | Memutus persetujuan transaksi cabang Level 1, memantau transaksi yang naik ke Owner, serta mengajukan/melacak dokumen milik sendiri |
-| **Dashboard** | — | Memantau ringkasan kinerja cabang harian (penjualan, kas, stok, dan antrean kerja) serta mengekspor laporan |
+| **Dashboard** | — | Memantau ringkasan kinerja cabang harian (penjualan, target bulanan via **Set Monthly Sales Target**, kas, stok, dan antrean kerja), menyesuaikan widget lewat **Customize**, serta mengekspor laporan |
 | **Sales** | **Quotations**, **Sales Orders**, **Invoices** *(lihat saja)*, **Receipts** *(lihat saja)*, **Credit Notes**, **Customers** | Membuat penawaran, pesanan penjualan (SO = *Sales Order*), draf nota kredit, mengelola data pelanggan B2B, serta melihat tagihan, bukti bayar/DP, dan saldo kredit pelanggan |
 | **Purchasing** | **Requisitions**, **RFQs & Quotes**, **Purchase Orders**, **Goods Received** *(jika modul Inventory aktif)*, **Supplier Bills**, **AP Payments**, **Debit Notes**, **Suppliers** | Membuat/memantau permintaan (**PR**), penawaran (**RFQ**), dan pesanan pembelian (**PO**), mencatat penerimaan barang (**GRN**) atau retur (**Dispatch Return**), memantau tagihan pemasok/pembayaran AP/kredit `1125`, serta mengelola daftar pemasok |
-| **Inventory** *(jika unit/cabang memiliki modul Inventory)* | **Products**, **Stock Movements**, **Stock Opname**, **Branch Transfer** *(disembunyikan saat paket Trial)*, **Batch, Expiry & Bins** | Mengelola katalog produk & multi-satuan, memantau mutasi stok, melakukan hitung fisik stok (*Stock Opname*), transfer antarcabang, serta melacak batch/kedaluwarsa |
+| **Inventory** *(jika unit/cabang memiliki modul Inventory)* | **Products**, **Stock Movements**, **Stock Opname**, **Stock Adjustments**, **Replenishment**, **Valuation & Aging**, **Branch Transfer** *(disembunyikan saat paket Trial)*, **Batch, Expiry & Bins** | Mengelola katalog produk (termasuk arsip/pulihkan & detail SKU), mutasi stok & tracking DO, hitung fisik (*Stock Opname*), penyesuaian stok (*Stock Adjustments*), *Replenishment* (buat Draft PR/Transfer), laporan *Valuation & Aging*, transfer antarcabang, serta batch/kedaluwarsa |
 | **Finance** | **Accounts Payable**, **Cash & Bank**, **Journal Entries**, **Chart of Accounts**, **Accounting Periods**, **Financial Reports**, **Multi-Currency & Consolidation** | **Hanya lihat** (*view-only*) laporan keuangan, utang usaha (AP = *Accounts Payable*), kas/bank, dan jurnal cabang |
 | **HR & Payroll** | **Staff & Compensation**, **Attendance**, **Work Shifts**, **Leave Requests** *(ditambah **Payroll Runs** hanya jika cabang belum memiliki staf HR/Accountant)* | Mengelola profil staf cabang (gaji tetap disembunyikan), mereset kata sandi/PIN staf non-email, mencatat absensi, menyusun jadwal shift, dan menyetujui cuti |
 | **Point of Sale** *(Add-on)* | **Terminals & Cover Shift**, **Closing & Z-Reports**, **Sync Resolution Center**, **Quarantined Batches**, **Void, Refund & Anomaly** | Memasangkan tablet POS, membuka *Cover Shift*, menutup paksa shift kasir, meninjau Z-Report (laporan tutup shift kasir), menyelesaikan gagal sinkronisasi, impor cadangan offline, dan audit anomali |
@@ -72,9 +72,12 @@ JapraERP menerapkan **SoD** (*Segregation of Duties* — pemisahan tugas antara 
    - Setelah barang fisik tiba dari pemasok, Anda (atau Warehouse Staff) dapat mencatat penerimaan fisik di **Purchasing → Goods Received** (`/purchasing/grn/create`), atau mengirim retur fisik (**Dispatch Return**) pada **Debit Note** yang disetujui (`/purchasing/debit-notes`).
    - Untuk pengeluaran pembayaran AP lintas-tagihan atau uang muka **DP PO (`1125`)**, Anda juga dapat memantau atau mengeksekusi **AP Payments** (`/purchasing/payments`) sesuai batas wewenang SoD.
 3. **Persediaan (Inventory)**:
-   - Kelola master produk dan konversi multi-satuan di **Inventory → Products**.
-   - Jalankan hitung fisik stok berkala di **Inventory → Stock Opname**: klik **Start Stock Opname**, masukkan hasil hitung, lalu klik **Submit for Approval**.
+   - Kelola master produk (termasuk detail `/inventory/products/[id]`, **Archive Product**, & **Restore**), konversi multi-satuan, dan cetak/unduh PDF dokumen DO, Opname, Adjustment, maupun Transfer.
+   - Jalankan hitung fisik stok berkala di **Inventory → Stock Opname**: klik **Start Opname**, masukkan hasil hitung, lalu klik **Submit for approval** (atau cetak PDF / **Cancel opname** selama `IN_PROGRESS`).
+   - Untuk penyesuaian stok berbasis alasan (*Damaged / Broken*, *Expired / Spoilage*, *Shrinkage / Loss*, *Internal Use*, *Marketing / Sample*, *Found / Surplus*), buka **Inventory → Stock Adjustments** (`/inventory/adjustments/create`), simpan atau ajukan langsung ke **Approval Inbox** (atau setujui pengajuan staf gudang di Approvals ≤ *Manager Limit* sebelum jurnal GL otomatis terposting).
+   - Pantau stok di bawah titik reorder pada **Inventory → Replenishment** (`/inventory/replenishment`) dan buat **Draft PR** atau **Draft Transfer** dalam satu klik, serta tinjau valuasi vs GL `1130` & umur stok di **Inventory → Valuation & Aging** (`/inventory/reports`).
    - Untuk mengirim atau menerima stok antar-cabang (tidak tersedia di paket Trial), gunakan **Inventory → Branch Transfer** (`/inventory/transfers/create`).
+   - Di **Dashboard** (`/dashboard`), gunakan **Set Monthly Sales Target** pada kartu target bulanan untuk menetapkan target penjualan cabang Anda dan klik **Customize** untuk mengatur widget serta Quick Access.
 4. **HR Cabang (Jadwal, Absensi, & Cuti)**:
    - Di **HR & Payroll → Staff & Compensation** (`/hr/staff`), klik **Add Employee** untuk menambah profil operasional staf cabang. Nominal gaji, rekening bank, dan tunjangan staf otomatis disembunyikan untuk Branch Manager (*Branch Manager Privacy Mode*).
    - Di **HR & Payroll → Work Shifts** (`/hr/shifts`), susun jadwal shift mingguan staf cabang.
@@ -124,7 +127,7 @@ Kasir POS dan Warehouse Staff yang tidak memiliki email kerja masuk menggunakan 
 ## 5. Serah-terima dengan role lain
 
 - **Sebelum Anda (hulu)**:
-  - **Sales Staff**, **Purchasing Staff**, **Warehouse Staff**, dan **HR & Payroll** mengajukan transaksi (**PR**, **PO**, **Debit Note**, *Stock Opname*, jadwal/lembur, pengajuan persetujuan) yang masuk ke **Approvals → Pending (Branch)** Anda.
+  - **Sales Staff**, **Purchasing Staff**, **Warehouse Staff**, dan **HR & Payroll** mengajukan transaksi (**PR**, **PO**, **Debit Note**, *Stock Opname*, *Stock Adjustment*, jadwal/lembur, pengajuan persetujuan) yang masuk ke **Approvals → Pending (Branch)** Anda.
   - **Kasir POS** menjalankan shift harian dan meminta **Manager POS PIN** Anda untuk void atau kalibrasi jam perangkat saat offline.
 - **Sesudah Anda (hilir)**:
   - Transaksi yang melebihi *Manager Limit* (atau terkait *Cover Shift* dengan selisih) diteruskan ke **Owner / Co-Admin** (atau **Deputy Approver** lintas cabang) di Tier 2.

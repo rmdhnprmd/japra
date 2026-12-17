@@ -1,6 +1,6 @@
 "use client";
 
-import type { ProductDto } from "@japra/api-contract";
+import type { ProductDto, ProjectSummaryDto } from "@japra/api-contract";
 import { ErpSplitFormSection } from "@/components/erp/shared/documents/ErpSplitCreateShell";
 import { ErpEmptyProductCatalogCallout } from "@/components/erp/shared/line-items/ErpLineItemPrimitives";
 import { PurchaseOrderLineItemsEditor } from "./PurchaseOrderLineItemsEditor";
@@ -12,6 +12,7 @@ interface PurchaseOrderLineItemsSheetSectionProps {
   description: string;
   lines: DraftPoLineState[];
   products: ProductDto[];
+  projects?: ProjectSummaryDto[];
   branchId?: string | null;
   submitting?: boolean;
   showLineNotes?: boolean;
@@ -30,6 +31,7 @@ export function PurchaseOrderLineItemsSheetSection({
   description,
   lines,
   products,
+  projects = [],
   branchId,
   submitting = false,
   showLineNotes = true,
@@ -53,6 +55,7 @@ export function PurchaseOrderLineItemsSheetSection({
       description={description}
       lines={lines}
       products={products}
+      projects={projects}
       branchId={branchId}
       submitting={submitting}
       showLineNotes={showLineNotes}

@@ -4,6 +4,7 @@ import { PRICING_SECTION } from "../content/pricingContent";
 import type { PricingTier } from "../content/types";
 import { BlueprintCell, type BlueprintNodeSpec } from "../primitives/BlueprintGrid";
 import { PlanInterestButton } from "./PlanInterestButton";
+import { PricingCheckoutButton } from "./PricingCheckoutButton";
 
 const TIER_NODES: readonly (readonly BlueprintNodeSpec[])[] = [
   [
@@ -51,12 +52,16 @@ const TIER_NODES: readonly (readonly BlueprintNodeSpec[])[] = [
 export function PricingTierCard({
   tier,
   index = 0,
+  billingCycle = "MONTHLY",
+  priceLabel,
 }: {
   tier: PricingTier;
   index?: number;
+  billingCycle?: "MONTHLY" | "ANNUAL";
+  priceLabel?: string | null;
 }) {
   const isFeatured = Boolean(tier.featured);
-  const { label, planInterest } = tier.cta;
+  const { label, href, planInterest } = tier.cta;
   const pricingCta = isFeatured ? "featured" : "standard";
   const nodes = TIER_NODES[index] ?? TIER_NODES[4];
 
@@ -104,7 +109,7 @@ export function PricingTierCard({
         </p>
 
         <p className="font-mono mt-4 border-y border-solid border-[var(--nc-border)] py-2.5 text-xs font-medium tracking-[0.06em] text-[#d591fe] uppercase">
-          {tier.billingNote}
+          {priceLabel || tier.billingNote}
         </p>
 
         <ul className="mt-5 space-y-2.5">
@@ -124,6 +129,16 @@ export function PricingTierCard({
         {planInterest ? (
           <PlanInterestButton
             plan={planInterest}
+            label={label}
+            className={ctaClass}
+            dataCursorMode="link"
+            dataPricingCta={pricingCta}
+          />
+        ) : href ? (
+          <PricingCheckoutButton
+            tierId={tier.id}
+            fallbackHref={href}
+            billingCycle={billingCycle}
             label={label}
             className={ctaClass}
             dataCursorMode="link"

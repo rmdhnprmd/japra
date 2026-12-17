@@ -1,4 +1,5 @@
 import type { PurchaseOrderDto, SupplierDto } from "@japra/api-contract";
+import type { PurchasingWithholdingFormState } from "@/components/erp/purchasing/shared/PurchasingWithholdingSection";
 import { formatIsoDateInTimezone } from "@/lib/workspace/formatters";
 import {
   buildDraftBillLinesFromPo,
@@ -80,6 +81,13 @@ export function validateAndBuildSupplierBillPayload(input: {
   poId: string;
   vendorInvoiceNo: string;
   taxInvoiceNo: string;
+  isVatCreditable?: boolean;
+  currencyCode?: string;
+  exchangeRate?: string;
+  costCenterId?: string;
+  departmentId?: string;
+  projectId?: string;
+  pph?: PurchasingWithholdingFormState;
   dueDate: string;
   notes: string;
   lines: DraftBillLineState[];
@@ -93,6 +101,20 @@ export function validateAndBuildSupplierBillPayload(input: {
         purchase_order_id?: string;
         vendor_invoice_no?: string;
         tax_invoice_no?: string;
+        is_vat_creditable?: boolean;
+        currency_code?: string;
+        exchange_rate?: number;
+        cost_center_id?: string;
+        department_id?: string;
+        project_id?: string;
+        pph_tax_mapping_id?: string;
+        pph_tax_category?: "PPH_23" | "PPH_4_2" | "PPH_22";
+        pph_tax_object_code?: string;
+        pph_tax_rate?: number;
+        pph_dpp_amount?: number;
+        pph_withheld_amount?: number;
+        pph_certificate_number?: string;
+        pph_certificate_date?: string;
         due_date: string;
         notes?: string;
         lines: ReturnType<typeof serializeDraftBillLines>;
@@ -126,6 +148,21 @@ export function validateAndBuildSupplierBillPayload(input: {
     };
   }
 
+  const currencyCode = (input.currencyCode || "IDR").toUpperCase();
+  const parsedRate = Number(input.exchangeRate);
+  const exchangeRate =
+    currencyCode === "IDR"
+      ? 1
+      : Number.isFinite(parsedRate) && parsedRate > 0
+        ? parsedRate
+        : undefined;
+  if (currencyCode !== "IDR" && exchangeRate === undefined) {
+    return {
+      ok: false,
+      error: "Enter a positive exchange rate for non-IDR currency.",
+    };
+  }
+
   return {
     ok: true,
     payload: {
@@ -134,6 +171,29 @@ export function validateAndBuildSupplierBillPayload(input: {
       purchase_order_id: input.poId || undefined,
       vendor_invoice_no: input.vendorInvoiceNo.trim() || undefined,
       tax_invoice_no: input.taxInvoiceNo.trim() || undefined,
+      is_vat_creditable: input.isVatCreditable ?? true,
+      currency_code: currencyCode,
+      exchange_rate: exchangeRate,
+      cost_center_id: input.costCenterId || undefined,
+      department_id: input.departmentId || undefined,
+      project_id: input.projectId || undefined,
+      ...(input.pph?.enabled
+        ? {
+            pph_tax_mapping_id: input.pph.mappingId || undefined,
+            pph_tax_category: input.pph.category,
+            pph_tax_object_code: input.pph.objectCode.trim() || undefined,
+            pph_tax_rate:
+              input.pph.taxRate.trim() !== "" ? Number(input.pph.taxRate) : undefined,
+            pph_dpp_amount:
+              input.pph.dppAmount.trim() !== "" ? Number(input.pph.dppAmount) : undefined,
+            pph_withheld_amount:
+              input.pph.withheldAmount.trim() !== ""
+                ? Number(input.pph.withheldAmount)
+                : undefined,
+            pph_certificate_number: input.pph.certificateNumber.trim() || undefined,
+            pph_certificate_date: input.pph.certificateDate.trim() || undefined,
+          }
+        : {}),
       due_date: input.dueDate,
       notes: input.notes.trim() || undefined,
       lines: serializeDraftBillLines(input.lines),

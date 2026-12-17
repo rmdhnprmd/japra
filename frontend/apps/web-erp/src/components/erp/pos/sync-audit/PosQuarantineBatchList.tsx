@@ -1,6 +1,7 @@
 import type { PosQuarantinedBatchDto, PosQuarantineDecision } from "@japra/api-contract";
 import { ErpDocumentCard } from "@/components/erp/shared/documents/ErpDocumentCard";
 import { ErpButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { ErpSectionHeader } from "@/components/erp/shared/ui/ErpSectionHeader";
 import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
 import { ErpStatusBox } from "@/components/erp/shared/ui/ErpStatusBox";
 import { formatDateTimeId, formatEnumLabel, formatIdr } from "@/lib/workspace/formatters";
@@ -22,10 +23,12 @@ export function PosQuarantineBatchList({
   onReconcileQuarantine,
 }: PosQuarantineBatchListProps) {
   return (
-    <section className="space-y-3">
-      <h2 className="font-display text-sm font-semibold text-ink">
-        Quarantined Transaction Batches ({batches.length})
-      </h2>
+    <section aria-labelledby="pos-quarantine-batches-heading" className="space-y-3">
+      <ErpSectionHeader
+        id="pos-quarantine-batches-heading"
+        title="Quarantined Transaction Batches"
+        meta={`${batches.length} ${batches.length === 1 ? "batch" : "batches"}`}
+      />
       {batches.length === 0 ? (
         <ErpStatusBox message="No quarantined batches from lost devices or stale offline transactions (>30 days)." />
       ) : (

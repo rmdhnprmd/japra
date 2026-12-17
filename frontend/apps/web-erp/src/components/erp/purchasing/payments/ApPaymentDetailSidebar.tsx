@@ -13,6 +13,7 @@ import {
 } from "@/components/erp/shared/documents/ErpSplitDetailShell";
 import { ErpButton, ErpLinkButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
+import { resolveErpStatusTone } from "@/components/erp/shared/utils/erpStatusTone";
 import {
   formatDateTimeId,
   formatEnumLabel,
@@ -48,7 +49,7 @@ export function ApPaymentDetailSidebar({
     {
       label: "Status",
       value: (
-        <ErpStatusBadge tone={payment.status === "POSTED" ? "mint" : "neutral"}>
+        <ErpStatusBadge tone={resolveErpStatusTone(payment.status)}>
           {formatEnumLabel(payment.status)}
         </ErpStatusBadge>
       ),

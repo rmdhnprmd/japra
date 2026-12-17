@@ -42,10 +42,20 @@ export function buildEscPosPlainText(model: ThermalReceiptModel): string {
     "--------------------------------",
     `Subtotal : ${formatIdr(order.subtotal_amount)}`,
     `Diskon   : -${formatIdr(order.discount_amount)}`,
+    ...(order.voucher_code ? [`Voucher  : ${order.voucher_code} (-${formatIdr(order.voucher_discount_amount ?? 0)})`] : []),
     `Pajak    : ${formatIdr(order.tax_amount)}`,
     `Layanan  : ${formatIdr(order.service_charge_amount)}`,
+    ...((order.loyalty_redeem_amount ?? 0) > 0 ? [`Poin     : -${formatIdr(order.loyalty_redeem_amount ?? 0)} (${order.loyalty_points_redeemed ?? 0} pts)`] : []),
     `TOTAL    : ${formatIdr(order.total_amount)}`,
   ];
+
+  if (order.payments && order.payments.length > 0) {
+    for (const p of order.payments) {
+      const label = p.channel_name ?? formatPaymentMethodLabel(p.payment_method);
+      const appr = p.approval_code ? ` [Appr:${p.approval_code}]` : "";
+      lines.push(`  ${label}${appr}: ${formatIdr(p.amount)}`);
+    }
+  }
 
   if (model.cashTendered !== undefined) {
     lines.push(`Bayar    : ${formatIdr(model.cashTendered)}`);

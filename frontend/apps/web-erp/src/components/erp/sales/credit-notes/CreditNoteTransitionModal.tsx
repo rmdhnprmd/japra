@@ -2,14 +2,11 @@
 
 import type { CreditNoteDetailDto } from "@japra/api-contract";
 import { formatIdr } from "@japra/shared";
-import type { LucideIcon } from "lucide-react";
-import type { ReactNode } from "react";
 import {
-  ErpSheetConfirmModal,
-  ErpSheetSummaryStrip,
-  type ErpSheetSummaryItem,
-} from "@/components/erp/shared/overlays/ErpSheetModal";
-import { ErpGovernanceNote } from "@/components/erp/shared/ui/ErpGovernanceNote";
+  ErpLifecycleConfirmModal,
+  type ErpLifecycleConfirmModalProps,
+} from "@/components/erp/shared/documents/ErpLifecycleConfirmModal";
+import type { ErpSheetSummaryItem } from "@/components/erp/shared/overlays/ErpSheetModal";
 import type { useCreditNoteDetail } from "./useCreditNoteDetail";
 
 export type CreditNoteDetailViewState = ReturnType<typeof useCreditNoteDetail>;
@@ -46,92 +43,26 @@ function buildCreditNoteModalSummaryItems(
   ];
 }
 
+export type CreditNoteLifecycleConfirmModalProps = Omit<
+  ErpLifecycleConfirmModalProps<CreditNoteDetailDto>,
+  "code" | "codeTitle" | "subtitle" | "summaryItems"
+>;
+
 /**
  * Shared confirmation dialog shell for credit note approval submission and Finance reversal posting.
  */
 export function CreditNoteLifecycleConfirmModal({
-  open,
   target,
-  onClose,
-  onExited,
-  onConfirm,
-  submitting,
-  errorMessage,
-  title,
-  titleId,
-  cancelLabel,
-  confirmLabel,
-  confirmIcon,
-  footerNote,
-  errorTitle,
-  body,
-  governanceIcon,
-  governanceTone,
-  governanceTitle,
-  governanceBody,
-}: {
-  open: boolean;
-  target: CreditNoteDetailDto | null;
-  onClose: () => void;
-  onExited: () => void;
-  onConfirm: () => void;
-  submitting: boolean;
-  errorMessage: string | null;
-  title: string;
-  titleId: string;
-  cancelLabel: string;
-  confirmLabel: string;
-  confirmIcon: ReactNode;
-  footerNote: string;
-  errorTitle: string;
-  body: (creditNote: CreditNoteDetailDto) => ReactNode;
-  governanceIcon: LucideIcon;
-  governanceTone: "accent" | "warning";
-  governanceTitle: string;
-  governanceBody: string;
-}) {
+  ...rest
+}: CreditNoteLifecycleConfirmModalProps) {
   return (
-    <ErpSheetConfirmModal
-      open={open && Boolean(target)}
-      onClose={onClose}
-      onExited={onExited}
-      title={title}
-      titleId={titleId}
+    <ErpLifecycleConfirmModal
+      {...rest}
+      target={target}
       code={target?.cn_number}
       codeTitle="Credit Note number"
       subtitle={buildCreditNoteModalSubtitle(target)}
-      panelClassName="w-full max-w-lg"
-      submitting={submitting}
-      cancelLabel={cancelLabel}
-      confirmLabel={confirmLabel}
-      confirmIcon={confirmIcon}
-      confirmVariant="primary"
-      footerNote={footerNote}
-      errorTitle={errorTitle}
-      errorMessage={errorMessage}
-      onConfirm={onConfirm}
-    >
-      {target ? (
-        <>
-          <section className="pb-5">
-            <ErpSheetSummaryStrip
-              items={buildCreditNoteModalSummaryItems(target)}
-            />
-          </section>
-
-          <section className="py-5">{body(target)}</section>
-
-          <section className="pt-5">
-            <ErpGovernanceNote
-              icon={governanceIcon}
-              tone={governanceTone}
-              title={governanceTitle}
-            >
-              {governanceBody}
-            </ErpGovernanceNote>
-          </section>
-        </>
-      ) : null}
-    </ErpSheetConfirmModal>
+      summaryItems={buildCreditNoteModalSummaryItems}
+    />
   );
 }

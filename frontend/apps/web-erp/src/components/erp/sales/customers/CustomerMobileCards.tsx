@@ -76,7 +76,7 @@ export function CustomerMobileCards({
                 <ErpUserCell
                   src={customer.avatar_data_url}
                   name={customer.name}
-                  nameClassName="group-hover:underline"
+                  nameClassName="transition-colors group-hover:text-accent group-hover:underline"
                   subtitle={customer.pic_name ? `PIC: ${customer.pic_name}` : undefined}
                   subtitleClassName="truncate font-sans text-[11px]"
                   size="sm"

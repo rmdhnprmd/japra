@@ -1,5 +1,6 @@
 "use client";
 
+import type { InventoryValuationMethod } from "@japra/api-contract";
 import {
   ERP_SPLIT_INPUT_CLASS,
   ErpSplitFormSection,
@@ -8,6 +9,7 @@ import {
   ErpCheckboxField,
   ErpFormField,
   ErpInput,
+  ErpSelect,
 } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { ErpTaxRateSelect } from "@/components/erp/shared/line-items/ErpLineItemPrimitives";
 import { cn } from "@/lib/utils";
@@ -157,7 +159,72 @@ export function ProductPricingSection({
           />
         </ErpFormField>
 
-        <div className="sm:col-span-2">
+        <ErpFormField
+          htmlFor={`${idPrefix}-valuation-method`}
+          label="Costing Valuation Method"
+          className={stockMetaDimmed ? "opacity-55 transition-opacity" : undefined}
+        >
+          <ErpSelect
+            id={`${idPrefix}-valuation-method`}
+            name="valuation_method"
+            noMargin
+            disabled={disabled}
+            value={values.valuationMethod}
+            onChange={(e) =>
+              onChange({
+                valuationMethod: e.target.value as "" | InventoryValuationMethod,
+              })
+            }
+            className={ERP_SPLIT_INPUT_CLASS}
+          >
+            <option value="">Use Company Default</option>
+            <option value="AVCO">AVCO (PSAK 202 Moving Average)</option>
+            <option value="FIFO">FIFO (First-In, First-Out Layers)</option>
+            <option value="STANDARD">STANDARD (Fixed Standard Cost + PPV)</option>
+          </ErpSelect>
+        </ErpFormField>
+
+        <ErpFormField
+          htmlFor={`${idPrefix}-standard-cost`}
+          label="Standard Cost (IDR)"
+          className={stockMetaDimmed ? "opacity-55 transition-opacity" : undefined}
+        >
+          <ErpInput
+            id={`${idPrefix}-standard-cost`}
+            name="standard_cost"
+            type="number"
+            min="0"
+            step="100"
+            mono
+            noMargin
+            disabled={disabled}
+            value={values.standardCost}
+            onChange={(e) => onChange({ standardCost: e.target.value })}
+            className={cn(ERP_SPLIT_INPUT_CLASS, "tabular-nums")}
+          />
+        </ErpFormField>
+
+        <ErpFormField
+          htmlFor={`${idPrefix}-unit-weight`}
+          label="Unit Weight (kg / Base UoM)"
+          hint="Used by BY_WEIGHT Landed Cost allocation."
+        >
+          <ErpInput
+            id={`${idPrefix}-unit-weight`}
+            name="unit_weight_kg"
+            type="number"
+            min="0"
+            step="0.01"
+            mono
+            noMargin
+            disabled={disabled}
+            value={values.unitWeightKg}
+            onChange={(e) => onChange({ unitWeightKg: e.target.value })}
+            className={cn(ERP_SPLIT_INPUT_CLASS, "tabular-nums")}
+          />
+        </ErpFormField>
+
+        <div className="grid gap-3 sm:col-span-2 sm:grid-cols-3">
           <ErpCheckboxField
             id={`${idPrefix}-stock-tracked`}
             name="is_stock_tracked"
@@ -168,12 +235,34 @@ export function ProductPricingSection({
             alignTop
             className="size-4"
             labelClassName="cursor-pointer rounded-xl border border-line bg-bg/45 px-3.5 py-3 transition hover:border-line-strong/80"
-            label={
-              <span className="font-medium">
-                Track stock quantity &amp; PSAK 202 Moving Average
-              </span>
-            }
-            description="Uncheck only for services or non-physical items that bypass stock movements."
+            label={<span className="font-medium">Track Stock Valuation</span>}
+            description="Track inventory quantity & GL ledger (AVCO/FIFO/Standard)."
+          />
+          <ErpCheckboxField
+            id={`${idPrefix}-track-batches`}
+            name="track_batches"
+            disabled={disabled || !values.isStockTracked}
+            checked={values.trackBatches}
+            onChange={(e) => onChange({ trackBatches: e.target.checked })}
+            boxed={false}
+            alignTop
+            className="size-4"
+            labelClassName="cursor-pointer rounded-xl border border-line bg-bg/45 px-3.5 py-3 transition hover:border-line-strong/80"
+            label={<span className="font-medium">Batch / Lot &amp; FEFO</span>}
+            description="Require Batch No &amp; Expiry at GRN; auto-FEFO on DO &amp; POS."
+          />
+          <ErpCheckboxField
+            id={`${idPrefix}-use-bins`}
+            name="use_bins"
+            disabled={disabled || !values.isStockTracked}
+            checked={values.useBins}
+            onChange={(e) => onChange({ useBins: e.target.checked })}
+            boxed={false}
+            alignTop
+            className="size-4"
+            labelClassName="cursor-pointer rounded-xl border border-line bg-bg/45 px-3.5 py-3 transition hover:border-line-strong/80"
+            label={<span className="font-medium">Require Warehouse Bin</span>}
+            description="Enforce target bin selection on GRN, Transfers &amp; Adjustments."
           />
         </div>
       </div>

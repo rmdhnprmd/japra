@@ -5,7 +5,10 @@ import { useCallback, useState, useTransition } from "react";
 import { defaultRouteForPlatformRole } from "@/components/platform/platformNavConfig";
 import { useGuestSessionRedirect } from "../hooks/useGuestSessionRedirect";
 import {
+  type CompletePlatformMfaResult,
   type PlatformLoginChallenge,
+  type PlatformMfaSetupChallenge,
+  activatePlatformMfa,
   signInPlatformAdmin,
   verifyPlatformMfa,
 } from "@/lib/auth/apiAuthClient";
@@ -26,6 +29,7 @@ export function usePlatformAdminLogin() {
   const [mfaCode, setMfaCode] = useState("");
   const [isBackupCode, setIsBackupCode] = useState(false);
   const [challenge, setChallenge] = useState<PlatformLoginChallenge | null>(null);
+  const [mfaSetup, setMfaSetup] = useState<PlatformMfaSetupChallenge | null>(null);
   const [authenticatedInfo, setAuthenticatedInfo] = useState<PlatformAdminSessionInfo | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -52,14 +56,42 @@ export function usePlatformAdminLogin() {
     setErrorMessage(null);
   }
 
-  function handleCredentialSubmit(cleanEmail: string, submittedPassword: string) {
+  function completeAuth(result: CompletePlatformMfaResult) {
+    if (!result.ok) {
+      setErrorMessage(`[${result.code}] ${result.message}`);
+      return;
+    }
+    const destination = defaultRouteForPlatformRole(result.platformRole);
+    setAuthenticatedInfo({
+      email: result.email,
+      platformRole: result.platformRole,
+      destinationPath: destination,
+    });
+    if (!isPreviewQueryActive()) {
+      redirectTo(destination);
+    }
+  }
+
+  function handleCredentialSubmit(
+    cleanEmail: string,
+    submittedPassword: string,
+    turnstileToken?: string | null,
+  ) {
     setErrorMessage(null);
     startTransition(async () => {
-      const result = await signInPlatformAdmin(cleanEmail, submittedPassword);
+      const result = await signInPlatformAdmin(cleanEmail, submittedPassword, turnstileToken);
       if (!result.ok) {
         setErrorMessage(`[${result.code}] ${result.message}`);
         return;
       }
+      if (result.mode === "setup") {
+        setChallenge(null);
+        setMfaCode("");
+        setMfaSetup(result.setup);
+        return;
+      }
+      setMfaSetup(null);
+      setMfaCode("");
       setChallenge(result.challenge);
     });
   }
@@ -68,19 +100,15 @@ export function usePlatformAdminLogin() {
     setErrorMessage(null);
     startTransition(async () => {
       const result = await verifyPlatformMfa(normalizedCode, isBackupCode);
-      if (!result.ok) {
-        setErrorMessage(`[${result.code}] ${result.message}`);
-        return;
-      }
-      const destination = defaultRouteForPlatformRole(result.platformRole);
-      setAuthenticatedInfo({
-        email: result.email,
-        platformRole: result.platformRole,
-        destinationPath: destination,
-      });
-      if (!isPreviewQueryActive()) {
-        redirectTo(destination);
-      }
+      completeAuth(result);
+    });
+  }
+
+  function handleMfaSetupSubmit(normalizedCode: string) {
+    setErrorMessage(null);
+    startTransition(async () => {
+      const result = await activatePlatformMfa(normalizedCode);
+      completeAuth(result);
     });
   }
 
@@ -94,6 +122,7 @@ export function usePlatformAdminLogin() {
     isBackupCode,
     handleToggleBackupCode,
     challenge,
+    mfaSetup,
     authenticatedInfo,
     errorMessage,
     isCheckingSession,
@@ -101,5 +130,6 @@ export function usePlatformAdminLogin() {
     isPending,
     handleCredentialSubmit,
     handleMfaSubmit,
+    handleMfaSetupSubmit,
   };
 }

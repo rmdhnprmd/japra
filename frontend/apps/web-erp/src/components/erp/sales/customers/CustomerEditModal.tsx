@@ -40,6 +40,7 @@ function hasCustomerProfileChanges(
 ): boolean {
   return (
     current.name.trim() !== initial.name.trim() ||
+    current.customerGroupId !== initial.customerGroupId ||
     current.picName.trim() !== initial.picName.trim() ||
     current.locationName.trim() !== initial.locationName.trim() ||
     current.avatarDataUrl !== initial.avatarDataUrl ||

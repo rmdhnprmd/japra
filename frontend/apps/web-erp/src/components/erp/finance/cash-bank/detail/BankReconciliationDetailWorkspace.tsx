@@ -11,7 +11,7 @@ import { ErpDocumentTraceWidget } from "@/components/erp/shared/documents/ErpDoc
 import { ErpSplitFormCanvas } from "@/components/erp/shared/documents/ErpSplitCreateShell";
 import { ErpSplitDetailShell } from "@/components/erp/shared/documents/ErpSplitDetailShell";
 import { ErpButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
-import { ErpConfirmModal } from "@/components/erp/shared/overlays/ErpConfirmModal";
+import { ErpSheetConfirmModal } from "@/components/erp/shared/overlays/ErpSheetModal";
 import { ErpPrintPreviewModal } from "@/components/erp/shared/print/ErpPrintPreviewModal";
 import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
 import { formatDateId, formatEnumLabel } from "@/lib/workspace/formatters";
@@ -215,16 +215,16 @@ export function BankReconciliationDetailWorkspace({ recId }: { recId: string }) 
         downloadFallbackError="Failed to load Bank Reconciliation PDF."
         onClose={() => setPrintOpen(false)}
       />
-      <ErpConfirmModal
+      <ErpSheetConfirmModal
         open={cancelConfirmOpen}
         onClose={() => setCancelConfirmOpen(false)}
-        ariaLabel="Cancel Bank Reconciliation draft"
-        eyebrow="Cancel Reconciliation"
-        eyebrowTone="danger"
+        titleId="bank-rec-cancel-modal-title"
+        subtitle="Cancel Reconciliation"
+        code={rec?.reconciliation_number}
         title={rec ? `Cancel ${rec.reconciliation_number}?` : "Cancel Reconciliation?"}
         submitting={submitting}
         confirmLabel={submitting ? "Cancelling..." : "Confirm Cancel"}
-        confirmTone="danger"
+        confirmVariant="danger"
         onConfirm={() => {
           void handleCancelReconciliation().then((ok) => {
             if (ok) {
@@ -233,11 +233,11 @@ export function BankReconciliationDetailWorkspace({ recId }: { recId: string }) 
           });
         }}
       >
-        <p className="text-muted">
+        <p className="text-xs leading-relaxed text-muted">
           This marks the statement reconciliation draft as Cancelled so you can start a fresh
           reconciliation for this Cash/Bank account.
         </p>
-      </ErpConfirmModal>
+      </ErpSheetConfirmModal>
     </>
   );
 }

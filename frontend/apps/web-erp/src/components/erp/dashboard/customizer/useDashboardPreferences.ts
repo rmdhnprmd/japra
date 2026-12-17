@@ -10,6 +10,10 @@ import type {
 } from "@japra/api-contract";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  readStoredJson,
+  writeStoredJson,
+} from "@/components/erp/shared/hooks/useStoredPreference";
+import {
   fetchDashboardPreferences,
   resetDashboardPreferences,
   updateDashboardPreferences,
@@ -27,26 +31,6 @@ interface UseDashboardPreferencesParams {
 
 function buildCacheKey(tenantId: string, userId: string, viewMode: DashboardViewMode): string {
   return `japra:dashboard-prefs:${tenantId}:${userId}:${viewMode}`;
-}
-
-function readCachedPreference(key: string): DashboardPreferenceDto | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const raw = window.localStorage.getItem(key);
-    if (!raw) return null;
-    return JSON.parse(raw) as DashboardPreferenceDto;
-  } catch {
-    return null;
-  }
-}
-
-function writeCachedPreference(key: string, pref: DashboardPreferenceDto): void {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(key, JSON.stringify(pref));
-  } catch {
-    // Ignore storage quota errors
-  }
 }
 
 export function useDashboardPreferences({
@@ -71,7 +55,7 @@ export function useDashboardPreferences({
 
   const cachedPreference = useMemo(() => {
     if (!cacheKey || !viewMode) return null;
-    const cached = readCachedPreference(cacheKey);
+    const cached = readStoredJson<DashboardPreferenceDto>(cacheKey);
     return cached && cached.view_mode === viewMode ? cached : null;
   }, [cacheKey, viewMode]);
 
@@ -87,7 +71,7 @@ export function useDashboardPreferences({
       if (!active) return;
       if (res.ok) {
         setPreference(res.data);
-        writeCachedPreference(cacheKey, res.data);
+        writeStoredJson(cacheKey, res.data);
       }
     });
 
@@ -124,7 +108,7 @@ export function useDashboardPreferences({
         void updateDashboardPreferences(payload).then((res) => {
           if (res.ok) {
             setPreference(res.data);
-            if (cacheKey) writeCachedPreference(cacheKey, res.data);
+            if (cacheKey) writeStoredJson(cacheKey, res.data);
             setSaveStatus("saved");
             savedBadgeTimerRef.current = setTimeout(() => {
               setSaveStatus("idle");
@@ -175,7 +159,7 @@ export function useDashboardPreferences({
           updated_at: prev?.updated_at ?? null,
         };
 
-        if (cacheKey) writeCachedPreference(cacheKey, nextPref);
+        if (cacheKey) writeStoredJson(cacheKey, nextPref);
         scheduleSave(next.widgets_layout, next.quick_access);
         return nextPref;
       });
@@ -262,7 +246,7 @@ export function useDashboardPreferences({
     setIsResetting(false);
     if (res.ok) {
       setPreference(res.data);
-      if (cacheKey) writeCachedPreference(cacheKey, res.data);
+      if (cacheKey) writeStoredJson(cacheKey, res.data);
       setSaveStatus("saved");
       savedBadgeTimerRef.current = setTimeout(() => {
         setSaveStatus("idle");

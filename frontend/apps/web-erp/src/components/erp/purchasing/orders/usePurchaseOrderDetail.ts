@@ -27,7 +27,7 @@ import {
   type UpdatePurchaseOrderPayload,
 } from "@/lib/workspace/workspaceClient";
 import { isPurchaseOrderApproved } from "../purchaseOrderShareUtils";
-import { usePurchasingPdfDownload } from "../shared/usePurchasingPdfDownload";
+import { useErpPdfDownload } from "@/components/erp/shared/hooks/useErpPdfDownload";
 
 export function usePurchaseOrderDetail(poId: string) {
   const {
@@ -65,7 +65,7 @@ export function usePurchaseOrderDetail(poId: string) {
     "purchasing.receive_grn",
     "inventory.receive_stock",
   );
-  const { downloadingPdf, handleDownloadPdf } = usePurchasingPdfDownload<PurchaseOrderDetailDto>({
+  const { downloadingPdf, handleDownloadPdf } = useErpPdfDownload<PurchaseOrderDetailDto>({
     downloader: (po, filename) => downloadPurchaseOrderPdf(po.id, filename),
     getFilename: (po) => `${po.po_number}.pdf`,
     onError: (msg) => feedback.setErrorMessage(msg),

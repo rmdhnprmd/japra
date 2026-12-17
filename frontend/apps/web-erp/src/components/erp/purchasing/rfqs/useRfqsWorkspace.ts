@@ -13,7 +13,7 @@ import {
   downloadPurchaseRfqsCsv,
   fetchPurchaseRfqs,
 } from "@/lib/workspace/workspaceClient";
-import { usePurchasingPdfDownload } from "../shared/usePurchasingPdfDownload";
+import { useErpPdfDownload } from "@/components/erp/shared/hooks/useErpPdfDownload";
 import { RFQ_STATUS_TAB_LABELS, type RfqTabFilter } from "./rfqUtils";
 
 export function useRfqsWorkspace() {
@@ -88,7 +88,7 @@ export function useRfqsWorkspace() {
   });
 
   const { downloadingPdf, handleDownloadPdf } =
-    usePurchasingPdfDownload<PurchaseRfqDto>({
+    useErpPdfDownload<PurchaseRfqDto>({
       downloader: (doc, filename) => downloadPurchaseRfqPdf(doc.id, filename),
       getFilename: (doc) => `${doc.rfq_number}.pdf`,
       onError: setErrorMessage,

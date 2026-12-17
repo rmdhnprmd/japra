@@ -1,8 +1,10 @@
+import type { CrmVoucherRecord } from "./crm";
 import type {
   PosAnomalyResolution,
   PosCatalogProductDto,
   PosDeviceDto,
   PosDeviceStatus,
+  PosPaymentChannelDto,
   PosPinVerifierDto,
   PosProductCategoryDto,
   PosQuarantineDecision,
@@ -64,6 +66,8 @@ export interface PosBootstrapDto {
   cashier_pin_verifiers: PosPinVerifierDto[];
   categories: PosProductCategoryDto[];
   catalog: PosCatalogProductDto[];
+  payment_channels?: PosPaymentChannelDto[];
+  crm_vouchers?: CrmVoucherRecord[];
   active_shift: PosShiftDto | null;
   shift_orders: PosOrderDto[];
 }
@@ -171,5 +175,10 @@ export interface PosCrmCustomerDto {
   name: string;
   phone_number: string | null;
   loyalty_points: number;
+  loyalty_tier_code?: string | null;
+  loyalty_tier_name?: string | null;
+  point_value_idr?: number;
+  earn_rate_per_10k?: number;
+  loyalty_status?: "ACTIVE" | "FROZEN";
   lifetime_pos_spend: number;
 }

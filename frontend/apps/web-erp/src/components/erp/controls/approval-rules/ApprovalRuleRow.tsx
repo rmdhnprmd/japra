@@ -43,6 +43,11 @@ export function ApprovalRuleRow({
         <p className="mt-0.5 text-[11px] tabular-nums text-muted">
           Current: {formatIdr(rule.manager_limit)} / {formatIdr(rule.hard_cap)}
         </p>
+        {rule.scope_summary ? (
+          <p className="mt-0.5 max-w-[260px] text-[10.5px] leading-snug text-muted/85">
+            {rule.scope_summary}
+          </p>
+        ) : null}
       </td>
       <RuleLimitCell
         ariaLabel={`${label} Manager Limit IDR`}

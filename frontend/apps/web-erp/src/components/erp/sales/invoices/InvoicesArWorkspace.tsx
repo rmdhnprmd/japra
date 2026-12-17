@@ -1,5 +1,6 @@
 "use client";
 
+import { NsfpManagementPanel } from "@/components/erp/sales/invoices/NsfpManagementPanel";
 import { SalesInvoicePrintModal } from "@/components/erp/sales/invoices/SalesInvoicePrintModal";
 import { SalesInvoicesList } from "@/components/erp/sales/invoices/SalesInvoicesList";
 import { SalesInvoicesSummaryStrip } from "@/components/erp/sales/invoices/SalesInvoicesSummaryStrip";
@@ -82,9 +83,16 @@ function InvoicesArWorkspaceContent() {
       feedback={feedback}
       redirectBanner={redirectBanner}
       beforeContent={
-        !loading && summary && summary.total_count > 0 ? (
-          <SalesInvoicesSummaryStrip summary={summary} />
-        ) : undefined
+        <div className="space-y-4">
+          <NsfpManagementPanel
+            canManage={canCreateInvoice}
+            onNotice={feedback.setNotice}
+            onError={feedback.setErrorMessage}
+          />
+          {!loading && summary && summary.total_count > 0 ? (
+            <SalesInvoicesSummaryStrip summary={summary} />
+          ) : null}
+        </div>
       }
       loading={loading}
       loadingMessage="Loading Sales Invoices..."

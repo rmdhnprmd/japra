@@ -32,6 +32,7 @@ export interface CrmLoyaltyTierRecord {
   earn_rate_per_10k: number;
   point_value_idr: number;
   discount_pct: number;
+  points_expiry_days?: number | null;
   sort_order: number;
   is_active: boolean;
 }
@@ -67,6 +68,7 @@ export interface CrmLoyaltyLedgerRecord {
   source_id: string | null;
   journal_entry_id: string | null;
   notes: string | null;
+  expires_at?: string | null;
   created_at: string;
 }
 

@@ -19,6 +19,18 @@ export function formatGroupedNumber(value: number): string {
   return new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 }).format(value);
 }
 
+export function formatQty(value: number, maximumFractionDigits = 2): string {
+  return new Intl.NumberFormat("id-ID", { maximumFractionDigits }).format(value);
+}
+
+export function pluralize(
+  count: number,
+  singular: string,
+  plural?: string,
+): string {
+  return `${count} ${count === 1 ? singular : (plural ?? `${singular}s`)}`;
+}
+
 export function formatDateTimeId(
   value: string | null | undefined,
   fallback = "—",

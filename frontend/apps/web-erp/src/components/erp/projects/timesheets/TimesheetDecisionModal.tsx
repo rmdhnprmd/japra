@@ -8,8 +8,7 @@ import {
   ErpTextarea,
 } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { useErpMutation } from "@/components/erp/shared/hooks/useErpMutation";
-import { ErpModalError, ErpModalFooter, ErpModalFrame } from "@/components/erp/shared/overlays/ErpModalChrome";
-import { ErpModal } from "@/components/erp/shared/overlays/ErpOverlay";
+import { ErpCodeBadge, ErpSheetModal } from "@/components/erp/shared/overlays/ErpSheetModal";
 import { decideProjectTimesheet } from "@/lib/workspace/client/projectTimesheetsClient";
 
 interface TimesheetDecisionModalProps {
@@ -31,7 +30,7 @@ export function TimesheetDecisionModal({
 
   if (!timesheet) return null;
 
-  async function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!timesheet) return;
     if (decision !== "APPROVE" && !notes.trim()) {
@@ -57,47 +56,42 @@ export function TimesheetDecisionModal({
   }
 
   return (
-    <ErpModal
+    <ErpSheetModal
       open={open}
       onClose={onClose}
-      ariaLabel="Review project timesheet"
+      titleId="timesheet-decision-modal-title"
+      title="Manager Timesheet Review"
+      titleBadge={<ErpCodeBadge code={timesheet.timesheet_number} />}
+      subtitle={`${timesheet.worker_name} · ${timesheet.total_hours.toFixed(1)}h total (${timesheet.billable_hours.toFixed(1)}h billable)`}
+      closeDisabled={submitting}
       panelClassName="w-full max-w-lg"
+      bodyClassName="px-5 py-5 sm:px-7 sm:py-6"
+      errorMessage={errorMessage}
+      onSubmit={handleSubmit}
+      submitting={submitting}
+      submitLabel={decision === "APPROVE" ? "Approve Timesheet" : "Submit Decision"}
     >
-      <ErpModalFrame
-        eyebrow={`${timesheet.timesheet_number} · ${timesheet.worker_name}`}
-        title="Manager Timesheet Review"
-        subtitle={`${timesheet.total_hours.toFixed(1)}h total (${timesheet.billable_hours.toFixed(1)}h billable)`}
-        onClose={onClose}
-        closeDisabled={submitting}
-      >
-        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
-          <ErpModalError message={errorMessage} />
-          <ErpFormField label="Decision" required>
-            <ErpSelect
-              value={decision}
-              onChange={(e) => setDecision(e.target.value as "APPROVE" | "REQUEST_REVISION" | "REJECT")}
-            >
-              <option value="APPROVE">Approve Timesheet</option>
-              <option value="REQUEST_REVISION">Request Revision (Return to Draft)</option>
-              <option value="REJECT">Reject Timesheet</option>
-            </ErpSelect>
-          </ErpFormField>
-          <ErpFormField label="Review Notes" required={decision !== "APPROVE"}>
-            <ErpTextarea
-              rows={3}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="Optional approval note or required revision feedback..."
-              required={decision !== "APPROVE"}
-            />
-          </ErpFormField>
-          <ErpModalFooter
-            onCancel={onClose}
-            submitting={submitting}
-            submitLabel={decision === "APPROVE" ? "Approve Timesheet" : "Submit Decision"}
+      <div className="space-y-4">
+        <ErpFormField label="Decision" required>
+          <ErpSelect
+            value={decision}
+            onChange={(e) => setDecision(e.target.value as "APPROVE" | "REQUEST_REVISION" | "REJECT")}
+          >
+            <option value="APPROVE">Approve Timesheet</option>
+            <option value="REQUEST_REVISION">Request Revision (Return to Draft)</option>
+            <option value="REJECT">Reject Timesheet</option>
+          </ErpSelect>
+        </ErpFormField>
+        <ErpFormField label="Review Notes" required={decision !== "APPROVE"}>
+          <ErpTextarea
+            rows={3}
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="Optional approval note or required revision feedback..."
+            required={decision !== "APPROVE"}
           />
-        </form>
-      </ErpModalFrame>
-    </ErpModal>
+        </ErpFormField>
+      </div>
+    </ErpSheetModal>
   );
 }

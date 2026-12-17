@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useCallback, useState, type FormEvent } from "react";
 import { Building2, User } from "lucide-react";
+import { TurnstileWidget } from "@/components/shared/TurnstileWidget";
 import type { StaffCredentialMode, StaffSignInInput } from "@/lib/auth/types";
 import { useValidationError } from "../hooks/useValidationError";
 import { AuthFormFooterNote, AuthFormHeader } from "../primitives/AuthFormHeader";
@@ -23,8 +24,17 @@ export function StaffIdSignInForm({ isPending, onSubmitStaff }: StaffIdSignInFor
   const [credentialMode, setCredentialMode] = useState<StaffCredentialMode>("pos_pin");
   const [password, setPassword] = useState("");
   const [pin, setPin] = useState("");
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const { validationError, setValidationError, clearValidationError, bindClearError } =
     useValidationError();
+
+  const handleTurnstileToken = useCallback(
+    (token: string | null) => {
+      setTurnstileToken(token);
+      if (token) clearValidationError();
+    },
+    [clearValidationError],
+  );
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -39,8 +49,12 @@ export function StaffIdSignInForm({ isPending, onSubmitStaff }: StaffIdSignInFor
       setValidationError(result.error);
       return;
     }
+    if (!turnstileToken) {
+      setValidationError("Complete the browser security check before signing in.");
+      return;
+    }
     clearValidationError();
-    onSubmitStaff(result.payload);
+    onSubmitStaff({ ...result.payload, turnstileToken });
   };
 
   return (
@@ -93,6 +107,8 @@ export function StaffIdSignInForm({ isPending, onSubmitStaff }: StaffIdSignInFor
           onChangePin={bindClearError(setPin)}
           onChangePassword={bindClearError(setPassword)}
         />
+
+        <TurnstileWidget disabled={isPending} onTokenChange={handleTurnstileToken} />
 
         <FormValidationError message={validationError} />
 

@@ -5,6 +5,7 @@ import { ArrowDownUp, CalendarClock, ExternalLink } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { ErpSortDir } from "@/components/erp/shared/hooks/useErpSort";
+import { ErpEmptyState } from "@/components/erp/shared/ui/ErpEmptyState";
 import {
   ErpRowActionMenu,
   type ErpRowActionItem,
@@ -16,7 +17,6 @@ import { ErpAttachedPagination } from "@/components/erp/shared/ui/ErpTablePagina
 import { ErpTableShell } from "@/components/erp/shared/ui/ErpTableShell";
 import { cn } from "@/lib/utils";
 import { formatEnumLabel, formatGroupedNumber } from "@/lib/workspace/formatters";
-import { WarehouseEmptyState } from "./WarehouseEmptyState";
 import { type ExpirySortKey, resolveExpirySeverityTone } from "./warehouseUtils";
 
 interface ExpiryAlertsTableProps {
@@ -49,7 +49,7 @@ export function ExpiryAlertsTable({
     }
 
     return (
-      <WarehouseEmptyState
+      <ErpEmptyState
         icon={CalendarClock}
         title="No batches expiring within 90 days"
         description="All active tracked lots are clear of near-term expiration. You can still run FEFO or FIFO picking on any stocked SKU."

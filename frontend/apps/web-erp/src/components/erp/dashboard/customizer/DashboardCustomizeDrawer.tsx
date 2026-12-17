@@ -7,8 +7,8 @@ import type {
   DashboardWidgetLayoutItemDto,
 } from "@japra/api-contract";
 import { useMemo, useState } from "react";
-import { ErpDrawerFrame } from "@/components/erp/shared/overlays/ErpDrawerFrame";
-import { ErpDrawer } from "@/components/erp/shared/overlays/ErpOverlay";
+import { ErpSegmentedControl } from "@/components/erp/shared/forms/ErpSegmentedControl";
+import { ErpSheetDrawer } from "@/components/erp/shared/overlays/ErpSheetDrawer";
 import { cn } from "@/lib/utils";
 import { CustomizeDrawerFooter } from "./CustomizeDrawerFooter";
 import {
@@ -162,51 +162,38 @@ export function DashboardCustomizeDrawer({
   ];
 
   return (
-    <ErpDrawer
+    <ErpSheetDrawer
       open={open}
       onClose={onClose}
       side="right"
-      ariaLabel="Customize Dashboard"
       panelClassName="w-full max-w-[460px]"
+      title="Customize Dashboard"
+      titleId="dashboard-customize-drawer-title"
+      titleClassName="font-display text-[17px] tracking-[-0.02em]"
+      subtitle="Manage visible widgets, layout size, and shortcuts."
+      headerClassName="border-b-0 bg-surface px-6 pb-3 pt-5"
+      bodyClassName="flex flex-col overflow-hidden"
+      footer={
+        <CustomizeDrawerFooter
+          saveStatus={saveStatus}
+          isResetting={isResetting}
+          onResetToDefault={onResetToDefault}
+          onClose={onClose}
+        />
+      }
     >
-      <ErpDrawerFrame
-        title="Customize Dashboard"
-        titleClassName="text-[17px] tracking-[-0.02em]"
-        subtitle="Manage visible widgets, layout size, and shortcuts."
-        onClose={onClose}
-        headerClassName="border-b-0 pb-3 pt-5"
-        bodyClassName="flex min-h-0 flex-col overflow-hidden p-0"
-        footer={
-          <CustomizeDrawerFooter
-            saveStatus={saveStatus}
-            isResetting={isResetting}
-            onResetToDefault={onResetToDefault}
-            onClose={onClose}
-          />
-        }
-      >
-        <div className="shrink-0 border-b border-line/80 bg-surface px-6 pb-3.5">
-          <div
-            className="grid grid-cols-2 gap-1 rounded-xl bg-surface-2/75 p-1 ring-1 ring-line/60"
-            role="tablist"
-            aria-label="Dashboard customization sections"
-          >
-            {modeTabs.map(({ key, label, count }) => {
-              const active = activeTab === key;
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setActiveTab(key)}
-                  className={cn(
-                    "inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg px-3 py-1.5 text-xs transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
-                    active
-                      ? "bg-surface font-semibold text-ink shadow-2xs ring-1 ring-line/70"
-                      : "font-medium text-muted hover:text-ink",
-                  )}
-                >
+      <div className="shrink-0 border-b border-line/80 bg-surface px-6 pb-3.5">
+        <ErpSegmentedControl
+          ariaLabel="Dashboard customization sections"
+          value={activeTab}
+          onChange={setActiveTab}
+          className="mt-0 h-auto bg-surface-2/75 p-1 ring-1 ring-line/60 border-0"
+          options={modeTabs.map(({ key, label, count }) => {
+            const active = activeTab === key;
+            return {
+              value: key,
+              label: (
+                <span className="inline-flex items-center justify-center gap-2 py-0.5">
                   <span>{label}</span>
                   <span
                     className={cn(
@@ -216,34 +203,34 @@ export function DashboardCustomizeDrawer({
                   >
                     {count}
                   </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
+                </span>
+              ),
+            };
+          })}
+        />
+      </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
-          {activeTab === "widgets" ? (
-            <WidgetCustomizeTab
-              searchQuery={searchQuery}
-              groupedWidgets={groupedWidgets}
-              onSearchChange={setSearchQuery}
-              onToggleWidget={onToggleWidget}
-              onResizeWidget={onResizeWidget}
-            />
-          ) : (
-            <QuickAccessCustomizeTab
-              quickAccessPref={quickAccessPref}
-              catalogCount={quickAccessCatalog.length}
-              activeQuickAccessSet={activeQuickAccessSet}
-              groupedQuickAccess={groupedQuickAccess}
-              onSetQuickAccessEnabled={onSetQuickAccessEnabled}
-              onSetQuickAccessItems={onSetQuickAccessItems}
-              onToggleItem={handleToggleQuickAccessItem}
-            />
-          )}
-        </div>
-      </ErpDrawerFrame>
-    </ErpDrawer>
+      <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+        {activeTab === "widgets" ? (
+          <WidgetCustomizeTab
+            searchQuery={searchQuery}
+            groupedWidgets={groupedWidgets}
+            onSearchChange={setSearchQuery}
+            onToggleWidget={onToggleWidget}
+            onResizeWidget={onResizeWidget}
+          />
+        ) : (
+          <QuickAccessCustomizeTab
+            quickAccessPref={quickAccessPref}
+            catalogCount={quickAccessCatalog.length}
+            activeQuickAccessSet={activeQuickAccessSet}
+            groupedQuickAccess={groupedQuickAccess}
+            onSetQuickAccessEnabled={onSetQuickAccessEnabled}
+            onSetQuickAccessItems={onSetQuickAccessItems}
+            onToggleItem={handleToggleQuickAccessItem}
+          />
+        )}
+      </div>
+    </ErpSheetDrawer>
   );
 }

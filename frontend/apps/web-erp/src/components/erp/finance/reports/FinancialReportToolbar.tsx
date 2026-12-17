@@ -50,6 +50,7 @@ interface FinancialReportToolbarProps {
   exportingCsv: boolean;
   onExportPdf: () => void;
   canExportPdf: boolean;
+  searchPlaceholder?: string;
 }
 
 /**
@@ -77,6 +78,7 @@ export function FinancialReportToolbar({
   exportingCsv,
   onExportPdf,
   canExportPdf,
+  searchPlaceholder = "Filter by account code or name...",
 }: FinancialReportToolbarProps) {
   const hasActiveDateFilter = mode === "AS_OF" ? Boolean(asOfDate) : Boolean(dateFrom || dateTo);
   const activeRangePreset =
@@ -91,7 +93,7 @@ export function FinancialReportToolbar({
           id="report-account-search"
           name="report_account_search"
           aria-label="Filter accounts by code or name"
-          placeholder="Filter by account code or name..."
+          placeholder={searchPlaceholder}
           value={searchQuery}
           onChange={(e) => onSearchQueryChange(e.target.value)}
           containerClassName="w-full sm:max-w-xs"

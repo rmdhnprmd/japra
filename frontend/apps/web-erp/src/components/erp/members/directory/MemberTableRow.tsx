@@ -6,6 +6,7 @@ import type { ErpRowActionItem } from "@/components/erp/shared/ui/ErpRowActionMe
 import { ErpRowActionMenu } from "@/components/erp/shared/ui/ErpRowActionMenu";
 import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
 import { ErpUserCell } from "@/components/erp/shared/ui/ErpUserAvatar";
+import { resolveErpStatusTone } from "@/components/erp/shared/utils/erpStatusTone";
 import { formatEnumLabel, formatIdr } from "@/lib/workspace/formatters";
 
 interface MemberTableRowProps {
@@ -138,7 +139,7 @@ export function MemberTableRow({
       </td>
       <td className="px-4 py-3 font-mono text-[10.5px]">
         <ErpStatusBadge
-          tone={member.status === "ACTIVE" ? "mint" : "neutral"}
+          tone={resolveErpStatusTone(member.status)}
           className={
             member.status === "ACTIVE"
               ? "px-2 font-normal"

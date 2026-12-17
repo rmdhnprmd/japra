@@ -9,6 +9,8 @@ export interface ControlsApprovalRuleDto {
   recommended_hard_cap: number;
   branch_sla_business_days: number;
   ta_sla_business_days: number;
+  governed_subject_types?: string[];
+  scope_summary?: string;
   updated_at: string | null;
 }
 

@@ -16,6 +16,7 @@ import { ErpSplitNotesSection } from "@/components/erp/shared/documents/ErpSplit
 import { ErpBranchScopeField } from "@/components/erp/shared/forms/ErpBranchScopeField";
 import {
   ErpAffixedInput,
+  ErpButton,
   ErpFormField,
   ErpInput,
   ErpSegmentedControl,
@@ -198,14 +199,15 @@ export function TaxAmendmentFormSection({
             hint="Resulting amended tax liability for this period."
             labelAction={
               typeMeta.defaultRate !== null && typeMeta.rateLabel ? (
-                <button
-                  type="button"
+                <ErpButton
+                  variant="ghost"
+                  size="xs"
                   onClick={onApplyStatutoryRate}
                   disabled={disabled || parsedDpp === null || parsedDpp <= 0}
-                  className="text-[11px] font-medium text-accent transition hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-45"
+                  className="h-auto px-0 py-0 text-[11px] font-medium text-accent hover:bg-transparent hover:underline disabled:opacity-45"
                 >
                   Apply {typeMeta.rateLabel}
-                </button>
+                </ErpButton>
               ) : (
                 <span className="text-[11px] text-muted">Progressive</span>
               )

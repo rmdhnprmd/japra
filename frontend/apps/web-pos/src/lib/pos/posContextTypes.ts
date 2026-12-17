@@ -16,6 +16,7 @@ import type {
 import type { EvaluatedLeaseGuard } from "./leaseGuard";
 import type { PosCredentials } from "./posApiClient";
 import type { CartLine } from "./posCheckoutActions";
+import type { LocalSaleOptions } from "./posOrderActions";
 import type { BatchSyncOutcome } from "./posSyncWorker";
 
 export const DEFAULT_LEASE_STATE: PosStoredLeaseState = {
@@ -95,6 +96,7 @@ export interface PosSessionContextValue {
     paymentMethod: PosOrderDto["payment_method"],
     cashTendered?: number,
     abortedQrisIntentId?: string | null,
+    options?: LocalSaleOptions,
   ) => Promise<{ ok: boolean; order?: OfflineOrderRecord; message?: string }>;
   openShift: (
     openingFloat: number,

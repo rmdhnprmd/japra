@@ -3,18 +3,23 @@
 import type { BranchTransferDto, PaginationMetaDto } from "@japra/api-contract";
 import { useCallback, useMemo, useState } from "react";
 import { useErpAsyncLoad } from "@/components/erp/shared/hooks/useErpAsyncLoad";
+import { useErpCsvExport } from "@/components/erp/shared/hooks/useErpCsvExport";
 import { useErpListFilter } from "@/components/erp/shared/hooks/useErpListFilter";
 import { useErpPagination } from "@/components/erp/shared/hooks/useErpPagination";
 import { useErpSort } from "@/components/erp/shared/hooks/useErpSort";
 import { createCreatedRedirectBannerBuilder } from "@/components/erp/shared/hooks/useErpRedirectBanner";
 import { useErpWorkspaceWithRedirect } from "@/components/erp/shared/hooks/useErpWorkspaceBootstrap";
+import { useOverlayTarget } from "@/components/erp/shared/overlays/ErpOverlay";
 import type { ErpTablePaginationProps } from "@/components/erp/shared/ui/ErpTablePagination";
 import { canOperationalMutate } from "@/components/erp/shared/utils/erpPermissions";
 import {
   dispatchBranchTransfer,
+  downloadBranchTransferPdf,
+  downloadBranchTransfersCsv,
   fetchBranchTransfers,
   receiveBranchTransfer,
 } from "@/lib/workspace/workspaceClient";
+import { useErpPdfDownload } from "@/components/erp/shared/hooks/useErpPdfDownload";
 import {
   matchesTransferSearch,
   matchesTransferStatusFilter,
@@ -84,6 +89,30 @@ export function useTransfersWorkspace() {
   );
 
   const { loading, reload } = useErpAsyncLoad(loadData);
+
+  const exportCsv = useCallback(
+    () =>
+      downloadBranchTransfersCsv({
+        branch_id: branchParam,
+        status: filter.statusFilter,
+        q: filter.search.trim() || undefined,
+      }),
+    [branchParam, filter.search, filter.statusFilter],
+  );
+
+  const { exportingCsv, handleExportCsv } = useErpCsvExport({
+    exporter: exportCsv,
+    onError: feedback.setErrorMessage,
+    fallbackError: "Failed to export Branch Transfers CSV.",
+  });
+
+  const printTarget = useOverlayTarget<BranchTransferDto>();
+  const { downloadingPdf, handleDownloadPdf } = useErpPdfDownload<BranchTransferDto>({
+    downloader: (doc, filename) => downloadBranchTransferPdf(doc.id, filename),
+    getFilename: (doc) => `${doc.transfer_number}.pdf`,
+    onError: feedback.setErrorMessage,
+    fallbackError: "Failed to download Branch Transfer PDF.",
+  });
 
   const handleSearchChange = useCallback(
     (value: string) => {
@@ -171,7 +200,13 @@ export function useTransfersWorkspace() {
     filter,
     sort,
     loading,
+    reload,
     submitting,
+    exportingCsv,
+    handleExportCsv,
+    printTarget,
+    downloadingPdf,
+    handleDownloadPdf,
     canMutate,
     tenantTimezone,
     pagedTransfers,

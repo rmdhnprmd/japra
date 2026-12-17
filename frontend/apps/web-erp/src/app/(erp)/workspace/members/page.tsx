@@ -1,6 +1,5 @@
 "use client";
 
-import { UserPlus } from "lucide-react";
 import { AddMemberForm } from "@/components/erp/members/add-member/AddMemberForm";
 import { CredentialSlipBanner } from "@/components/erp/members/directory/CredentialSlipBanner";
 import { DeputyManagementTab } from "@/components/erp/members/deputy/DeputyManagementTab";
@@ -11,7 +10,7 @@ import { MoveMemberPanel } from "@/components/erp/members/directory/MoveMemberPa
 import { useMembersWorkspace } from "@/components/erp/members/useMembersWorkspace";
 import { ErpFeedbackAlerts } from "@/components/erp/shared/ui/ErpFeedbackAlerts";
 import { ErpPageSheet } from "@/components/erp/shared/ui/ErpPageSheet";
-import { ErpButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { ErpCtaPillButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { ErpPageHeader } from "@/components/erp/shared/navigation/ErpPageHeader";
 import { ErpRouteGuard } from "@/components/erp/shared/navigation/ErpRouteGuard";
 import { ErpTabBar } from "@/components/erp/shared/navigation/ErpTabBar";
@@ -27,15 +26,12 @@ function MembersAndDeputiesContent() {
         title="Members & Deputy Approver"
         description="Manage single-branch assignments (1 Account = 1 Branch), SoD conflict checks, Direct Staff IDs, branch transfers, and temporary deputy delegations."
         actions={
-          <ErpButton
-            variant="cta"
-            size="lg"
+          <ErpCtaPillButton
+            hideIcon={ws.showInvite}
             onClick={() => ws.setShowInvite((prev) => !prev)}
-            className="min-h-10 gap-2 px-4"
           >
-            <UserPlus className="size-3.5" aria-hidden />
             <span>{ws.showInvite ? "Close Form" : "Add Member"}</span>
-          </ErpButton>
+          </ErpCtaPillButton>
         }
       />
 

@@ -1,6 +1,7 @@
+import type { PasswordResetPayload } from "@japra/api-contract";
 import { apiRequest } from "../apiClient";
 import { IS_MOCK_AUTH } from "./authMode";
-import { buildNetworkAuthError, mapOutcome, type NetworkAuthErrorOptions } from "./authMappers";
+import { buildNetworkAuthError, mapError, mapOutcome, type NetworkAuthErrorOptions } from "./authMappers";
 import {
   activateTwoFactorSetup as mockActivateMfa,
   requestPasswordReset as mockPasswordReset,
@@ -10,6 +11,7 @@ import {
   verifyTwoFactorChallenge as mockVerifyMfa,
 } from "./mockAuthClient";
 import type {
+  AuthErrorPayload,
   AuthOutcome,
   EmailSignInInput,
   MfaVerifyInput,
@@ -30,10 +32,17 @@ async function postAuthOutcome(
   path: string,
   payload: Record<string, unknown>,
   networkError: NetworkAuthErrorOptions = API_UNREACHABLE_ERROR,
+  turnstileToken?: string | null,
 ): Promise<AuthOutcome> {
   try {
+    const headers: Record<string, string> = {};
+    if (turnstileToken) {
+      headers["CF-Turnstile-Response"] = turnstileToken;
+    }
+
     const res = await apiRequest<Record<string, unknown>>(path, {
       method: "POST",
+      headers,
       body: JSON.stringify(payload),
     });
 
@@ -48,11 +57,16 @@ export async function signInWithEmail(input: EmailSignInInput): Promise<AuthOutc
     return mockSignInEmail(input);
   }
 
-  return postAuthOutcome("/api/auth/login/email", {
-    email: input.email,
-    password: input.password,
-    remember_device: input.rememberDevice,
-  });
+  return postAuthOutcome(
+    "/api/auth/login/email",
+    {
+      email: input.email,
+      password: input.password,
+      remember_device: input.rememberDevice,
+    },
+    API_UNREACHABLE_ERROR,
+    input.turnstileToken,
+  );
 }
 
 export async function signInWithStaffId(input: StaffSignInInput): Promise<AuthOutcome> {
@@ -60,12 +74,17 @@ export async function signInWithStaffId(input: StaffSignInInput): Promise<AuthOu
     return mockSignInStaff(input);
   }
 
-  return postAuthOutcome("/api/auth/login/staff", {
-    tenant_slug: input.tenantSlug,
-    staff_id: input.staffId,
-    credential_mode: input.credentialMode,
-    credential: input.credential,
-  });
+  return postAuthOutcome(
+    "/api/auth/login/staff",
+    {
+      tenant_slug: input.tenantSlug,
+      staff_id: input.staffId,
+      credential_mode: input.credentialMode,
+      credential: input.credential,
+    },
+    API_UNREACHABLE_ERROR,
+    input.turnstileToken,
+  );
 }
 
 export async function signInWithSso(provider: SsoProvider): Promise<AuthOutcome> {
@@ -119,17 +138,82 @@ export async function skipTrialTwoFactorSetup(): Promise<AuthOutcome> {
   return mapOutcome(res.status, res.data);
 }
 
-export async function requestPasswordReset(email: string): Promise<{ sentTo: string }> {
+export type RequestPasswordResetResult =
+  | { ok: true; sentTo: string }
+  | { ok: false; error: AuthErrorPayload };
+
+export async function requestPasswordReset(
+  email: string,
+  turnstileToken?: string | null,
+): Promise<RequestPasswordResetResult> {
   if (USE_MOCK_AUTH) {
-    return mockPasswordReset(email);
+    const res = await mockPasswordReset(email);
+    return { ok: true, sentTo: res.sentTo };
+  }
+
+  const headers: Record<string, string> = {};
+  if (turnstileToken) {
+    headers["CF-Turnstile-Response"] = turnstileToken;
   }
 
   const res = await apiRequest<Record<string, unknown>>("/api/auth/forgot-password", {
     method: "POST",
+    headers,
     body: JSON.stringify({ email }),
   });
 
-  return { sentTo: String(res.data.sent_to ?? email.trim()) };
+  if (!res.ok) {
+    return { ok: false, error: mapError(res.status, res.data) };
+  }
+
+  return { ok: true, sentTo: String(res.data.sent_to ?? email.trim()) };
+}
+
+export type ResetPasswordResult =
+  | { ok: true; message: string }
+  | { ok: false; code: string; message: string };
+
+export async function resetPassword(
+  input: PasswordResetPayload & { turnstileToken?: string | null },
+): Promise<ResetPasswordResult> {
+  const headers: Record<string, string> = {};
+  if (input.turnstileToken) {
+    headers["CF-Turnstile-Response"] = input.turnstileToken;
+  }
+
+  const res = await apiRequest<Record<string, unknown>>("/api/auth/reset-password", {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      email: input.email,
+      token: input.token,
+      password: input.password,
+      password_confirmation: input.password_confirmation,
+    }),
+  });
+
+  if (!res.ok) {
+    const rawErrors = res.data.errors as Record<string, unknown> | undefined;
+    const firstFieldError =
+      rawErrors && typeof rawErrors === "object"
+        ? Object.values(rawErrors).find((v) => Array.isArray(v) && typeof v[0] === "string")
+        : undefined;
+    const message =
+      Array.isArray(firstFieldError) && typeof firstFieldError[0] === "string"
+        ? firstFieldError[0]
+        : String(res.data.message ?? "Could not reset password. Please check your reset link and try again.");
+
+    return {
+      ok: false,
+      code: String(res.data.code ?? res.data.error ?? "RESET_FAILED"),
+      message,
+    };
+  }
+
+  return {
+    ok: true,
+    message: String(res.data.message ?? "Your password has been reset. All previous sessions have been signed out."),
+  };
 }
 
 export async function exchangeHandoffTicket(
@@ -166,7 +250,11 @@ export async function issuePosHandoff(): Promise<{
 
 export { signUpTrialTenant } from "./signupClient";
 export {
+  type CompletePlatformMfaResult,
   type PlatformLoginChallenge,
+  type PlatformMfaSetupChallenge,
+  type SignInPlatformResult,
+  activatePlatformMfa,
   signInPlatformAdmin,
   verifyPlatformMfa,
 } from "./platformAuthClient";

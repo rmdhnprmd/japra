@@ -1,15 +1,14 @@
 "use client";
 
-import { Building2, UserRound } from "lucide-react";
 import {
-  CustomerEmailLink,
   CustomerLocationBadge,
 } from "@/components/erp/sales/shared/SalesCustomerPartyMeta";
 import {
+  ErpDetailBranchField,
   ErpDetailDocumentNumberPill,
-  ErpDetailField,
   ErpDetailIdentityHeader,
   ErpDetailNotesBlock,
+  ErpDetailPartyPicField,
 } from "@/components/erp/shared/documents/ErpSplitDetailShell";
 
 interface SalesDetailCustomerIdentityHeaderProps {
@@ -76,39 +75,13 @@ export function SalesDetailCustomerPicField({
   email?: string | null;
   phone?: string | null;
 }) {
-  const resolvedPic = picName?.trim() || null;
-  const resolvedEmail = email?.trim() || null;
-  const resolvedPhone = phone?.trim() || null;
-
   return (
-    <ErpDetailField
-      icon={UserRound}
+    <ErpDetailPartyPicField
       label="Customer PIC"
-      muted={!resolvedPic && !resolvedEmail && !resolvedPhone}
-    >
-      {resolvedPic ? (
-        <div className="min-w-0">
-          <p className="truncate font-medium text-ink" title={resolvedPic}>
-            {resolvedPic}
-          </p>
-          {resolvedEmail ? (
-            <div className="mt-0.5 text-xs font-normal text-muted">
-              <CustomerEmailLink email={resolvedEmail} />
-            </div>
-          ) : resolvedPhone ? (
-            <p className="mt-0.5 font-mono text-xs font-normal text-muted">
-              {resolvedPhone}
-            </p>
-          ) : null}
-        </div>
-      ) : resolvedEmail ? (
-        <CustomerEmailLink email={resolvedEmail} />
-      ) : resolvedPhone ? (
-        <span className="font-mono">{resolvedPhone}</span>
-      ) : (
-        "Not specified"
-      )}
-    </ErpDetailField>
+      picName={picName}
+      email={email}
+      phone={phone}
+    />
   );
 }
 
@@ -124,24 +97,12 @@ export function SalesDetailBranchField({
   branchCode?: string | null;
   label?: string;
 }) {
-  const resolvedName = branchName?.trim() || null;
-  const resolvedCode = branchCode?.trim() || null;
-
   return (
-    <ErpDetailField icon={Building2} label={label} muted={!resolvedName}>
-      {resolvedName ? (
-        <span className="inline-flex flex-wrap items-baseline gap-1.5">
-          <span>{resolvedName}</span>
-          {resolvedCode ? (
-            <span className="font-mono text-xs font-normal text-muted">
-              ({resolvedCode})
-            </span>
-          ) : null}
-        </span>
-      ) : (
-        "Not specified"
-      )}
-    </ErpDetailField>
+    <ErpDetailBranchField
+      branchName={branchName}
+      branchCode={branchCode}
+      label={label}
+    />
   );
 }
 

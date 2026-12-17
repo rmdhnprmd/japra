@@ -1,6 +1,6 @@
 "use client";
 
-import { Copy, PackageCheck, Send, X } from "lucide-react";
+import { Copy, Download, PackageCheck, Printer, Send, X } from "lucide-react";
 import { useRef } from "react";
 import { copyTextWithToast } from "@/components/erp/shared/utils/copyTextWithToast";
 import { ErpDocumentTraceWidget } from "@/components/erp/shared/documents/ErpDocumentTraceWidget";
@@ -19,6 +19,7 @@ import { formatEnumLabel } from "@/lib/workspace/formatters";
 import { TransferDetailLinesSection } from "./TransferDetailLinesSection";
 import { TransferDetailOverviewSection } from "./TransferDetailOverviewSection";
 import { TransferDetailSidebar } from "./TransferDetailSidebar";
+import { TransferPrintModal } from "./TransferPrintModal";
 import { TransferReceiveForm } from "./TransferReceiveForm";
 import { resolveTransferStatusTone } from "./transferUtils";
 import { useTransferDetail } from "./useTransferDetail";
@@ -44,6 +45,13 @@ export function TransferDetailWorkspace({
   const overflowActions: ErpRowActionItem[] = transfer
     ? [
         {
+          id: "download-pdf",
+          label: vm.downloadingPdf ? "Downloading PDF..." : "Download PDF",
+          icon: Download,
+          disabled: vm.submitting || vm.downloadingPdf,
+          onSelect: () => void vm.handleDownloadPdf(transfer),
+        },
+        {
           id: "copy-transfer-number",
           label: "Copy Transfer Number",
           icon: Copy,
@@ -54,22 +62,35 @@ export function TransferDetailWorkspace({
     : [];
 
   return (
-    <ErpSplitDetailShell
-      backHref="/inventory/transfers"
-      backLabel="Back to Branch Transfers"
-      icon="inventory"
-      title={transfer ? transfer.transfer_number : "Transfer Details"}
-      statusBadge={
-        transfer ? (
-          <ErpStatusBadge tone={resolveTransferStatusTone(transfer.status)} mono={false}>
-            {formatEnumLabel(transfer.status)}
-          </ErpStatusBadge>
-        ) : undefined
-      }
-      subtitle={subtitle}
-      headerActions={
-        transfer ? (
-          <>
+    <>
+      <ErpSplitDetailShell
+        backHref="/inventory/transfers"
+        backLabel="Back to Branch Transfers"
+        icon="inventory"
+        title={transfer ? transfer.transfer_number : "Transfer Details"}
+        statusBadge={
+          transfer ? (
+            <ErpStatusBadge tone={resolveTransferStatusTone(transfer.status)} mono={false}>
+              {formatEnumLabel(transfer.status)}
+            </ErpStatusBadge>
+          ) : undefined
+        }
+        subtitle={subtitle}
+        headerActions={
+          transfer ? (
+            <>
+              <ErpButton
+                type="button"
+                variant={vm.canDispatch || vm.canReceive ? "secondary" : "primary"}
+                size="sm"
+                rounded="lg"
+                disabled={vm.submitting}
+                onClick={() => vm.printTarget.openWith(transfer)}
+                className="gap-1.5"
+              >
+                <Printer className="size-3.5" aria-hidden />
+                <span>Print / PDF</span>
+              </ErpButton>
             {vm.canDispatch ? (
               <ErpButton
                 type="button"
@@ -164,5 +185,12 @@ export function TransferDetailWorkspace({
         ) : null
       }
     />
+      <TransferPrintModal
+        open={vm.printTarget.open}
+        transfer={vm.printTarget.target}
+        onClose={vm.printTarget.close}
+        onExited={vm.printTarget.clear}
+      />
+    </>
   );
 }

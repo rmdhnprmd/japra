@@ -1,7 +1,8 @@
 "use client";
 
-import type { FormEvent } from "react";
+import { useCallback, useState, type FormEvent } from "react";
 import { ShieldCheck } from "lucide-react";
+import { TurnstileWidget } from "@/components/shared/TurnstileWidget";
 import { useValidationError } from "../hooks/useValidationError";
 import { AuthFormFooterNote } from "../primitives/AuthFormHeader";
 import { AuthTextField } from "../primitives/AuthTextField";
@@ -16,7 +17,7 @@ interface PlatformAdminCredentialFormProps {
   isPending: boolean;
   onEmailChange: (value: string) => void;
   onPasswordChange: (value: string) => void;
-  onSubmit: (cleanEmail: string, password: string) => void;
+  onSubmit: (cleanEmail: string, password: string, turnstileToken?: string | null) => void;
 }
 
 /** Step 1 credential form for internal platform operators. */
@@ -28,8 +29,17 @@ export function PlatformAdminCredentialForm({
   onPasswordChange,
   onSubmit,
 }: PlatformAdminCredentialFormProps) {
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const { validationError, setValidationError, clearValidationError, bindClearError } =
     useValidationError();
+
+  const handleTurnstileToken = useCallback(
+    (token: string | null) => {
+      setTurnstileToken(token);
+      if (token) clearValidationError();
+    },
+    [clearValidationError],
+  );
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -38,8 +48,12 @@ export function PlatformAdminCredentialForm({
       setValidationError(result.error);
       return;
     }
+    if (!turnstileToken) {
+      setValidationError("Complete the browser security check before continuing.");
+      return;
+    }
     clearValidationError();
-    onSubmit(result.payload.email, result.payload.password);
+    onSubmit(result.payload.email, result.payload.password, turnstileToken);
   };
 
   return (
@@ -67,6 +81,8 @@ export function PlatformAdminCredentialForm({
         onChange={bindClearError(onPasswordChange)}
         placeholder="Enter master password"
       />
+
+      <TurnstileWidget disabled={isPending} onTokenChange={handleTurnstileToken} />
 
       <FormValidationError message={validationError} />
 

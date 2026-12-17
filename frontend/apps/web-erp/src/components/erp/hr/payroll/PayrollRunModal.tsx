@@ -1,7 +1,8 @@
 "use client";
 
+import type { Pph21Mode, PayrollRunType, ThrPreviewResponseDto } from "@japra/api-contract";
 import { Plus } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import {
   ErpFormField,
   ErpInput,
@@ -11,6 +12,9 @@ import {
 import { ErpSheetModal } from "@/components/erp/shared/overlays/ErpSheetModal";
 import { ErpCallout } from "@/components/erp/shared/ui/ErpCallout";
 import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
+import { ErpTableShell } from "@/components/erp/shared/ui/ErpTableShell";
+import { formatIdr } from "@/lib/workspace/formatters";
+import { fetchThrPreview } from "@/lib/workspace/workspaceClient";
 import { pluralize } from "./payrollUtils";
 
 interface PayrollRunModalProps {
@@ -24,8 +28,10 @@ interface PayrollRunModalProps {
   onGenerate: (payload: {
     branch_id?: string;
     period_year_month: string;
+    run_type: PayrollRunType;
+    thr_holiday_date?: string;
     include_owner?: boolean;
-    default_pph21_mode: "NET" | "GROSS_UP";
+    default_pph21_mode: Pph21Mode;
     auto_calculate_bpjs: boolean;
     auto_deduct_shortage_claims: boolean;
     auto_cap_shortage: boolean;
@@ -33,34 +39,19 @@ interface PayrollRunModalProps {
   }) => Promise<boolean>;
 }
 
-const PPH21_OPTIONS = [
-  { value: "NET" as const, label: "NET (Employee)" },
-  { value: "GROSS_UP" as const, label: "GROSS UP (Employer)" },
+const RUN_TYPE_OPTIONS: ReadonlyArray<{ value: PayrollRunType; label: string }> = [
+  { value: "MONTHLY", label: "Monthly Salary" },
+  { value: "THR", label: "THR Keagamaan" },
 ];
 
-export function PayrollRunModal({
-  open,
-  activeStaffCount,
-  branchId,
-  isTa,
-  isBmFallback,
-  submitting,
-  onClose,
-  onGenerate,
-}: PayrollRunModalProps) {
-  return (
-    <PayrollRunModalContent
-      key={open ? "open" : "closed"}
-      open={open}
-      activeStaffCount={activeStaffCount}
-      branchId={branchId}
-      isTa={isTa}
-      isBmFallback={isBmFallback}
-      submitting={submitting}
-      onClose={onClose}
-      onGenerate={onGenerate}
-    />
-  );
+const PPH21_OPTIONS: ReadonlyArray<{ value: Pph21Mode; label: string }> = [
+  { value: "GROSS", label: "GROSS" },
+  { value: "NETT", label: "NETT" },
+  { value: "GROSS_UP", label: "GROSS UP" },
+];
+
+export function PayrollRunModal(props: PayrollRunModalProps) {
+  return <PayrollRunModalContent key={props.open ? "open" : "closed"} {...props} />;
 }
 
 function PayrollRunModalContent({
@@ -74,21 +65,60 @@ function PayrollRunModalContent({
   onGenerate,
 }: PayrollRunModalProps) {
   const [periodYm, setPeriodYm] = useState(() => new Date().toISOString().slice(0, 7));
-  const [pph21Mode, setPph21Mode] = useState<"NET" | "GROSS_UP">("NET");
+  const [runType, setRunType] = useState<PayrollRunType>("MONTHLY");
+  const [thrHolidayDate, setThrHolidayDate] = useState(() => `${new Date().toISOString().slice(0, 7)}-28`);
+  const [pph21Mode, setPph21Mode] = useState<Pph21Mode>("GROSS");
   const [autoBpjs, setAutoBpjs] = useState(true);
   const [autoShortage, setAutoShortage] = useState(true);
   const [includeOwner, setIncludeOwner] = useState(!isBmFallback);
   const [notes, setNotes] = useState("");
+  const [thrResult, setThrResult] = useState<{
+    key: string;
+    data: ThrPreviewResponseDto | null;
+  } | null>(null);
+
+  const isDecember = periodYm.endsWith("-12");
+  const thrRequestKey =
+    open && runType === "THR" && periodYm && thrHolidayDate
+      ? `${branchId ?? ""}|${periodYm}|${thrHolidayDate}|${pph21Mode}|${isBmFallback ? "0" : includeOwner ? "1" : "0"}`
+      : null;
+  const thrLoading = thrRequestKey !== null && thrResult?.key !== thrRequestKey;
+  const thrPreview = thrRequestKey !== null && thrResult?.key === thrRequestKey ? thrResult.data : null;
+
+  useEffect(() => {
+    if (thrRequestKey === null) {
+      return;
+    }
+    let cancelled = false;
+    void fetchThrPreview({
+      branch_id: branchId,
+      period_year_month: periodYm,
+      thr_holiday_date: thrHolidayDate,
+      pph21_mode: pph21Mode,
+      include_owner: isBmFallback ? false : includeOwner,
+    }).then((res) => {
+      if (cancelled) return;
+      setThrResult({
+        key: thrRequestKey,
+        data: res.ok && res.data ? res.data : null,
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [thrRequestKey, branchId, periodYm, thrHolidayDate, pph21Mode, includeOwner, isBmFallback]);
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const ok = await onGenerate({
       ...(branchId ? { branch_id: branchId } : {}),
       period_year_month: periodYm,
+      run_type: runType,
+      ...(runType === "THR" ? { thr_holiday_date: thrHolidayDate } : {}),
       include_owner: isBmFallback ? false : includeOwner,
       default_pph21_mode: pph21Mode,
-      auto_calculate_bpjs: autoBpjs,
-      auto_deduct_shortage_claims: autoShortage,
+      auto_calculate_bpjs: runType === "THR" ? false : autoBpjs,
+      auto_deduct_shortage_claims: runType === "THR" ? false : autoShortage,
       auto_cap_shortage: true,
       ...(notes.trim() ? { notes: notes.trim() } : {}),
     });
@@ -102,20 +132,30 @@ function PayrollRunModalContent({
       open={open}
       onClose={onClose}
       titleId="payroll-run-modal-title"
-      title="New Payroll Run"
+      title={runType === "THR" ? "New THR Payroll Run" : "New Payroll Run"}
       titleBadge={
         <ErpStatusBadge tone="surface" mono={false}>
           {pluralize(activeStaffCount, "active staff")}
         </ErpStatusBadge>
       }
-      subtitle="Generate auto-split monthly payroll sub-batches with PPh 21 & BPJS."
-      panelClassName="w-full max-w-2xl"
+      subtitle={
+        runType === "THR"
+          ? "Pro-rata THR (Permenaker 6/2016) with combined-month PMK 168/2023 PPh 21 TER."
+          : "Auto-split payroll with PPh 21 TER (PMK 168/2023), tenant BPJS caps, and SoD."
+      }
+      panelClassName="w-full max-w-3xl"
       onSubmit={handleSubmit}
       submitting={submitting}
-      submitDisabled={!periodYm}
+      submitDisabled={!periodYm || (runType === "THR" && !thrHolidayDate)}
       submitVariant="cta"
       submitIcon={<Plus className="size-3.5" aria-hidden />}
-      submitLabel={submitting ? "Calculating..." : "Create Payroll Draft"}
+      submitLabel={
+        submitting
+          ? "Calculating..."
+          : runType === "THR"
+            ? "Create THR Payroll Draft"
+            : "Create Payroll Draft"
+      }
       footerLeading={
         <span>
           {isTa
@@ -132,7 +172,33 @@ function PayrollRunModalContent({
           </ErpCallout>
         ) : null}
 
+        {isDecember ? (
+          <ErpCallout tone="accent" className="p-3.5">
+            December Year-End Period detected: PPh 21 automatically runs Pasal 17 annual
+            reconciliation (annual gross minus biaya jabatan 5% max Rp 6 jt, employee JHT/JP, and
+            PTKP, minus Jan–Nov withheld TER).
+          </ErpCallout>
+        ) : null}
+
         <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <p id="payroll-run-type-label" className="text-xs font-medium text-ink">
+              Payroll Run Type
+            </p>
+            <ErpSegmentedControl
+              ariaLabelledBy="payroll-run-type-label"
+              options={RUN_TYPE_OPTIONS}
+              value={runType}
+              onChange={(val) => {
+                setRunType(val);
+                if (val === "THR" && !thrHolidayDate.startsWith(periodYm)) {
+                  setThrHolidayDate(`${periodYm}-28`);
+                }
+              }}
+              disabled={submitting}
+            />
+          </div>
+
           <ErpFormField htmlFor="payroll-period" label="Payroll Period (YYYY-MM)" required>
             <ErpInput
               id="payroll-period"
@@ -140,16 +206,20 @@ function PayrollRunModalContent({
               required
               mono
               value={periodYm}
-              onChange={(e) => setPeriodYm(e.target.value)}
+              onChange={(e) => {
+                setPeriodYm(e.target.value);
+                if (runType === "THR" && e.target.value) {
+                  setThrHolidayDate(`${e.target.value}-28`);
+                }
+              }}
             />
           </ErpFormField>
+        </div>
 
+        <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <p
-              id="payroll-pph21-label"
-              className="text-xs font-medium text-ink"
-            >
-              Default PPh 21 Mode
+            <p id="payroll-pph21-label" className="text-xs font-medium text-ink">
+              PPh 21 TER Method
             </p>
             <ErpSegmentedControl
               ariaLabelledBy="payroll-pph21-label"
@@ -159,31 +229,142 @@ function PayrollRunModalContent({
               disabled={submitting}
             />
           </div>
+
+          {runType === "THR" ? (
+            <ErpFormField
+              htmlFor="thr-holiday-date"
+              label="Religious Holiday Reference Date"
+              required
+              hint="Used to calculate completed service months against employee join date."
+            >
+              <ErpInput
+                id="thr-holiday-date"
+                type="date"
+                required
+                mono
+                value={thrHolidayDate}
+                onChange={(e) => setThrHolidayDate(e.target.value)}
+              />
+            </ErpFormField>
+          ) : null}
         </div>
+
+        {runType === "THR" ? (
+          <section className="space-y-3 border-t border-line pt-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-xs font-semibold text-ink">
+                THR Eligibility &amp; PPh 21 TER Preview
+              </h3>
+              {thrPreview ? (
+                <div className="flex flex-wrap gap-2 text-[11px] font-mono text-muted">
+                  <span>
+                    Eligible: {thrPreview.summary.eligible_employees}/
+                    {thrPreview.summary.total_employees}
+                  </span>
+                  <span>·</span>
+                  <span className="text-ink">
+                    THR: {formatIdr(thrPreview.summary.total_thr_amount)}
+                  </span>
+                  <span>·</span>
+                  <span>PPh 21: {formatIdr(thrPreview.summary.total_estimated_pph21)}</span>
+                </div>
+              ) : null}
+            </div>
+
+            {thrLoading ? (
+              <p className="text-xs text-muted">Calculating THR pro-rata and combined PPh 21 TER...</p>
+            ) : thrPreview && thrPreview.items.length > 0 ? (
+              <ErpTableShell
+                className="max-h-56 overflow-y-auto rounded-[var(--erp-r-tile)] border border-line"
+                minWidthClassName="min-w-[38rem]"
+                head={
+                  <tr>
+                    <th className="px-3 py-2">Employee</th>
+                    <th className="px-3 py-2">Tenure</th>
+                    <th className="px-3 py-2 text-right">Fixed Wage</th>
+                    <th className="px-3 py-2 text-right">THR Gross</th>
+                    <th className="px-3 py-2 text-right">PPh 21 TER</th>
+                    <th className="px-3 py-2 text-right">Est. Net THR</th>
+                  </tr>
+                }
+              >
+                {thrPreview.items.map((item) => (
+                  <tr key={item.employee_id}>
+                    <td className="px-3 py-2">
+                      <p className="font-medium text-ink">{item.employee_name}</p>
+                      <p className="font-mono text-[10.5px] text-muted">
+                        {item.employee_code} · Join {item.joined_at ?? "—"}
+                      </p>
+                    </td>
+                    <td className="px-3 py-2 text-xs">
+                      <span className="font-mono">{item.service_months} mo</span>
+                      <span className="block text-[10.5px] text-muted">
+                        {item.eligibility === "FULL"
+                          ? "Full 100%"
+                          : item.eligibility === "PRO_RATA"
+                            ? `${item.service_months}/12 pro-rata`
+                            : "< 1 mo (Rp 0)"}
+                      </span>
+                    </td>
+                    <td className="px-3 py-2 text-right font-mono tabular-nums text-muted">
+                      {item.redacted ? "Redacted" : formatIdr(item.fixed_wage_basis ?? 0)}
+                    </td>
+                    <td className="px-3 py-2 text-right font-mono tabular-nums text-ink">
+                      {item.redacted ? "Redacted" : formatIdr(item.thr_amount ?? 0)}
+                    </td>
+                    <td className="px-3 py-2 text-right font-mono tabular-nums text-ink">
+                      {item.redacted ? (
+                        "Redacted"
+                      ) : (
+                        <>
+                          <span>{formatIdr(item.estimated_pph21 ?? 0)}</span>
+                          {item.pph21_ter_category ? (
+                            <span className="block text-[10.5px] text-muted">
+                              TER {item.pph21_ter_category} · {item.pph21_ter_rate_percent ?? 0}%
+                            </span>
+                          ) : null}
+                        </>
+                      )}
+                    </td>
+                    <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums text-positive">
+                      {item.redacted ? "Redacted" : formatIdr(item.estimated_net_thr ?? 0)}
+                    </td>
+                  </tr>
+                ))}
+              </ErpTableShell>
+            ) : (
+              <p className="text-xs text-muted">No active employees found for THR preview.</p>
+            )}
+          </section>
+        ) : null}
 
         <section className="space-y-4 border-t border-line pt-5">
           <h3 className="text-xs font-semibold text-ink">Calculation &amp; Scope Rules</h3>
 
           <div className="divide-y divide-line">
-            <ErpSwitchField
-              id="payroll-auto-bpjs"
-              label="Auto-calculate BPJS Kesehatan & Ketenagakerjaan"
-              description="Computes employee and employer statutory contributions automatically per employee profile."
-              checked={autoBpjs}
-              onCheckedChange={setAutoBpjs}
-              disabled={submitting}
-              className="pb-4"
-            />
+            {runType === "MONTHLY" ? (
+              <>
+                <ErpSwitchField
+                  id="payroll-auto-bpjs"
+                  label="Auto-calculate BPJS Kesehatan & Ketenagakerjaan"
+                  description="Uses tenant statutory wage caps (Kesehatan Rp 12M, JP cap) and JKK risk class."
+                  checked={autoBpjs}
+                  onCheckedChange={setAutoBpjs}
+                  disabled={submitting}
+                  className="pb-4"
+                />
 
-            <ErpSwitchField
-              id="payroll-auto-shortage"
-              label="Auto-deduct employee shortage claims"
-              description="Applies PP 36/2021 deduction cap (≤ 50% of gross salary) and carries forward remaining balances."
-              checked={autoShortage}
-              onCheckedChange={setAutoShortage}
-              disabled={submitting}
-              className="py-4"
-            />
+                <ErpSwitchField
+                  id="payroll-auto-shortage"
+                  label="Auto-deduct employee shortage claims"
+                  description="Applies PP 36/2021 deduction cap (≤ 50% of gross salary) and carries forward remaining balances."
+                  checked={autoShortage}
+                  onCheckedChange={setAutoShortage}
+                  disabled={submitting}
+                  className="py-4"
+                />
+              </>
+            ) : null}
 
             {!isBmFallback ? (
               <ErpSwitchField
@@ -193,7 +374,7 @@ function PayrollRunModalContent({
                 checked={includeOwner}
                 onCheckedChange={setIncludeOwner}
                 disabled={submitting}
-                className="pt-4"
+                className={runType === "MONTHLY" ? "pt-4" : ""}
               />
             ) : null}
           </div>
@@ -206,7 +387,11 @@ function PayrollRunModalContent({
               type="text"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="e.g., Regular salary and December overtime"
+              placeholder={
+                runType === "THR"
+                  ? "e.g., THR Idul Fitri 2026"
+                  : "e.g., Regular salary and December reconciliation"
+              }
             />
           </ErpFormField>
         </section>

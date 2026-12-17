@@ -70,6 +70,15 @@ export function ApPaymentDetailSections({
                 tone: payment.purchase_order_id ? "default" : "muted",
               },
               { label: "Notes", value: payment.notes?.trim() || "—", tone: payment.notes ? "default" : "muted" },
+              {
+                label: "Currency & FX",
+                value: `${payment.currency_code ?? "IDR"} (Rate ${(payment.exchange_rate ?? 1).toLocaleString("id-ID")})${
+                  payment.realized_fx_gain_loss
+                    ? ` · FX ${formatIdr(payment.realized_fx_gain_loss)}`
+                    : ""
+                }`,
+                mono: true,
+              },
             ]}
           />
         </div>

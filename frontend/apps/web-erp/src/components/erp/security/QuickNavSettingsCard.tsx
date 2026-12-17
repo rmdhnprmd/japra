@@ -2,7 +2,7 @@
 
 import type { QuickNavSlotPreferenceDto, WorkspaceContextDto } from "@japra/api-contract";
 import { LayoutGrid, RotateCcw } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import type { SelectedScope } from "@/components/erp/WorkspaceContextProvider";
 import {
   ErpButton,
@@ -98,32 +98,8 @@ export function QuickNavSettingsCard({
 
   const [draft, setDraft] = useState<DraftSlot[] | null>(null);
   const [openIconPickerIndex, setOpenIconPickerIndex] = useState<number | null>(null);
-  const pickerContainerRef = useRef<HTMLDivElement | null>(null);
 
   const activeDraft = draft ?? initialSlots;
-
-  useEffect(() => {
-    if (openIconPickerIndex === null) return;
-    function handleOutsideClick(event: MouseEvent) {
-      if (
-        pickerContainerRef.current &&
-        !pickerContainerRef.current.contains(event.target as Node)
-      ) {
-        setOpenIconPickerIndex(null);
-      }
-    }
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        setOpenIconPickerIndex(null);
-      }
-    }
-    document.addEventListener("mousedown", handleOutsideClick);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", handleOutsideClick);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [openIconPickerIndex]);
 
   const previewRoutes = useMemo(
     () => resolveQuickSlotRoutes(groups, SLOT_LIMIT, activeDraft),
@@ -206,7 +182,7 @@ export function QuickNavSettingsCard({
       >
         <QuickNavPreview routes={previewRoutes} />
 
-        <div className="space-y-3" ref={pickerContainerRef}>
+        <div className="space-y-3">
           {activeDraft.map((slot, index) => {
             const selectedKeyValid = optionByKey.has(slot.key);
             const usedByOthersHrefs = new Set(
@@ -233,6 +209,7 @@ export function QuickNavSettingsCard({
                 onTogglePicker={() =>
                   setOpenIconPickerIndex(openIconPickerIndex === index ? null : index)
                 }
+                onClosePicker={() => setOpenIconPickerIndex(null)}
                 onIconChange={(nextIcon) => handleIconChange(index, nextIcon)}
               />
             );

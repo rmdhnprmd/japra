@@ -27,6 +27,7 @@ export interface BranchSummaryDto {
   tax_scheme: "NONE" | "PPN" | "PB1" | string;
   service_charge_rate?: string;
   is_tax_inclusive?: boolean;
+  use_bins?: boolean;
   active_modules: string[];
   active_roles: string[];
   offline_sales_limit_hours?: number;

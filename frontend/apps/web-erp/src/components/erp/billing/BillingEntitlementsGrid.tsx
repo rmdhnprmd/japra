@@ -1,8 +1,13 @@
-import type { QuotaSummaryDto } from "@japra/api-contract";
-import { Building2, CheckCircle2, Lock, ReceiptText, ShieldCheck, Sparkles } from "lucide-react";
-import { ErpFormSectionCard, ErpLinkButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import type {
+  PublicPlanDto,
+  QuotaSummaryDto,
+  WorkspaceBillingCheckoutResponseDto,
+} from "@japra/api-contract";
+import { CheckCircle2, Lock, Sparkles } from "lucide-react";
+import { ErpFormSectionCard } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
 import { formatEnumLabel } from "@/lib/workspace/formatters";
+import { BillingCheckoutCard } from "./BillingCheckoutCard";
 
 interface EntitlementTagGroupProps {
   title: string;
@@ -37,10 +42,38 @@ function EntitlementTagGroup({ title, items, emptyText }: EntitlementTagGroupPro
 
 interface BillingEntitlementsGridProps {
   tierLabel: string;
+  currentTier: string;
+  currentStatus: string;
+  activeBranches: number;
   quotas: QuotaSummaryDto | null;
+  plans: PublicPlanDto[];
+  annualDiscountPct: number;
+  ppnRate: number;
+  initialPlan?: string | null;
+  initialCycle?: string | null;
+  onBeforeAction: () => void;
+  onError: (data: unknown, fallback: string) => void;
+  onCheckoutSuccess: (
+    message: string,
+    response: WorkspaceBillingCheckoutResponseDto,
+  ) => Promise<void> | void;
 }
 
-export function BillingEntitlementsGrid({ tierLabel, quotas }: BillingEntitlementsGridProps) {
+export function BillingEntitlementsGrid({
+  tierLabel,
+  currentTier,
+  currentStatus,
+  activeBranches,
+  quotas,
+  plans,
+  annualDiscountPct,
+  ppnRate,
+  initialPlan,
+  initialCycle,
+  onBeforeAction,
+  onError,
+  onCheckoutSuccess,
+}: BillingEntitlementsGridProps) {
   const capabilities = [
     {
       label: "Custom Roles",
@@ -109,64 +142,19 @@ export function BillingEntitlementsGrid({ tierLabel, quotas }: BillingEntitlemen
         </div>
       </ErpFormSectionCard>
 
-      <ErpFormSectionCard
-        icon={ReceiptText}
-        title="Xendit Checkout & Proration"
-        description="Automated SaaS invoicing & recovery"
-        className="flex flex-col justify-between lg:col-span-5"
-        actions={
-          <ErpStatusBadge tone="surface" className="shrink-0 border-line font-medium text-muted">
-            Coming Soon
-          </ErpStatusBadge>
-        }
-      >
-        <div className="flex flex-1 flex-col justify-between">
-          <div>
-            <p className="mt-4 text-xs leading-relaxed text-muted">
-              Automated SaaS invoice payments, plan upgrades, proration with 11% VAT (PPN), and e-Faktur downloads via
-              Xendit are coming soon. This page also serves as your account recovery route.
-            </p>
-
-            <dl className="mt-4 divide-y divide-line rounded-xl border border-line bg-surface-2/40 text-xs">
-              <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
-                <dt className="text-muted">Payment Rail</dt>
-                <dd className="font-medium text-ink">Xendit Settlement</dd>
-              </div>
-              <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
-                <dt className="text-muted">Tax &amp; Documents</dt>
-                <dd className="font-medium text-ink">11% VAT (PPN) · e-Faktur</dd>
-              </div>
-              <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
-                <dt className="text-muted">Suspension Recovery</dt>
-                <dd className="font-medium text-ink">Zero data loss restore</dd>
-              </div>
-            </dl>
-          </div>
-
-          <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-line pt-4">
-            <ErpLinkButton
-              href="/workspace/units"
-              variant="secondary"
-              size="sm"
-              rounded="lg"
-              className="bg-surface px-3.5"
-            >
-              <Building2 className="size-3.5 text-muted" aria-hidden />
-              Manage Units &amp; Branches
-            </ErpLinkButton>
-            <ErpLinkButton
-              href="/profile/security"
-              variant="secondary"
-              size="sm"
-              rounded="lg"
-              className="bg-surface px-3.5"
-            >
-              <ShieldCheck className="size-3.5 text-muted" aria-hidden />
-              Account Security
-            </ErpLinkButton>
-          </div>
-        </div>
-      </ErpFormSectionCard>
+      <BillingCheckoutCard
+        currentTier={currentTier}
+        currentStatus={currentStatus}
+        activeBranches={activeBranches}
+        plans={plans}
+        annualDiscountPct={annualDiscountPct}
+        ppnRate={ppnRate}
+        initialPlan={initialPlan}
+        initialCycle={initialCycle}
+        onBeforeAction={onBeforeAction}
+        onError={onError}
+        onSuccess={onCheckoutSuccess}
+      />
     </div>
   );
 }

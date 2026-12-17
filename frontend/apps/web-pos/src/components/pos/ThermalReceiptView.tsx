@@ -108,14 +108,44 @@ export function ThermalReceiptView({
           <span>-{formatIdr(order.discount_amount)}</span>
         </div>
       ) : null}
+      {order.voucher_code ? (
+        <div style={{ display: "flex", justifyContent: "space-between" }}>
+          <span>Voucher ({order.voucher_code})</span>
+          <span>-{formatIdr(order.voucher_discount_amount ?? 0)}</span>
+        </div>
+      ) : null}
       <div style={{ display: "flex", justifyContent: "space-between" }}>
         <span>Pajak / Layanan</span>
         <span>{formatIdr(order.tax_amount + order.service_charge_amount)}</span>
       </div>
+      {(order.loyalty_redeem_amount ?? 0) > 0 ? (
+        <div style={{ display: "flex", justifyContent: "space-between" }}>
+          <span>Tukar Poin ({order.loyalty_points_redeemed} pts)</span>
+          <span>-{formatIdr(order.loyalty_redeem_amount ?? 0)}</span>
+        </div>
+      ) : null}
       <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 700, marginTop: "4px" }}>
         <span>TOTAL</span>
         <span>{formatIdr(order.total_amount)}</span>
       </div>
+      {order.payments && order.payments.length > 0 ? (
+        <div style={{ marginTop: "3px" }}>
+          {order.payments.map((p, idx) => (
+            <div key={p.id ?? idx} style={{ fontSize: "10px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between" }}>
+                <span>{p.channel_name ?? formatPaymentMethodLabel(p.payment_method)}</span>
+                <span>{formatIdr(p.amount)}</span>
+              </div>
+              {p.approval_code ? (
+                <div style={{ paddingLeft: "6px" }}>
+                  Appr: {p.approval_code}
+                  {p.last4 ? ` · ****${p.last4}` : ""}
+                </div>
+              ) : null}
+            </div>
+          ))}
+        </div>
+      ) : null}
       {cashTendered !== undefined ? (
         <>
           <div style={{ display: "flex", justifyContent: "space-between" }}>

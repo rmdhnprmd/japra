@@ -186,7 +186,7 @@ export function GuideDocHeader({
             </p>
             <ScrambleLink
               useNextLink
-              href="/#pricing"
+              href="/pricing"
               label={copy.header.comparePlansCta}
               cursorMode="morph"
               className="inline-flex shrink-0 items-center gap-1.5 font-mono text-[11px] tracking-[0.06em] uppercase text-[#d591fe] transition-colors hover:text-[#f8fcfd] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d591fe]"

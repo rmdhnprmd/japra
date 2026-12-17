@@ -1,7 +1,7 @@
 "use client";
 
 import type { CoaAccountDto } from "@japra/api-contract";
-import { ErpConfirmModal } from "@/components/erp/shared/overlays/ErpConfirmModal";
+import { ErpSheetConfirmModal } from "@/components/erp/shared/overlays/ErpSheetModal";
 
 interface CoaStatusConfirmModalProps {
   account: CoaAccountDto | null;
@@ -22,15 +22,15 @@ export function CoaStatusConfirmModal({
   const nextActive = !isArchiving;
 
   return (
-    <ErpConfirmModal
+    <ErpSheetConfirmModal
       open={Boolean(account)}
       onClose={onClose}
-      ariaLabel={isArchiving ? "Archive COA account" : "Reactivate COA account"}
-      eyebrow={isArchiving ? "Archive Account" : "Reactivate Account"}
-      eyebrowTone={isArchiving ? "danger" : "accent"}
+      titleId="coa-status-confirm-modal-title"
+      subtitle={isArchiving ? "Archive Account" : "Reactivate Account"}
+      code={account?.code}
       title={
         account
-          ? `${isArchiving ? "Archive" : "Reactivate"} [${account.code}] ${account.name}?`
+          ? `${isArchiving ? "Archive" : "Reactivate"} ${account.name}?`
           : isArchiving
             ? "Archive COA Account"
             : "Reactivate COA Account"
@@ -46,23 +46,23 @@ export function CoaStatusConfirmModal({
             ? "Archive Account"
             : "Reactivate Account"
       }
-      confirmTone={isArchiving ? "warning" : "positive"}
+      confirmVariant={isArchiving ? "warning" : "positive"}
       onConfirm={() => {
         if (account) onConfirm(account, nextActive);
       }}
     >
       {isArchiving ? (
-        <p className="leading-relaxed text-muted">
+        <p className="text-xs leading-relaxed text-muted">
           Archived accounts cannot be selected for new manual journals, opening balances, or
           cash/bank mappings. Existing transactions and historical financial reports remain
           intact.
         </p>
       ) : (
-        <p className="leading-relaxed text-muted">
+        <p className="text-xs leading-relaxed text-muted">
           Reactivating this account makes it selectable again for new manual journals, opening
           balances, and cash/bank account mappings.
         </p>
       )}
-    </ErpConfirmModal>
+    </ErpSheetConfirmModal>
   );
 }

@@ -84,29 +84,17 @@ export function CashBankOverviewSection({
                 size="sm"
                 ariaLabel="Refresh Cash & Bank"
               />
-              {canMutate && accounts.length > 0 ? (
-                <>
-                  {canTransfer ? (
-                    <ErpButton
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      className="whitespace-nowrap"
-                      onClick={onOpenTransferModal}
-                    >
-                      <ArrowLeftRight className="size-3.5" aria-hidden />
-                      <span>Internal Transfer</span>
-                    </ErpButton>
-                  ) : null}
-                  <ErpLinkButton
-                    href={CASH_BANK_ROUTES.createAccount}
-                    variant="secondary"
-                    className="whitespace-nowrap"
-                  >
-                    <Plus className="size-3.5" aria-hidden />
-                    <span>Account</span>
-                  </ErpLinkButton>
-                </>
+              {canTransfer ? (
+                <ErpButton
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  className="whitespace-nowrap"
+                  onClick={onOpenTransferModal}
+                >
+                  <ArrowLeftRight className="size-3.5" aria-hidden />
+                  <span>Internal Transfer</span>
+                </ErpButton>
               ) : null}
             </div>
           }
@@ -141,14 +129,6 @@ export function CashBankOverviewSection({
           title="Bank reconciliations"
           description="Statement balances matched against the book, line by line."
           meta={pluralize(reconciliations.length, "statement")}
-          actions={
-            canMutate && reconciliations.length > 0 ? (
-              <ErpLinkButton href={CASH_BANK_ROUTES.createReconciliation}>
-                <Scale className="size-3.5" aria-hidden />
-                <span>Start Reconciliation</span>
-              </ErpLinkButton>
-            ) : undefined
-          }
         />
         {reconciliations.length === 0 ? (
           <ErpEmptyState

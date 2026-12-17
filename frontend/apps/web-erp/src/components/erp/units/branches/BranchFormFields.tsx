@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  ErpCheckbox,
   ErpFormField,
   ErpInput,
   ErpSelect,
@@ -169,13 +170,12 @@ export function BranchAddonModulesField({
               } ${isDisabled ? "cursor-not-allowed opacity-60" : "cursor-pointer hover:border-accent/30 hover:text-ink"}`}
             >
               <span className="flex min-w-0 items-center gap-2">
-                <input
+                <ErpCheckbox
                   id={inputId}
-                  type="checkbox"
                   checked={isChecked}
                   disabled={isDisabled}
                   onChange={() => onToggle(addon.code)}
-                  className="size-3.5 shrink-0 rounded border-line accent-accent"
+                  className="size-3.5 shrink-0"
                 />
                 <span className="truncate font-medium">{addon.label}</span>
               </span>

@@ -1,5 +1,5 @@
 import type { BranchTransferDto } from "@japra/api-contract";
-import { Eye, List, Package, PackageCheck, Send, X } from "lucide-react";
+import { Download, Eye, List, Package, PackageCheck, Printer, Send, X } from "lucide-react";
 import type { ErpRowActionItem } from "@/components/erp/shared/ui/ErpRowActionMenu";
 
 interface BuildTransferRowActionsParams {
@@ -9,10 +9,13 @@ interface BuildTransferRowActionsParams {
   isReceiving: boolean;
   isExpanded?: boolean;
   submitting: boolean;
+  downloadingPdf?: boolean;
   onDispatch: () => void;
   onToggleReceive: () => void;
   onToggleExpand?: () => void;
   onViewDetails?: () => void;
+  onPreviewPrint?: () => void;
+  onDownloadPdf?: () => void;
   onViewProduct?: () => void;
 }
 
@@ -26,10 +29,13 @@ export function buildTransferRowActions({
   isReceiving,
   isExpanded = false,
   submitting,
+  downloadingPdf = false,
   onDispatch,
   onToggleReceive,
   onToggleExpand,
   onViewDetails,
+  onPreviewPrint,
+  onDownloadPdf,
   onViewProduct,
 }: BuildTransferRowActionsParams): ErpRowActionItem[] {
   const actions: ErpRowActionItem[] = [];
@@ -40,6 +46,26 @@ export function buildTransferRowActions({
       label: "View Details",
       icon: Eye,
       onSelect: onViewDetails,
+    });
+  }
+
+  if (onPreviewPrint) {
+    actions.push({
+      id: "print",
+      label: "Print / PDF",
+      icon: Printer,
+      disabled: submitting,
+      onSelect: onPreviewPrint,
+    });
+  }
+
+  if (onDownloadPdf) {
+    actions.push({
+      id: "download-pdf",
+      label: downloadingPdf ? "Downloading PDF..." : "Download PDF",
+      icon: Download,
+      disabled: submitting || downloadingPdf,
+      onSelect: onDownloadPdf,
     });
   }
 

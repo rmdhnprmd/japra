@@ -4,14 +4,9 @@ import type { HrLeaveRequestDto } from "@japra/api-contract";
 import { CheckCircle2, XCircle } from "lucide-react";
 import { ErpDocumentCard } from "@/components/erp/shared/documents/ErpDocumentCard";
 import { ErpButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
-import { ErpStatusBadge, type ErpStatusBadgeTone } from "@/components/erp/shared/ui/ErpStatusBadge";
+import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
+import { resolveErpStatusTone } from "@/components/erp/shared/utils/erpStatusTone";
 import { formatEnumLabel } from "@/lib/workspace/formatters";
-
-const LEAVE_STATUS_TONES: Record<HrLeaveRequestDto["status"], ErpStatusBadgeTone> = {
-  APPROVED: "mint",
-  REJECTED: "danger",
-  PENDING: "warning",
-};
 
 interface LeaveRequestsListProps {
   leaves: HrLeaveRequestDto[];
@@ -39,7 +34,7 @@ export function LeaveRequestsList({
                 {leave.total_days} {leave.total_days === 1 ? "day" : "days"})
               </span>
               <ErpStatusBadge
-                tone={LEAVE_STATUS_TONES[leave.status] ?? "surface"}
+                tone={resolveErpStatusTone(leave.status, undefined, "surface")}
                 mono={false}
                 className="text-[10.5px]"
               >

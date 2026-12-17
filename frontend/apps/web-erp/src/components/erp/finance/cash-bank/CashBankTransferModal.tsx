@@ -3,6 +3,7 @@
 import type { CashBankAccountDto } from "@japra/api-contract";
 import { ArrowLeftRight } from "lucide-react";
 import { useState, type FormEvent } from "react";
+import { AnalyticDimensionSelectors } from "@/components/erp/finance/shared/AnalyticDimensionSelectors";
 import {
   ERP_SPLIT_INPUT_CLASS,
   ErpSplitFormCanvas,
@@ -31,6 +32,9 @@ interface CashBankTransferModalProps {
     transfer_date?: string;
     reference?: string;
     notes?: string;
+    cost_center_id?: string | null;
+    department_id?: string | null;
+    project_id?: string | null;
   }) => Promise<boolean>;
 }
 
@@ -58,6 +62,11 @@ export function CashBankTransferModal({
   const [transferDate, setTransferDate] = useState(getTodayIso);
   const [reference, setReference] = useState("");
   const [notes, setNotes] = useState("");
+  const [dimensions, setDimensions] = useState({
+    costCenterId: "",
+    departmentId: "",
+    projectId: "",
+  });
   const [wasOpen, setWasOpen] = useState(false);
 
   if (open && !wasOpen) {
@@ -114,6 +123,9 @@ export function CashBankTransferModal({
       transfer_date: transferDate,
       reference: reference.trim() || undefined,
       notes: notes.trim() || undefined,
+      cost_center_id: dimensions.costCenterId || undefined,
+      department_id: dimensions.departmentId || undefined,
+      project_id: dimensions.projectId || undefined,
     });
     if (ok) {
       onClose();
@@ -255,6 +267,13 @@ export function CashBankTransferModal({
               className={ERP_SPLIT_INPUT_CLASS}
             />
           </ErpFormField>
+
+          <AnalyticDimensionSelectors
+            branchId={sourceAccount?.branch_id}
+            value={dimensions}
+            onChange={setDimensions}
+            idPrefix="cb-trf-dim"
+          />
 
           <ErpGovernanceNote icon={ArrowLeftRight} tone="muted" title="Auto-Posted GL Journal">
             Automatically debits the destination COA and credits the source COA under the

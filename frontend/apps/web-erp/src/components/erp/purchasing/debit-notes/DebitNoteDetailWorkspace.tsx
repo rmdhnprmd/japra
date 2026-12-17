@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { useRef } from "react";
 import { formatPurchasingDocumentSubtitle } from "@/components/erp/purchasing/shared/PurchasingDetailBlocks";
+import { ErpDocumentTraceWidget } from "@/components/erp/shared/documents/ErpDocumentTraceWidget";
 import { ErpSplitFormCanvas } from "@/components/erp/shared/documents/ErpSplitCreateShell";
 import { ErpSplitDetailShell } from "@/components/erp/shared/documents/ErpSplitDetailShell";
 import { ErpButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
@@ -163,6 +164,11 @@ export function DebitNoteDetailWorkspace({ dnId }: { dnId: string }) {
               <DebitNoteDetailOverviewSection debitNote={debitNote} />
               <DebitNoteDetailLinesSection debitNote={debitNote} />
             </ErpSplitFormCanvas>
+          ) : null
+        }
+        topBand={
+          debitNote?.trace ? (
+            <ErpDocumentTraceWidget trace={debitNote.trace} variant="sheet" />
           ) : null
         }
         dossierRail={

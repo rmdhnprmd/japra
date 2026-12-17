@@ -5,6 +5,7 @@ import type {
   SalesInvoiceArReferenceMatchDto,
 } from "@japra/api-contract";
 import { useEffect, useMemo, useState } from "react";
+import { useDebouncedValue } from "@/components/erp/shared/hooks/useDebouncedValue";
 import { fetchSalesInvoiceArReferenceContext } from "@/lib/workspace/workspaceClient";
 
 export interface UseSalesInvoiceArReferenceContextResult {
@@ -62,34 +63,32 @@ export function useSalesInvoiceArReferenceContext(
 
   // Debounced live lookup of typed transfer reference
   const trimmedRef = transferRef.trim();
+  const debouncedRef = useDebouncedValue(trimmedRef, 250);
 
   useEffect(() => {
-    if (!invoiceId || trimmedRef.length < 2) return;
+    if (!invoiceId || debouncedRef.length < 2) return;
 
     let cancelled = false;
 
-    const timer = window.setTimeout(() => {
-      void fetchSalesInvoiceArReferenceContext(invoiceId, {
-        reference: trimmedRef,
-        include_recent: false,
-      }).then((res) => {
-        if (cancelled) return;
-        setMatchState({
-          invoiceId,
-          reference: trimmedRef,
-          items:
-            res.ok && res.data?.data
-              ? (res.data.data.reference_matches ?? [])
-              : [],
-        });
+    void fetchSalesInvoiceArReferenceContext(invoiceId, {
+      reference: debouncedRef,
+      include_recent: false,
+    }).then((res) => {
+      if (cancelled) return;
+      setMatchState({
+        invoiceId,
+        reference: debouncedRef,
+        items:
+          res.ok && res.data?.data
+            ? (res.data.data.reference_matches ?? [])
+            : [],
       });
-    }, 250);
+    });
 
     return () => {
       cancelled = true;
-      window.clearTimeout(timer);
     };
-  }, [invoiceId, trimmedRef]);
+  }, [invoiceId, debouncedRef]);
 
   const recentReferences = useMemo(
     () => (invoiceId && recentState.invoiceId === invoiceId ? recentState.items : []),

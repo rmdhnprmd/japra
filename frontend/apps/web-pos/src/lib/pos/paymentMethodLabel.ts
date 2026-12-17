@@ -2,7 +2,9 @@ const PAYMENT_METHOD_LABELS: Record<string, string> = {
   CASH: "Tunai",
   QRIS: "QRIS",
   DEBIT_CARD: "Kartu Debit",
+  CREDIT_CARD: "Kartu Kredit",
   TRANSFER: "Transfer",
+  EWALLET: "E-Wallet",
   SPLIT: "Split Bayar",
 };
 

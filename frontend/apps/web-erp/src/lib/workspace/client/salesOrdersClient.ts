@@ -51,6 +51,8 @@ export function createSalesOrder(payload: {
   customer_id: string;
   payment_terms_type?: "CASH" | "CREDIT";
   has_special_discount?: boolean;
+  currency_code?: string;
+  exchange_rate?: number;
   notes?: string;
   lines: Array<{
     product_id: string;

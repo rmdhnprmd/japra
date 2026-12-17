@@ -14,7 +14,7 @@ import {
   updateDebitNote,
   type UpdateDebitNotePayload,
 } from "@/lib/workspace/workspaceClient";
-import { usePurchasingPdfDownload } from "../shared/usePurchasingPdfDownload";
+import { useErpPdfDownload } from "@/components/erp/shared/hooks/useErpPdfDownload";
 import {
   isDebitNoteReadyToDispatch,
   isDebitNoteReadyToPost,
@@ -51,7 +51,7 @@ export function useDebitNoteDetail(dnId: string) {
   const readyToPost = debitNote ? isDebitNoteReadyToPost(debitNote) : false;
 
   const { downloadingPdf, handleDownloadPdf } =
-    usePurchasingPdfDownload<DebitNoteDetailDto>({
+    useErpPdfDownload<DebitNoteDetailDto>({
       downloader: (doc, filename) => downloadDebitNotePdf(doc.id, filename),
       getFilename: (doc) => `${doc.dn_number}.pdf`,
       onError: (msg) => detail.feedback.setErrorMessage(msg),

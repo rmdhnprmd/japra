@@ -10,6 +10,7 @@ import {
 } from "@/components/erp/shared/documents/ErpDocumentTableList";
 import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
 import type { ErpRowActionItem } from "@/components/erp/shared/ui/ErpRowActionMenu";
+import { resolveErpStatusTone } from "@/components/erp/shared/utils/erpStatusTone";
 import {
   formatDateId,
   formatEnumLabel,
@@ -137,7 +138,7 @@ export function ApPaymentsTable({
             ? `Allocated: ${formatIdr(p.allocated_amount)}`
             : undefined,
       statusLabel: formatEnumLabel(p.status),
-      statusTone: p.status === "POSTED" ? "mint" : "neutral",
+      statusTone: resolveErpStatusTone(p.status),
       actions,
       actionsAriaLabel: `Actions for AP Payment ${p.payment_number}`,
       actionsTitle: "AP Payment actions",

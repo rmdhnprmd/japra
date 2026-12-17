@@ -1,15 +1,17 @@
 "use client";
 
 import type { ProductDto } from "@japra/api-contract";
-import { Plus, Trash2 } from "lucide-react";
 import { ErpSplitFormSection } from "@/components/erp/shared/documents/ErpSplitCreateShell";
 import {
-  ErpButton,
   ErpFormField,
   ErpInput,
   ErpSelect,
 } from "@/components/erp/shared/forms/ErpFormPrimitives";
-import { ErpEmptyProductCatalogCallout } from "@/components/erp/shared/line-items/ErpLineItemPrimitives";
+import {
+  ErpEmptyProductCatalogCallout,
+  ErpLineItemRowShell,
+  ErpLineItemsEditorShell,
+} from "@/components/erp/shared/line-items/ErpLineItemPrimitives";
 import { resolveBranchStock } from "@/components/erp/shared/line-items/lineItemUtils";
 import type { DraftRfqLineState } from "./rfqUtils";
 
@@ -44,48 +46,25 @@ export function RfqLineItemsEditor({
   }
 
   return (
-    <ErpSplitFormSection
+    <ErpLineItemsEditorShell
+      variant="sheet"
       title="RFQ Items"
       description="Define SKUs, quantities, and optional internal target unit prices."
-      actions={
-        <ErpButton
-          type="button"
-          variant="secondary"
-          size="sm"
-          rounded="lg"
-          disabled={disabled || lines.length >= 100}
-          onClick={onAddLine}
-          className="gap-1"
-        >
-          <Plus className="size-3.5" aria-hidden />
-          <span>Add Item</span>
-        </ErpButton>
-      }
+      addLabel="Add Item"
+      addDisabled={disabled || lines.length >= 100}
+      onAdd={onAddLine}
     >
-      <div className="space-y-3">
-        {lines.map((line, idx) => (
-          <div
-            key={line.key}
-            className="rounded-xl border border-line bg-bg/40 p-3.5"
-          >
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <span className="font-mono text-[11px] font-medium text-muted">
-                Line #{idx + 1}
-              </span>
-              {lines.length > 1 ? (
-                <button
-                  type="button"
-                  disabled={disabled}
-                  onClick={() => onRemoveLine(line.key)}
-                  className="text-muted transition hover:text-danger-ink disabled:opacity-40"
-                  aria-label={`Remove line ${idx + 1}`}
-                >
-                  <Trash2 className="size-3.5" />
-                </button>
-              ) : null}
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-12">
+      {lines.map((line, idx) => (
+        <ErpLineItemRowShell
+          key={line.key}
+          variant="sheet"
+          itemLabel={`Line #${idx + 1}`}
+          canRemove={lines.length > 1}
+          disabled={disabled}
+          removeAriaLabel={`Remove line ${idx + 1}`}
+          onRemove={() => onRemoveLine(line.key)}
+        >
+          <div className="grid gap-3 sm:grid-cols-12">
               <div className="sm:col-span-6">
                 <ErpFormField htmlFor={`${idPrefix}-prod-${line.key}`} label="SKU / Product">
                   <ErpSelect
@@ -155,10 +134,9 @@ export function RfqLineItemsEditor({
                   />
                 </ErpFormField>
               </div>
-            </div>
           </div>
-        ))}
-      </div>
-    </ErpSplitFormSection>
+        </ErpLineItemRowShell>
+      ))}
+    </ErpLineItemsEditorShell>
   );
 }

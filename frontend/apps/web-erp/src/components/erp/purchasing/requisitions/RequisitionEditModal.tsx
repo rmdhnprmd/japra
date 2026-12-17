@@ -9,12 +9,7 @@ import type {
 import { useEffect, useState, type FormEvent } from "react";
 import { ErpSplitFormCanvas } from "@/components/erp/shared/documents/ErpSplitCreateShell";
 import { ErpSplitNotesSection } from "@/components/erp/shared/documents/ErpSplitNotesSection";
-import {
-  ErpModalError,
-  ErpModalFooter,
-  ErpModalFrame,
-} from "@/components/erp/shared/overlays/ErpModalChrome";
-import { ErpModal } from "@/components/erp/shared/overlays/ErpOverlay";
+import { ErpCodeBadge, ErpSheetModal } from "@/components/erp/shared/overlays/ErpSheetModal";
 import type { UpsertPurchaseRequisitionPayload } from "@/lib/workspace/client/purchasing/requisitions";
 import { formatIdr } from "@/lib/workspace/formatters";
 import {
@@ -79,7 +74,7 @@ export function RequisitionEditModal({
 
   const { estimatedTotal } = calculateDraftPrTotal(lines);
 
-  async function handleSubmit(e: FormEvent) {
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!requisition) return;
     await onSave(requisition.id, {
@@ -99,87 +94,77 @@ export function RequisitionEditModal({
   }
 
   return (
-    <ErpModal
+    <ErpSheetModal
       open={open}
       onClose={onClose}
       onExited={onExited}
+      titleId="requisition-edit-modal-title"
+      title="Edit Draft Requisition"
+      titleBadge={requisition ? <ErpCodeBadge code={requisition.pr_number} /> : undefined}
+      closeDisabled={submitting}
       panelClassName="w-full max-w-4xl"
-      ariaLabel="Edit Draft Purchase Requisition"
+      errorMessage={errorMessage}
+      onSubmit={(e) => void handleSubmit(e)}
+      footerLeading={
+        <span className="font-mono text-xs text-muted">
+          Est. Total: <strong className="text-ink">{formatIdr(estimatedTotal)}</strong>
+        </span>
+      }
+      submitting={submitting}
+      submitDisabled={lines.length === 0 || lines.some((l) => !l.product_id)}
+      submitLabel="Save Draft Changes"
     >
-      <ErpModalFrame
-        eyebrow={requisition?.pr_number}
-        title="Edit Draft Requisition"
-        onClose={onClose}
-        closeDisabled={submitting}
-      >
-        <form onSubmit={(e) => void handleSubmit(e)} className="mt-4 space-y-4">
-          <ErpModalError message={errorMessage} />
+      <ErpSplitFormCanvas>
+        <RequisitionDetailsSection
+          idPrefix="edit-pr"
+          showBranchSelector={false}
+          priority={priority}
+          onPriorityChange={setPriority}
+          neededByDate={neededByDate}
+          onNeededByDateChange={setNeededByDate}
+          department={department}
+          onDepartmentChange={setDepartment}
+          justification={justification}
+          onJustificationChange={setJustification}
+          disabled={submitting}
+        />
 
-          <ErpSplitFormCanvas>
-            <RequisitionDetailsSection
-              idPrefix="edit-pr"
-              showBranchSelector={false}
-              priority={priority}
-              onPriorityChange={setPriority}
-              neededByDate={neededByDate}
-              onNeededByDateChange={setNeededByDate}
-              department={department}
-              onDepartmentChange={setDepartment}
-              justification={justification}
-              onJustificationChange={setJustification}
-              disabled={submitting}
-            />
+        <RequisitionLineItemsEditor
+          idPrefix="edit-pr"
+          lines={lines}
+          products={products}
+          suppliers={suppliers}
+          disabled={submitting}
+          onAddLine={() =>
+            setLines((prev) => [
+              ...prev,
+              createEmptyDraftPrLine(`pr-line-${Date.now()}`, products),
+            ])
+          }
+          onUpdateLine={(key, patch) =>
+            setLines((prev) =>
+              prev.map((l) => (l.key === key ? { ...l, ...patch } : l)),
+            )
+          }
+          onRemoveLine={(key) =>
+            setLines((prev) =>
+              prev.length <= 1 ? prev : prev.filter((l) => l.key !== key),
+            )
+          }
+        />
 
-            <RequisitionLineItemsEditor
-              idPrefix="edit-pr"
-              lines={lines}
-              products={products}
-              suppliers={suppliers}
-              disabled={submitting}
-              onAddLine={() =>
-                setLines((prev) => [
-                  ...prev,
-                  createEmptyDraftPrLine(`pr-line-${Date.now()}`, products),
-                ])
-              }
-              onUpdateLine={(key, patch) =>
-                setLines((prev) =>
-                  prev.map((l) => (l.key === key ? { ...l, ...patch } : l)),
-                )
-              }
-              onRemoveLine={(key) =>
-                setLines((prev) =>
-                  prev.length <= 1 ? prev : prev.filter((l) => l.key !== key),
-                )
-              }
-            />
-
-            <ErpSplitNotesSection
-              id="edit-pr-notes"
-              title="Notes"
-              description="Internal remarks"
-              label="Notes"
-              maxLength={500}
-              rows={2}
-              value={notes}
-              onChange={setNotes}
-              disabled={submitting}
-            />
-          </ErpSplitFormCanvas>
-
-          <ErpModalFooter
-            leading={
-              <span className="font-mono text-xs text-muted">
-                Est. Total: <strong className="text-ink">{formatIdr(estimatedTotal)}</strong>
-              </span>
-            }
-            onCancel={onClose}
-            submitting={submitting}
-            submitDisabled={lines.length === 0 || lines.some((l) => !l.product_id)}
-            submitLabel="Save Draft Changes"
-          />
-        </form>
-      </ErpModalFrame>
-    </ErpModal>
+        <ErpSplitNotesSection
+          id="edit-pr-notes"
+          title="Notes"
+          description="Internal remarks"
+          label="Notes"
+          maxLength={500}
+          rows={2}
+          value={notes}
+          onChange={setNotes}
+          disabled={submitting}
+        />
+      </ErpSplitFormCanvas>
+    </ErpSheetModal>
   );
 }

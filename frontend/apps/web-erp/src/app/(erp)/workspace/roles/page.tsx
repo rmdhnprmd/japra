@@ -1,12 +1,13 @@
 "use client";
 
 import type { RolesIndexResponseDto, RoleSummaryDto } from "@japra/api-contract";
-import { Copy, Lock } from "lucide-react";
+import { Lock } from "lucide-react";
 import { useCallback, useMemo, useState, useTransition } from "react";
 import { DuplicateRoleForm } from "@/components/erp/roles/DuplicateRoleForm";
 import { BRANCH_BUILT_IN_OPTIONS, markerBadgeTone } from "@/components/erp/roles/markerStyles";
 import { RoleListSidebar } from "@/components/erp/roles/RoleListSidebar";
 import { RolePermissionInspector } from "@/components/erp/roles/RolePermissionInspector";
+import { ErpCtaPillButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { ErpFeedbackAlerts } from "@/components/erp/shared/ui/ErpFeedbackAlerts";
 import { ErpPageSheet } from "@/components/erp/shared/ui/ErpPageSheet";
 import { ErpPageHeader } from "@/components/erp/shared/navigation/ErpPageHeader";
@@ -94,18 +95,15 @@ function RolesAndPermissionsContent() {
         title="Roles & Permissions"
         description="Eight built-in branch roles are immutable. Duplicate a built-in role to create a custom role while preserving all 9 SoD task markers."
         actions={
-          <button
-            type="button"
+          <ErpCtaPillButton
             onClick={() => {
               feedback.clearFeedback();
               setDuplicateBaseCode(defaultBaseCode);
             }}
-            className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[var(--cta-bg)] px-4 text-xs font-semibold text-[var(--cta-ink)]"
           >
-            <Copy className="size-3.5" aria-hidden />
             <span>Duplicate to Custom Role</span>
             {data && !data.can_create_custom_roles ? <Lock className="size-3.5" aria-hidden /> : null}
-          </button>
+          </ErpCtaPillButton>
         }
       />
 

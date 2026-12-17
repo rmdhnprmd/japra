@@ -13,7 +13,7 @@ import {
   fetchGrnDetail,
   reverseGrn,
 } from "@/lib/workspace/workspaceClient";
-import { usePurchasingPdfDownload } from "../shared/usePurchasingPdfDownload";
+import { useErpPdfDownload } from "@/components/erp/shared/hooks/useErpPdfDownload";
 import type { GrnDetailTotals } from "./GrnDetailContent";
 
 export function useGrnDetail(grnId: string) {
@@ -39,7 +39,7 @@ export function useGrnDetail(grnId: string) {
   );
   const canCreateBill = canOperationalMutate(context, "purchasing.create_po");
 
-  const { downloadingPdf, handleDownloadPdf } = usePurchasingPdfDownload<GrnDetailDto>({
+  const { downloadingPdf, handleDownloadPdf } = useErpPdfDownload<GrnDetailDto>({
     downloader: (doc, filename) => downloadGrnPdf(doc.id, filename),
     getFilename: (doc) => `${doc.grn_number}.pdf`,
     onError: (msg) => feedback.setErrorMessage(msg),

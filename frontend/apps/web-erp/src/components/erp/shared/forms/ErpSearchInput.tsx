@@ -1,5 +1,6 @@
 "use client";
 
+import { X } from "lucide-react";
 import type { ComponentPropsWithRef } from "react";
 import { cn } from "@/lib/utils";
 import { ErpSolidIcon } from "../ui/ErpSolidIcon";
@@ -8,6 +9,8 @@ interface ErpSearchInputProps extends Omit<ComponentPropsWithRef<"input">, "type
   variant?: "underline" | "bare";
   containerClassName?: string;
   iconClassName?: string;
+  onClear?: () => void;
+  clearAriaLabel?: string;
 }
 
 /** Shared search input supporting underline filters and borderless command bars. */
@@ -16,10 +19,13 @@ export function ErpSearchInput({
   className,
   containerClassName,
   iconClassName,
+  onClear,
+  clearAriaLabel = "Clear search",
   ref,
   ...props
 }: ErpSearchInputProps) {
   const isUnderline = variant === "underline";
+  const hasValue = typeof props.value === "string" && props.value.length > 0;
 
   return (
     <div
@@ -53,6 +59,16 @@ export function ErpSearchInput({
           className,
         )}
       />
+      {onClear && hasValue ? (
+        <button
+          type="button"
+          aria-label={clearAriaLabel}
+          onClick={onClear}
+          className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded text-muted transition hover:text-ink"
+        >
+          <X className="size-3" aria-hidden />
+        </button>
+      ) : null}
     </div>
   );
 }

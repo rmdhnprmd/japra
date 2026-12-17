@@ -3,7 +3,7 @@
 import type { DashboardSummaryDto } from "@japra/api-contract";
 import { SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useMemo, useState, useTransition } from "react";
+import { useCallback, useMemo, useRef, useState, useTransition } from "react";
 import {
   buildDashboardWidgets,
   buildDefaultLayoutFromDefinitions,
@@ -24,6 +24,7 @@ import { ErpLinkTabBar, type ErpLinkTabItem } from "@/components/erp/shared/navi
 import { ErpBanner } from "@/components/erp/shared/ui/ErpBanner";
 import { ErpFeedbackAlerts } from "@/components/erp/shared/ui/ErpFeedbackAlerts";
 import { ErpPageSheet } from "@/components/erp/shared/ui/ErpPageSheet";
+import { ErpRefreshButton } from "@/components/erp/shared/ui/ErpRefreshButton";
 import { useWorkspaceContext } from "@/components/erp/WorkspaceContextProvider";
 import { purgeOnboardingSampleData } from "@/lib/onboarding/onboardingClient";
 import { fetchDashboardSummary } from "@/lib/workspace/workspaceClient";
@@ -37,13 +38,16 @@ export default function DashboardPage() {
   const feedback = useErpFeedback();
   const [summary, setSummary] = useState<DashboardSummaryDto | null>(null);
   const [customizeOpen, setCustomizeOpen] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [isPending, startTransition] = useTransition();
-  const { setBlockPayload, handleApiError, setErrorMessage } = feedback;
+  const lastLoadOkRef = useRef(true);
+  const { setBlockPayload, handleApiError, setErrorMessage, clearFeedback } = feedback;
 
   const loadSummary = useCallback(
     async (isCurrent: () => boolean) => {
       const res = await fetchDashboardSummary(selectedBranchId);
       if (!isCurrent()) return;
+      lastLoadOkRef.current = res.ok;
       if (res.ok) setSummary(res.data);
       else handleApiError(res.data, "Failed to load dashboard summary.");
     },
@@ -51,6 +55,17 @@ export default function DashboardPage() {
   );
 
   const { loading, reload } = useErpAsyncLoad(loadSummary);
+
+  const handleRefresh = useCallback(async () => {
+    clearFeedback();
+    setIsRefreshing(true);
+    try {
+      await reload();
+      return lastLoadOkRef.current;
+    } finally {
+      setIsRefreshing(false);
+    }
+  }, [clearFeedback, reload]);
 
   const handleTargetsUpdated = useCallback(() => {
     void reload();
@@ -148,14 +163,27 @@ export default function DashboardPage() {
         leadingLabel="Workspace controls"
         ariaLabel="Workspace views"
         trailing={
-          <button
-            type="button"
-            onClick={() => setCustomizeOpen(true)}
-            className="mb-2 inline-flex h-[34px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full bg-[var(--erp-folder-pill-bg)] px-3.5 font-sans text-[12.5px] font-medium text-ink/75 transition-colors duration-150 hover:bg-[var(--erp-folder-pill-hover)] hover:text-ink sm:h-9 sm:gap-2 sm:px-4 sm:text-[13px]"
-          >
-            <SlidersHorizontal className="size-3.5" aria-hidden />
-            <span>Customize</span>
-          </button>
+          <>
+            <button
+              type="button"
+              onClick={() => setCustomizeOpen(true)}
+              className="mb-2 inline-flex h-[34px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full bg-[var(--erp-folder-pill-bg)] px-3.5 font-sans text-[12.5px] font-medium text-ink/75 transition-colors duration-150 hover:bg-[var(--erp-folder-pill-hover)] hover:text-ink sm:h-9 sm:gap-2 sm:px-4 sm:text-[13px]"
+            >
+              <SlidersHorizontal className="size-3.5" aria-hidden />
+              <span>Customize</span>
+            </button>
+            <ErpRefreshButton
+              refreshing={loading || isRefreshing}
+              onClick={handleRefresh}
+              variant="ghost"
+              rounded="full"
+              ariaLabel="Refresh dashboard"
+              title="Refresh dashboard"
+              toastMessage="Dashboard refreshed"
+              toastId="erp-dashboard-refresh"
+              className="mb-2 size-[34px] shrink-0 bg-[var(--erp-folder-pill-bg)] p-0 text-ink/75 hover:bg-[var(--erp-folder-pill-hover)] hover:text-ink data-[refreshed=true]:text-positive sm:size-9"
+            />
+          </>
         }
       />
 

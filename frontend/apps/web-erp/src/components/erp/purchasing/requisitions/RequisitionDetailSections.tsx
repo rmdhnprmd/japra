@@ -10,7 +10,9 @@ import {
   ErpDetailField,
   ErpDetailFieldGrid,
 } from "@/components/erp/shared/documents/ErpSplitDetailShell";
+import { ErpSectionHeader } from "@/components/erp/shared/ui/ErpSectionHeader";
 import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
+import { ErpTableShell } from "@/components/erp/shared/ui/ErpTableShell";
 import { formatDateId, formatEnumLabel, formatIdr } from "@/lib/workspace/formatters";
 import { resolvePrPriorityTone } from "./prUtils";
 
@@ -71,52 +73,55 @@ export function RequisitionDetailSections({
         ) : null}
       </section>
 
-      <section aria-label="Requested items" className="border-t border-line py-7">
-        <h3 className="mb-3 text-sm font-semibold text-ink">
-          Requested Items ({requisition.lines.length})
-        </h3>
-        <div className="overflow-x-auto rounded-xl border border-line">
-          <table className="w-full text-left text-xs">
-            <thead className="border-b border-line bg-bg/60 text-[11px] text-muted">
-              <tr>
-                <th className="px-3 py-2 font-medium">SKU / Product</th>
-                <th className="px-3 py-2 font-medium text-right">Qty</th>
-                <th className="px-3 py-2 font-medium text-right">Est. Unit Price</th>
-                <th className="px-3 py-2 font-medium text-right">Est. Total</th>
-                <th className="px-3 py-2 font-medium">Preferred Supplier</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {requisition.lines.map((line) => (
-                <tr key={line.id}>
-                  <td className="px-3 py-2.5">
-                    <p className="font-medium text-ink">
-                      {line.product_name ?? "Product"}
-                    </p>
-                    <p className="font-mono text-[11px] text-muted">
-                      {line.sku} {line.base_uom ? `· ${line.base_uom}` : ""}
-                    </p>
-                    {line.notes ? (
-                      <p className="mt-0.5 text-[11px] text-muted">{line.notes}</p>
-                    ) : null}
-                  </td>
-                  <td className="px-3 py-2.5 text-right font-mono tabular-nums text-ink">
-                    {line.qty_requested}
-                  </td>
-                  <td className="px-3 py-2.5 text-right font-mono tabular-nums text-muted">
-                    {formatIdr(line.estimated_unit_price)}
-                  </td>
-                  <td className="px-3 py-2.5 text-right font-mono font-medium tabular-nums text-ink">
-                    {formatIdr(line.estimated_line_total)}
-                  </td>
-                  <td className="px-3 py-2.5 text-muted">
-                    {line.preferred_supplier_name ?? "Any vendor"}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+      <section aria-labelledby="requisition-requested-items-heading" className="border-t border-line py-7">
+        <ErpSectionHeader
+          id="requisition-requested-items-heading"
+          title="Requested Items"
+          meta={`${requisition.lines.length} ${requisition.lines.length === 1 ? "item" : "items"}`}
+          className="mb-3"
+        />
+        <ErpTableShell
+          scrollable={false}
+          className="rounded-xl"
+          bodyClassName="divide-y divide-line"
+          head={
+            <tr>
+              <th className="px-3 py-2 font-medium">SKU / Product</th>
+              <th className="px-3 py-2 font-medium text-right">Qty</th>
+              <th className="px-3 py-2 font-medium text-right">Est. Unit Price</th>
+              <th className="px-3 py-2 font-medium text-right">Est. Total</th>
+              <th className="px-3 py-2 font-medium">Preferred Supplier</th>
+            </tr>
+          }
+        >
+          {requisition.lines.map((line) => (
+            <tr key={line.id}>
+              <td className="px-3 py-2.5">
+                <p className="font-medium text-ink">
+                  {line.product_name ?? "Product"}
+                </p>
+                <p className="font-mono text-[11px] text-muted">
+                  {line.sku} {line.base_uom ? `· ${line.base_uom}` : ""}
+                </p>
+                {line.notes ? (
+                  <p className="mt-0.5 text-[11px] text-muted">{line.notes}</p>
+                ) : null}
+              </td>
+              <td className="px-3 py-2.5 text-right font-mono tabular-nums text-ink">
+                {line.qty_requested}
+              </td>
+              <td className="px-3 py-2.5 text-right font-mono tabular-nums text-muted">
+                {formatIdr(line.estimated_unit_price)}
+              </td>
+              <td className="px-3 py-2.5 text-right font-mono font-medium tabular-nums text-ink">
+                {formatIdr(line.estimated_line_total)}
+              </td>
+              <td className="px-3 py-2.5 text-muted">
+                {line.preferred_supplier_name ?? "Any vendor"}
+              </td>
+            </tr>
+          ))}
+        </ErpTableShell>
 
         <PurchasingDetailNotesBlock
           title="Additional Notes"

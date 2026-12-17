@@ -24,11 +24,14 @@ function CreateManualJournalWorkspaceContent() {
     feedback,
     submitting,
     coas,
+    projects,
     loadingMaster,
     postingDate,
     setPostingDate,
     description,
     setDescription,
+    dimensions,
+    setDimensions,
     ledger,
     hasDuplicateSingleCoa,
     readiness,
@@ -54,13 +57,16 @@ function CreateManualJournalWorkspaceContent() {
             coas={coas}
             postingDate={postingDate}
             description={description}
+            dimensions={dimensions}
             disabled={submitting}
             onPostingDateChange={setPostingDate}
             onDescriptionChange={setDescription}
+            onDimensionsChange={setDimensions}
           />
 
           <ManualJournalLinesSection
             coas={coas}
+            projects={projects}
             lines={ledger.lines}
             totals={ledger.totals}
             hasDuplicateSingleCoa={hasDuplicateSingleCoa}

@@ -11,6 +11,7 @@ export interface FinanceLedgerLineDraft {
   debit: string;
   credit: string;
   memo: string;
+  project_id?: string;
 }
 
 export interface FinanceLedgerTotals {
@@ -33,6 +34,7 @@ export function createEmptyLedgerLine(
     debit: "",
     credit: "",
     memo: "",
+    project_id: "",
   };
 }
 

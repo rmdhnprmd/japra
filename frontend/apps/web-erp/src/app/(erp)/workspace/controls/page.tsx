@@ -1,15 +1,16 @@
 "use client";
 
 import type { ControlsOverviewDto } from "@japra/api-contract";
-import { RefreshCw } from "lucide-react";
 import { useCallback, useState } from "react";
 import { ApprovalRulesTable } from "@/components/erp/controls/approval-rules/ApprovalRulesTable";
 import { AuditorEmailCard } from "@/components/erp/controls/auditor/AuditorEmailCard";
 import { ControlsSummaryStrip } from "@/components/erp/controls/ControlsSummaryStrip";
 import { RoleConflictsSection } from "@/components/erp/controls/sod/RoleConflictsSection";
 import { SodProfileCard } from "@/components/erp/controls/sod/SodProfileCard";
+import { SupportAccessApprovalCard } from "@/components/erp/controls/support/SupportAccessApprovalCard";
 import { ErpFeedbackAlerts } from "@/components/erp/shared/ui/ErpFeedbackAlerts";
 import { ErpPageSheet } from "@/components/erp/shared/ui/ErpPageSheet";
+import { ErpRefreshButton } from "@/components/erp/shared/ui/ErpRefreshButton";
 import { ErpPageHeader } from "@/components/erp/shared/navigation/ErpPageHeader";
 import { ErpRouteGuard } from "@/components/erp/shared/navigation/ErpRouteGuard";
 import { useErpAsyncLoad } from "@/components/erp/shared/hooks/useErpAsyncLoad";
@@ -47,15 +48,16 @@ function ControlsAndSodContent() {
         title="Internal Controls & Approval Rules"
         description={`Manage manager limits, hard caps, SoD profile (${data?.tenant.entity_type ?? "—"}), Single-Owner Override, and independent Auditor Email verification.`}
         actions={
-          <button
-            type="button"
+          <ErpRefreshButton
+            refreshing={loading}
             onClick={() => void reload()}
-            disabled={loading}
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-xs font-medium text-ink transition hover:bg-surface-2 disabled:opacity-50"
-          >
-            <RefreshCw className="size-3.5" aria-hidden />
-            <span>Reload</span>
-          </button>
+            label="Reload"
+            refreshedLabel="Reloaded"
+            variant="surface"
+            size="md"
+            toastMessage="Controls reloaded"
+            toastId="erp-controls-refresh"
+          />
         }
       />
 
@@ -112,6 +114,15 @@ function ControlsAndSodContent() {
             />
 
             <RoleConflictsSection conflicts={data.role_conflicts} />
+
+            <SupportAccessApprovalCard
+              onBeforeAction={feedback.clearFeedback}
+              onError={feedback.handleApiError}
+              onSuccess={async (msg) => {
+                feedback.setNotice(msg);
+                await reload();
+              }}
+            />
           </>
         )}
       </ErpPageSheet>

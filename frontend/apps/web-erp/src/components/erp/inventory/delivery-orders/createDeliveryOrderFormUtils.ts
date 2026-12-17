@@ -90,6 +90,8 @@ export function validateAndBuildDeliveryOrderPayload(input: {
   selectedSo: SalesOrderDto | null;
   deliverableLines: readonly SalesOrderLineDto[];
   lineQtys: Readonly<Record<string, string>>;
+  strategyMap?: Readonly<Record<string, "FEFO" | "FIFO">>;
+  batchIdMap?: Readonly<Record<string, string>>;
   summary: DeliveryOrderSummary;
   branchParam?: string;
   courier: string;
@@ -107,7 +109,12 @@ export function validateAndBuildDeliveryOrderPayload(input: {
         tracking_number?: string;
         notes?: string;
         resolution_mode: DeliveryResolutionMode;
-        lines: Array<{ sales_order_line_id: string; qty: number }>;
+        lines: Array<{
+          sales_order_line_id: string;
+          qty: number;
+          batch_id?: string | null;
+          allocation_strategy?: "FEFO" | "FIFO" | null;
+        }>;
       };
     } {
   if (!input.selectedSo) {
@@ -128,6 +135,8 @@ export function validateAndBuildDeliveryOrderPayload(input: {
     .map((line) => ({
       sales_order_line_id: line.id,
       qty: clampNonNegative(input.lineQtys[line.id] ?? 0),
+      allocation_strategy: input.strategyMap?.[line.id] ?? "FEFO",
+      batch_id: input.batchIdMap?.[line.id]?.trim() || undefined,
     }))
     .filter((row) => row.qty > 0);
 

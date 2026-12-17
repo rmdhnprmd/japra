@@ -1,13 +1,13 @@
 "use client";
 
-import { Plus, Printer } from "lucide-react";
+import { Download, Printer } from "lucide-react";
 import {
   ErpButton,
-  ErpLinkButton,
   ErpSelect,
 } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { ErpBanner } from "@/components/erp/shared/ui/ErpBanner";
 import { ErpListWorkspaceShell } from "@/components/erp/shared/ui/ErpListWorkspaceShell";
+import { ErpRefreshButton } from "@/components/erp/shared/ui/ErpRefreshButton";
 import { ErpSearchInput } from "@/components/erp/shared/forms/ErpSearchInput";
 import { ErpSuspenseBoundary } from "@/components/erp/shared/ui/ErpSuspenseBoundary";
 import { DeliveryOrderLogisticsModal } from "../delivery-orders/DeliveryOrderLogisticsModal";
@@ -26,6 +26,11 @@ function MovementsWorkspaceContent() {
       <ErpListWorkspaceShell<"movements" | "delivery-orders">
       title="Stock Movements & Outbound Delivery Orders"
       description="Immutable stock ledger, Outbound Delivery Order (DO) dispatch with OOS handling, and Credit Note physical return receipts."
+      createAction={{
+        href: "/inventory/movements/delivery-orders/create",
+        label: "Dispatch Delivery Order",
+        visible: ws.tab === "delivery-orders" && ws.canDispatch,
+      }}
       sheetActions={
         ws.tab === "movements" ? (
           <div className="flex w-full min-w-0 flex-wrap items-center justify-end gap-2 sm:w-auto">
@@ -65,6 +70,26 @@ function MovementsWorkspaceContent() {
               ))}
             </ErpSelect>
             <MovementTypeFilterSelect value={ws.movementType} onChange={ws.setMovementType} />
+            <ErpRefreshButton
+              refreshing={ws.loading}
+              disabled={ws.loading || ws.submitting}
+              onClick={() => void ws.reload()}
+              ariaLabel="Refresh stock movements"
+              rounded="xl"
+              className="size-9 shrink-0 px-0"
+            />
+            <ErpButton
+              type="button"
+              variant="secondary"
+              size="sm"
+              rounded="xl"
+              className="min-h-9 shrink-0 gap-1.5 whitespace-nowrap px-3.5"
+              disabled={ws.loading || ws.exportingCsv}
+              onClick={() => void ws.handleExportCsv()}
+            >
+              <Download className="size-3.5 shrink-0" aria-hidden />
+              <span>{ws.exportingCsv ? "Exporting..." : "Export CSV"}</span>
+            </ErpButton>
           </div>
         ) : (
           <div className="flex w-full min-w-0 flex-wrap items-center justify-end gap-2 sm:w-auto">
@@ -77,12 +102,26 @@ function MovementsWorkspaceContent() {
               placeholder="Filter DO / SO / customer / SKU..."
               containerClassName="w-64 max-w-full sm:w-72"
             />
-            {ws.canDispatch ? (
-              <ErpLinkButton href="/inventory/movements/delivery-orders/create">
-                <Plus className="size-3.5" aria-hidden />
-                <span>Dispatch Delivery Order</span>
-              </ErpLinkButton>
-            ) : null}
+            <ErpRefreshButton
+              refreshing={ws.loading}
+              disabled={ws.loading || ws.submitting}
+              onClick={() => void ws.reload()}
+              ariaLabel="Refresh delivery orders"
+              rounded="xl"
+              className="size-9 shrink-0 px-0"
+            />
+            <ErpButton
+              type="button"
+              variant="secondary"
+              size="sm"
+              rounded="xl"
+              className="min-h-9 shrink-0 gap-1.5 whitespace-nowrap px-3.5"
+              disabled={ws.loading || ws.exportingCsv}
+              onClick={() => void ws.handleExportCsv()}
+            >
+              <Download className="size-3.5 shrink-0" aria-hidden />
+              <span>{ws.exportingCsv ? "Exporting..." : "Export CSV"}</span>
+            </ErpButton>
           </div>
         )
       }

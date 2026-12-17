@@ -3,6 +3,7 @@
 import { ErpListWorkspaceShell } from "@/components/erp/shared/ui/ErpListWorkspaceShell";
 import { ErpSuspenseBoundary } from "@/components/erp/shared/ui/ErpSuspenseBoundary";
 import { InventorySubNav } from "../InventorySubNav";
+import { TransferPrintModal } from "./TransferPrintModal";
 import { TransfersTable } from "./TransfersTable";
 import {
   useTransfersWorkspace,
@@ -29,8 +30,19 @@ function TransfersWorkspaceContent() {
       }}
       createAction={{
         href: "/inventory/transfers/create",
-        label: "Create Transfer",
+        label: "Transfer",
         visible: ws.canMutate,
+      }}
+      refreshAction={{
+        refreshing: ws.loading,
+        disabled: ws.loading || ws.submitting,
+        onClick: () => void ws.reload(),
+        ariaLabel: "Refresh branch transfers",
+      }}
+      exportAction={{
+        exporting: ws.exportingCsv,
+        disabled: ws.loading || ws.exportingCsv,
+        onClick: () => void ws.handleExportCsv(),
       }}
       subNav={<InventorySubNav />}
       tabs={{
@@ -46,6 +58,14 @@ function TransfersWorkspaceContent() {
       loading={ws.loading}
       loadingMessage="Loading transfers..."
       pagination={ws.paginationProps}
+      overlays={
+        <TransferPrintModal
+          open={ws.printTarget.open}
+          transfer={ws.printTarget.target}
+          onClose={ws.printTarget.close}
+          onExited={ws.printTarget.clear}
+        />
+      }
     >
       <TransfersTable
         transfers={ws.pagedTransfers}
@@ -55,12 +75,15 @@ function TransfersWorkspaceContent() {
         currentBranchId={ws.currentBranchId}
         isTenantAdmin={ws.isTenantAdmin}
         submitting={ws.submitting}
+        downloadingPdf={ws.downloadingPdf}
         tenantTimezone={ws.tenantTimezone}
         sortKey={ws.sort.sortKey}
         sortDir={ws.sort.sortDir}
         onToggleSort={ws.sort.toggleSort}
         onDispatch={ws.handleDispatch}
         onReceive={ws.handleReceive}
+        onPreviewPrint={ws.printTarget.openWith}
+        onDownloadPdf={(transfer) => void ws.handleDownloadPdf(transfer)}
       />
     </ErpListWorkspaceShell>
   );

@@ -1,11 +1,14 @@
 "use client";
 
+import { CurrencyRateSelector } from "@/components/erp/finance/shared/CurrencyRateSelector";
 import { PurchasingSubNav } from "@/components/erp/purchasing/PurchasingSubNav";
 import {
   ErpSplitCreateShell,
   ErpSplitFormCanvas,
+  ErpSplitFormSection,
 } from "@/components/erp/shared/documents/ErpSplitCreateShell";
 import { ErpSplitNotesSection } from "@/components/erp/shared/documents/ErpSplitNotesSection";
+import { ErpFormField, ErpSelect } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { ErpSuspenseBoundary } from "@/components/erp/shared/ui/ErpSuspenseBoundary";
 import { PurchaseOrderDetailsSection } from "./PurchaseOrderDetailsSection";
 import { PurchaseOrderLineItemsSheetSection } from "./PurchaseOrderLineItemsSheetSection";
@@ -54,6 +57,7 @@ function CreatePurchaseOrderWorkspaceContent() {
             description="Add 1–100 SKUs to this purchase order with UoM, unit price, and PPN rate."
             lines={form.lines}
             products={form.products}
+            projects={form.projects}
             branchId={branchScope.effectiveBranchId}
             submitting={submitting}
             showLineNotes
@@ -61,6 +65,41 @@ function CreatePurchaseOrderWorkspaceContent() {
             onUpdateLine={form.updateLine}
             onRemoveLine={form.removeLine}
           />
+
+          <ErpSplitFormSection
+            title="Transaction Currency & Project Link"
+            description="Select IDR or foreign currency and optional Project Costing allocation."
+          >
+            <div className="space-y-4">
+              <CurrencyRateSelector
+                idPrefix={`${ID_PREFIX}-fx`}
+                currencyCode={form.currencyCode}
+                exchangeRate={form.exchangeRate}
+                foreignTotal={form.totals.total}
+                onChange={({ currencyCode, exchangeRate }) => {
+                  form.setCurrencyCode(currencyCode);
+                  form.setExchangeRate(exchangeRate);
+                }}
+              />
+              {form.projects.length > 0 ? (
+                <ErpFormField htmlFor={`${ID_PREFIX}-project`} label="Project (Costing Link)">
+                  <ErpSelect
+                    id={`${ID_PREFIX}-project`}
+                    value={form.projectId}
+                    onChange={(e) => form.setProjectId(e.target.value)}
+                    disabled={submitting}
+                  >
+                    <option value="">— None —</option>
+                    {form.projects.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.project_code} · {p.name}
+                      </option>
+                    ))}
+                  </ErpSelect>
+                </ErpFormField>
+              ) : null}
+            </div>
+          </ErpSplitFormSection>
 
           <ErpSplitNotesSection
             id={`${ID_PREFIX}-notes`}

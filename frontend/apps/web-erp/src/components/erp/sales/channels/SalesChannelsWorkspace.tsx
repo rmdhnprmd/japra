@@ -1,7 +1,6 @@
 "use client";
 
-import { Plus } from "lucide-react";
-import { ErpButton } from "@/components/erp/shared/forms/ErpFormButtons";
+import { ErpCtaPillButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { ErpPageHeader } from "@/components/erp/shared/navigation/ErpPageHeader";
 import { ErpFeedbackAlerts } from "@/components/erp/shared/ui/ErpFeedbackAlerts";
 import { ErpPageSheet } from "@/components/erp/shared/ui/ErpPageSheet";
@@ -33,21 +32,15 @@ export function SalesChannelsWorkspace() {
               onClick={() => void ws.reload()}
             />
             {ws.canManage ? (
-              <ErpButton
-                type="button"
-                variant="primary"
-                size="sm"
-                rounded="xl"
-                className="min-h-9 gap-1.5"
+              <ErpCtaPillButton
                 disabled={loading}
                 onClick={() => {
                   ws.setModalError(null);
                   ws.connectOpen.openWith(true);
                 }}
               >
-                <Plus className="size-3.5" aria-hidden />
                 <span>Connect Store</span>
-              </ErpButton>
+              </ErpCtaPillButton>
             ) : null}
           </div>
         }

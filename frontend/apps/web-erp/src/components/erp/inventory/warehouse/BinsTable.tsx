@@ -3,6 +3,7 @@
 import type { WarehouseBinRecord } from "@japra/api-contract";
 import { MapPin, Power, PowerOff } from "lucide-react";
 import type { ErpSortDir } from "@/components/erp/shared/hooks/useErpSort";
+import { ErpEmptyState } from "@/components/erp/shared/ui/ErpEmptyState";
 import { ErpProgressBar } from "@/components/erp/shared/ui/ErpProgressBar";
 import {
   ErpRowActionMenu,
@@ -14,7 +15,6 @@ import { ErpStatusBox } from "@/components/erp/shared/ui/ErpStatusBox";
 import { ErpAttachedPagination } from "@/components/erp/shared/ui/ErpTablePagination";
 import { ErpTableShell } from "@/components/erp/shared/ui/ErpTableShell";
 import { formatGroupedNumber } from "@/lib/workspace/formatters";
-import { WarehouseEmptyState } from "./WarehouseEmptyState";
 import { type BinSortKey, formatBinCoordinates } from "./warehouseUtils";
 
 interface BinsTableProps {
@@ -47,7 +47,7 @@ export function BinsTable({
     }
 
     return (
-      <WarehouseEmptyState
+      <ErpEmptyState
         icon={MapPin}
         title="No warehouse bins configured"
         description="Define warehouse zones, aisles, racks, and optional unit capacity limits for structured putaway."

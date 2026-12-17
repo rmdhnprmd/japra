@@ -40,10 +40,17 @@ export function CrmCustomerPicker({
     <div className="relative">
       {selectedCustomer ? (
         <div className="flex min-h-11 items-center justify-between gap-2 rounded-xl border border-accent-border bg-accent-soft px-3 py-2 text-xs">
-          <div className="flex min-w-0 items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
             <User className="size-4 shrink-0 text-accent" aria-hidden />
             <span className="truncate font-semibold text-ink">{selectedCustomer.name}</span>
-            <PosBadge tone="positive">{selectedCustomer.loyalty_points} poin</PosBadge>
+            {selectedCustomer.loyalty_tier_name ? (
+              <PosBadge tone="info" mono={false}>
+                {selectedCustomer.loyalty_tier_name}
+              </PosBadge>
+            ) : null}
+            <PosBadge tone="positive">
+              {selectedCustomer.loyalty_points} poin
+            </PosBadge>
           </div>
           <button
             type="button"

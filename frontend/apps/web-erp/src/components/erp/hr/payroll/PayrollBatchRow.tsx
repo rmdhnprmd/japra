@@ -1,8 +1,17 @@
 "use client";
 
-import type { PayrollBatchDto } from "@japra/api-contract";
-import { ChevronDown, Lock } from "lucide-react";
-import { ErpButton, ErpLinkButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import type {
+  BankExportFormat,
+  PayrollBatchDto,
+  PayslipPasswordMode,
+} from "@japra/api-contract";
+import { ChevronDown, Lock, Mail, MessageSquare } from "lucide-react";
+import { useState } from "react";
+import {
+  ErpButton,
+  ErpLinkButton,
+  ErpSelect,
+} from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { ErpCallout } from "@/components/erp/shared/ui/ErpCallout";
 import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
 import { cn } from "@/lib/utils";
@@ -28,6 +37,17 @@ interface PayrollBatchRowProps {
   onVerify: (batchId: string) => Promise<void>;
   onOpenDisburse: (batch: PayrollBatchDto) => void;
   onOpenRetry: (batch: PayrollBatchDto) => void;
+  onExportBankFile?: (batchId: string, format: BankExportFormat) => Promise<void>;
+  onConfirmBankTransfer?: (batchId: string, reference?: string) => Promise<void>;
+  onDownloadPayslip?: (batchId: string, item: PayrollBatchDto["items"][number]) => Promise<void>;
+  onDistributePayslips?: (
+    batchId: string,
+    payload: {
+      channels: Array<"EMAIL" | "WHATSAPP">;
+      force_resend?: boolean;
+      password_mode?: PayslipPasswordMode;
+    },
+  ) => Promise<void>;
 }
 
 export function PayrollBatchRow({
@@ -40,11 +60,23 @@ export function PayrollBatchRow({
   onVerify,
   onOpenDisburse,
   onOpenRetry,
+  onExportBankFile,
+  onConfirmBankTransfer,
+  onDownloadPayslip,
+  onDistributePayslips,
 }: PayrollBatchRowProps) {
+  const [distPasswordMode, setDistPasswordMode] = useState<PayslipPasswordMode | "">("");
   const scopeMeta = getPayrollScopeMeta(batch.batch_scope);
   const statusMeta = getPayrollStatusMeta(batch.status);
   const actions = getBatchActionState(batch, capabilities);
   const panelId = `payroll-batch-panel-${batch.id}`;
+  const distributions = batch.payslip_distributions ?? [];
+  const canDistribute =
+    !batch.redacted &&
+    batch.items.length > 0 &&
+    batch.status !== "REJECTED" &&
+    batch.status !== "REJECTED_BY_AUDITOR" &&
+    (capabilities.can_disburse || capabilities.can_draft || capabilities.can_verify);
 
   return (
     <li className="transition-colors">
@@ -78,6 +110,16 @@ export function PayrollBatchRow({
               <span className="font-mono text-xs font-semibold tracking-tight text-ink">
                 {batch.batch_number}
               </span>
+              {batch.run_type === "THR" ? (
+                <ErpStatusBadge tone="sky" mono={false}>
+                  THR Run
+                </ErpStatusBadge>
+              ) : null}
+              {batch.is_year_end_reconciliation ? (
+                <ErpStatusBadge tone="lavender" mono={false}>
+                  Pasal 17 Dec
+                </ErpStatusBadge>
+              ) : null}
               <ErpStatusBadge tone={scopeMeta.tone} mono={false}>
                 {scopeMeta.label}
               </ErpStatusBadge>
@@ -194,10 +236,81 @@ export function PayrollBatchRow({
                 </p>
               ) : null}
 
-              <PayrollBatchItemsTable items={batch.items} />
+              {canDistribute && onDistributePayslips ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--erp-r-tile)] border border-line bg-surface px-3.5 py-2.5 text-xs">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-medium text-ink">Slip Gaji PDF Distribution:</span>
+                    <span className="text-muted">
+                      Sent {distributions.filter((d) => d.status === "SENT").length} · Failed{" "}
+                      {distributions.filter((d) => d.status === "FAILED").length}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <ErpSelect
+                      aria-label="Payslip PDF encryption mode"
+                      className="h-8 text-xs"
+                      value={distPasswordMode}
+                      onChange={(e) =>
+                        setDistPasswordMode(e.target.value as PayslipPasswordMode | "")
+                      }
+                      disabled={submitting}
+                    >
+                      <option value="">Tenant Default Encryption</option>
+                      <option value="NONE">No Password</option>
+                      <option value="BIRTH_DATE">Birth Date (DDMMYYYY)</option>
+                      <option value="NIK">Employee NIK</option>
+                    </ErpSelect>
+                    <ErpButton
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      disabled={submitting}
+                      onClick={() =>
+                        onDistributePayslips(batch.id, {
+                          channels: ["EMAIL"],
+                          ...(distPasswordMode ? { password_mode: distPasswordMode } : {}),
+                        })
+                      }
+                    >
+                      <Mail className="size-3.5" aria-hidden />
+                      <span>Kirim Email</span>
+                    </ErpButton>
+                    <ErpButton
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      disabled={submitting}
+                      onClick={() =>
+                        onDistributePayslips(batch.id, {
+                          channels: ["WHATSAPP"],
+                          ...(distPasswordMode ? { password_mode: distPasswordMode } : {}),
+                        })
+                      }
+                    >
+                      <MessageSquare className="size-3.5" aria-hidden />
+                      <span>Kirim WhatsApp</span>
+                    </ErpButton>
+                  </div>
+                </div>
+              ) : null}
+
+              <PayrollBatchItemsTable
+                batchId={batch.id}
+                items={batch.items}
+                distributions={distributions}
+                submitting={submitting}
+                onDownloadPayslip={onDownloadPayslip}
+              />
 
               {batch.payout_batch ? (
-                <PayrollPayoutSection payoutBatch={batch.payout_batch} />
+                <PayrollPayoutSection
+                  batchId={batch.id}
+                  payoutBatch={batch.payout_batch}
+                  canDisburse={capabilities.can_disburse}
+                  submitting={submitting}
+                  onExportBankFile={onExportBankFile}
+                  onConfirmBankTransfer={onConfirmBankTransfer}
+                />
               ) : null}
             </>
           )}

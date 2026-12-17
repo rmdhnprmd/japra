@@ -47,9 +47,14 @@ function CreateDeliveryOrderContent() {
           <DeliveryOrderLinesEditor
             selectedSo={selectedSo}
             deliverableLines={form.deliverableLines}
+            batches={form.batches}
             lineQtys={form.lineQtys}
+            strategyMap={form.strategyMap}
+            batchIdMap={form.batchIdMap}
             disabled={form.submitting}
             onUpdateLineQty={form.updateLineQty}
+            onUpdateLineStrategy={form.updateLineStrategy}
+            onUpdateLineBatchId={form.updateLineBatchId}
             onFillRemaining={form.handleFillRemaining}
             onClearQty={form.handleClearQty}
           />

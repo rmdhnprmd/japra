@@ -1,12 +1,8 @@
 "use client";
 
-import type {
-  CashBankAccountDto,
-  CustomerCreditSourceDto,
-} from "@japra/api-contract";
+import type { CustomerCreditSourceDto } from "@japra/api-contract";
 import { formatIdr } from "@japra/shared";
 import { AlertTriangle, Send, ShieldAlert } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
 import { ErpSplitFormCanvas } from "@/components/erp/shared/documents/ErpSplitCreateShell";
 import {
   ErpAffixedInput,
@@ -21,7 +17,10 @@ import {
   ErpSheetModal,
 } from "@/components/erp/shared/overlays/ErpSheetModal";
 import { ErpCallout } from "@/components/erp/shared/ui/ErpCallout";
-import { fetchCashBankOverview } from "@/lib/workspace/workspaceClient";
+import {
+  type CustomerRefundPayload,
+  useCustomerRefundForm,
+} from "./useCustomerRefundForm";
 
 interface CustomerRefundModalProps {
   open: boolean;
@@ -32,17 +31,7 @@ interface CustomerRefundModalProps {
   sources: CustomerCreditSourceDto[];
   submitting: boolean;
   onClose: () => void;
-  onSubmit: (payload: {
-    customerId: string;
-    branchId: string;
-    cashBankAccountId: string;
-    amount: number;
-    refundDate?: string;
-    transferReference?: string;
-    reason: string;
-    notes?: string;
-    paymentProof?: File | null;
-  }) => Promise<boolean>;
+  onSubmit: (payload: CustomerRefundPayload) => Promise<boolean>;
 }
 
 export function CustomerRefundModal({
@@ -56,127 +45,15 @@ export function CustomerRefundModal({
   onClose,
   onSubmit,
 }: CustomerRefundModalProps) {
-  const branchOptions = useMemo(() => {
-    const map = new Map<string, { id: string; name: string; credit: number }>();
-    for (const s of sources) {
-      const existing = map.get(s.branch_id);
-      if (existing) {
-        existing.credit += s.remaining_amount;
-      } else {
-        map.set(s.branch_id, {
-          id: s.branch_id,
-          name: s.branch_name ?? "Branch",
-          credit: s.remaining_amount,
-        });
-      }
-    }
-    return Array.from(map.values());
-  }, [sources]);
-
-  const [selectedBranchId, setSelectedBranchId] = useState("");
-  const [accounts, setAccounts] = useState<CashBankAccountDto[]>([]);
-  const [loadingAccounts, setLoadingAccounts] = useState(false);
-  const [cashBankAccountId, setCashBankAccountId] = useState("");
-  const [amount, setAmount] = useState("");
-  const [refundDate, setRefundDate] = useState("");
-  const [transferRef, setTransferRef] = useState("");
-  const [reason, setReason] = useState("");
-  const [notes, setNotes] = useState("");
-  const [paymentProofFile, setPaymentProofFile] = useState<File | null>(null);
-  const [prevOpen, setPrevOpen] = useState(false);
-
-  const activeBranchId =
-    branchScopeId || selectedBranchId || branchOptions[0]?.id || "";
-
-  const branchAvailableCredit = useMemo(() => {
-    const matched = branchOptions.find((b) => b.id === activeBranchId);
-    if (!matched) return availableCredit;
-    return Math.min(availableCredit, Math.round(matched.credit * 10000) / 10000);
-  }, [branchOptions, activeBranchId, availableCredit]);
-
-  if (open !== prevOpen) {
-    setPrevOpen(open);
-    if (open) {
-      const initBranch = branchScopeId || branchOptions[0]?.id || "";
-      setSelectedBranchId(initBranch);
-      const branchMatch = branchOptions.find((b) => b.id === initBranch);
-      const defaultAmt = branchMatch
-        ? Math.min(availableCredit, Math.round(branchMatch.credit * 10000) / 10000)
-        : availableCredit;
-      setAmount(defaultAmt > 0 ? String(defaultAmt) : "");
-      setRefundDate(new Date().toISOString().slice(0, 10));
-      setTransferRef("");
-      setReason("");
-      setNotes("");
-      setPaymentProofFile(null);
-    }
-  }
-
-  const loadAccounts = useCallback(async (branchId: string) => {
-    if (!branchId) {
-      setAccounts([]);
-      return;
-    }
-    setLoadingAccounts(true);
-    const res = await fetchCashBankOverview(branchId);
-    setLoadingAccounts(false);
-    if (res.ok && res.data) {
-      const active = res.data.accounts.filter((a) => a.is_active !== false);
-      setAccounts(active);
-      setCashBankAccountId((prev) =>
-        active.some((a) => a.id === prev) ? prev : (active[0]?.id ?? ""),
-      );
-    } else {
-      setAccounts([]);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (open && activeBranchId) {
-      const timer = setTimeout(() => {
-        void loadAccounts(activeBranchId);
-      }, 0);
-      return () => clearTimeout(timer);
-    }
-    return undefined;
-  }, [open, activeBranchId, loadAccounts]);
-
-  const selectedAccount = accounts.find((a) => a.id === cashBankAccountId) ?? null;
-  const parsedAmount = Number(amount);
-  const exceedsCredit =
-    Number.isFinite(parsedAmount) && parsedAmount > branchAvailableCredit + 0.0001;
-  const exceedsAccountBalance =
-    selectedAccount !== null &&
-    Number.isFinite(parsedAmount) &&
-    parsedAmount > selectedAccount.balance + 0.0001;
-
-  const isValid =
-    Boolean(activeBranchId) &&
-    Boolean(cashBankAccountId) &&
-    Number.isFinite(parsedAmount) &&
-    parsedAmount > 0 &&
-    !exceedsCredit &&
-    !exceedsAccountBalance &&
-    reason.trim().length >= 3;
-
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!isValid) return;
-    const ok = await onSubmit({
-      customerId,
-      branchId: activeBranchId,
-      cashBankAccountId,
-      amount: parsedAmount,
-      refundDate: refundDate || undefined,
-      transferReference: transferRef.trim() || undefined,
-      reason: reason.trim(),
-      notes: notes.trim() || undefined,
-      paymentProof: paymentProofFile,
-    });
-    if (ok) {
-      onClose();
-    }
-  }
+  const form = useCustomerRefundForm({
+    open,
+    customerId,
+    branchScopeId,
+    availableCredit,
+    sources,
+    onClose,
+    onSubmit,
+  });
 
   return (
     <ErpSheetModal
@@ -186,17 +63,17 @@ export function CustomerRefundModal({
       titleId="request-customer-refund-modal-title"
       subtitle={`Disburse unused 2115 overpayment credit back to ${customerName} via Approval Inbox.`}
       panelClassName="w-full max-w-lg"
-      onSubmit={handleSubmit}
+      onSubmit={form.handleSubmit}
       submitting={submitting}
-      submitDisabled={!isValid || submitting}
+      submitDisabled={!form.isValid || submitting}
       submitLabel={submitting ? "Submitting..." : "Submit Refund Request"}
       submitIcon={<Send className="size-3.5" aria-hidden />}
       footerLeading={
         <ErpModalDirtyStatus
-          canSubmit={isValid}
-          isDirty={parsedAmount > 0 && reason.trim().length >= 3}
+          canSubmit={form.isValid}
+          isDirty={form.parsedAmount > 0 && form.reason.trim().length >= 3}
           incompleteLabel="Complete amount, bank account, and reason"
-          dirtyLabel={`Reserves ${formatIdr(parsedAmount)} until approval`}
+          dirtyLabel={`Reserves ${formatIdr(form.parsedAmount)} until approval`}
           cleanLabel="Enter refund details"
         />
       }
@@ -205,19 +82,19 @@ export function CustomerRefundModal({
         <div className="rounded-xl border border-line bg-surface-2/40 p-3 text-xs">
           <p className="text-[11px] text-muted">Available Credit in Selected Branch (2115)</p>
           <p className="mt-0.5 font-mono text-base font-semibold tabular-nums text-[var(--tint-ink-mint)]">
-            {formatIdr(branchAvailableCredit)}
+            {formatIdr(form.branchAvailableCredit)}
           </p>
         </div>
 
-        {!branchScopeId && branchOptions.length > 1 ? (
+        {!branchScopeId && form.branchOptions.length > 1 ? (
           <ErpFormField htmlFor="refund-branch" label="Issuing Branch" required>
             <ErpSelect
               id="refund-branch"
-              value={activeBranchId}
-              onChange={(e) => setSelectedBranchId(e.target.value)}
+              value={form.activeBranchId}
+              onChange={(e) => form.setSelectedBranchId(e.target.value)}
               disabled={submitting}
             >
-              {branchOptions.map((b) => (
+              {form.branchOptions.map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.name} — Credit {formatIdr(b.credit)}
                 </option>
@@ -231,23 +108,23 @@ export function CustomerRefundModal({
           label="Disburse From Cash / Bank Account"
           required
           hint={
-            loadingAccounts
+            form.loadingAccounts
               ? "Loading branch Cash/Bank accounts..."
-              : selectedAccount
-                ? `Current balance: ${formatIdr(selectedAccount.balance)}`
+              : form.selectedAccount
+                ? `Current balance: ${formatIdr(form.selectedAccount.balance)}`
                 : undefined
           }
         >
           <ErpSelect
             id="refund-cash-bank"
-            value={cashBankAccountId}
-            onChange={(e) => setCashBankAccountId(e.target.value)}
-            disabled={submitting || loadingAccounts || accounts.length === 0}
+            value={form.cashBankAccountId}
+            onChange={(e) => form.setCashBankAccountId(e.target.value)}
+            disabled={submitting || form.loadingAccounts || form.accounts.length === 0}
           >
-            {accounts.length === 0 ? (
+            {form.accounts.length === 0 ? (
               <option value="">No active Cash/Bank account in branch</option>
             ) : (
-              accounts.map((acc) => (
+              form.accounts.map((acc) => (
                 <option key={acc.id} value={acc.id}>
                   {acc.name} ({formatIdr(acc.balance)})
                 </option>
@@ -261,18 +138,18 @@ export function CustomerRefundModal({
             htmlFor="refund-amount"
             label="Refund Amount"
             required
-            hint={`Max ${formatIdr(branchAvailableCredit)}`}
+            hint={`Max ${formatIdr(form.branchAvailableCredit)}`}
           >
             <ErpAffixedInput
               id="refund-amount"
               type="number"
               min="0.01"
-              max={branchAvailableCredit > 0 ? String(branchAvailableCredit) : undefined}
+              max={form.branchAvailableCredit > 0 ? String(form.branchAvailableCredit) : undefined}
               step="1000"
               required
-              disabled={submitting || branchAvailableCredit <= 0}
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
+              disabled={submitting || form.branchAvailableCredit <= 0}
+              value={form.amount}
+              onChange={(e) => form.setAmount(e.target.value)}
               prefix="Rp"
             />
           </ErpFormField>
@@ -282,13 +159,13 @@ export function CustomerRefundModal({
               id="refund-date"
               type="date"
               disabled={submitting}
-              value={refundDate}
-              onChange={(e) => setRefundDate(e.target.value)}
+              value={form.refundDate}
+              onChange={(e) => form.setRefundDate(e.target.value)}
             />
           </ErpFormField>
         </div>
 
-        {exceedsAccountBalance ? (
+        {form.exceedsAccountBalance ? (
           <ErpCallout
             tone="danger"
             size="sm"
@@ -296,7 +173,9 @@ export function CustomerRefundModal({
           >
             <p className="font-semibold">Insufficient Cash/Bank Balance</p>
             <p className="mt-0.5">
-              {selectedAccount?.name} currently holds {formatIdr(selectedAccount?.balance ?? 0)}, which is below {formatIdr(parsedAmount)}.
+              {form.selectedAccount?.name} currently holds{" "}
+              {formatIdr(form.selectedAccount?.balance ?? 0)}, which is below{" "}
+              {formatIdr(form.parsedAmount)}.
             </p>
           </ErpCallout>
         ) : null}
@@ -308,8 +187,8 @@ export function CustomerRefundModal({
             maxLength={120}
             disabled={submitting}
             placeholder="e.g. RFD-BCA-202612-001"
-            value={transferRef}
-            onChange={(e) => setTransferRef(e.target.value)}
+            value={form.transferRef}
+            onChange={(e) => form.setTransferRef(e.target.value)}
           />
         </ErpFormField>
 
@@ -322,8 +201,8 @@ export function CustomerRefundModal({
             required
             disabled={submitting}
             placeholder="e.g. Customer requested refund for double transfer"
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
+            value={form.reason}
+            onChange={(e) => form.setReason(e.target.value)}
           />
         </ErpFormField>
 
@@ -332,15 +211,15 @@ export function CustomerRefundModal({
             id="refund-notes"
             rows={2}
             disabled={submitting}
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
+            value={form.notes}
+            onChange={(e) => form.setNotes(e.target.value)}
           />
         </ErpFormField>
 
         <ErpPaymentProofField
           id="refund-payment-proof"
-          file={paymentProofFile}
-          onChange={setPaymentProofFile}
+          file={form.paymentProofFile}
+          onChange={form.setPaymentProofFile}
           disabled={submitting}
           label="Refund Transfer Proof (Optional)"
         />
@@ -352,7 +231,8 @@ export function CustomerRefundModal({
         >
           <p className="font-semibold">Approval Inbox & Strict SoD</p>
           <p className="mt-0.5 text-muted">
-            Cash is NOT disbursed until an independent approver approves in the Approval Inbox. Approved refunds post{" "}
+            Cash is NOT disbursed until an independent approver approves in the Approval Inbox.
+            Approved refunds post{" "}
             <span className="font-mono text-ink">DR 2115 / CR Cash/Bank</span>.
           </p>
         </ErpCallout>

@@ -1,7 +1,7 @@
 "use client";
 
 import { Paperclip, Upload, X } from "lucide-react";
-import { useRef } from "react";
+import { ErpFileTrigger } from "@/components/erp/shared/forms/ErpFileTrigger";
 import { ErpButton, ErpFormField } from "@/components/erp/shared/forms/ErpFormPrimitives";
 
 interface SupplierBillAttachmentFieldProps {
@@ -17,8 +17,6 @@ export function SupplierBillAttachmentField({
   onChange,
   disabled = false,
 }: SupplierBillAttachmentFieldProps) {
-  const inputRef = useRef<HTMLInputElement | null>(null);
-
   return (
     <ErpFormField
       htmlFor={`${idPrefix}-attachment`}
@@ -26,20 +24,6 @@ export function SupplierBillAttachmentField({
       className="sm:col-span-2"
       hint="PDF, JPG, PNG, or WebP up to 5 MB. Uploaded automatically after saving the bill."
     >
-      <input
-        ref={inputRef}
-        id={`${idPrefix}-attachment`}
-        name="attachment"
-        type="file"
-        accept=".pdf,image/jpeg,image/png,image/webp"
-        disabled={disabled}
-        className="hidden"
-        onChange={(e) => {
-          const picked = e.target.files?.[0] ?? null;
-          e.target.value = "";
-          onChange(picked);
-        }}
-      />
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-line bg-bg/35 px-3.5 py-2.5 text-xs">
         <div className="flex min-w-0 items-center gap-2 text-muted">
           <Paperclip className="size-3.5 shrink-0" aria-hidden />
@@ -61,17 +45,16 @@ export function SupplierBillAttachmentField({
               <span>Remove</span>
             </ErpButton>
           ) : null}
-          <ErpButton
-            type="button"
-            variant="secondary"
-            size="xs"
+          <ErpFileTrigger
+            id={`${idPrefix}-attachment`}
+            accept=".pdf,image/jpeg,image/png,image/webp"
             disabled={disabled}
-            onClick={() => inputRef.current?.click()}
-            className="gap-1"
-          >
-            <Upload className="size-3" aria-hidden />
-            <span>{file ? "Change File" : "Choose File"}</span>
-          </ErpButton>
+            size="compact"
+            tone="surface"
+            icon={<Upload className="size-3" aria-hidden />}
+            label={file ? "Change File" : "Choose File"}
+            onFileSelect={(picked) => onChange(picked)}
+          />
         </div>
       </div>
     </ErpFormField>

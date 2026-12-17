@@ -138,7 +138,7 @@ export function SuppliersTable({
                       <ErpStatusBadge tone="danger">Deleted</ErpStatusBadge>
                     ) : undefined
                   }
-                  nameClassName="group-hover:underline"
+                  nameClassName="transition-colors group-hover:text-accent group-hover:underline"
                   subtitle={s.pic_name ? `PIC: ${s.pic_name}` : undefined}
                   subtitleClassName="truncate font-sans text-[11px]"
                   size="sm"

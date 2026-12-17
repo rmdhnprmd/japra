@@ -41,6 +41,7 @@ export function createCashBankAccount(payload: {
   account_type: "CASH" | "BANK" | "XENDIT_CLEARING";
   bank_name?: string;
   account_number?: string;
+  currency_code?: string;
   opening_balance?: number;
 }): Promise<ApiResponse<{ data: CashBankAccountDto }>> {
   return postJson<{ data: CashBankAccountDto }>(
@@ -81,6 +82,9 @@ export function transferCashBankFunds(payload: {
   transfer_date?: string;
   reference?: string;
   notes?: string;
+  cost_center_id?: string | null;
+  department_id?: string | null;
+  project_id?: string | null;
 }): Promise<
   ApiResponse<{
     source_account: CashBankAccountDto;

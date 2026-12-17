@@ -26,6 +26,7 @@ Menu di bilah sisi (*sidebar*) tampil dinamis sesuai izin default Anda dan modul
 | **Sales** | **Credit Notes** (`/sales/credit-notes`) | Membuat dan mengajukan draf nota kredit atas faktur penjualan untuk retur barang atau penyesuaian harga. |
 | **Sales** | **Customers** (`/sales/customers`) | Mengelola data pelanggan B2B, melihat **Customer Credit Balance (`2115`)** (baca-saja), dan mengajukan usulan perubahan batas kredit (*Propose limit*). |
 | **Inventory** *(jika modul aktif)* | **Products** (`/inventory/products`) | Akses lihat saja (*view-only*) katalog produk, satuan (UoM), dan stok tersedia. Hanya muncul pada unit bisnis berinventaris (Retail/Manufacturing). |
+| **Inventory** *(jika modul aktif)* | **Valuation & Aging** (`/inventory/reports`) | Akses lihat saja (*view-only*) nilai persediaan dan umur stok cabang. |
 | **Inventory** *(jika modul aktif)* | **Batch, Expiry & Bins** (`/inventory/warehouse`) | Akses lihat saja (*view-only*) informasi batch, tanggal kedaluwarsa, dan lokasi rak barang. |
 | **CRM & Loyalty** *(Add-on, paket Business+)* | `/crm` | Mengelola akun poin loyalitas, tier member, voucher promo, dan log aktivitas/follow-up pelanggan. Hanya muncul jika add-on **CRM** aktif dan paket bukan Basic. |
 | **Sales Channels** *(Add-on, paket Business+)* | `/sales-channels` | Memantau toko marketplace (Shopee, Tokopedia, TikTok Shop), mengatur *safety buffer* stok, dan menangani antrean pesanan bermasalah pada pemetaan SKU. Hanya muncul jika add-on **Sales Channels** aktif dan paket bukan Basic. |
@@ -100,13 +101,13 @@ Buka **CRM & Loyalty** (`/crm`) jika modul ini aktif di cabang Anda.
 
 > [!NOTE] Perlu konfirmasi: Di dalam kode UI `/crm`, tersedia empat tab (**Loyalty Accounts**, **Tiers**, **Vouchers**, dan **Activities**), dan belum ada tab atau modul pipeline *Leads* (prospek pra-pelanggan) yang terpisah. Apakah "CRM leads" yang dimaksud merujuk ke tab **Activities** di `/crm`, atau ada rencana modul *Leads* tersendiri?
 
-### G. Memantau Sales Channels (Add-on)
+### G. Mengelola & Memantau Sales Channels (Add-on)
 
 Buka **Sales Channels** (`/sales-channels`) jika modul ini aktif di cabang Anda.
 
-1. Di tabel **Connected Marketplace Stores**, pantau status koneksi toko (Shopee, Tokopedia, TikTok Shop) dan gunakan tombol `−` / `+` pada kolom **Safety Buffer** untuk mengatur cadangan stok pengaman toko.
-2. Periksa tabel pemetaan SKU (*SKU Mappings*) dan antrean **Marketplace Orders & Settlement Queue**.
-3. Jika ada pesanan marketplace berstatus `UNMAPPED_SKU_HOLD`, klik **Re-check Mapping** setelah SKU produk dipetakan agar pesanan dapat diproses lebih lanjut.
+1. **Menghubungkan & Mengatur Toko:** klik **Connect Store** di kanan atas untuk menautkan toko marketplace (Shopee, Tokopedia, TikTok Shop) ke cabang terkait, atau gunakan **Edit**, **Disconnect / Reconnect**, dan tombol `−` / `+` pada kolom **Safety Buffer** di tabel **Connected Marketplace Stores** untuk mengatur cadangan stok pengaman toko.
+2. **Pemetaan SKU (*SKU Mappings*):** klik **Map SKU** (atau **Remap** pada baris yang sudah ada) untuk menghubungkan SKU eksternal marketplace ke produk internal JapraERP.
+3. **Antrean Pesanan & Hold:** periksa **Marketplace Orders & Settlement Queue**; jika ada pesanan berstatus `UNMAPPED_SKU_HOLD`, lengkapi pemetaan SKU terlebih dahulu lalu klik **Re-check Mapping** agar pesanan dapat diproses lebih lanjut.
 
 ## 5. Serah-terima dengan role lain
 

@@ -15,6 +15,7 @@ import { ErpCallout } from "@/components/erp/shared/ui/ErpCallout";
 import { ErpGovernanceNote } from "@/components/erp/shared/ui/ErpGovernanceNote";
 import {
   ErpButton,
+  ErpCheckboxField,
   ErpFormField,
   ErpPinInput,
   ErpTextarea,
@@ -189,22 +190,23 @@ export function ApprovalDecisionForm(props: ApprovalDecisionFormProps) {
           <p className="mt-0.5 text-muted">
             If the amount changed due to a posted Credit Note or typo, reject or request changes instead of confirming.
           </p>
-          <label className="mt-2.5 flex cursor-pointer items-start gap-2 text-xs text-ink">
-            <input
-              type="checkbox"
-              className="mt-0.5 size-4 shrink-0 accent-[var(--accent)]"
-              checked={form.confirmOverpayment}
-              onChange={(e) => form.setConfirmOverpayment(e.target.checked)}
-            />
-            <span>
-              Confirm overpayment: Customer transferred{" "}
-              <strong className="font-mono">{formatIdr(form.arOverpaymentDetails.requested_amount)}</strong> against{" "}
-              <strong className="font-mono">{formatIdr(form.arOverpaymentDetails.current_open_balance)}</strong> open AR.
-              Record{" "}
-              <strong className="font-mono">{formatIdr(form.arOverpaymentDetails.overpayment_amount)}</strong> as
-              Customer Overpayment Liability (2115).
-            </span>
-          </label>
+          <ErpCheckboxField
+            alignTop
+            className="size-4 shrink-0"
+            labelClassName="mt-2.5 cursor-pointer"
+            checked={form.confirmOverpayment}
+            onChange={(e) => form.setConfirmOverpayment(e.target.checked)}
+            label={
+              <>
+                Confirm overpayment: Customer transferred{" "}
+                <strong className="font-mono">{formatIdr(form.arOverpaymentDetails.requested_amount)}</strong> against{" "}
+                <strong className="font-mono">{formatIdr(form.arOverpaymentDetails.current_open_balance)}</strong> open AR.
+                Record{" "}
+                <strong className="font-mono">{formatIdr(form.arOverpaymentDetails.overpayment_amount)}</strong> as
+                Customer Overpayment Liability (2115).
+              </>
+            }
+          />
         </ErpCallout>
       ) : null}
 

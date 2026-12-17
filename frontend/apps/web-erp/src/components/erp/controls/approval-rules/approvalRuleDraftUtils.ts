@@ -31,7 +31,10 @@ export function isRuleDraftDirty(rule: ControlsApprovalRuleDto, draft: RuleDraft
 
 const TRANSACTION_TYPE_LABELS: Record<string, string> = {
   B2B_SALES: "B2B Sales",
+  CUSTOMER_REFUND: "Customer Refund",
+  FINANCE_JOURNAL: "Finance Journal & Payroll",
   POS_VOID: "POS Void",
+  PROJECTS_ASSETS: "Projects & Fixed Assets",
   PURCHASE_ORDER: "Purchase Order",
   STOCK_ADJUSTMENT: "Stock Adjustment",
   SUPPLIER_BILL: "Supplier Bill",

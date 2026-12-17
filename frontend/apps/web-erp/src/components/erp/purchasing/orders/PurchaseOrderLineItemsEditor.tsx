@@ -1,6 +1,6 @@
 "use client";
 
-import type { ProductDto } from "@japra/api-contract";
+import type { ProductDto, ProjectSummaryDto } from "@japra/api-contract";
 import { ErpLineItemsEditorShell } from "@/components/erp/shared/line-items/ErpLineItemPrimitives";
 import { resolveBranchStock } from "@/components/erp/shared/line-items/lineItemUtils";
 import { PurchaseOrderLineItemRow } from "./PurchaseOrderLineItemRow";
@@ -18,6 +18,7 @@ export {
 interface PurchaseOrderLineItemsEditorProps {
   lines: DraftPoLineState[];
   products: ProductDto[];
+  projects?: ProjectSummaryDto[];
   branchId?: string | null;
   submitting?: boolean;
   idPrefix: string;
@@ -33,6 +34,7 @@ interface PurchaseOrderLineItemsEditorProps {
 export function PurchaseOrderLineItemsEditor({
   lines,
   products,
+  projects = [],
   branchId,
   submitting = false,
   idPrefix,
@@ -78,6 +80,7 @@ export function PurchaseOrderLineItemsEditor({
           line={line}
           index={index}
           products={products}
+          projects={projects}
           branchId={branchId}
           idPrefix={idPrefix}
           showLineNotes={showLineNotes}

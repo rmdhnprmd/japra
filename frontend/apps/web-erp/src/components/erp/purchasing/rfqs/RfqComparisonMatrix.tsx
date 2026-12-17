@@ -3,6 +3,7 @@
 import type { PurchaseRfqDetailDto } from "@japra/api-contract";
 import { Award, CheckCircle2, Edit3 } from "lucide-react";
 import { ErpButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { ErpSectionHeader } from "@/components/erp/shared/ui/ErpSectionHeader";
 import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
 import { cn } from "@/lib/utils";
 import { formatEnumLabel, formatIdr } from "@/lib/workspace/formatters";
@@ -25,21 +26,21 @@ export function RfqComparisonMatrix({
   const { comparison, vendors } = rfq;
 
   return (
-    <section aria-label="Vendor quote comparison matrix" className="border-t border-line py-7">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h3 className="text-sm font-semibold text-ink">
-            Side-by-Side Vendor Quote Comparison
-          </h3>
-          <p className="text-xs text-muted">
+    <section aria-labelledby="rfq-comparison-matrix-heading" className="border-t border-line py-7">
+      <ErpSectionHeader
+        id="rfq-comparison-matrix-heading"
+        title="Side-by-Side Vendor Quote Comparison"
+        description={
+          <>
             {comparison.quoted_vendor_count} of {comparison.invited_vendor_count} invited
             vendors quoted
             {comparison.best_lead_time_days !== null
               ? ` · Fastest lead time: ${comparison.best_lead_time_days} day(s)`
               : ""}
-          </p>
-        </div>
-      </div>
+          </>
+        }
+        className="mb-4"
+      />
 
       <RfqRankedVendorsStrip
         rankedVendors={comparison.ranked_vendors}
@@ -97,10 +98,14 @@ export function RfqComparisonMatrix({
                               {formatIdr(offer.quoted_unit_price)}
                             </span>
                             {isLowestUnit ? (
-                              <span className="inline-flex items-center gap-0.5 rounded bg-[var(--tint-bg-mint)] px-1 py-0.5 font-mono text-[10px] font-semibold text-[var(--tint-ink-mint)]">
+                              <ErpStatusBadge
+                                tone="mint"
+                                shape="rounded"
+                                className="inline-flex items-center gap-0.5 px-1 py-0.5 text-[10px]"
+                              >
                                 <CheckCircle2 className="size-2.5" aria-hidden />
                                 Lowest
-                              </span>
+                              </ErpStatusBadge>
                             ) : null}
                           </div>
                           <p className="font-mono text-[11px] text-muted">

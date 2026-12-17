@@ -3,6 +3,7 @@
 import type { SalesChannelConnectionRecord } from "@japra/api-contract";
 import { Pencil, Plug, Unplug } from "lucide-react";
 import { ErpButton } from "@/components/erp/shared/forms/ErpFormButtons";
+import { ErpSectionHeader } from "@/components/erp/shared/ui/ErpSectionHeader";
 import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
 import { ErpTableEmptyRow, ErpTableShell } from "@/components/erp/shared/ui/ErpTableShell";
 import {
@@ -29,17 +30,15 @@ export function SalesChannelsConnectionsTable({
 }: SalesChannelsConnectionsTableProps) {
   return (
     <section aria-labelledby="sales-channels-connections-heading" className="space-y-3">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2
-          id="sales-channels-connections-heading"
-          className="text-sm font-semibold text-ink"
-        >
-          Connected Marketplace Stores
-        </h2>
-        <span className="font-mono text-[11px] text-muted tabular-nums">
-          {connections.length} {connections.length === 1 ? "store" : "stores"}
-        </span>
-      </div>
+      <ErpSectionHeader
+        id="sales-channels-connections-heading"
+        title="Connected Marketplace Stores"
+        meta={
+          <span className="font-mono text-[11px]">
+            {connections.length} {connections.length === 1 ? "store" : "stores"}
+          </span>
+        }
+      />
 
       <ErpTableShell
         minWidthClassName="min-w-[700px]"

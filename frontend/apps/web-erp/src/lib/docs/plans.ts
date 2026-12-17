@@ -84,14 +84,14 @@ export const PLAN_OVERVIEW_TIERS: readonly PlanOverviewTier[] = [
     },
     highlights: {
       en: [
-        "All Core ERP modules (Sales, Invoices, AR Receipts/DP/2115 Credit/Refund, Purchasing PR/RFQ/PO/GRN/Bills/Debit Notes/AP Payments/1125 Credit, Inventory, Finance, HR & Payroll, Approvals)",
+        "All Core ERP modules (Sales, Invoices, AR Receipts/DP/2115 Credit/Refund, Purchasing PR/RFQ/PO/GRN/Bills/Debit Notes/AP Payments/1125 Credit, Inventory + Adjustments/Replenishment/Valuation, Finance + Cash Flow & CSV/PDF, HR & Payroll, Approvals)",
         "72-hour Offline POS add-on",
         "8 built-in roles",
         "Light SoD & 1-Approver Fast Setup for UMKM",
         "Standard ticket support",
       ],
       id: [
-        "Semua modul Core ERP (Sales, Invoice, AR Receipt/DP/Kredit 2115/Refund, Purchasing PR/RFQ/PO/GRN/Bill/Debit Note/AP Payment/Kredit 1125, Inventory, Finance, HR & Payroll, Approvals)",
+        "Semua modul Core ERP (Sales, Invoice, AR Receipt/DP/Kredit 2115/Refund, Purchasing PR/RFQ/PO/GRN/Bill/Debit Note/AP Payment/Kredit 1125, Inventory + Adjustments/Replenishment/Valuation, Finance + Cash Flow & CSV/PDF, HR & Payroll, Approvals)",
         "Add-on Offline POS hingga 72 jam",
         "8 role bawaan (Built-in)",
         "Profil Light SoD & mode cepat 1-Approver untuk UMKM",

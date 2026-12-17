@@ -118,6 +118,9 @@ export function submitOpeningBalance(payload: {
     debit?: number;
     credit?: number;
     memo?: string;
+    cost_center_id?: string | null;
+    department_id?: string | null;
+    project_id?: string | null;
   }>;
 }): Promise<
   ApiResponse<{
@@ -166,6 +169,9 @@ export function submitManualJournal(payload: {
     debit?: number;
     credit?: number;
     memo?: string;
+    cost_center_id?: string | null;
+    department_id?: string | null;
+    project_id?: string | null;
   }>;
 }): Promise<
   ApiResponse<{ approval_item_id: string; status: string; tier_level: number }>

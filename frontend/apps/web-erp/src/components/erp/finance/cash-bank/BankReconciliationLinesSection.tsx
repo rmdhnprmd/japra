@@ -1,15 +1,13 @@
 "use client";
 
-import { Upload } from "lucide-react";
-import { useRef } from "react";
 import {
   STATEMENT_DIRECTION_OPTIONS,
   parseStatementAmount,
   type StatementLineDraft,
 } from "@/components/erp/finance/cash-bank/bankReconciliationFormUtils";
+import { ErpFileTrigger } from "@/components/erp/shared/forms/ErpFileTrigger";
 import {
   ErpAffixedInput,
-  ErpButton,
   ErpFormField,
   ErpInput,
   ErpSegmentedControl,
@@ -40,8 +38,6 @@ export function BankReconciliationLinesSection({
   onUpdateLine,
   onRemoveLine,
 }: BankReconciliationLinesSectionProps) {
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-
   return (
     <ErpLineItemsEditorShell
       variant="sheet"
@@ -51,34 +47,14 @@ export function BankReconciliationLinesSection({
       addDisabled={submitting}
       onAdd={onAddLine}
       extraHeaderActions={
-        <>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".csv,text/csv"
-            aria-label="Import bank statement CSV"
-            className="sr-only"
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              e.target.value = "";
-              if (file) {
-                onImportCsv(file);
-              }
-            }}
-          />
-          <ErpButton
-            type="button"
-            variant="secondary"
-            size="sm"
-            rounded="lg"
-            disabled={submitting}
-            onClick={() => fileInputRef.current?.click()}
-            className="shrink-0 bg-surface px-3"
-          >
-            <Upload className="size-3.5" aria-hidden />
-            <span>Import CSV</span>
-          </ErpButton>
-        </>
+        <ErpFileTrigger
+          label="Import CSV"
+          accept=".csv,text/csv"
+          tone="surface"
+          disabled={submitting}
+          onFileSelect={onImportCsv}
+          className="shrink-0"
+        />
       }
     >
       {lines.map((line, index) => {

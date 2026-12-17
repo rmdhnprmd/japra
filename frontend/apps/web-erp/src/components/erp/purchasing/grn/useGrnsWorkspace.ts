@@ -17,7 +17,7 @@ import {
   fetchGrns,
   reverseGrn,
 } from "@/lib/workspace/workspaceClient";
-import { usePurchasingPdfDownload } from "../shared/usePurchasingPdfDownload";
+import { useErpPdfDownload } from "@/components/erp/shared/hooks/useErpPdfDownload";
 import type { GrnSortKey } from "./GrnsTable";
 
 export type GrnStatusFilter = "ALL" | "POSTED" | "REVERSED";
@@ -131,7 +131,7 @@ export function useGrnsWorkspace() {
     fallbackError: "Failed to export GRNs CSV.",
   });
 
-  const { downloadingPdf, handleDownloadPdf } = usePurchasingPdfDownload<GoodsReceivedNoteDto>({
+  const { downloadingPdf, handleDownloadPdf } = useErpPdfDownload<GoodsReceivedNoteDto>({
     downloader: (grn, filename) => downloadGrnPdf(grn.id, filename),
     getFilename: (grn) => `${grn.grn_number}.pdf`,
     onError: (msg) => feedback.setErrorMessage(msg),

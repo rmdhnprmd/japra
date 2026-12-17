@@ -114,3 +114,74 @@ export interface TaxAmendmentDetailDto extends TaxAmendmentRecordDto {
   trace: DocumentTraceDto;
   audit_timeline?: ApprovalTimelineEntryDto[];
 }
+
+export interface FiscalYearClosingDto {
+  id: string;
+  branch_id: string;
+  branch_name: string | null;
+  branch_code: string | null;
+  fiscal_year: number;
+  closing_date: string | null;
+  status: "CLOSED" | "REVERSED";
+  retained_earnings_coa_id: string;
+  retained_earnings_code: string | null;
+  retained_earnings_name: string | null;
+  closing_journal_entry_id: string;
+  closing_journal_number: string | null;
+  reversal_journal_entry_id: string | null;
+  reversal_journal_number: string | null;
+  total_revenue: number;
+  total_cogs: number;
+  total_expenses: number;
+  net_income: number;
+  closed_by_name: string | null;
+  closed_at: string | null;
+  reversed_by_name: string | null;
+  reversed_at: string | null;
+  reversal_reason: string | null;
+  notes: string | null;
+}
+
+export interface FiscalYearClosingChecklistItemDto {
+  key: string;
+  passed: boolean;
+  label: string;
+  detail: string;
+}
+
+export interface FiscalYearClosingPreviewLineDto {
+  coa_id: string | null;
+  coa_code: string;
+  coa_name: string;
+  account_type: string;
+  debit: number;
+  credit: number;
+  memo: string;
+}
+
+export interface FiscalYearClosingPreviewDto {
+  fiscal_year: number;
+  closing_date: string;
+  branch_id: string;
+  branch_name: string;
+  retained_earnings_account: {
+    id: string | null;
+    code: string;
+    name: string;
+    account_type: string;
+    will_auto_create: boolean;
+  };
+  existing_closing: FiscalYearClosingDto | null;
+  summary: {
+    total_revenue: number;
+    total_cogs: number;
+    total_expenses: number;
+    net_income: number;
+    line_count: number;
+    total_debit: number;
+    total_credit: number;
+  };
+  lines: FiscalYearClosingPreviewLineDto[];
+  checklist: FiscalYearClosingChecklistItemDto[];
+  can_close: boolean;
+}

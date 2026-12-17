@@ -21,7 +21,7 @@ flowchart LR
 ```
 
 ### Key Handoffs
-- **PR & RFQ → PO (Optional):** [Purchasing Staff](05-purchasing.md) can start with a **Purchase Requisition (PR)** (`/purchasing/requisitions`), convert an approved PR into an **RFQ** (`/purchasing/rfqs`) to compare vendor quotes before clicking **Award & Create PO**, or create a **Purchase Order (PO)** directly.
+- **Replenishment & PR / RFQ → PO (Optional):** When branch stock drops below reorder points in **Inventory → Replenishment** (`/inventory/replenishment`), [Warehouse Staff](06-warehouse-staff.md) / [Purchasing Staff](05-purchasing.md) / [Branch Manager](03-branch-manager.md) can generate a **Draft PR** (or **Draft Transfer** between branches) in one click. [Purchasing Staff](05-purchasing.md) can also start from a **Purchase Requisition (PR)** (`/purchasing/requisitions`), convert it to an **RFQ** (`/purchasing/rfqs`) to compare quotes before clicking **Award & Create PO**, or create a **Purchase Order (PO)** directly.
 - **PO → GRN:** [Purchasing Staff](05-purchasing.md) creates the PO but **cannot** record goods receipt. [Warehouse Staff](06-warehouse-staff.md) inspects physical goods and creates the **Goods Received Note (GRN)**.
 - **GRN → Supplier Bill → 3-Way Match → AP Payments:** After goods arrive, [Purchasing Staff](05-purchasing.md) drafts a **Supplier Bill**. The [Branch Accountant](04-accountant.md) runs a **3-Way Match** (PO vs. GRN vs. Bill) before paying single bills at `/finance/ap/[id]` or multi-bill disbursements / **Supplier Deposits (DP PO)** in **Purchasing → AP Payments** (`/purchasing/payments`).
 - **Debit Notes & Supplier Credit (`1125`):** For purchase returns or bill reductions, [Purchasing Staff](05-purchasing.md) submits a **Debit Note** (`/purchasing/debit-notes`) → approved in Approvals → [Warehouse Staff](06-warehouse-staff.md) runs **Dispatch Return** (for physical returns) → [Branch Accountant](04-accountant.md) runs **Post Adjustment**. Overpayments, PO deposits, and Debit Note surpluses collect in **Supplier Credit (`1125`)** for FIFO **Apply Credit** onto future bills.
@@ -104,7 +104,7 @@ Where does a document go when you click **Submit for approval**?
 
 | Document Condition | Approval Level | Decision Maker |
 | --- | --- | --- |
-| Branch transaction (PR, PO, SO, Debit Note, Journal, Opname) within **Manager Limit** with an independent reviewer | Level 1 (`PENDING`) | Branch **Manager** (or delegated Deputy) |
+| Branch transaction (PR, PO, SO, Debit Note, Journal, Opname, Stock Adjustment) within **Manager Limit** with an independent reviewer | Level 1 (`PENDING`) | Branch **Manager** (or delegated Deputy) |
 | Amount exceeds branch **Manager Limit** | Level 2 (`ESCALATED`) | **Owner (Tenant Admin)** or **Co-Admin** |
 | Amount exceeds workspace **Hard Cap** | Level 2 (`ESCALATED`) | **Owner / Co-Admin** (may be blocked under Strict/Moderate Controls & SoD profiles) |
 | No independent **Branch Manager** in the branch (e.g., the BM created the document) | Level 2 (`ESCALATED`) | **Owner / Co-Admin** |

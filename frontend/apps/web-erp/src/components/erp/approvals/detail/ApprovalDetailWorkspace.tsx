@@ -1,6 +1,6 @@
 "use client";
 
-import { ExternalLink, RefreshCw } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import { APPROVAL_STATUS_TONE } from "@/components/erp/approvals/approvalDisplayUtils";
 import { ApprovalDetailOverviewSection } from "@/components/erp/approvals/detail/ApprovalDetailOverviewSection";
 import { ApprovalDetailSidebar } from "@/components/erp/approvals/detail/ApprovalDetailSidebar";
@@ -9,8 +9,9 @@ import { useApprovalDetail } from "@/components/erp/approvals/detail/useApproval
 import { ErpDocumentTraceWidget } from "@/components/erp/shared/documents/ErpDocumentTraceWidget";
 import { ErpSplitFormCanvas } from "@/components/erp/shared/documents/ErpSplitCreateShell";
 import { ErpSplitDetailShell } from "@/components/erp/shared/documents/ErpSplitDetailShell";
-import { ErpButton, ErpLinkButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { ErpLinkButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { ErpSlaWidget } from "@/components/erp/shared/sla/ErpSlaWidget";
+import { ErpRefreshButton } from "@/components/erp/shared/ui/ErpRefreshButton";
 import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
 import { formatEnumLabel } from "@/lib/workspace/formatters";
 
@@ -54,21 +55,15 @@ export function ApprovalDetailWorkspace({ approvalId }: ApprovalDetailWorkspaceP
               <ExternalLink className="size-3.5" aria-hidden />
             </ErpLinkButton>
           ) : null}
-          <ErpButton
-            type="button"
-            variant="secondary"
-            size="sm"
-            rounded="lg"
+          <ErpRefreshButton
+            refreshing={vm.loading}
             disabled={vm.loading || vm.isPending}
             onClick={() => {
               void vm.reload();
             }}
-            aria-label="Refresh approval details"
+            ariaLabel="Refresh approval details"
             title="Refresh"
-            className="w-8 px-0"
-          >
-            <RefreshCw className="size-3.5" aria-hidden />
-          </ErpButton>
+          />
         </>
       }
       loading={vm.loading}

@@ -1,5 +1,5 @@
 import type { StockOpnameDto } from "@japra/api-contract";
-import { ClipboardList, Eye, Send, XCircle } from "lucide-react";
+import { ClipboardList, Download, Eye, Printer, Send, XCircle } from "lucide-react";
 import type { ErpRowActionItem } from "@/components/erp/shared/ui/ErpRowActionMenu";
 
 interface BuildOpnameRowActionsParams {
@@ -7,7 +7,10 @@ interface BuildOpnameRowActionsParams {
   lineCount: number;
   canMutate: boolean;
   submitting: boolean;
+  downloadingPdf?: boolean;
   onViewDetails: () => void;
+  onPreviewPrint?: () => void;
+  onDownloadPdf?: () => void;
   onRequestSubmit: (opname: StockOpnameDto) => void;
   onRequestCancel: (opname: StockOpnameDto) => void;
 }
@@ -20,7 +23,10 @@ export function buildOpnameRowActions({
   lineCount,
   canMutate,
   submitting,
+  downloadingPdf = false,
   onViewDetails,
+  onPreviewPrint,
+  onDownloadPdf,
   onRequestSubmit,
   onRequestCancel,
 }: BuildOpnameRowActionsParams): ErpRowActionItem[] {
@@ -35,6 +41,26 @@ export function buildOpnameRowActions({
       onSelect: onViewDetails,
     },
   ];
+
+  if (onPreviewPrint) {
+    actions.push({
+      id: "print",
+      label: "Print / PDF",
+      icon: Printer,
+      disabled: submitting,
+      onSelect: onPreviewPrint,
+    });
+  }
+
+  if (onDownloadPdf) {
+    actions.push({
+      id: "download-pdf",
+      label: downloadingPdf ? "Downloading PDF..." : "Download PDF",
+      icon: Download,
+      disabled: submitting || downloadingPdf,
+      onSelect: onDownloadPdf,
+    });
+  }
 
   if (canSubmit) {
     actions.push({

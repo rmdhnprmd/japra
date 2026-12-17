@@ -16,7 +16,7 @@ import {
   downloadPurchaseRequisitionsCsv,
   fetchPurchaseRequisitions,
 } from "@/lib/workspace/workspaceClient";
-import { usePurchasingPdfDownload } from "../shared/usePurchasingPdfDownload";
+import { useErpPdfDownload } from "@/components/erp/shared/hooks/useErpPdfDownload";
 import { PR_STATUS_TAB_LABELS, type PrTabFilter } from "./prUtils";
 
 export function useRequisitionsWorkspace() {
@@ -104,7 +104,7 @@ export function useRequisitionsWorkspace() {
   });
 
   const { downloadingPdf, handleDownloadPdf } =
-    usePurchasingPdfDownload<PurchaseRequisitionDto>({
+    useErpPdfDownload<PurchaseRequisitionDto>({
       downloader: (doc, filename) => downloadPurchaseRequisitionPdf(doc.id, filename),
       getFilename: (doc) => `${doc.pr_number}.pdf`,
       onError: setErrorMessage,

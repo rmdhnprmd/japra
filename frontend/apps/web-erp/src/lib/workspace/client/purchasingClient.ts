@@ -5,3 +5,5 @@ export * from "./purchasing/debitNotes";
 export * from "./purchasing/apPayments";
 export * from "./purchasing/requisitions";
 export * from "./purchasing/rfqs";
+export * from "./purchasing/landedCosts";
+export * from "./purchasing/withholdingTaxes";

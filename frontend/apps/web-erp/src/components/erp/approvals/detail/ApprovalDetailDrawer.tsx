@@ -7,8 +7,7 @@ import { ErpDocumentAuditCard } from "@/components/erp/shared/documents/ErpDocum
 import { ErpSplitFormCanvas } from "@/components/erp/shared/documents/ErpSplitCreateShell";
 import { ErpButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { useErpMutation } from "@/components/erp/shared/hooks/useErpMutation";
-import { ErpDrawerFrame } from "@/components/erp/shared/overlays/ErpDrawerFrame";
-import { ErpDrawer } from "@/components/erp/shared/overlays/ErpOverlay";
+import { ErpSheetDrawer } from "@/components/erp/shared/overlays/ErpSheetDrawer";
 import { ErpSlaWidget } from "@/components/erp/shared/sla/ErpSlaWidget";
 import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
 import { formatEnumLabel } from "@/lib/workspace/formatters";
@@ -59,97 +58,85 @@ export function ApprovalDetailDrawer({
     : undefined;
 
   return (
-    <ErpDrawer
+    <ErpSheetDrawer
       open={open && Boolean(item)}
       onClose={onClose}
       onExited={onExited}
-      ariaLabelledBy="approval-preview-drawer-title"
       panelClassName="h-full w-full max-w-2xl"
-    >
-      <ErpDrawerFrame
-        title={reference}
-        titleId="approval-preview-drawer-title"
-        titleClassName="text-[15px] font-semibold tracking-tight text-ink"
-        titleBadge={
-          item ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <ErpStatusBadge
-                tone={APPROVAL_STATUS_TONE[item.status] ?? "surface"}
-                className="px-2"
-              >
-                {formatEnumLabel(item.status)}
-              </ErpStatusBadge>
-              <span className="font-mono text-[11px] tabular-nums text-muted">
-                Tier {item.tier_level} · v{item.version}
-              </span>
-            </div>
-          ) : undefined
-        }
-        subtitle={subtitle}
-        onClose={onClose}
-        closeLabel="Close approval preview"
-        closeDisabled={isPending}
-        surface="surface"
-        headerClassName="bg-bg/45 px-5 py-4 sm:px-7"
-        bodyClassName="p-0"
-        footer={
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-line bg-bg/55 px-5 py-3.5 sm:px-7">
-            <div className="min-w-0 text-xs text-muted">
-              {item ? (
-                <div className="flex flex-wrap items-center gap-3">
-                  <Link
-                    href={`/approvals/${item.id}`}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-ink transition hover:text-accent"
-                  >
-                    <span>Full Details</span>
-                    <ArrowUpRight className="size-3.5 text-muted" aria-hidden />
-                  </Link>
-                  {sourceHref ? (
-                    <>
-                      <span aria-hidden className="h-3 w-px bg-line-strong/80" />
-                      <Link
-                        href={sourceHref}
-                        className="inline-flex items-center gap-1 text-xs font-medium text-muted transition hover:text-ink"
-                      >
-                        <span>Open Document</span>
-                        <ArrowUpRight className="size-3.5" aria-hidden />
-                      </Link>
-                    </>
-                  ) : null}
-                </div>
-              ) : null}
-            </div>
-
-            <ErpButton
-              type="button"
-              variant="secondary"
-              size="md"
-              rounded="xl"
-              onClick={onClose}
-              disabled={isPending}
-              className="bg-surface px-4"
+      title={reference}
+      titleId="approval-preview-drawer-title"
+      titleBadge={
+        item ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <ErpStatusBadge
+              tone={APPROVAL_STATUS_TONE[item.status] ?? "surface"}
+              className="px-2"
             >
-              Close
-            </ErpButton>
+              {formatEnumLabel(item.status)}
+            </ErpStatusBadge>
+            <span className="font-mono text-[11px] tabular-nums text-muted">
+              Tier {item.tier_level} · v{item.version}
+            </span>
           </div>
-        }
-      >
-        {item ? (
-          <ApprovalDetailPreviewCanvas
-            key={`${item.id}-${item.version}`}
-            item={item}
-            isTa={isTa}
-            isApprover={isApprover}
-            isPending={isPending}
-            runMutation={runMutation}
-            onBeforeAction={onBeforeAction}
-            onError={onError}
-            onValidationError={onValidationError}
-            onCompleted={onCompleted}
-          />
-        ) : null}
-      </ErpDrawerFrame>
-    </ErpDrawer>
+        ) : undefined
+      }
+      subtitle={subtitle}
+      closeLabel="Close approval preview"
+      closeDisabled={isPending}
+      footerLeading={
+        item ? (
+          <div className="flex flex-wrap items-center gap-3">
+            <Link
+              href={`/approvals/${item.id}`}
+              className="inline-flex items-center gap-1 text-xs font-medium text-ink transition hover:text-accent"
+            >
+              <span>Full Details</span>
+              <ArrowUpRight className="size-3.5 text-muted" aria-hidden />
+            </Link>
+            {sourceHref ? (
+              <>
+                <span aria-hidden className="h-3 w-px bg-line-strong/80" />
+                <Link
+                  href={sourceHref}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-muted transition hover:text-ink"
+                >
+                  <span>Open Document</span>
+                  <ArrowUpRight className="size-3.5" aria-hidden />
+                </Link>
+              </>
+            ) : null}
+          </div>
+        ) : null
+      }
+      footerActions={
+        <ErpButton
+          type="button"
+          variant="secondary"
+          size="md"
+          rounded="xl"
+          onClick={onClose}
+          disabled={isPending}
+          className="bg-surface px-4"
+        >
+          Close
+        </ErpButton>
+      }
+    >
+      {item ? (
+        <ApprovalDetailPreviewCanvas
+          key={`${item.id}-${item.version}`}
+          item={item}
+          isTa={isTa}
+          isApprover={isApprover}
+          isPending={isPending}
+          runMutation={runMutation}
+          onBeforeAction={onBeforeAction}
+          onError={onError}
+          onValidationError={onValidationError}
+          onCompleted={onCompleted}
+        />
+      ) : null}
+    </ErpSheetDrawer>
   );
 }
 

@@ -1,7 +1,7 @@
 "use client";
 
 import type { ApprovalDateRangePreset } from "@japra/api-contract";
-import { CheckCheck, RefreshCw } from "lucide-react";
+import { CheckCheck } from "lucide-react";
 import { Suspense } from "react";
 import { ApprovalDetailDrawer } from "@/components/erp/approvals/detail/ApprovalDetailDrawer";
 import { ApprovalsBanners } from "@/components/erp/approvals/inbox/ApprovalsBanners";
@@ -10,11 +10,12 @@ import { ApprovalsTable } from "@/components/erp/approvals/inbox/ApprovalsTable"
 import { SubmitApprovalModal } from "@/components/erp/approvals/actions/SubmitApprovalModal";
 import { useApprovalsInbox } from "@/components/erp/approvals/inbox/useApprovalsInbox";
 import {
-  ErpButton, ErpCtaPillButton, ErpSelect, ErpToolbarPillButton,
+  ErpButton, ErpCtaPillButton, ErpSelect,
 } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { ErpSearchInput } from "@/components/erp/shared/forms/ErpSearchInput";
 import { ErpPageHeader } from "@/components/erp/shared/navigation/ErpPageHeader";
 import { ErpPageSheet } from "@/components/erp/shared/ui/ErpPageSheet";
+import { ErpRefreshButton } from "@/components/erp/shared/ui/ErpRefreshButton";
 import { ErpStatusBox } from "@/components/erp/shared/ui/ErpStatusBox";
 import { ErpTablePaginationProvider } from "@/components/erp/shared/ui/ErpTablePagination";
 import { ErpTabBar } from "@/components/erp/shared/navigation/ErpTabBar";
@@ -78,15 +79,14 @@ function ApprovalsInboxContent() {
           items={inbox.listFilter.statusTabs}
           actions={
             <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto">
-              <ErpToolbarPillButton
-                onClick={() => inbox.loadInbox(activeTab)}
-                disabled={inbox.loading || inbox.isPending}
-                aria-label="Refresh"
-                title="Refresh"
-                className="w-9 px-0"
-              >
-                <RefreshCw className="size-3.5" aria-hidden />
-              </ErpToolbarPillButton>
+              <ErpRefreshButton
+                refreshing={inbox.loading || inbox.isPending}
+                onClick={() => void inbox.loadInbox(activeTab)}
+                rounded="xl"
+                className="size-9 px-0"
+                toastMessage="Approvals refreshed"
+                toastId="erp-approvals-refresh"
+              />
               <ErpCtaPillButton onClick={() => inbox.setShowSubmitModal(true)}>
                 <span>Doc</span>
               </ErpCtaPillButton>

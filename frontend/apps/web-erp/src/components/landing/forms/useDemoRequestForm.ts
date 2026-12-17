@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { PlanInterest } from "../content/types";
 import { PLAN_EVENT } from "../pricing/PlanInterestButton";
 import {
@@ -30,10 +30,17 @@ export function useDemoRequestForm() {
     return () => window.removeEventListener(PLAN_EVENT, onPlan);
   }, []);
 
-  const set = <K extends keyof DemoFormPayload>(key: K, value: DemoFormPayload[K]) => {
+  const set = useCallback(<K extends keyof DemoFormPayload>(key: K, value: DemoFormPayload[K]) => {
     setValues((v) => ({ ...v, [key]: value }));
     setErrors((er) => (er[key] ? { ...er, [key]: undefined } : er));
-  };
+  }, []);
+
+  const handleTurnstileToken = useCallback(
+    (token: string | null) => {
+      set("turnstile_token", token ?? "");
+    },
+    [set],
+  );
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -53,7 +60,7 @@ export function useDemoRequestForm() {
       const nextStatus = await submitDemoRequest(values);
       setStatus(nextStatus);
       if (nextStatus.kind === "success") {
-        setValues(EMPTY_DEMO_FORM);
+        setValues((prev) => ({ ...EMPTY_DEMO_FORM, turnstile_token: prev.turnstile_token }));
       }
     } finally {
       submittingRef.current = false;
@@ -67,6 +74,7 @@ export function useDemoRequestForm() {
     busy: status.kind === "submitting",
     honeyRef,
     set,
+    handleTurnstileToken,
     onSubmit,
   };
 }

@@ -24,6 +24,7 @@ interface ProjectMembersPanelProps {
     user_id: string;
     role_label: string;
     hourly_billing_rate: number | null;
+    cost_rate_per_hour: number | null;
   }) => Promise<boolean>;
   onRemoveMember: (memberId: string) => Promise<void>;
 }
@@ -41,6 +42,7 @@ export function ProjectMembersPanel({
   const [userId, setUserId] = useState("");
   const [roleLabel, setRoleLabel] = useState("PROJECT_MEMBER");
   const [hourlyRate, setHourlyRate] = useState("");
+  const [costRate, setCostRate] = useState("");
 
   const eligibleUsers = users.filter((u) => !u.branch_id || u.branch_id === branchId);
 
@@ -51,10 +53,12 @@ export function ProjectMembersPanel({
       user_id: userId,
       role_label: roleLabel.trim() || "PROJECT_MEMBER",
       hourly_billing_rate: hourlyRate.trim() ? Number(hourlyRate) : null,
+      cost_rate_per_hour: costRate.trim() ? Number(costRate) : null,
     });
     if (ok) {
       setUserId("");
       setHourlyRate("");
+      setCostRate("");
     }
   }
 
@@ -76,7 +80,8 @@ export function ProjectMembersPanel({
               <div>
                 <p className="font-medium text-ink">{m.full_name}</p>
                 <p className="font-mono text-[11px] text-muted">
-                  {m.role_label} · {m.hourly_billing_rate !== null ? `${formatIdr(m.hourly_billing_rate)}/hr` : "Default rate"}
+                  {m.role_label} · Bill: {m.hourly_billing_rate !== null ? `${formatIdr(m.hourly_billing_rate)}/hr` : "Default"} · Cost:{" "}
+                  {m.cost_rate_per_hour !== null && m.cost_rate_per_hour !== undefined ? `${formatIdr(m.cost_rate_per_hour)}/hr` : "Rp 0"}
                 </p>
               </div>
               {canManage && !readOnly ? (
@@ -98,7 +103,7 @@ export function ProjectMembersPanel({
 
       {canManage && !readOnly ? (
         <form onSubmit={handleAdd} className="grid gap-2 border-t border-line pt-3 sm:grid-cols-12 sm:items-end">
-          <div className="sm:col-span-5">
+          <div className="sm:col-span-4">
             <ErpFormField label="Assign User">
               <ErpSelect value={userId} onChange={(e) => setUserId(e.target.value)} required>
                 <option value="">Select member...</option>
@@ -110,7 +115,7 @@ export function ProjectMembersPanel({
               </ErpSelect>
             </ErpFormField>
           </div>
-          <div className="sm:col-span-3">
+          <div className="sm:col-span-2">
             <ErpFormField label="Role">
               <ErpInput
                 value={roleLabel}
@@ -120,7 +125,7 @@ export function ProjectMembersPanel({
             </ErpFormField>
           </div>
           <div className="sm:col-span-2">
-            <ErpFormField label="Rate (IDR)">
+            <ErpFormField label="Bill Rate">
               <ErpInput
                 mono
                 type="number"
@@ -128,6 +133,18 @@ export function ProjectMembersPanel({
                 value={hourlyRate}
                 onChange={(e) => setHourlyRate(e.target.value)}
                 placeholder="Auto"
+              />
+            </ErpFormField>
+          </div>
+          <div className="sm:col-span-2">
+            <ErpFormField label="Cost Rate">
+              <ErpInput
+                mono
+                type="number"
+                min="0"
+                value={costRate}
+                onChange={(e) => setCostRate(e.target.value)}
+                placeholder="0"
               />
             </ErpFormField>
           </div>

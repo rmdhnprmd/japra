@@ -8,7 +8,7 @@ import {
   SalesDraftCancelModal,
 } from "@/components/erp/sales/shared/SalesDraftCancelModal";
 import { ErpCheckboxField } from "@/components/erp/shared/forms/ErpFormPrimitives";
-import { ErpConfirmModal } from "@/components/erp/shared/overlays/ErpConfirmModal";
+import { ErpSheetConfirmModal } from "@/components/erp/shared/overlays/ErpSheetModal";
 import { ErpGovernanceNote } from "@/components/erp/shared/ui/ErpGovernanceNote";
 import { SalesOrderEditModal } from "./SalesOrderEditModal";
 import { SalesOrderPrintModal } from "./SalesOrderPrintModal";
@@ -58,15 +58,11 @@ export function SalesOrderDetailModals({
         returnFocusRef={actionsTriggerRef}
       />
 
-      <ErpConfirmModal
+      <ErpSheetConfirmModal
         open={vm.submitTarget.open}
-        ariaLabel={
-          vm.creditOverrideRequired ? "Escalate Credit Override" : "Submit Sales Order"
-        }
-        eyebrow="Sales Order Submission"
-        eyebrowTone={
-          vm.creditOverrideRequired || vm.escalateCreditOverride ? "danger" : "accent"
-        }
+        titleId="sales-order-submit-modal-title"
+        subtitle="Sales Order Submission"
+        code={vm.submitTarget.target?.so_number}
         title={
           vm.creditOverrideRequired ? "Escalate Credit Override" : "Submit Sales Order"
         }
@@ -77,8 +73,8 @@ export function SalesOrderDetailModals({
               ? "Escalate Credit Override"
               : "Submit Order"
         }
-        confirmTone={
-          vm.creditOverrideRequired || vm.escalateCreditOverride ? "danger" : "accent"
+        confirmVariant={
+          vm.creditOverrideRequired || vm.escalateCreditOverride ? "danger" : "primary"
         }
         errorMessage={vm.modalError}
         submitting={vm.submitting}
@@ -121,7 +117,7 @@ export function SalesOrderDetailModals({
             </div>
           ) : null}
         </div>
-      </ErpConfirmModal>
+      </ErpSheetConfirmModal>
     </>
   );
 }

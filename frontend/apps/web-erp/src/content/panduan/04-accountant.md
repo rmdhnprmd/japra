@@ -46,14 +46,17 @@ Menu di sidebar berubah otomatis menyesuaikan cabang dan modul add-on yang aktif
 | **Inventory** *(jika modul Inventory aktif)* | **Products** | Melihat katalog produk, stok cabang, dan valuasi harga rata-rata bergerak (*Moving Average*) (`/inventory/products`). |
 | **Inventory** | **Stock Movements** | Melihat buku mutasi stok cabang (`/inventory/movements`). |
 | **Inventory** | **Stock Opname** | Melihat sesi hitung fisik stok (**Stock Opname**) (`/inventory/opnames`). |
+| **Inventory** | **Stock Adjustments** | Melihat dokumen penyesuaian stok beserta dampak nilai GL-nya (`/inventory/adjustments`). |
+| **Inventory** | **Replenishment** | Memantau stok di bawah reorder point dan antrean PO/transfer masuk (`/inventory/replenishment`). |
+| **Inventory** | **Valuation & Aging** | Membuka laporan valuasi persediaan vs GL COA **`1130`** & umur stok/dead-stock serta ekspor CSV/PDF (`/inventory/reports`). |
 | **Inventory** | **Batch, Expiry & Bins** | Melihat daftar batch, masa kedaluwarsa, dan lokasi rak (`/inventory/warehouse`). |
 | **Finance** | **Accounts Payable** | Melakukan **3-way match** (*PO vs GRN vs Supplier Bill*) dan membayar utang supplier (**AP** / *Accounts Payable*) (`/finance/ap`). |
-| **Finance** | **Cash & Bank** | Mengelola akun kas/bank cabang dan melakukan rekonsiliasi mutasi rekening koran (`/finance/cash-bank`). |
-| **Finance** | **Journal Entries** | Melihat jurnal **GL** (*General Ledger* / Buku Besar), membuat **Manual Journal**, dan membuat jurnal pembalik (*Reversal*) (`/finance/journals`). |
+| **Finance** | **Cash & Bank** | Mengelola akun kas/bank cabang, transfer internal antar akun, dan rekonsiliasi mutasi rekening koran (`/finance/cash-bank`). |
+| **Finance** | **Journal Entries** | Melihat jurnal **GL** (*General Ledger* / Buku Besar), membuat **Manual Journal**, ekspor CSV/PDF, dan membuat jurnal pembalik (*Reversal*) (`/finance/journals`). |
 | **Finance** | **Chart of Accounts** | Mengelola daftar akun (**COA** / *Chart of Accounts*) dan mengajukan saldo awal (**Opening Balance**) (`/finance/coa`). |
 | **Finance** | **Accounting Periods** | Menutup/mengunci periode akuntansi, membuat **Tax Amendments** (SPT Pembetulan), dan memantau **Shortage Claims** kasir (`/finance/periods`). |
-| **Finance** | **Financial Reports** | Membuka laporan Trial Balance, Profit & Loss, dan Balance Sheet (`/finance/reports`). |
-| **Finance** | **Multi-Currency & Consolidation** | Mengelola mata uang asing, kurs, dan revaluation selisih kurs (FX Gain/Loss) (`/finance/currencies`). |
+| **Finance** | **Financial Reports** | Membuka dan mengekspor (CSV/PDF) laporan Trial Balance, Profit & Loss, Balance Sheet, dan Cash Flow (`/finance/reports`). |
+| **Finance** | **Multi-Currency & Consolidation** | Mengelola mata uang asing, sinkronisasi kurs **BI JISDOR**, dan revaluation selisih kurs (FX Gain/Loss) (`/finance/currencies`). |
 | **HR & Payroll** | **Payroll Runs** | Memverifikasi batch penggajian karyawan reguler sebelum masuk ke antrean approval (`/hr/payroll`). |
 | **Point of Sale** *(Add-on POS)* | **Closing & Z-Reports**, **Sync Resolution Center**, **Quarantined Batches** | Melihat laporan tutup kasir (**Z-Report**), memantau sinkronisasi POS, merekonsiliasi batch offline yang dikarantina, dan menyelesaikan konflik opname offline (`/pos`). |
 | **Manufacturing** *(Add-on, non-Basic)* | — | Melihat Bill of Materials (BOM) dan Work Orders secara baca-saja (`/manufacturing`). |
@@ -180,17 +183,18 @@ Buku besar (**GL**) di JapraERP bersifat *append-only* (tidak bisa diedit atau d
 
 ---
 
-### Cash & Bank dan Rekonsiliasi Rekening Koran
+### Cash & Bank, Internal Transfer & Rekonsiliasi Rekening Koran
 
 1. Buka **Finance → Cash & Bank** (`/finance/cash-bank`).
-2. Untuk mendaftarkan kas atau rekening bank baru, klik **New Cash / Bank Account** (`/finance/cash-bank/accounts/create`) dan hubungkan ke akun COA yang sesuai.
-3. Untuk melakukan rekonsiliasi bank:
+2. Untuk mendaftarkan kas atau rekening bank baru, klik **New Cash / Bank Account** (`/finance/cash-bank/accounts/create`) dan hubungkan ke akun COA yang sesuai. Anda juga dapat mengedit detail akun atau menonaktifkan/mengaktifkan kembali akun dari daftar.
+3. Untuk memindahkan dana antar dua akun Kas/Bank aktif dalam cabang yang sama, klik **Internal Transfer**, pilih akun sumber & tujuan, isi nominal, tanggal, dan referensi, lalu konfirmasi agar jurnal transfer seimbang otomatis terposting.
+4. Untuk melakukan rekonsiliasi bank:
    - Klik **Start Bank Reconciliation** (`/finance/cash-bank/reconciliations/create`).
    - Pilih akun bank, tanggal rekening koran (*Statement Date*), saldo akhir rekening koran (*Statement Ending Balance*), dan unggah/input baris mutasi bank.
    - Setelah draft terbuat, buka halaman detail rekonsiliasi (`/finance/cash-bank/reconciliations/[id]`).
    - Centang baris mutasi di **Statement Lines** yang cocok dengan catatan buku besar.
    - Jika tidak ada selisih, klik **Match & Reconcile**.
-   - Jika terdapat selisih saldo (*variance*), centang **Create adjustment entry for ... variance**, isi catatan penyesuaian, lalu klik **Match & Escalate Adjustment** agar jurnal penyesuaiannya disetujui melalui Approval Inbox.
+   - Jika terdapat selisih saldo (*variance*), centang **Create adjustment entry for ... variance**, isi catatan penyesuaian, lalu klik **Match & Escalate Adjustment** agar jurnal penyesuaiannya disetujui melalui Approval Inbox. Anda juga dapat mengunduh/mencetak PDF hasil rekonsiliasi.
 
 ---
 
@@ -216,10 +220,10 @@ Buku besar (**GL**) di JapraERP bersifat *append-only* (tidak bisa diedit atau d
 1. Buka **HR & Payroll → Payroll Runs** (`/hr/payroll`).
 2. Anda akan melihat batch penggajian yang sudah dibuat oleh HR & Payroll (`DRAFT` atau `SUBMITTED`).
 3. Periksa daftar penerima, tunjangan, potongan PPh 21/BPJS, dan potongan klaim selisih kasir pada sub-batch **Regular Staff**.
-4. Klik **Accountant Verify → Approval** untuk mengesahkan perhitungan. Batch akan berstatus `VERIFIED` dan masuk ke antrean **Approval Inbox** (Tenant Admin) sebelum dicairkan.
+4. Klik **Verify → Approval** untuk mengesahkan perhitungan (atau **Disburse & Post GL** pada sub-batch `REGULAR_STAFF` yang sudah disetujui final bila izin pencairan berlaku). Batch akan berstatus `VERIFIED` dan masuk ke antrean **Approval Inbox** (Tenant Admin) sebelum dicairkan.
 
 > [!NOTE] Perlu konfirmasi:
-> Pada UI **Payroll Runs** (`/hr/payroll`), tombol **Accountant Verify → Approval** hanya aktif untuk sub-batch **REGULAR_STAFF** berstatus `DRAFT` atau `SUBMITTED`. Sub-batch gaji manajer atau eksekutif ditampilkan dalam mode tersamar (*redacted*) oleh kontrol privasi payroll.
+> Pada UI **Payroll Runs** (`/hr/payroll`), tombol **Verify → Approval** hanya aktif untuk sub-batch **REGULAR_STAFF** berstatus `DRAFT` atau `SUBMITTED`. Sub-batch gaji manajer atau eksekutif ditampilkan dalam mode tersamar (*redacted*) oleh kontrol privasi payroll.
 
 ---
 
@@ -254,16 +258,13 @@ Buku besar (**GL**) di JapraERP bersifat *append-only* (tidak bisa diedit atau d
 
 ---
 
-### Membuka Laporan Keuangan & Multi-Currency
+### Membuka Laporan Keuangan, Valuasi Persediaan & Multi-Currency
 
 1. Buka **Finance → Financial Reports** (`/finance/reports`).
-2. Pilih tab laporan yang dibutuhkan: **Trial Balance** (Neraca Saldo), **Profit & Loss** (Laba Rugi), atau **Balance Sheet** (Neraca).
-3. Atur filter tanggal (**Date From** / **Date To** atau **As of Date** untuk Neraca).
-
-> [!NOTE] Perlu konfirmasi:
-> Pada halaman **Financial Reports** (`/finance/reports`), UI menyediakan tampilan interaktif **Trial Balance**, **Profit & Loss**, dan **Balance Sheet** beserta filter tanggal. Belum terlihat tombol unduh/ekspor CSV atau PDF langsung di layar laporan tersebut.
-
-4. Jika cabang bertransaksi dalam mata uang asing, buka **Finance → Multi-Currency & Consolidation** (`/finance/currencies`) untuk memeriksa **Currencies & Exchange Rates** dan **FX Gain/Loss & Revaluation**.
+2. Pilih tab laporan yang dibutuhkan: **Trial Balance** (Neraca Saldo), **Profit & Loss** (Laba Rugi), **Balance Sheet** (Neraca), atau **Cash Flow** (Arus Kas). Khusus Owner/Co-Admin dapat beralih antara tampilan **Branch Scope** dan **Consolidated**.
+3. Atur filter tanggal (**Date From** / **Date To** atau **As of Date** untuk Balance Sheet), gunakan pencarian akun atau preset rentang cepat, lalu klik **Export CSV** atau **Export PDF** untuk mengunduh/mencetak laporan resmi.
+4. Untuk memeriksa kesesuaian sub-ledger persediaan dengan akun GL **`1130`** (*Inventory*) serta umur stok, buka **Inventory → Valuation & Aging** (`/inventory/reports`) yang juga mendukung **Export CSV** dan **Export PDF**.
+5. Jika cabang bertransaksi dalam mata uang asing, buka **Finance → Multi-Currency & Consolidation** (`/finance/currencies`) untuk memeriksa **Currencies & Exchange Rates** (termasuk tombol **Sync BI JISDOR** untuk menyinkronkan kurs referensi Bank Indonesia, serta edit/hapus kurs) dan **FX Gain/Loss & Revaluation**. Anda juga dapat mengunduh voucher/laporan PDF serta CSV di modul **Journals**, **Cash & Bank**, **Tax Amendments**, dan **Multi-Currency**.
 
 ---
 

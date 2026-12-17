@@ -1,12 +1,13 @@
 "use client";
 
 import type { ActivityLogEntryDto, ActivityLogPageDto } from "@japra/api-contract";
-import { Download, Lock, RefreshCw } from "lucide-react";
+import { Download, Lock } from "lucide-react";
 import { useEffect, useState, useTransition } from "react";
 import { ActivityLogEntryRow } from "@/components/erp/activity-log/ActivityLogEntryRow";
 import { ActivityLogFilters } from "@/components/erp/activity-log/ActivityLogFilters";
 import { ErpFeedbackAlerts } from "@/components/erp/shared/ui/ErpFeedbackAlerts";
 import { ErpPageSheet } from "@/components/erp/shared/ui/ErpPageSheet";
+import { ErpRefreshButton } from "@/components/erp/shared/ui/ErpRefreshButton";
 import { ErpPageHeader } from "@/components/erp/shared/navigation/ErpPageHeader";
 import { ErpRouteGuard } from "@/components/erp/shared/navigation/ErpRouteGuard";
 import { useErpFeedback } from "@/components/erp/shared/hooks/useErpFeedback";
@@ -113,16 +114,14 @@ function ActivityLogContent() {
         description="Permanent append-only audit trail queried from the read replica via keyset pagination."
         actions={
           <>
-            <button
-              type="button"
+            <ErpRefreshButton
+              refreshing={loading || isPending}
               onClick={() => setAppliedFilterKey((k) => k + 1)}
-              disabled={loading || isPending}
-              aria-label="Refresh"
-              title="Refresh"
-              className="inline-flex size-9 items-center justify-center rounded-lg border border-line bg-surface text-ink hover:bg-surface-2 disabled:opacity-50"
-            >
-              <RefreshCw className={loading || isPending ? "size-3.5 animate-spin" : "size-3.5"} aria-hidden />
-            </button>
+              variant="surface"
+              size="md"
+              toastMessage="Activity log refreshed"
+              toastId="erp-activity-log-refresh"
+            />
 
             {canExportAudit ? (
               <button

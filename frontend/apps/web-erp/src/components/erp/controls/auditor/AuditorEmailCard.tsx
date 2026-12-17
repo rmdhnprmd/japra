@@ -10,6 +10,7 @@ import {
   ErpPinInput,
 } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
+import { resolveErpStatusTone } from "@/components/erp/shared/utils/erpStatusTone";
 import { AuditorStatusBox } from "./AuditorStatusBox";
 import { AuditorVerifyCodeForm } from "./AuditorVerifyCodeForm";
 import { useAuditorEmailForm } from "./useAuditorEmailForm";
@@ -19,12 +20,6 @@ interface AuditorEmailCardProps {
   onBeforeAction: () => void;
   onError: (data: unknown, fallback: string) => void;
   onSuccess: (message: string) => Promise<void> | void;
-}
-
-function getAuditorStatusTone(status: ControlsOverviewDto["tenant"]["auditor_email_status"]) {
-  if (status === "VERIFIED") return "mint";
-  if (status === "ROTATION_PENDING") return "peach";
-  return "surface";
 }
 
 export function AuditorEmailCard({
@@ -62,7 +57,11 @@ export function AuditorEmailCard({
       className="space-y-4"
       actions={
         <ErpStatusBadge
-          tone={getAuditorStatusTone(tenant.auditor_email_status)}
+          tone={resolveErpStatusTone(
+            tenant.auditor_email_status,
+            { ROTATION_PENDING: "peach" },
+            "surface",
+          )}
           className="px-2.5 py-1 text-[10.5px]"
         >
           {tenant.auditor_email_status}

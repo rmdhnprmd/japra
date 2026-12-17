@@ -6,6 +6,7 @@ import type {
 } from "@japra/api-contract";
 import type { StatusLabelOption } from "@/components/erp/shared/hooks/useErpListFilter";
 import type { ErpStatusBadgeTone } from "@/components/erp/shared/ui/ErpStatusBadge";
+import { resolveErpStatusTone } from "@/components/erp/shared/utils/erpStatusTone";
 import { resolveBranchStock } from "@/components/erp/shared/line-items/lineItemUtils";
 
 export type PrTabFilter = "ALL" | PurchaseRequisitionStatus;
@@ -30,18 +31,7 @@ export const PR_PRIORITY_OPTIONS: ReadonlyArray<{
 ];
 
 export function resolvePrStatusTone(status: string): ErpStatusBadgeTone {
-  switch (status.toUpperCase()) {
-    case "APPROVED":
-      return "mint";
-    case "PENDING_APPROVAL":
-      return "warning";
-    case "CONVERTED":
-      return "sky";
-    case "CANCELLED":
-      return "danger";
-    default:
-      return "neutral";
-  }
+  return resolveErpStatusTone(status, { DRAFT: "neutral", CONVERTED: "sky" });
 }
 
 export function resolvePrPriorityTone(priority: string): ErpStatusBadgeTone {

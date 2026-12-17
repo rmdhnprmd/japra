@@ -10,7 +10,6 @@ import type {
 import { useSearchParams } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
 import { useErpAsyncLoad } from "@/components/erp/shared/hooks/useErpAsyncLoad";
-import { useErpAsyncAction } from "@/components/erp/shared/hooks/useErpMutation";
 import { useErpPagination } from "@/components/erp/shared/hooks/useErpPagination";
 import { type ErpRedirectBanner } from "@/components/erp/shared/hooks/useErpRedirectBanner";
 import { useErpSort } from "@/components/erp/shared/hooks/useErpSort";
@@ -24,10 +23,8 @@ import {
   fetchInventoryBatches,
   fetchWarehouseBins,
   fetchWarehouseOverview,
-  transferBatchBin,
-  updateBatchStatus,
-  updateWarehouseBin,
 } from "@/lib/workspace/client/warehouseAdvancedClient";
+import { useWarehouseActions } from "./useWarehouseActions";
 import {
   BATCH_SORT_DEFAULT_DIRS,
   BIN_SORT_DEFAULT_DIRS,
@@ -164,16 +161,17 @@ export function useWarehouseWorkspace() {
   );
 
   const { loading, reload } = useErpAsyncLoad(loadAll);
-  const { submitting, runAction } = useErpAsyncAction(setErrorMessage);
 
-  const refreshWithNotice = useCallback(
-    async (message: string) => {
-      clearFeedback();
-      await reload();
-      setNotice(message);
-    },
-    [clearFeedback, reload, setNotice],
-  );
+  const actions = useWarehouseActions({
+    tab,
+    search,
+    branchParam,
+    reload,
+    setNotice,
+    setErrorMessage,
+    clearFeedback,
+    clearRedirectBanner,
+  });
 
   const handleTabChange = useCallback(
     (nextTab: WarehouseTab) => {
@@ -190,47 +188,6 @@ export function useWarehouseWorkspace() {
       resetPage();
     },
     [clearRedirectBanner, resetPage],
-  );
-
-  const handleTransferBin = useCallback(
-    async (batch: InventoryBatchRecord, toBinId: string) => {
-      if (!toBinId || toBinId === batch.bin_id) return;
-      clearRedirectBanner();
-      clearFeedback();
-      await runAction(() => transferBatchBin(batch.id, { to_bin_id: toBinId }), {
-        errorFallback: "Bin transfer failed.",
-        onSuccess: () => refreshWithNotice(`Batch ${batch.batch_number} transferred to new bin.`),
-      });
-    },
-    [clearFeedback, clearRedirectBanner, refreshWithNotice, runAction],
-  );
-
-  const handleToggleBatchStatus = useCallback(
-    async (batch: InventoryBatchRecord) => {
-      const nextStatus = batch.status === "QUARANTINE" ? "ACTIVE" : "QUARANTINE";
-      clearRedirectBanner();
-      clearFeedback();
-      await runAction(() => updateBatchStatus(batch.id, { status: nextStatus }), {
-        errorFallback: "Status update failed.",
-        onSuccess: () => refreshWithNotice(`Batch ${batch.batch_number} marked ${nextStatus}.`),
-      });
-    },
-    [clearFeedback, clearRedirectBanner, refreshWithNotice, runAction],
-  );
-
-  const handleToggleBinActive = useCallback(
-    async (bin: WarehouseBinRecord) => {
-      clearRedirectBanner();
-      clearFeedback();
-      await runAction(() => updateWarehouseBin(bin.id, { is_active: !bin.is_active }), {
-        errorFallback: "Failed to update bin.",
-        onSuccess: () =>
-          refreshWithNotice(
-            `Bin ${bin.bin_code} ${bin.is_active ? "deactivated" : "activated"}.`,
-          ),
-      });
-    },
-    [clearFeedback, clearRedirectBanner, refreshWithNotice, runAction],
   );
 
   const openAllocationDrawer = useCallback((presetProductId = "") => {
@@ -305,9 +262,9 @@ export function useWarehouseWorkspace() {
       onPerPageChange: pagination.setPerPage,
       perPageOptions: [10, 20, 50],
       itemLabel: activeItemLabel,
-      disabled: loading || submitting,
+      disabled: loading || actions.submitting,
     };
-  }, [activeItemLabel, activeMeta, loading, pagination.setPage, pagination.setPerPage, submitting]);
+  }, [activeItemLabel, activeMeta, loading, pagination.setPage, pagination.setPerPage, actions.submitting]);
 
   const tabItems: ReadonlyArray<ErpButtonTabItem<WarehouseTab>> = useMemo(
     () => [
@@ -335,7 +292,7 @@ export function useWarehouseWorkspace() {
     redirectBanner,
     clearRedirectBanner,
     loading,
-    submitting,
+    reload,
     batchSort,
     binSort,
     expirySort,
@@ -343,14 +300,11 @@ export function useWarehouseWorkspace() {
     pagedBins: binSlice.paged,
     pagedAlerts: alertSlice.paged,
     paginationProps,
-    handleTransferBin,
-    handleToggleBatchStatus,
-    handleToggleBinActive,
-    refreshWithNotice,
     setErrorMessage,
     allocationDrawerOpen,
     allocationPresetProductId,
     openAllocationDrawer,
     closeAllocationDrawer,
+    ...actions,
   };
 }

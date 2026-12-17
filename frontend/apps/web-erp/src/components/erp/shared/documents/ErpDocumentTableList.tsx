@@ -226,7 +226,7 @@ export function ErpDocumentTableList<TSort extends string = string>({
                   <div className="flex flex-wrap items-center gap-1.5">
                     <Link
                       href={row.detailHref}
-                      className="whitespace-nowrap font-mono font-semibold text-ink hover:underline"
+                      className="whitespace-nowrap font-mono font-semibold text-ink transition-colors hover:text-accent hover:underline"
                     >
                       {row.documentNumber}
                     </Link>

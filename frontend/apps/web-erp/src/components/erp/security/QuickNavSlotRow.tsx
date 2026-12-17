@@ -1,11 +1,13 @@
 "use client";
 
 import { ArrowDown, ArrowUp, ChevronDown } from "lucide-react";
+import { useRef } from "react";
 import {
   ErpButton,
   ErpFormField,
   ErpSelect,
 } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { ErpPopover } from "@/components/erp/shared/overlays/ErpPopover";
 import { ErpSolidIcon } from "@/components/erp/shared/ui/ErpSolidIcon";
 import { cn } from "@/lib/utils";
 import {
@@ -27,6 +29,7 @@ interface QuickNavSlotRowProps {
   onMove: (direction: -1 | 1) => void;
   onMenuChange: (nextKey: string) => void;
   onTogglePicker: () => void;
+  onClosePicker: () => void;
   onIconChange: (nextIcon: QuickNavIconKey) => void;
 }
 
@@ -46,8 +49,10 @@ export function QuickNavSlotRow({
   onMove,
   onMenuChange,
   onTogglePicker,
+  onClosePicker,
   onIconChange,
 }: QuickNavSlotRowProps) {
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const iconLabel = QUICK_NAV_ICON_OPTIONS.find((opt) => opt.key === icon)?.label ?? icon;
   const selectId = `quick-nav-slot-${index}`;
 
@@ -118,6 +123,7 @@ export function QuickNavSlotRow({
 
       <div className="relative sm:w-44 sm:shrink-0">
         <button
+          ref={triggerRef}
           type="button"
           disabled={isPending}
           aria-expanded={isPickerOpen}
@@ -141,40 +147,41 @@ export function QuickNavSlotRow({
           />
         </button>
 
-        {isPickerOpen ? (
-          <div
-            role="dialog"
-            aria-label={`Icon picker for slot ${index + 1}`}
-            className="absolute right-0 z-30 mt-1.5 w-72 rounded-2xl border border-line bg-surface p-2.5 shadow-lg"
-          >
-            <p className="mb-2 px-1 text-[11px] font-semibold text-muted">
-              Select icon for Slot {index + 1}
-            </p>
-            <div className="grid grid-cols-7 gap-1">
-              {QUICK_NAV_ICON_OPTIONS.map((iconOpt) => {
-                const isSelected = icon === iconOpt.key;
-                return (
-                  <button
-                    key={iconOpt.key}
-                    type="button"
-                    title={iconOpt.label}
-                    aria-label={iconOpt.label}
-                    aria-pressed={isSelected}
-                    onClick={() => onIconChange(iconOpt.key)}
-                    className={cn(
-                      "flex size-8 items-center justify-center rounded-lg transition",
-                      isSelected
-                        ? "bg-[var(--erp-lime)] text-[var(--erp-lime-ink)] shadow-sm"
-                        : "text-muted hover:bg-surface-2 hover:text-ink",
-                    )}
-                  >
-                    <ErpSolidIcon name={iconOpt.key} solid className="size-4" />
-                  </button>
-                );
-              })}
-            </div>
+        <ErpPopover
+          open={isPickerOpen}
+          onClose={onClosePicker}
+          dismissRefs={[triggerRef]}
+          role="dialog"
+          ariaLabel={`Icon picker for slot ${index + 1}`}
+          className="right-0 mt-1.5 w-72 rounded-2xl p-2.5"
+        >
+          <p className="mb-2 px-1 text-[11px] font-semibold text-muted">
+            Select icon for Slot {index + 1}
+          </p>
+          <div className="grid grid-cols-7 gap-1">
+            {QUICK_NAV_ICON_OPTIONS.map((iconOpt) => {
+              const isSelected = icon === iconOpt.key;
+              return (
+                <button
+                  key={iconOpt.key}
+                  type="button"
+                  title={iconOpt.label}
+                  aria-label={iconOpt.label}
+                  aria-pressed={isSelected}
+                  onClick={() => onIconChange(iconOpt.key)}
+                  className={cn(
+                    "flex size-8 items-center justify-center rounded-lg transition",
+                    isSelected
+                      ? "bg-[var(--erp-lime)] text-[var(--erp-lime-ink)] shadow-sm"
+                      : "text-muted hover:bg-surface-2 hover:text-ink",
+                  )}
+                >
+                  <ErpSolidIcon name={iconOpt.key} solid className="size-4" />
+                </button>
+              );
+            })}
           </div>
-        ) : null}
+        </ErpPopover>
       </div>
     </div>
   );

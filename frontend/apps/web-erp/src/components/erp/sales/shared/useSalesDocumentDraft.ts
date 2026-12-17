@@ -9,7 +9,6 @@ import {
   findLineDiscountExceedingSubtotal,
   type DraftSalesLineState,
 } from "@/components/erp/sales/shared/salesLineUtils";
-import { useModuleBranchScope } from "@/components/erp/shared/utils/moduleBranchScope";
 import { useErpAsyncLoad } from "@/components/erp/shared/hooks/useErpAsyncLoad";
 import { useErpDraftLines } from "@/components/erp/shared/hooks/useErpDraftLines";
 import {
@@ -17,11 +16,16 @@ import {
   type ErpDraftSubmitMode,
 } from "@/components/erp/shared/hooks/useErpDraftSubmit";
 import { useErpFeedback } from "@/components/erp/shared/hooks/useErpFeedback";
-import { fetchCustomers, fetchInventoryProducts } from "@/lib/workspace/workspaceClient";
+import { useModuleBranchScope } from "@/components/erp/shared/utils/moduleBranchScope";
+import {
+  fetchCustomers,
+  fetchInventoryProducts,
+  resolveSalesPrices,
+} from "@/lib/workspace/workspaceClient";
 
 /**
- * Shared draft state, master-data loader, branch scoping, and line-item helpers
- * for multi-item B2B Sales document creation forms (Quotations and Sales Orders).
+ * Shared draft state, master-data loader, branch scoping, price-list auto-resolution,
+ * and line-item helpers for multi-item B2B Sales document creation forms (Quotations and Sales Orders).
  */
 export function useSalesDocumentDraft<TAction extends string = "submit">(
   defaultSubmitMode: ErpDraftSubmitMode<TAction> = "draft",
@@ -36,21 +40,107 @@ export function useSalesDocumentDraft<TAction extends string = "submit">(
   const [customers, setCustomers] = useState<CustomerDto[]>([]);
   const [products, setProducts] = useState<ProductDto[]>([]);
 
-  const [customerId, setCustomerId] = useState(() =>
+  const [customerId, setCustomerIdState] = useState(() =>
     typeof window !== "undefined"
       ? (new URLSearchParams(window.location.search).get("customer_id") ?? "")
       : "",
   );
+  const [currencyCode, setCurrencyCodeState] = useState("IDR");
+  const [exchangeRate, setExchangeRate] = useState("1");
   const [notes, setNotes] = useState("");
   const createLine = useCallback(
     (key: string) => createEmptyDraftSalesLine(key, products, false),
     [products],
   );
-  const { lines, addLine, updateLine, removeLine } =
+  const { lines, addLine, updateLine: rawUpdateLine, removeLine } =
     useErpDraftLines<DraftSalesLineState>({
       createInitialLines: () => [createEmptyDraftSalesLine("line-1")],
       createLine,
     });
+
+  const refreshPricesForLines = useCallback(
+    async (
+      targetLines: DraftSalesLineState[],
+      targetCustomerId: string,
+      targetCurrency: string,
+    ) => {
+      const resolvable = targetLines.filter(
+        (l) => Boolean(l.product_id) && (Number(l.qty) || 0) > 0,
+      );
+      if (resolvable.length === 0) return;
+
+      const res = await resolveSalesPrices({
+        branch_id: effectiveBranchId || undefined,
+        customer_id: targetCustomerId || undefined,
+        currency_code: targetCurrency || "IDR",
+        lines: resolvable.map((l) => ({
+          product_id: l.product_id,
+          qty: Number(l.qty) || 1,
+          uom_name: l.uom_name || undefined,
+        })),
+      });
+      if (!res.ok || !res.data?.data) return;
+
+      res.data.data.forEach((resolved, idx) => {
+        const line = resolvable[idx];
+        if (!line) return;
+        rawUpdateLine(line.key, { unit_price: String(resolved.unit_price) });
+      });
+    },
+    [effectiveBranchId, rawUpdateLine],
+  );
+
+  const setCustomerId = useCallback(
+    (nextCustomerId: string) => {
+      setCustomerIdState(nextCustomerId);
+      void refreshPricesForLines(lines, nextCustomerId, currencyCode);
+    },
+    [lines, currencyCode, refreshPricesForLines],
+  );
+
+  const setCurrencyCode = useCallback(
+    (nextCurrency: string) => {
+      setCurrencyCodeState(nextCurrency);
+      void refreshPricesForLines(lines, customerId, nextCurrency);
+    },
+    [lines, customerId, refreshPricesForLines],
+  );
+
+  const updateLine = useCallback(
+    (key: string, patch: Partial<DraftSalesLineState>) => {
+      rawUpdateLine(key, patch);
+
+      const affectsPrice =
+        ("product_id" in patch || "qty" in patch || "uom_name" in patch) &&
+        !("unit_price" in patch && patch.product_id === undefined);
+      if (!affectsPrice) return;
+
+      const existing = lines.find((l) => l.key === key);
+      const nextProductId = patch.product_id ?? existing?.product_id ?? "";
+      const nextQty = Number(patch.qty ?? existing?.qty ?? 1) || 1;
+      const nextUom = patch.uom_name ?? existing?.uom_name ?? "";
+      if (!nextProductId || nextQty <= 0) return;
+
+      void resolveSalesPrices({
+        branch_id: effectiveBranchId || undefined,
+        customer_id: customerId || undefined,
+        currency_code: currencyCode || "IDR",
+        lines: [
+          {
+            product_id: nextProductId,
+            qty: nextQty,
+            uom_name: nextUom || undefined,
+          },
+        ],
+      }).then((res) => {
+        const match = res.ok ? res.data?.data[0] : undefined;
+        if (match) {
+          rawUpdateLine(key, { unit_price: String(match.unit_price) });
+        }
+      });
+    },
+    [rawUpdateLine, lines, effectiveBranchId, customerId, currencyCode],
+  );
 
   const loadMasterData = useCallback(
     async (isCurrent: () => boolean) => {
@@ -116,6 +206,10 @@ export function useSalesDocumentDraft<TAction extends string = "submit">(
     customerId,
     setCustomerId,
     selectedCustomer,
+    currencyCode,
+    setCurrencyCode,
+    exchangeRate,
+    setExchangeRate,
     notes,
     setNotes,
     lines,

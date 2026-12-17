@@ -88,9 +88,9 @@ Open **HR & Payroll → Payroll Runs** (`/hr/payroll`).
    - *Privacy rule*: Once created, non-admin roles see only the **REGULAR_STAFF** sub-batch; **EXECUTIVE_OFFICER** and **OWNER_PAYROLL** remain hidden and accessible only to the **Owner / Co-Admin**.
 3. Review gross pay, PPh 21, BPJS, shortage claim deductions, and net pay on the **REGULAR_STAFF** card, then click **Submit Batch**.
 4. After submission, the batch advances through three stages:
-   - **Stage 1 — Verification (Accountant)**: When the branch has an independent **Branch Accountant**, the status becomes `SUBMITTED`. The Accountant checks the figures and clicks **Accountant Verify → Approval**, changing the status to `VERIFIED` and routing it to **Approvals → Payroll final**. *(If no independent Accountant exists at the branch, the system escalates the batch straight to the Owner's approval inbox with an SoD flag.)*
+   - **Stage 1 — Verification (Accountant)**: When the branch has an independent **Branch Accountant**, the status becomes `SUBMITTED`. The Accountant checks the figures and clicks **Verify → Approval**, changing the status to `VERIFIED` and routing it to **Approvals → Payroll final** (accessible via **Approval Inbox →**). *(If no independent Accountant exists at the branch, the system escalates the batch straight to the Owner's approval inbox with an SoD flag.)*
    - **Stage 2 — Final Approval (Owner / Co-Admin)**: The Owner or Co-Admin opens **Approvals → Payroll final** to approve the batch (`APPROVED_FOR_DISBURSEMENT`) or reject it (`REJECTED`) so you can fix and resubmit it. For `OWNER_PAYROLL` when only one active Owner exists, *Strict* SoD requires a 256-bit Secondary Oversight / External Auditor sign-off (`AWAITING_AUDITOR_SIGN_OFF`), whereas *Light* SoD uses the Owner's 6-digit Online PIN and sends an auditor email alert.
-   - **Stage 3 — Disbursement & GL Posting (Accountant / Owner)**: Once `APPROVED_FOR_DISBURSEMENT`, the **Branch Accountant** (for `REGULAR_STAFF`) or **Owner / Co-Admin** clicks **Disburse Payroll & Post GL**, selects the cash/bank account and payment channel (`XenPayouts Batch` or `Manual Bank Transfer`), disburses salaries, and posts the General Ledger (**GL**) journal automatically. If any transfer fails in `XenPayouts Batch`, the status becomes `PARTIALLY_FAILED_DISBURSEMENT` and can be retried via **Retry Failed Payouts**.
+   - **Stage 3 — Disbursement & GL Posting (Accountant / Owner)**: Once `APPROVED_FOR_DISBURSEMENT`, the **Branch Accountant** (for `REGULAR_STAFF`) or **Owner / Co-Admin** clicks **Disburse & Post GL**, selects the cash/bank account and payment channel (`XenPayouts Batch` or `Manual Bank Transfer`), disburses salaries, and posts the General Ledger (**GL**) journal automatically. If any transfer fails in `XenPayouts Batch`, the status becomes `PARTIALLY_FAILED_DISBURSEMENT` and can be retried via **Retry Failed Payouts**.
 
 ## 5. Handoffs With Other Roles
 
@@ -99,14 +99,14 @@ Open **HR & Payroll → Payroll Runs** (`/hr/payroll`).
   - **Branch Manager** may record daily attendance, assign shifts, or submit staff leave requests in the same branch.
   - **Project Staff** submit project timesheets; once approved, you review total hours on **Timesheets Summary (Read-Only)**.
 - **After You**:
-  - **Accountant** verifies the `REGULAR_STAFF` sub-batch (**Accountant Verify → Approval**) and disburses approved salaries (**Disburse Payroll & Post GL**).
+  - **Accountant** verifies the `REGULAR_STAFF` sub-batch (**Verify → Approval**) and disburses approved salaries (**Disburse & Post GL**).
   - **Owner / Co-Admin** approves `REGULAR_STAFF` in **Approvals → Payroll final**, and handles `EXECUTIVE_OFFICER` and `OWNER_PAYROLL` end-to-end.
 
 ## 6. Why Can't I…?
 
 - **Q:** Why are salaries for Branch Managers, Accountants, other HR staff, Owners, and myself hidden?
   - **A:** JapraERP enforces compensation privacy and SoD isolation. Only the **Owner / Co-Admin** can view or manage executive/owner salaries and the `EXECUTIVE_OFFICER` and `OWNER_PAYROLL` sub-batches.
-- **Q:** Why don't **Accountant Verify → Approval** and **Disburse Payroll & Post GL** appear on **Payroll Runs**?
+- **Q:** Why don't **Verify → Approval** and **Disburse & Post GL** appear on **Payroll Runs**?
   - **A:** Under SoD rules, the payroll drafter (**HR & Payroll**) is separated from verification and disbursement. The **Accountant** verifies regular staff batches, the **Owner / Co-Admin** grants final approval, and the **Accountant** (for regular staff) or **Owner / Co-Admin** disburses funds.
 - **Q:** Why can't I approve my own leave request or verify attendance I recorded?
   - **A:** The system blocks self-approval to enforce SoD. Ask a **Branch Manager** or another **HR & Payroll** user to verify those attendance entries or decide on your leave request.

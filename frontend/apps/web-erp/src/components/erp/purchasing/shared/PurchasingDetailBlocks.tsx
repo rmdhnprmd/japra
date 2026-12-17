@@ -1,8 +1,10 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { ErpDetailIdentityHeader } from "@/components/erp/shared/documents/ErpSplitDetailShell";
-import { ErpCopyButton } from "@/components/erp/shared/ui/ErpCopyButton";
+import {
+  ErpDetailDocumentNumberPill,
+  ErpDetailIdentityHeader,
+} from "@/components/erp/shared/documents/ErpSplitDetailShell";
 
 /**
  * Standard document header subtitle (`Supplier · PIC: <name>`) across Purchasing detail pages.
@@ -52,18 +54,10 @@ export function PurchasingDetailSupplierIdentityHeader({
       badges={badges}
       aside={
         resolvedCode ? (
-          <div className="flex items-center gap-1.5 rounded-lg border border-line bg-bg/60 px-2.5 py-1">
-            <span className="font-mono text-xs font-medium tracking-tight text-ink">
-              {documentNumber}
-            </span>
-            <ErpCopyButton
-              value={documentNumber}
-              ariaLabel={`Copy ${documentNumberLabel}`}
-              title={`Copy ${documentNumber}`}
-              className="cursor-pointer p-0.5 text-muted/80 hover:text-ink"
-              iconClassName="size-3"
-            />
-          </div>
+          <ErpDetailDocumentNumberPill
+            value={documentNumber}
+            label={documentNumberLabel}
+          />
         ) : undefined
       }
     />

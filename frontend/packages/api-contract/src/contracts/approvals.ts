@@ -217,6 +217,10 @@ export interface ApprovalItemDto {
   first_submitted_at: string | null;
   cumulative_age_hours: number;
   sla_due_at: string | null;
+  sla_warning_at?: string | null;
+  sla_breach_at?: string | null;
+  sla_warning_sent_at?: string | null;
+  sla_breached_at?: string | null;
   sla_paused_at: string | null;
   is_overdue: boolean;
   sla?: DocumentSlaDto | null;

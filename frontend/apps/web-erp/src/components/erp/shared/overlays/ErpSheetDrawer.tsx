@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 export interface ErpSheetDrawerShellProps {
   title: ReactNode;
   titleId: string;
+  titleClassName?: string;
   titleBadge?: ReactNode;
   subtitle?: ReactNode;
   onClose: () => void;
@@ -20,6 +21,9 @@ export interface ErpSheetDrawerShellProps {
   side?: "left" | "right";
   errorMessage?: string | null;
   onSubmit?: (e: FormEvent<HTMLFormElement>) => void;
+  headerClassName?: string;
+  bodyClassName?: string;
+  footer?: ReactNode;
   footerLeading?: ReactNode;
   footerActions?: ReactNode;
   cancelLabel?: string;
@@ -39,6 +43,7 @@ export interface ErpSheetDrawerShellProps {
 export function ErpSheetDrawerShell({
   title,
   titleId,
+  titleClassName,
   titleBadge,
   subtitle,
   onClose,
@@ -47,6 +52,9 @@ export function ErpSheetDrawerShell({
   side = "right",
   errorMessage,
   onSubmit,
+  headerClassName,
+  bodyClassName,
+  footer: customFooter,
   footerLeading,
   footerActions,
   cancelLabel = "Cancel",
@@ -65,12 +73,17 @@ export function ErpSheetDrawerShell({
   );
 
   const header = (
-    <div className="flex shrink-0 items-start justify-between gap-4 border-b border-line bg-bg/45 px-5 py-4 sm:px-7">
+    <div
+      className={cn(
+        "flex shrink-0 items-start justify-between gap-4 border-b border-line bg-bg/45 px-5 py-4 sm:px-7",
+        headerClassName,
+      )}
+    >
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2.5">
           <h2
             id={titleId}
-            className="text-[15px] font-semibold tracking-tight text-ink"
+            className={cn("text-[15px] font-semibold tracking-tight text-ink", titleClassName)}
           >
             {title}
           </h2>
@@ -103,53 +116,56 @@ export function ErpSheetDrawerShell({
     </div>
   ) : null;
 
-  const footer = (
-    <div
-      className={cn(
-        "flex shrink-0 flex-wrap items-center gap-3 border-t border-line bg-bg/55 px-5 py-3.5 sm:px-7",
-        footerLeading ? "justify-between" : "justify-end",
-      )}
-    >
-      {footerLeading ? (
-        <div className="min-w-0 text-xs text-muted">{footerLeading}</div>
-      ) : null}
-
-      <div className="flex items-center gap-2.5">
-        {footerActions ?? (
-          <>
-            <ErpButton
-              type="button"
-              variant="secondary"
-              size="md"
-              rounded="xl"
-              onClick={onClose}
-              disabled={submitting}
-              className="bg-surface px-4"
-            >
-              {cancelLabel}
-            </ErpButton>
-            <ErpButton
-              type={onSubmit ? "submit" : "button"}
-              variant={submitVariant}
-              size="md"
-              rounded="xl"
-              disabled={submitting || submitDisabled}
-              className="gap-1.5 px-4"
-            >
-              {submitIcon}
-              <span>{submitLabel}</span>
-            </ErpButton>
-          </>
+  const footer =
+    customFooter !== undefined ? (
+      customFooter
+    ) : (
+      <div
+        className={cn(
+          "flex shrink-0 flex-wrap items-center gap-3 border-t border-line bg-bg/55 px-5 py-3.5 sm:px-7",
+          footerLeading ? "justify-between" : "justify-end",
         )}
+      >
+        {footerLeading ? (
+          <div className="min-w-0 text-xs text-muted">{footerLeading}</div>
+        ) : null}
+
+        <div className="flex items-center gap-2.5">
+          {footerActions ?? (
+            <>
+              <ErpButton
+                type="button"
+                variant="secondary"
+                size="md"
+                rounded="xl"
+                onClick={onClose}
+                disabled={submitting}
+                className="bg-surface px-4"
+              >
+                {cancelLabel}
+              </ErpButton>
+              <ErpButton
+                type={onSubmit ? "submit" : "button"}
+                variant={submitVariant}
+                size="md"
+                rounded="xl"
+                disabled={submitting || submitDisabled}
+                className="gap-1.5 px-4"
+              >
+                {submitIcon}
+                <span>{submitLabel}</span>
+              </ErpButton>
+            </>
+          )}
+        </div>
       </div>
-    </div>
-  );
+    );
 
   const inner = (
     <>
       {header}
       {errorBanner}
-      <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
+      <div className={cn("min-h-0 flex-1 overflow-y-auto", bodyClassName)}>{children}</div>
       {footer}
     </>
   );

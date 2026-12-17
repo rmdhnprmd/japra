@@ -30,7 +30,7 @@ export function AssetDetailCard({
   onRequestMaintenance,
   onRequestDisposal,
 }: AssetDetailCardProps) {
-  const { asset, tag_payload, depreciation_lines, tickets } = detail;
+  const { asset, tag_payload, dual_book, depreciation_lines, tickets } = detail;
   const meta = ASSET_STATUS_META[asset.status];
 
   return (
@@ -89,11 +89,91 @@ export function AssetDetailCard({
           <p className="mt-0.5 text-[10.5px] text-muted">Salvage: {formatIdr(asset.salvage_value)}</p>
         </div>
         <div className="rounded-xl border border-line bg-bg p-3">
-          <dt className="font-mono text-[10px] uppercase text-muted">Straight-Line / Mo</dt>
-          <dd className="mt-1 text-sm font-semibold text-ink">{formatIdr(asset.monthly_depreciation_estimate)}</dd>
-          <p className="mt-0.5 text-[10.5px] text-muted">{asset.useful_life_months} months life</p>
+          <dt className="font-mono text-[10px] uppercase text-muted">
+            {formatEnumLabel(asset.depreciation_method)}
+          </dt>
+          <dd className="mt-1 text-sm font-semibold text-ink">
+            {asset.depreciation_method === "UNITS_OF_PRODUCTION"
+              ? `${(asset.units_produced_total ?? 0).toLocaleString("id-ID")} / ${(asset.total_units ?? 0).toLocaleString("id-ID")} u`
+              : formatIdr(asset.monthly_depreciation_estimate)}
+          </dd>
+          <p className="mt-0.5 text-[10.5px] text-muted">
+            {asset.fiscal_group
+              ? `Fiskal: ${asset.fiscal_group} (${((asset.fiscal_rate ?? 0) * 100).toFixed(2).replace(/\.00$/, "")}%)`
+              : `${asset.useful_life_months} months life`}
+          </p>
         </div>
       </dl>
+
+      {dual_book && dual_book.rows.length > 0 ? (
+        <div className="mt-4 rounded-xl border border-line bg-bg p-3 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="font-mono text-[10px] uppercase text-muted">
+                Dual-Book Schedule (PSAK 16 Commercial vs UU PPh Pasal 11 Fiscal)
+              </p>
+              <p className="mt-0.5 text-[11px] text-muted">
+                {dual_book.fiscal_group_label ?? "Commercial only"} ·{" "}
+                {dual_book.fiscal_depreciation_method ? formatEnumLabel(dual_book.fiscal_depreciation_method) : "—"}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-3 font-mono text-[11px]">
+              <span>
+                Komersial: <strong>{formatIdr(dual_book.summary.total_commercial_projected)}</strong>
+              </span>
+              <span>
+                Fiskal: <strong className="text-accent">{formatIdr(dual_book.summary.total_fiscal_depreciation)}</strong>
+              </span>
+              <span>
+                Net Koreksi:{" "}
+                <strong className={dual_book.summary.net_fiscal_correction >= 0 ? "text-warning-ink" : "text-positive-ink"}>
+                  {dual_book.summary.net_fiscal_correction >= 0 ? "+" : ""}
+                  {formatIdr(dual_book.summary.net_fiscal_correction)}
+                </strong>
+              </span>
+            </div>
+          </div>
+          <div className="mt-2.5 overflow-x-auto">
+            <table className="w-full min-w-[540px] text-left text-[11px]">
+              <thead className="border-b border-line font-mono text-[10px] uppercase text-muted">
+                <tr>
+                  <th className="py-1.5 pr-3">Tahun</th>
+                  <th className="py-1.5 pr-3 text-right">Komersial</th>
+                  <th className="py-1.5 pr-3 text-right">Fiskal</th>
+                  <th className="py-1.5 pr-3 text-right">NBV Fiskal Akhir</th>
+                  <th className="py-1.5 text-right">Koreksi Fiskal</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line/60 font-mono tabular-nums">
+                {dual_book.rows.map((r) => (
+                  <tr key={r.fiscal_year}>
+                    <td className="py-1.5 pr-3 text-ink">{r.fiscal_year}</td>
+                    <td className="py-1.5 pr-3 text-right text-ink">{formatIdr(r.commercial_depreciation_amount)}</td>
+                    <td className="py-1.5 pr-3 text-right text-accent">{formatIdr(r.fiscal_depreciation_amount)}</td>
+                    <td className="py-1.5 pr-3 text-right text-muted">
+                      {r.closing_fiscal_nbv !== null ? formatIdr(r.closing_fiscal_nbv) : "—"}
+                    </td>
+                    <td className="py-1.5 text-right">
+                      <span
+                        className={
+                          r.correction_type === "POSITIVE"
+                            ? "text-warning-ink"
+                            : r.correction_type === "NEGATIVE"
+                              ? "text-positive-ink"
+                              : "text-muted"
+                        }
+                      >
+                        {r.fiscal_correction_amount > 0 ? "+" : ""}
+                        {formatIdr(r.fiscal_correction_amount)} ({r.correction_type})
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : null}
 
       <div className="mt-4 grid gap-3 lg:grid-cols-2">
         <div className="rounded-xl border border-line bg-bg p-3 text-xs">

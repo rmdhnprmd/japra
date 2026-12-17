@@ -10,8 +10,7 @@ import {
   ErpTextarea,
 } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { useErpMutation } from "@/components/erp/shared/hooks/useErpMutation";
-import { ErpModalError, ErpModalFooter, ErpModalFrame } from "@/components/erp/shared/overlays/ErpModalChrome";
-import { ErpModal } from "@/components/erp/shared/overlays/ErpOverlay";
+import { ErpCodeBadge, ErpSheetModal } from "@/components/erp/shared/overlays/ErpSheetModal";
 import { uploadMilestoneDeliverable } from "@/lib/workspace/client/projectsClient";
 
 interface DeliverableUploadModalProps {
@@ -37,7 +36,7 @@ export function DeliverableUploadModal({
 
   if (!milestone) return null;
 
-  async function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!milestone) return;
     if (!file && !fileName.trim()) {
@@ -66,56 +65,65 @@ export function DeliverableUploadModal({
   }
 
   return (
-    <ErpModal open={open} onClose={onClose} ariaLabel="Attach milestone deliverable" panelClassName="w-full max-w-lg">
-      <ErpModalFrame
-        eyebrow={milestone.milestone_code}
-        title="Attach Deliverable Proof"
-        subtitle={`Upload handover proof (PDF/Image/Archive) for "${milestone.title}".`}
-        onClose={onClose}
-        closeDisabled={submitting}
-      >
-        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
-          <ErpModalError message={errorMessage} />
-          <ErpFormField label="Upload File (PDF, PNG, JPG, DOCX, ZIP — max 5 MB)">
-            <ErpFileTrigger
-              tone="surface"
-              icon={<Upload className="size-4 text-accent" aria-hidden />}
-              accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx,.txt,.zip"
-              label={
-                file
-                  ? `${file.name} (${Math.round(file.size / 1024)} KB)`
-                  : "Choose deliverable file..."
-              }
-              onFileSelect={(picked) => {
-                setFile(picked);
-                if (!fileName) setFileName(picked.name);
-              }}
-              className="mt-1 flex w-full justify-start rounded-xl border-dashed bg-surface-2/60 px-4 py-3 text-xs font-normal"
-            />
-          </ErpFormField>
-          <ErpFormField label="Or Document Reference Name">
-            <ErpInput
-              value={fileName}
-              onChange={(e) => setFileName(e.target.value)}
-              placeholder="e.g. BAST-Milestone-01-Signed.pdf"
-            />
-          </ErpFormField>
-          <ErpFormField label="Completion Progress (%)">
-            <ErpInput
-              mono
-              type="number"
-              min="0"
-              max="100"
-              value={progressPct}
-              onChange={(e) => setProgressPct(e.target.value)}
-            />
-          </ErpFormField>
-          <ErpFormField label="Handover Notes">
-            <ErpTextarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Client sign-off reference or delivery details..." />
-          </ErpFormField>
-          <ErpModalFooter onCancel={onClose} submitting={submitting} submitLabel="Upload Proof" />
-        </form>
-      </ErpModalFrame>
-    </ErpModal>
+    <ErpSheetModal
+      open={open}
+      onClose={onClose}
+      titleId="deliverable-upload-modal-title"
+      title="Attach Deliverable Proof"
+      titleBadge={<ErpCodeBadge code={milestone.milestone_code} />}
+      subtitle={`Upload handover proof (PDF/Image/Archive) for "${milestone.title}".`}
+      closeDisabled={submitting}
+      panelClassName="w-full max-w-lg"
+      bodyClassName="px-5 py-5 sm:px-7 sm:py-6"
+      errorMessage={errorMessage}
+      onSubmit={handleSubmit}
+      submitting={submitting}
+      submitLabel="Upload Proof"
+    >
+      <div className="space-y-4">
+        <ErpFormField label="Upload File (PDF, PNG, JPG, DOCX, ZIP — max 5 MB)">
+          <ErpFileTrigger
+            tone="surface"
+            icon={<Upload className="size-4 text-accent" aria-hidden />}
+            accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx,.txt,.zip"
+            label={
+              file
+                ? `${file.name} (${Math.round(file.size / 1024)} KB)`
+                : "Choose deliverable file..."
+            }
+            onFileSelect={(picked) => {
+              setFile(picked);
+              if (!fileName) setFileName(picked.name);
+            }}
+            className="mt-1 flex w-full justify-start rounded-xl border-dashed bg-surface-2/60 px-4 py-3 text-xs font-normal"
+          />
+        </ErpFormField>
+        <ErpFormField label="Or Document Reference Name">
+          <ErpInput
+            value={fileName}
+            onChange={(e) => setFileName(e.target.value)}
+            placeholder="e.g. BAST-Milestone-01-Signed.pdf"
+          />
+        </ErpFormField>
+        <ErpFormField label="Completion Progress (%)">
+          <ErpInput
+            mono
+            type="number"
+            min="0"
+            max="100"
+            value={progressPct}
+            onChange={(e) => setProgressPct(e.target.value)}
+          />
+        </ErpFormField>
+        <ErpFormField label="Handover Notes">
+          <ErpTextarea
+            rows={2}
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="Client sign-off reference or delivery details..."
+          />
+        </ErpFormField>
+      </div>
+    </ErpSheetModal>
   );
 }

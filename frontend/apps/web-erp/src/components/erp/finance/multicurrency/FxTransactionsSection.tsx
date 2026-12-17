@@ -19,6 +19,7 @@ import { ErpEmptyState } from "@/components/erp/shared/ui/ErpEmptyState";
 import { ErpSectionHeader } from "@/components/erp/shared/ui/ErpSectionHeader";
 import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
 import { ErpTableShell } from "@/components/erp/shared/ui/ErpTableShell";
+import { resolveErpStatusTone } from "@/components/erp/shared/utils/erpStatusTone";
 import { formatIdr } from "@/lib/workspace/formatters";
 
 interface FxTransactionsSectionProps {
@@ -82,19 +83,6 @@ export function FxTransactionsSection({
           isFiltered
             ? `${filteredTransactions.length} of ${pluralize(transactions.length, "position")}`
             : pluralize(transactions.length, "position")
-        }
-        actions={
-          canMutate ? (
-            <ErpButton
-              type="button"
-              variant="secondary"
-              size="xs"
-              onClick={onOpenBookModal}
-            >
-              <Plus className="size-3.5" aria-hidden />
-              <span>Book position</span>
-            </ErpButton>
-          ) : undefined
         }
       />
 
@@ -255,7 +243,7 @@ export function FxTransactionsSection({
                       </Link>
                     ) : null}
                     <ErpStatusBadge
-                      tone={tx.status === "OPEN" ? "warning" : "mint"}
+                      tone={resolveErpStatusTone(tx.status, { OPEN: "warning" })}
                     >
                       {tx.status}
                     </ErpStatusBadge>

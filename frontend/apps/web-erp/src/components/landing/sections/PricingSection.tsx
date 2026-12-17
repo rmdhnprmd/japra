@@ -1,6 +1,6 @@
-import { PRICING_SECTION, PRICING_TIERS } from "../content/pricingContent";
+import { PRICING_SECTION } from "../content/pricingContent";
 import { PricingComparisonTable } from "../pricing/PricingComparisonTable";
-import { PricingTierCard } from "../pricing/PricingTierCard";
+import { PricingTierGrid } from "../pricing/PricingTierGrid";
 import { BlueprintCell, PixelXMarker } from "../primitives/BlueprintGrid";
 import { TelemetryCadenceStrip } from "../primitives/BlueprintSchematics";
 
@@ -77,11 +77,7 @@ export function PricingSection() {
             </BlueprintCell>
           </div>
 
-          <div className="mt-10 grid pt-px pl-px md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-            {PRICING_TIERS.map((tier, i) => (
-              <PricingTierCard key={tier.id} tier={tier} index={i} />
-            ))}
-          </div>
+          <PricingTierGrid />
         </div>
       </section>
 

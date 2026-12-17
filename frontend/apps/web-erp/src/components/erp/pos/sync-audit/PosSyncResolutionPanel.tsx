@@ -5,6 +5,7 @@ import type {
   PosSyncFailedItemDto,
   PosSyncResolutionAction,
 } from "@japra/api-contract";
+import { ErpSectionHeader } from "@/components/erp/shared/ui/ErpSectionHeader";
 import { ErpStatusBox } from "@/components/erp/shared/ui/ErpStatusBox";
 import { ErpTableShell } from "@/components/erp/shared/ui/ErpTableShell";
 import { formatDateTimeId, formatEnumLabel } from "@/lib/workspace/formatters";
@@ -27,10 +28,12 @@ interface PosSyncResolutionPanelProps {
 
 function PosSyncBatchHistoryTable({ batches }: { batches: PosSyncBatchSummaryDto[] }) {
   return (
-    <section className="space-y-3">
-      <h2 className="font-display text-sm font-semibold text-ink">
-        Durable Inbox Batch History ({batches.length})
-      </h2>
+    <section aria-labelledby="pos-sync-batch-history-heading" className="space-y-3">
+      <ErpSectionHeader
+        id="pos-sync-batch-history-heading"
+        title="Durable Inbox Batch History"
+        meta={`${batches.length} ${batches.length === 1 ? "batch" : "batches"}`}
+      />
       <ErpTableShell
         isEmpty={batches.length === 0}
         emptyMessage="No durable sync batches recorded yet."
@@ -74,10 +77,12 @@ export function PosSyncResolutionPanel({
 }: PosSyncResolutionPanelProps) {
   return (
     <div className="space-y-6">
-      <section className="space-y-3">
-        <h2 className="font-display text-sm font-semibold text-ink">
-          Failed Sync Receipt Resolution Queue ({failedItems.length})
-        </h2>
+      <section aria-labelledby="pos-sync-failed-items-heading" className="space-y-3">
+        <ErpSectionHeader
+          id="pos-sync-failed-items-heading"
+          title="Failed Sync Receipt Resolution Queue"
+          meta={`${failedItems.length} ${failedItems.length === 1 ? "item" : "items"}`}
+        />
         {failedItems.length === 0 ? (
           <ErpStatusBox message="No offline receipts failed master data validation." />
         ) : (

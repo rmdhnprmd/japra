@@ -5,6 +5,7 @@ export type CashBankAccountType = "BANK" | "CASH" | "XENDIT_CLEARING";
 export interface CashBankAccountFormValues {
   name: string;
   accountType: CashBankAccountType;
+  currencyCode: string;
   bankName: string;
   accountNumber: string;
   openingBalance: string;
@@ -14,6 +15,7 @@ export interface CashBankAccountFormValues {
 export const INITIAL_CASH_BANK_ACCOUNT_FORM_VALUES: CashBankAccountFormValues = {
   name: "",
   accountType: "BANK",
+  currencyCode: "IDR",
   bankName: "",
   accountNumber: "",
   openingBalance: "0",
@@ -126,6 +128,7 @@ export function buildCreateCashBankAccountPayload(
     branch_id: effectiveBranchId || undefined,
     name: values.name.trim(),
     account_type: values.accountType,
+    currency_code: values.currencyCode || "IDR",
     bank_name: showsInstitution ? values.bankName.trim() || undefined : undefined,
     account_number: showsInstitution
       ? values.accountNumber.trim() || undefined

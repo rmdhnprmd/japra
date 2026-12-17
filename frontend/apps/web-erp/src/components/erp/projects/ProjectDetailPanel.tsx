@@ -31,6 +31,7 @@ interface ProjectDetailPanelProps {
     user_id: string;
     role_label: string;
     hourly_billing_rate: number | null;
+    cost_rate_per_hour: number | null;
   }) => Promise<boolean>;
   onRemoveMember: (memberId: string) => Promise<void>;
   onCreateMilestone: (payload: {
@@ -46,6 +47,7 @@ interface ProjectDetailPanelProps {
     decision: "APPROVE" | "REQUEST_REVISION" | "REJECT",
   ) => Promise<void>;
   onOpenIssueInvoice: (milestone: ProjectMilestoneDto) => void;
+  onOpenProfitability?: () => void;
   onCloseProject: () => Promise<void>;
 }
 
@@ -66,6 +68,7 @@ export function ProjectDetailPanel({
   onRequestBilling,
   onDecideBilling,
   onOpenIssueInvoice,
+  onOpenProfitability,
   onCloseProject,
 }: ProjectDetailPanelProps) {
   const { project, hours_breakdown: hours, members, milestones } = detail;
@@ -91,6 +94,11 @@ export function ProjectDetailPanel({
         className="p-4"
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            {onOpenProfitability ? (
+              <ErpButton size="xs" variant="secondary" onClick={onOpenProfitability}>
+                P&amp;L Proyek
+              </ErpButton>
+            ) : null}
             <ErpLinkButton
               href={`/projects/timesheets?project_id=${project.id}`}
               variant="surface"
@@ -136,8 +144,11 @@ export function ProjectDetailPanel({
             </p>
           </div>
           <div className="rounded-xl bg-surface-2/60 p-2.5">
-            <p className="text-[11px] text-muted">Contract Value</p>
+            <p className="text-[11px] text-muted">Contract / Cost Budget</p>
             <p className="font-mono text-sm font-semibold text-ink">{formatIdr(project.contract_value)}</p>
+            <p className="font-mono text-[10.5px] text-muted">
+              Budget: {formatIdr(project.cost_budget_amount ?? 0)}
+            </p>
           </div>
         </div>
       </ErpFormSectionCard>

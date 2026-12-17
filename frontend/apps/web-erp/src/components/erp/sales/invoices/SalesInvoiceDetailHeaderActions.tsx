@@ -1,6 +1,6 @@
 "use client";
 
-import { Ban, CheckCircle2, Download, FileCheck2, Printer, RotateCcw, ShieldAlert } from "lucide-react";
+import { Ban, CheckCircle2, Download, FileCheck2, Hash, Printer, RotateCcw, ShieldAlert } from "lucide-react";
 import { useRouter } from "next/navigation";
 import type { RefObject } from "react";
 import { ErpButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
@@ -60,6 +60,20 @@ export function SalesInvoiceDetailHeaderActions({
       icon: ShieldAlert,
       disabled: vm.submitting,
       onSelect: () => onOpenEscalateModal(true),
+    });
+  }
+
+  if (
+    vm.canCreateInvoice &&
+    invoice.status !== "VOIDED" &&
+    !invoice.tax_invoice_no
+  ) {
+    overflowActions.push({
+      id: "allocate-nsfp",
+      label: "Allocate NSFP (Faktur Pajak)",
+      icon: Hash,
+      disabled: vm.submitting,
+      onSelect: () => void vm.handleAllocateNsfp(),
     });
   }
 

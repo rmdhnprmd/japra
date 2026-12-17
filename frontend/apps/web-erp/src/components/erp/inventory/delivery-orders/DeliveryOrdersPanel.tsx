@@ -3,6 +3,7 @@
 import type { CreditNoteDto, DeliveryOrderDto } from "@japra/api-contract";
 import { useMemo } from "react";
 import type { DeliveryOrderStatusFilter } from "@/components/erp/inventory/movements/useMovementsWorkspace";
+import { ErpButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import type { ErpSortDir } from "@/components/erp/shared/hooks/useErpSort";
 import { ErpTabBar, type ErpButtonTabItem } from "@/components/erp/shared/navigation/ErpTabBar";
 import { ErpStatusBox } from "@/components/erp/shared/ui/ErpStatusBox";
@@ -107,13 +108,14 @@ export function DeliveryOrdersPanel({
                   : "No outbound delivery orders recorded yet."}
               </p>
               {statusFilter !== "ALL" ? (
-                <button
-                  type="button"
+                <ErpButton
+                  variant="ghost"
+                  size="xs"
                   onClick={() => onStatusFilterChange("ALL")}
-                  className="cursor-pointer font-medium text-accent transition-colors hover:underline"
+                  className="h-auto px-0 py-0 font-medium text-accent hover:bg-transparent hover:underline"
                 >
                   Show all delivery orders
-                </button>
+                </ErpButton>
               ) : null}
             </div>
           }

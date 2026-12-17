@@ -51,6 +51,8 @@ export function CreateTransferWorkspace() {
             lines={form.lines}
             products={form.products}
             productMap={form.productMap}
+            batches={form.batches}
+            bins={form.bins}
             originBranchId={branchScope.effectiveBranchId}
             submitting={form.submitting}
             onAddLine={form.addLine}

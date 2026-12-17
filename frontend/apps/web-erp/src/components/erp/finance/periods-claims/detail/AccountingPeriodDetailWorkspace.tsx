@@ -4,13 +4,12 @@ import { Lock, Send } from "lucide-react";
 import {
   AccountingPeriodDetailContent,
   AccountingPeriodDetailSidebar,
-  buildAccountingPeriodMetaItems,
 } from "@/components/erp/finance/periods-claims/detail/AccountingPeriodDetailContent";
 import { useAccountingPeriodDetail } from "@/components/erp/finance/periods-claims/detail/useAccountingPeriodDetail";
 import { formatYearMonth } from "@/components/erp/finance/periods-claims/formatPeriodMonth";
 import { PERIOD_STATUS_TONES } from "@/components/erp/finance/shared/financeStatusTones";
-import { ErpDocumentDetailShell } from "@/components/erp/shared/documents/ErpDocumentDetailShell";
 import { ErpDocumentTraceWidget } from "@/components/erp/shared/documents/ErpDocumentTraceWidget";
+import { ErpSplitDetailShell } from "@/components/erp/shared/documents/ErpSplitDetailShell";
 import { ErpButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
 import { formatEnumLabel } from "@/lib/workspace/formatters";
@@ -34,7 +33,7 @@ export function AccountingPeriodDetailWorkspace({ periodId }: { periodId: string
   const isLockable = Boolean(period && ["OPEN", "REOPENED_48H"].includes(period.status));
 
   return (
-    <ErpDocumentDetailShell
+    <ErpSplitDetailShell
       backHref="/finance/periods"
       backLabel="Back to Accounting Periods"
       icon="finance"
@@ -85,24 +84,28 @@ export function AccountingPeriodDetailWorkspace({ periodId }: { periodId: string
       loading={loading}
       notFound={notFound}
       errorMessage={feedback.errorMessage}
+      onDismissError={() => feedback.setErrorMessage(null)}
       notice={feedback.notice}
+      onDismissNotice={() => feedback.setNotice(null)}
       blockPayload={feedback.blockPayload}
       onDismissBlock={() => feedback.setBlockPayload(null)}
       onRetry={() => {
         void reload();
       }}
-      traceSlot={period ? <ErpDocumentTraceWidget trace={period.trace} /> : null}
-      metadataItems={period ? buildAccountingPeriodMetaItems(period) : []}
-      sidebar={period ? <AccountingPeriodDetailSidebar period={period} /> : null}
-    >
-      {period ? (
-        <AccountingPeriodDetailContent
-          period={period}
-          canRequestReopen={canRequestReopen}
-          submitting={submitting}
-          onRequestReopen={handleRequestReopen}
-        />
-      ) : null}
-    </ErpDocumentDetailShell>
+      topBand={
+        period?.trace ? <ErpDocumentTraceWidget trace={period.trace} variant="sheet" /> : null
+      }
+      mainCanvas={
+        period ? (
+          <AccountingPeriodDetailContent
+            period={period}
+            canRequestReopen={canRequestReopen}
+            submitting={submitting}
+            onRequestReopen={handleRequestReopen}
+          />
+        ) : null
+      }
+      dossierRail={period ? <AccountingPeriodDetailSidebar period={period} /> : null}
+    />
   );
 }

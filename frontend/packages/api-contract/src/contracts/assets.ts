@@ -1,5 +1,16 @@
+import type { DocumentSlaDto } from "./common";
+
 export type FixedAssetStatus = "ASSET_REGISTERED" | "IN_SERVICE" | "MAINTENANCE_SCHEDULED" | "DEPRECIATED" | "DISPOSED";
 export type FixedAssetCategory = "EQUIPMENT" | "MACHINERY" | "VEHICLE" | "IT_HARDWARE" | "FURNITURE" | "FACILITY" | string;
+export type AssetDepreciationMethod = "STRAIGHT_LINE" | "DECLINING_BALANCE" | "UNITS_OF_PRODUCTION";
+export type FiscalDepreciationGroup =
+  | "KEL_1"
+  | "KEL_2"
+  | "KEL_3"
+  | "KEL_4"
+  | "BANGUNAN_PERMANEN"
+  | "BANGUNAN_NON_PERMANEN";
+export type FiscalDepreciationMethod = "FISCAL_STRAIGHT_LINE" | "FISCAL_DECLINING_BALANCE";
 export type AssetMaintenanceType = "PREVENTIVE" | "CORRECTIVE" | "EMERGENCY";
 export type AssetScheduleMaintenanceType = "PREVENTIVE" | "INSPECTION" | "CALIBRATION";
 export type AssetScheduleStatus = "ACTIVE" | "PAUSED" | "COMPLETED";
@@ -21,7 +32,15 @@ export interface FixedAssetRecord {
   acquisition_cost: number;
   salvage_value: number;
   useful_life_months: number;
-  depreciation_method: string;
+  depreciation_method: AssetDepreciationMethod | string;
+  total_units?: number | null;
+  units_produced_total?: number;
+  fiscal_group?: FiscalDepreciationGroup | string | null;
+  fiscal_depreciation_method?: FiscalDepreciationMethod | string | null;
+  fiscal_useful_life_years?: number | null;
+  fiscal_rate?: number | null;
+  fiscal_accumulated_depreciation?: number;
+  fiscal_net_book_value?: number | null;
   monthly_depreciation_estimate: number;
   accumulated_depreciation: number;
   net_book_value: number;
@@ -30,6 +49,8 @@ export interface FixedAssetRecord {
   supplier_id: string | null;
   supplier_name: string | null;
   supplier_bill_id: string | null;
+  supplier_bill_line_id?: string | null;
+  purchase_order_id?: string | null;
   acquisition_journal_entry_id: string | null;
   notes: string | null;
   created_by: string | null;
@@ -106,6 +127,7 @@ export interface AssetMaintenanceTicketRecord {
   approval_status: string | null;
   approval_tier_level: number | null;
   approval_rule_code: string | null;
+  approval_sla?: DocumentSlaDto | null;
   journal_entry_id: string | null;
   journal_number: string | null;
   created_by: string | null;
@@ -146,6 +168,10 @@ export interface CreateFixedAssetPayload {
   acquisition_cost: number;
   salvage_value?: number;
   useful_life_months: number;
+  depreciation_method?: AssetDepreciationMethod;
+  total_units?: number | null;
+  fiscal_group?: FiscalDepreciationGroup | null;
+  fiscal_depreciation_method?: FiscalDepreciationMethod | null;
   activate_immediately?: boolean;
   supplier_id?: string | null;
   supplier_bill_id?: string | null;

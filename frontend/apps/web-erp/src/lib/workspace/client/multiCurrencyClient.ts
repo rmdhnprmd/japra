@@ -6,6 +6,7 @@ import type {
   FxTransactionRecord,
   InterbranchConsolidationReportDto,
   MultiCurrencyOverviewDto,
+  ResolvedTransactionCurrencyRateDto,
   SyncBiJisdorResultDto,
   TenantCurrencyRecord,
 } from "@japra/api-contract";
@@ -286,5 +287,17 @@ export async function downloadConsolidationPdf(
     `/api/finance/multi-currency/consolidation/pdf${qs}`,
     filename,
     "Failed to download Consolidation PDF.",
+  );
+}
+
+export function resolveTransactionCurrencyRate(params: {
+  currency_code: string;
+  transaction_date?: string;
+  override_rate?: number;
+}): Promise<ApiResponse<{ data: ResolvedTransactionCurrencyRateDto }>> {
+  const qs = buildQueryString(params);
+  return apiRequest<{ data: ResolvedTransactionCurrencyRateDto }>(
+    `/api/finance/multi-currency/resolve-rate${qs}`,
+    { method: "GET" },
   );
 }

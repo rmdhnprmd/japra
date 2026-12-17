@@ -5,6 +5,33 @@ import { useCallback, useSyncExternalStore } from "react";
 const PREFERENCE_CHANGE_EVENT = "japra:erp:preference-change";
 
 /**
+ * Safely reads and parses a JSON value from localStorage on the client.
+ */
+export function readStoredJson<T>(storageKey: string): T | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(storageKey);
+    if (!raw) return null;
+    return JSON.parse(raw) as T;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Safely serializes a JSON value into localStorage and notifies same-tab listeners.
+ */
+export function writeStoredJson<T>(storageKey: string, value: T): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(storageKey, JSON.stringify(value));
+    window.dispatchEvent(new CustomEvent(PREFERENCE_CHANGE_EVENT, { detail: storageKey }));
+  } catch {
+    // Ignore storage quota / privacy mode errors
+  }
+}
+
+/**
  * Reads and persists a string preference in localStorage with SSR-safe hydration
  * and cross-tab / same-tab synchronization.
  */

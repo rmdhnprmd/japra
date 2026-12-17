@@ -3,6 +3,7 @@
 import type { ProjectMilestoneDto } from "@japra/api-contract";
 import { CheckCircle2, FileCheck2, FileUp, Receipt, XCircle } from "lucide-react";
 import { ErpButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { ErpSlaBadge } from "@/components/erp/shared/sla/ErpSlaBadge";
 import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
 import { formatDateId, formatEnumLabel, formatIdr } from "@/lib/workspace/formatters";
 import { MILESTONE_STATUS_TONE } from "./projectStatusMeta";
@@ -53,6 +54,7 @@ export function ProjectMilestoneCard({
             <ErpStatusBadge tone={MILESTONE_STATUS_TONE[m.status]}>
               {formatEnumLabel(m.status)}
             </ErpStatusBadge>
+            {m.approval_sla ? <ErpSlaBadge sla={m.approval_sla} showDueDate /> : null}
           </div>
           <p className="text-xs text-muted">
             Due {formatDateId(m.due_date)} · Progress {m.progress_pct}% · Termin {formatIdr(m.billing_amount)}

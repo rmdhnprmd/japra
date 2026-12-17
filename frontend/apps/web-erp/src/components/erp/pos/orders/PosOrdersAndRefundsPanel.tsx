@@ -6,6 +6,7 @@ import { PosRefundRequestForm } from "@/components/erp/pos/orders/PosRefundReque
 import { PosRefundStatusList } from "@/components/erp/pos/orders/PosRefundStatusList";
 import { PosShiftsTable } from "@/components/erp/pos/orders/PosShiftsTable";
 import { ErpButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { ErpSectionHeader } from "@/components/erp/shared/ui/ErpSectionHeader";
 import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
 import { ErpTableShell } from "@/components/erp/shared/ui/ErpTableShell";
 import { formatDateTimeId, formatEnumLabel, formatIdr } from "@/lib/workspace/formatters";
@@ -38,10 +39,11 @@ export function PosOrdersAndRefundsPanel({
     <div className="space-y-6">
       <PosShiftsTable shifts={shifts} />
 
-      <section className="space-y-3">
-        <h2 className="font-display text-sm font-semibold text-ink">
-          POS Orders &amp; Cross-Shift Refunds
-        </h2>
+      <section aria-labelledby="pos-orders-refunds-heading" className="space-y-3">
+        <ErpSectionHeader
+          id="pos-orders-refunds-heading"
+          title="POS Orders & Cross-Shift Refunds"
+        />
         <ErpTableShell
           isEmpty={orders.length === 0}
           emptyMessage="No POS orders recorded yet."
@@ -65,7 +67,19 @@ export function PosOrdersAndRefundsPanel({
                   </ErpStatusBadge>
                 ) : null}
               </td>
-              <td className="px-4 py-2.5 text-muted">{formatEnumLabel(o.payment_method)}</td>
+              <td className="px-4 py-2.5 text-muted">
+                <div>{formatEnumLabel(o.payment_method)}</div>
+                {o.payments && o.payments.length > 0 ? (
+                  <div className="mt-0.5 space-y-0.5 font-mono text-[10px] text-muted">
+                    {o.payments.map((p, idx) => (
+                      <div key={p.id ?? idx}>
+                        {p.channel_name ?? formatEnumLabel(p.payment_method)}: {formatIdr(p.amount)}
+                        {p.approval_code ? ` (Appr: ${p.approval_code})` : ""}
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+              </td>
               <td className="px-4 py-2.5 font-mono text-[11px] text-muted">
                 {formatDateTimeId(o.transaction_timestamp)}
               </td>

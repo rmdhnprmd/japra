@@ -6,12 +6,15 @@ import { useWorkspaceContext } from "@/components/erp/WorkspaceContextProvider";
 import { useErpAsyncLoad } from "@/components/erp/shared/hooks/useErpAsyncLoad";
 import { useErpFeedback } from "@/components/erp/shared/hooks/useErpFeedback";
 import { useErpMutation } from "@/components/erp/shared/hooks/useErpMutation";
+import { useOverlayTarget } from "@/components/erp/shared/overlays/ErpOverlay";
 import { canOperationalMutate } from "@/components/erp/shared/utils/erpPermissions";
 import {
   dispatchBranchTransfer,
+  downloadBranchTransferPdf,
   fetchBranchTransferDetail,
   receiveBranchTransfer,
 } from "@/lib/workspace/workspaceClient";
+import { useErpPdfDownload } from "@/components/erp/shared/hooks/useErpPdfDownload";
 import type { TransferReceivePayload } from "./TransferReceiveForm";
 import {
   canDispatchTransfer,
@@ -33,6 +36,14 @@ export function useTransferDetail(transferId: string) {
   const [transfer, setTransfer] = useState<BranchTransferDto | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [showReceiveForm, setShowReceiveForm] = useState(false);
+
+  const printTarget = useOverlayTarget<BranchTransferDto>();
+  const { downloadingPdf, handleDownloadPdf } = useErpPdfDownload<BranchTransferDto>({
+    downloader: (doc, filename) => downloadBranchTransferPdf(doc.id, filename),
+    getFilename: (doc) => `${doc.transfer_number}.pdf`,
+    onError: feedback.setErrorMessage,
+    fallbackError: "Failed to download Branch Transfer PDF.",
+  });
 
   const tenantTimezone = context?.tenant?.default_timezone ?? null;
 
@@ -112,6 +123,9 @@ export function useTransferDetail(transferId: string) {
     reload,
     feedback,
     submitting,
+    printTarget,
+    downloadingPdf,
+    handleDownloadPdf,
     canDispatch,
     canReceive,
     showReceiveForm,

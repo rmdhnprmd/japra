@@ -1,11 +1,12 @@
 "use client";
 
 import type { CreditNoteDto } from "@japra/api-contract";
-import { Check, Loader2, RotateCcw } from "lucide-react";
+import { Check, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { ErpButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
+import { Spinner } from "@/components/shared/Spinner";
 import { summarizeCreditNoteReturn } from "./deliveryOrderUtils";
 
 const DEFAULT_VISIBLE_RETURN_COUNT = 3;
@@ -122,7 +123,7 @@ export function PendingReturnReceiptsCard({
                 >
                   {isThisRowReceiving ? (
                     <>
-                      <Loader2 className="size-3.5 animate-spin" aria-hidden />
+                      <Spinner className="size-3.5" aria-hidden />
                       <span>Confirming...</span>
                     </>
                   ) : (
@@ -140,13 +141,14 @@ export function PendingReturnReceiptsCard({
 
       {hasOverflow ? (
         <div className="border-t border-line/60 px-4 py-2 text-center">
-          <button
-            type="button"
+          <ErpButton
+            variant="ghost"
+            size="xs"
             onClick={() => setShowAll((prev) => !prev)}
-            className="cursor-pointer text-[11px] font-medium text-muted transition-colors hover:text-ink"
+            className="h-auto px-2 py-0.5 text-[11px] font-medium text-muted hover:bg-transparent hover:text-ink"
           >
             {showAll ? "Show fewer" : `Show all ${notes.length} pending returns`}
-          </button>
+          </ErpButton>
         </div>
       ) : null}
     </section>

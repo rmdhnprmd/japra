@@ -44,19 +44,6 @@ export function ActiveCurrenciesSection({
         title="Workspace currencies"
         description="Base and foreign currencies enabled for posting."
         meta={pluralize(currencies.length, "currency", "currencies")}
-        actions={
-          canMutate ? (
-            <ErpButton
-              type="button"
-              variant="secondary"
-              size="xs"
-              onClick={onOpenAddModal}
-            >
-              <Plus className="size-3.5" aria-hidden />
-              <span>Add</span>
-            </ErpButton>
-          ) : undefined
-        }
       />
 
       {currencies.length === 0 ? (

@@ -1,5 +1,7 @@
 "use client";
 
+import { AnalyticDimensionSelectors } from "@/components/erp/finance/shared/AnalyticDimensionSelectors";
+import { CurrencyRateSelector } from "@/components/erp/finance/shared/CurrencyRateSelector";
 import { SalesInvoiceDetailsSection } from "@/components/erp/sales/invoices/SalesInvoiceDetailsSection";
 import { SalesInvoiceLineItemsEditor } from "@/components/erp/sales/invoices/SalesInvoiceLineItemsEditor";
 import { SalesInvoiceSummarySidebar } from "@/components/erp/sales/invoices/SalesInvoiceSummarySidebar";
@@ -8,6 +10,7 @@ import { SalesSubNav } from "@/components/erp/sales/SalesSubNav";
 import {
   ErpSplitCreateShell,
   ErpSplitFormCanvas,
+  ErpSplitFormSection,
 } from "@/components/erp/shared/documents/ErpSplitCreateShell";
 import { ErpSplitNotesSection } from "@/components/erp/shared/documents/ErpSplitNotesSection";
 
@@ -49,12 +52,23 @@ export function CreateSalesInvoiceWorkspace() {
             salesOrderId={form.salesOrderId}
             selectedOrder={form.selectedOrder}
             onSalesOrderChange={form.handleSalesOrderChange}
+            invoiceMode={form.invoiceMode}
+            onInvoiceModeChange={form.setInvoiceMode}
+            orderDeliveryOrders={form.orderDeliveryOrders}
+            selectedDoIds={form.selectedDoIds}
+            onToggleDo={form.toggleDoSelection}
+            progressPercent={form.progressPercent}
+            onProgressPercentChange={form.setProgressPercent}
+            progressLabel={form.progressLabel}
+            onProgressLabelChange={form.setProgressLabel}
             customers={form.customers}
             customerId={form.customerId}
             selectedCustomer={form.selectedCustomer}
             onCustomerChange={form.handleCustomerChange}
             dueDate={form.dueDate}
             onDueDateChange={form.handleDueDateChange}
+            autoAllocateNsfp={form.autoAllocateNsfp}
+            onAutoAllocateNsfpChange={form.setAutoAllocateNsfp}
             taxInvoiceNo={form.taxInvoiceNo}
             onTaxInvoiceNoChange={form.setTaxInvoiceNo}
             disabled={form.submitting}
@@ -70,6 +84,30 @@ export function CreateSalesInvoiceWorkspace() {
             onUpdateLine={form.updateLine}
             onRemoveLine={form.removeLine}
           />
+
+          <ErpSplitFormSection
+            title="Currency & Analytic Dimensions"
+            description="Optional multi-currency settlement rate and Cost Center / Department / Project GL tags."
+          >
+            <div className="space-y-4">
+              <CurrencyRateSelector
+                idPrefix={`${ID_PREFIX}-fx`}
+                currencyCode={form.currencyCode}
+                exchangeRate={form.exchangeRate}
+                foreignTotal={form.totals.total}
+                onChange={({ currencyCode, exchangeRate }) => {
+                  form.setCurrencyCode(currencyCode);
+                  form.setExchangeRate(exchangeRate);
+                }}
+              />
+              <AnalyticDimensionSelectors
+                idPrefix={`${ID_PREFIX}-dim`}
+                branchId={branchScope.effectiveBranchId}
+                value={form.dimensions}
+                onChange={form.setDimensions}
+              />
+            </div>
+          </ErpSplitFormSection>
 
           <ErpSplitNotesSection
             id={`${ID_PREFIX}-notes`}

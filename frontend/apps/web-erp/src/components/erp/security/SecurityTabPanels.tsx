@@ -97,6 +97,13 @@ export function SecurityTabPanels({
         />
         <MfaTotpCard
           isMfaEnabled={user.is_mfa_enabled}
+          isTenantAdmin={user.is_tenant_admin}
+          hasOnlinePin={user.has_online_pin}
+          canResetMfa={
+            !user.is_tenant_admin ||
+            tenant?.status === "TRIAL" ||
+            tenant?.subscription_tier === "TRIAL"
+          }
           onBeforeSubmit={onBeforeSubmit}
           onError={onError}
           onSuccess={onSuccess}

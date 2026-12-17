@@ -1,13 +1,21 @@
 "use client";
 
 import type { CashBankAccountDto } from "@japra/api-contract";
+import { Plus } from "lucide-react";
 import { useState } from "react";
 import { CashBankAccountEditModal } from "@/components/erp/finance/cash-bank/CashBankAccountEditModal";
-import { CashBankOverviewSection } from "@/components/erp/finance/cash-bank/CashBankOverviewSection";
+import {
+  CASH_BANK_ROUTES,
+  CashBankOverviewSection,
+} from "@/components/erp/finance/cash-bank/CashBankOverviewSection";
 import { CashBankTransferModal } from "@/components/erp/finance/cash-bank/CashBankTransferModal";
 import { useCashBankWorkspace } from "@/components/erp/finance/cash-bank/useCashBankWorkspace";
 import { FinanceSubNav } from "@/components/erp/finance/FinanceSubNav";
-import { ErpConfirmModal } from "@/components/erp/shared/overlays/ErpConfirmModal";
+import {
+  ErpCtaPillLink,
+  ErpLinkButton,
+} from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { ErpSheetConfirmModal } from "@/components/erp/shared/overlays/ErpSheetModal";
 import { ErpListWorkspaceShell } from "@/components/erp/shared/ui/ErpListWorkspaceShell";
 import { ErpSuspenseBoundary } from "@/components/erp/shared/ui/ErpSuspenseBoundary";
 import { formatIdr } from "@/lib/workspace/formatters";
@@ -67,20 +75,19 @@ function CashBankWorkspaceContent() {
         }}
         onTransfer={handleTransferFunds}
       />
-      <ErpConfirmModal
+      <ErpSheetConfirmModal
         open={Boolean(archivingAccount)}
         onClose={() => {
           setModalError(null);
           setArchivingAccount(null);
         }}
-        ariaLabel="Archive Cash or Bank account"
-        eyebrow="Archive Account"
-        eyebrowTone="danger"
+        titleId="cash-bank-archive-modal-title"
+        subtitle="Archive Cash or Bank Account"
         title={archivingAccount ? `Archive ${archivingAccount.name}?` : "Archive Account"}
         errorMessage={modalError}
         submitting={submitting}
         confirmLabel={submitting ? "Archiving..." : "Archive Account"}
-        confirmTone="danger"
+        confirmVariant="danger"
         onConfirm={() => {
           if (!archivingAccount) return;
           void handleToggleAccountStatus(archivingAccount, false).then((ok) => {
@@ -90,7 +97,7 @@ function CashBankWorkspaceContent() {
           });
         }}
       >
-        <p className="text-muted">
+        <p className="text-xs leading-relaxed text-muted">
           Archived Cash/Bank accounts cannot be used for new AP payments, AR receipts, or bank
           reconciliations. Accounts must have zero balance (current:{" "}
           <span className="font-mono font-semibold text-ink">
@@ -98,7 +105,7 @@ function CashBankWorkspaceContent() {
           </span>
           ) and no active reconciliations.
         </p>
-      </ErpConfirmModal>
+      </ErpSheetConfirmModal>
     </>
   ) : undefined;
 
@@ -106,6 +113,23 @@ function CashBankWorkspaceContent() {
     <ErpListWorkspaceShell
       title="Cash & Bank"
       description="Balances held across branch Cash registers and Bank accounts, and the statements reconciling them."
+      headerActions={
+        canMutate ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <ErpLinkButton
+              href={CASH_BANK_ROUTES.createAccount}
+              variant="secondary"
+              className="whitespace-nowrap bg-surface"
+            >
+              <Plus className="size-3.5" aria-hidden />
+              <span>New Account</span>
+            </ErpLinkButton>
+            <ErpCtaPillLink href={CASH_BANK_ROUTES.createReconciliation}>
+              <span>Start Reconciliation</span>
+            </ErpCtaPillLink>
+          </div>
+        ) : undefined
+      }
       subNav={<FinanceSubNav />}
       feedback={feedback}
       redirectBanner={redirectBanner}

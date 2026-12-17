@@ -2,6 +2,7 @@
 
 import type { AssetApprovalDecision, AssetDepreciationRunRecord } from "@japra/api-contract";
 import { ErpButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { ErpSlaBadge } from "@/components/erp/shared/sla/ErpSlaBadge";
 import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
 import { ErpTableEmptyRow, ErpTableShell } from "@/components/erp/shared/ui/ErpTableShell";
 import { formatDateId, formatIdr } from "@/lib/workspace/formatters";
@@ -63,6 +64,11 @@ export function DepreciationRunsTable({
                 </td>
                 <td className="px-4 py-3">
                   <ErpStatusBadge tone={meta.tone}>{meta.label}</ErpStatusBadge>
+                  {run.approval_sla ? (
+                    <div className="mt-1">
+                      <ErpSlaBadge sla={run.approval_sla} showDueDate />
+                    </div>
+                  ) : null}
                   {run.journal_number ? <p className="mt-1 font-mono text-[10px] text-muted">{run.journal_number}</p> : null}
                 </td>
                 <td className="px-4 py-3 text-right">

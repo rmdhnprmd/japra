@@ -3,9 +3,15 @@
 import type { SalesInvoiceArRecentReferenceDto } from "@japra/api-contract";
 import { formatIdr } from "@japra/shared";
 import { History } from "lucide-react";
+import type { RefObject } from "react";
+import { ErpButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { ErpPopover } from "@/components/erp/shared/overlays/ErpPopover";
 import { cn } from "@/lib/utils";
 
 interface SalesInvoiceArReferenceDropdownProps {
+  open: boolean;
+  onClose: () => void;
+  dismissRefs?: ReadonlyArray<RefObject<HTMLElement | null>>;
   items: SalesInvoiceArRecentReferenceDto[];
   value: string;
   activeIndex: number;
@@ -13,16 +19,22 @@ interface SalesInvoiceArReferenceDropdownProps {
 }
 
 export function SalesInvoiceArReferenceDropdown({
+  open,
+  onClose,
+  dismissRefs,
   items,
   value,
   activeIndex,
   onSelect,
 }: SalesInvoiceArReferenceDropdownProps) {
   return (
-    <div
-      role="listbox"
-      aria-label="Recent transfer references for this customer"
-      className="absolute left-0 right-0 z-30 mt-1.5 overflow-hidden rounded-xl border border-line bg-surface shadow-lg"
+    <ErpPopover
+      open={open}
+      onClose={onClose}
+      dismissRefs={dismissRefs}
+      role="dialog"
+      ariaLabel="Recent transfer references for this customer"
+      className="left-0 right-0 mt-1.5 overflow-hidden rounded-xl"
     >
       <div className="flex items-center justify-between gap-2 border-b border-line/70 bg-surface-2/50 px-3 py-1.5 text-[11px] text-muted">
         <span className="inline-flex items-center gap-1.5 font-medium">
@@ -31,15 +43,20 @@ export function SalesInvoiceArReferenceDropdown({
         </span>
         <span className="text-[10.5px]">Click to reuse</span>
       </div>
-      <ul className="max-h-52 divide-y divide-line/50 overflow-y-auto">
+      <ul
+        role="listbox"
+        aria-label="Recent transfer references for this customer"
+        className="max-h-52 divide-y divide-line/50 overflow-y-auto"
+      >
         {items.map((item, idx) => {
           const isSelected =
             value.trim().toLowerCase() === item.reference.toLowerCase();
           const isHighlighted = idx === activeIndex;
           return (
             <li key={item.reference}>
-              <button
-                type="button"
+              <ErpButton
+                variant="ghost"
+                fullWidth
                 role="option"
                 aria-selected={isSelected}
                 onMouseDown={(e) => {
@@ -47,9 +64,9 @@ export function SalesInvoiceArReferenceDropdown({
                   onSelect(item);
                 }}
                 className={cn(
-                  "flex w-full cursor-pointer flex-col gap-0.5 px-3 py-2 text-left transition",
+                  "flex-col items-stretch justify-start gap-0.5 rounded-none px-3 py-2 text-left font-normal",
                   isHighlighted
-                    ? "bg-accent/10"
+                    ? "bg-accent/10 hover:bg-accent/10"
                     : isSelected
                       ? "bg-surface-2/60"
                       : "hover:bg-surface-2/50",
@@ -75,11 +92,11 @@ export function SalesInvoiceArReferenceDropdown({
                     {formatIdr(item.total_paid)}
                   </span>
                 </div>
-              </button>
+              </ErpButton>
             </li>
           );
         })}
       </ul>
-    </div>
+    </ErpPopover>
   );
 }

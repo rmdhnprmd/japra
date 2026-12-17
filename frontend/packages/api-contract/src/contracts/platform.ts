@@ -11,9 +11,28 @@ export interface PlatformUserDto {
   email: string;
   platform_role: PlatformRoleCode;
   is_mfa_enabled: boolean;
+  remaining_recovery_codes?: number;
   allowed_ips?: string[];
   status?: "ACTIVE" | "DEACTIVATED";
   created_at?: string;
+}
+
+export interface PlatformMfaSetupDto {
+  email: string;
+  full_name: string;
+  platform_role: PlatformRoleCode;
+  totp_secret: string;
+  otpauth_uri: string;
+  issuer_account: string;
+  recovery_codes: string[];
+  session_cookie_name: string;
+  idle_timeout_minutes: number;
+}
+
+export interface PlatformRegenerateRecoveryCodesDto {
+  status: "recovery_codes_regenerated";
+  recovery_codes: string[];
+  remaining_recovery_codes: number;
 }
 
 export interface PlatformMeResponseDto {
@@ -177,11 +196,26 @@ export interface PlatformSupportSessionDto {
   operator_name: string;
   operator_email: string;
   reason: string;
-  status: "PENDING_APPROVAL" | "APPROVED" | "ACTIVE" | "EXPIRED" | "REVOKED";
+  status: "PENDING_APPROVAL" | "APPROVED" | "REJECTED" | "ACTIVE" | "EXPIRED" | "REVOKED";
+  requested_duration_minutes?: number;
+  approval_expires_at?: string | null;
   approved_at: string | null;
+  rejected_at?: string | null;
+  rejection_reason?: string | null;
+  handoff_consumed_at?: string | null;
   session_expires_at: string | null;
   ended_at: string | null;
   created_at: string;
+}
+
+export interface PlatformSupportHandoffDto {
+  session_id: string;
+  tenant_id: string;
+  handoff_ticket: string;
+  handoff_url: string;
+  handoff_expires_at: string;
+  session_expires_at: string;
+  read_only_mode: string;
 }
 
 export interface PlatformPublicSiteSectionDto {
@@ -226,4 +260,78 @@ export interface PlatformHolidayDto {
   holiday_date: string;
   name: string;
   created_at?: string;
+}
+
+export interface PlatformQueueDepthDto {
+  queue: string;
+  pending_count: number;
+  reserved_count: number;
+  delayed_count: number;
+  oldest_pending_at: string | null;
+}
+
+export interface PlatformFailedJobDto {
+  id: number;
+  uuid: string;
+  connection: string;
+  queue: string;
+  job_name: string;
+  exception_summary: string;
+  failed_at: string;
+}
+
+export interface PlatformFailedWebhookDto {
+  kind: "PAYMENT" | "CHANNEL";
+  id: string;
+  provider: string;
+  event_id: string;
+  event_type: string;
+  external_shop_id: string | null;
+  resolved_tenant_id: string | null;
+  status: string;
+  failure_reason: string | null;
+  processed_at: string | null;
+  created_at: string;
+}
+
+export interface PlatformQueueOpsOverviewDto {
+  checked_at: string;
+  queue_driver: string;
+  broadcast_driver: string;
+  summary: {
+    pending_jobs: number;
+    failed_jobs_count: number;
+    failed_payment_webhooks_count: number;
+    failed_channel_webhooks_count: number;
+    dead_letter_alert: boolean;
+    backlog_alert: boolean;
+    dead_letter_threshold: number;
+    backlog_threshold: number;
+  };
+  queue_depths: PlatformQueueDepthDto[];
+  failed_jobs: PlatformFailedJobDto[];
+  failed_payment_webhooks: PlatformFailedWebhookDto[];
+  failed_channel_webhooks: PlatformFailedWebhookDto[];
+}
+
+export interface PlatformQueueRetryResultDto {
+  retried_count: number;
+  skipped_missing_count: number;
+  retried_uuids: string[];
+  skipped_missing_uuids: string[];
+}
+
+export interface PlatformQueueForgetResultDto {
+  deleted_count: number;
+  deleted_uuids: string[];
+}
+
+export interface PlatformWebhookReplayResultDto {
+  kind: "PAYMENT" | "CHANNEL";
+  replayed_count: number;
+  skipped_processed_count: number;
+  missing_count: number;
+  replayed_ids: string[];
+  skipped_processed_ids: string[];
+  missing_ids: string[];
 }

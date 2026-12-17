@@ -3,6 +3,7 @@
 import type { CashBankAccountDto } from "@japra/api-contract";
 import { Paperclip, X } from "lucide-react";
 import { useState } from "react";
+import { ErpFileTrigger } from "@/components/erp/shared/forms/ErpFileTrigger";
 import { ErpButton, ErpInput, ErpSelect } from "@/components/erp/shared/forms/ErpFormPrimitives";
 
 interface ShortageClaimResolutionPanelProps {
@@ -75,34 +76,32 @@ export function ShortageClaimResolutionPanel({
           className="bg-surface text-xs"
         />
         <div className="flex flex-wrap items-center gap-1.5">
-          <label
-            htmlFor={`claim-${claimId}-receipt`}
-            className="inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[11px] font-medium text-ink transition-colors hover:bg-surface-2"
-          >
-            <Paperclip className="size-3 shrink-0 text-muted" aria-hidden />
-            <span className="truncate">
-              {receiptFile ? receiptFile.name : "Attach Receipt (Optional)"}
-            </span>
-          </label>
-          <input
+          <ErpFileTrigger
             id={`claim-${claimId}-receipt`}
-            name="receipt_file"
-            type="file"
             accept=".pdf,.jpg,.jpeg,.png,.webp"
+            tone="surface"
+            size="compact"
             disabled={submitting}
-            className="sr-only"
-            onChange={(e) => setReceiptFile(e.target.files?.[0] ?? null)}
+            icon={<Paperclip className="size-3 shrink-0 text-muted" aria-hidden />}
+            label={
+              <span className="max-w-[14rem] truncate">
+                {receiptFile ? receiptFile.name : "Attach Receipt (Optional)"}
+              </span>
+            }
+            onFileSelect={(file) => setReceiptFile(file)}
+            className="max-w-full py-1.5"
           />
           {receiptFile ? (
-            <button
-              type="button"
+            <ErpButton
+              variant="ghost"
+              size="xs"
               disabled={submitting}
               onClick={() => setReceiptFile(null)}
               aria-label="Clear selected receipt"
-              className="inline-flex items-center rounded p-1 text-muted hover:bg-surface-2 hover:text-ink"
+              className="p-1 text-muted hover:bg-surface-2 hover:text-ink"
             >
               <X className="size-3" aria-hidden />
-            </button>
+            </ErpButton>
           ) : null}
         </div>
         <ErpButton

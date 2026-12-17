@@ -6,8 +6,7 @@ import { formatIdr } from "@/lib/workspace/formatters";
 import { upsertMonthlySalesTargets } from "@/lib/workspace/workspaceClient";
 import { ErpAffixedInput } from "../../shared/forms/ErpFormPrimitives";
 import { useErpMutation } from "../../shared/hooks/useErpMutation";
-import { ErpModalError, ErpModalFooter, ErpModalFrame } from "../../shared/overlays/ErpModalFrame";
-import { ErpModal } from "../../shared/overlays/ErpOverlay";
+import { ErpSheetModal } from "../../shared/overlays/ErpSheetModal";
 
 interface MonthlyTargetEditorModalProps {
   open: boolean;
@@ -31,10 +30,11 @@ function parseTargetAmount(raw: string): number {
 }
 
 function MonthlyTargetEditorForm({
+  open,
   target,
   onClose,
   onSaved,
-}: Omit<MonthlyTargetEditorModalProps, "open">) {
+}: MonthlyTargetEditorModalProps) {
   const [values, setValues] = useState<Record<string, string>>(() =>
     buildInitialValues(target.branches),
   );
@@ -46,7 +46,7 @@ function MonthlyTargetEditorForm({
     return sum + (Number.isFinite(parsed) && parsed > 0 ? parsed : 0);
   }, 0);
 
-  async function handleSubmit(event: React.FormEvent) {
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     clearError();
 
@@ -80,17 +80,22 @@ function MonthlyTargetEditorForm({
   }
 
   return (
-    <ErpModalFrame
-      title="Set Monthly Sales Target"
-      titleId="monthly-target-modal-title"
-      subtitle={`${target.month_label} · Gross sales target (POS + B2B) per active branch`}
+    <ErpSheetModal
+      open={open}
       onClose={onClose}
+      titleId="monthly-target-modal-title"
+      title="Set Monthly Sales Target"
+      subtitle={`${target.month_label} · Gross sales target (POS + B2B) per active branch`}
       closeDisabled={isPending}
-      closeIconOnly
-      closeLabel="Close modal"
-      className="rounded-[20px] p-5"
+      panelClassName="w-full max-w-lg"
+      bodyClassName="px-5 py-5 sm:px-7 sm:py-6"
+      errorMessage={error}
+      onSubmit={handleSubmit}
+      submitLabel={isPending ? "Saving..." : "Save Targets"}
+      submitVariant="cta"
+      submitting={isPending}
     >
-      <form onSubmit={handleSubmit} noValidate className="mt-4 space-y-4">
+      <div className="space-y-4">
         <div className="max-h-72 space-y-2.5 overflow-y-auto pr-1">
           {target.branches.map((branch) => {
             const inputId = `monthly-target-${branch.branch_id}`;
@@ -138,18 +143,8 @@ function MonthlyTargetEditorForm({
             {formatIdr(totalPreview)}
           </span>
         </div>
-
-        <ErpModalError message={error} />
-
-        <ErpModalFooter
-          onCancel={onClose}
-          submitLabel={isPending ? "Saving..." : "Save Targets"}
-          submitting={isPending}
-          submitTone="cta"
-          bordered={false}
-        />
-      </form>
-    </ErpModalFrame>
+      </div>
+    </ErpSheetModal>
   );
 }
 
@@ -164,18 +159,12 @@ export function MonthlyTargetEditorModal({
     .join(",")}`;
 
   return (
-    <ErpModal
+    <MonthlyTargetEditorForm
+      key={formKey}
       open={open}
+      target={target}
       onClose={onClose}
-      ariaLabelledBy="monthly-target-modal-title"
-      panelClassName="w-full max-w-lg"
-    >
-      <MonthlyTargetEditorForm
-        key={formKey}
-        target={target}
-        onClose={onClose}
-        onSaved={onSaved}
-      />
-    </ErpModal>
+      onSaved={onSaved}
+    />
   );
 }

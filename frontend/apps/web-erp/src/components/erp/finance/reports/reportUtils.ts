@@ -5,10 +5,14 @@ import {
   formatIsoDateInTimezone,
 } from "@/lib/workspace/formatters";
 
-export type ReportTab = "TB" | "PL" | "BS" | "CF";
+export type ReportTab = "TB" | "PL" | "BS" | "CF" | "GL" | "AR_AGING" | "AP_AGING";
 export type ReportScopeMode = "CONTEXT" | "CONSOLIDATED";
 export type DateRangePreset = "ALL" | "THIS_MONTH" | "LAST_MONTH" | "YTD";
 export type AsOfDatePreset = "ALL" | "TODAY" | "LAST_MONTH_END";
+
+export function isAsOfTab(tab: ReportTab): boolean {
+  return tab === "BS" || tab === "AR_AGING" || tab === "AP_AGING";
+}
 
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -209,6 +213,7 @@ function buildFinancialReportFilename(
   dateFrom: string,
   dateTo: string,
   asOfDate: string,
+  coaCode?: string,
 ): string {
   const reportSlug =
     tab === "TB"
@@ -217,7 +222,13 @@ function buildFinancialReportFilename(
         ? "profit-loss"
         : tab === "BS"
           ? "balance-sheet"
-          : "cash-flow";
+          : tab === "CF"
+            ? "cash-flow"
+            : tab === "GL"
+              ? `account-ledger${coaCode ? `-${coaCode}` : ""}`
+              : tab === "AR_AGING"
+                ? "ar-aging"
+                : "ap-aging";
   const rawScope = isConsolidated
     ? "consolidated"
     : (branchName?.trim() || "branch");
@@ -228,7 +239,7 @@ function buildFinancialReportFilename(
       .replace(/^-+|-+$/g, "") || "branch";
 
   let periodSlug = "all-periods";
-  if (tab === "BS") {
+  if (isAsOfTab(tab)) {
     periodSlug = asOfDate ? `as-of-${asOfDate}` : "as-of-current";
   } else if (dateFrom && dateTo) {
     periodSlug = `${dateFrom}-to-${dateTo}`;
@@ -251,6 +262,7 @@ export function buildFinancialReportPdfFilename(
   dateFrom: string,
   dateTo: string,
   asOfDate: string,
+  coaCode?: string,
 ): string {
   return buildFinancialReportFilename(
     "pdf",
@@ -260,6 +272,7 @@ export function buildFinancialReportPdfFilename(
     dateFrom,
     dateTo,
     asOfDate,
+    coaCode,
   );
 }
 
@@ -273,6 +286,7 @@ export function buildFinancialReportCsvFilename(
   dateFrom: string,
   dateTo: string,
   asOfDate: string,
+  coaCode?: string,
 ): string {
   return buildFinancialReportFilename(
     "csv",
@@ -282,5 +296,6 @@ export function buildFinancialReportCsvFilename(
     dateFrom,
     dateTo,
     asOfDate,
+    coaCode,
   );
 }

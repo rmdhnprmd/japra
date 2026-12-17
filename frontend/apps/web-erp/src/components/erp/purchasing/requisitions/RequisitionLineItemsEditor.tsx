@@ -1,17 +1,18 @@
 "use client";
 
 import type { ProductDto, SupplierDto } from "@japra/api-contract";
-import { Plus, Trash2 } from "lucide-react";
 import { ErpSplitFormSection } from "@/components/erp/shared/documents/ErpSplitCreateShell";
 import {
-  ErpButton,
   ErpFormField,
   ErpInput,
   ErpSelect,
 } from "@/components/erp/shared/forms/ErpFormPrimitives";
-import { ErpEmptyProductCatalogCallout } from "@/components/erp/shared/line-items/ErpLineItemPrimitives";
+import {
+  ErpEmptyProductCatalogCallout,
+  ErpLineItemRowShell,
+  ErpLineItemsEditorShell,
+} from "@/components/erp/shared/line-items/ErpLineItemPrimitives";
 import { resolveBranchStock } from "@/components/erp/shared/line-items/lineItemUtils";
-import { formatIdr } from "@/lib/workspace/formatters";
 import type { DraftPrLineState } from "./prUtils";
 
 interface RequisitionLineItemsEditorProps {
@@ -47,54 +48,51 @@ export function RequisitionLineItemsEditor({
   }
 
   return (
-    <ErpSplitFormSection
+    <ErpLineItemsEditorShell
+      variant="sheet"
       title="Requested Items"
       description="Add 1–100 SKUs, requested quantities, estimated unit price, and optional preferred supplier."
-      actions={
-        <ErpButton
-          type="button"
-          variant="secondary"
-          size="sm"
-          rounded="lg"
-          disabled={disabled || lines.length >= 100}
-          onClick={onAddLine}
-          className="gap-1"
-        >
-          <Plus className="size-3.5" aria-hidden />
-          <span>Add Item</span>
-        </ErpButton>
-      }
+      addLabel="Add Item"
+      addDisabled={disabled || lines.length >= 100}
+      onAdd={onAddLine}
     >
-      <div className="space-y-3">
-        {lines.map((line, idx) => {
-          const product = products.find((p) => p.id === line.product_id);
-          const lineTotal =
-            Math.max(0, Number(line.qty_requested) || 0) *
-            Math.max(0, Number(line.estimated_unit_price) || 0);
+      {lines.map((line, idx) => {
+        const product = products.find((p) => p.id === line.product_id);
+        const lineTotal =
+          Math.max(0, Number(line.qty_requested) || 0) *
+          Math.max(0, Number(line.estimated_unit_price) || 0);
 
-          return (
-            <div key={line.key} className="rounded-xl border border-line bg-bg/40 p-3.5">
-              <div className="mb-2 flex items-center justify-between gap-2">
-                <span className="font-mono text-[11px] font-medium text-muted">
-                  Item #{idx + 1}{product?.base_uom ? ` · Base UoM: ${product.base_uom}` : ""}
+        return (
+          <ErpLineItemRowShell
+            key={line.key}
+            variant="sheet"
+            itemLabel={`Item #${idx + 1}`}
+            headerMeta={
+              product?.base_uom ? (
+                <span className="font-mono text-[11px] text-muted">
+                  Base UoM: {product.base_uom}
                 </span>
-                <div className="flex items-center gap-3">
-                  <span className="font-mono text-xs font-semibold text-ink">{formatIdr(lineTotal)}</span>
-                  {lines.length > 1 ? (
-                    <button
-                      type="button"
-                      disabled={disabled}
-                      onClick={() => onRemoveLine(line.key)}
-                      className="text-muted transition hover:text-danger-ink disabled:opacity-40"
-                      aria-label={`Remove item ${idx + 1}`}
-                    >
-                      <Trash2 className="size-3.5" />
-                    </button>
-                  ) : null}
-                </div>
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-12">
+              ) : undefined
+            }
+            lineTotal={lineTotal}
+            canRemove={lines.length > 1}
+            disabled={disabled}
+            removeAriaLabel={`Remove item ${idx + 1}`}
+            onRemove={() => onRemoveLine(line.key)}
+            footer={
+              <ErpInput
+                type="text"
+                noMargin
+                disabled={disabled}
+                maxLength={300}
+                placeholder="Optional item specification or brand preference..."
+                value={line.notes}
+                onChange={(e) => onUpdateLine(line.key, { notes: e.target.value })}
+                className="mt-2.5 h-8 bg-surface text-xs"
+              />
+            }
+          >
+            <div className="grid gap-3 sm:grid-cols-12">
                 <div className="sm:col-span-5">
                   <ErpFormField htmlFor={`${idPrefix}-prod-${line.key}`} label="SKU / Product">
                     <ErpSelect
@@ -167,22 +165,10 @@ export function RequisitionLineItemsEditor({
                     </ErpSelect>
                   </ErpFormField>
                 </div>
-              </div>
-
-              <ErpInput
-                type="text"
-                noMargin
-                disabled={disabled}
-                maxLength={300}
-                placeholder="Optional item specification or brand preference..."
-                value={line.notes}
-                onChange={(e) => onUpdateLine(line.key, { notes: e.target.value })}
-                className="mt-2.5 h-8 bg-surface text-xs"
-              />
             </div>
-          );
-        })}
-      </div>
-    </ErpSplitFormSection>
+          </ErpLineItemRowShell>
+        );
+      })}
+    </ErpLineItemsEditorShell>
   );
 }

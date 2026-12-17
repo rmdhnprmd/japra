@@ -1,4 +1,5 @@
 import type {
+  CrmVoucherValidationResult,
   PosCrmCustomerDto,
   PosOrderDto,
   PosRefundDto,
@@ -90,4 +91,16 @@ export function lookupPosCrmCustomers(creds: PosCredentials, query: string) {
     { method: "GET" },
     creds,
   );
+}
+
+export function validatePosVoucherOnline(
+  creds: PosCredentials,
+  payload: { code: string; order_amount: number; customer_id?: string | null },
+) {
+  return posApiRequest<{
+    validation?: CrmVoucherValidationResult;
+    error?: string;
+    message?: string;
+    user_message?: string;
+  }>("/api/crm/vouchers/validate", { method: "POST", body: JSON.stringify(payload) }, creds);
 }

@@ -3,6 +3,7 @@
 import type {
   PlatformAuditLogDto,
   PlatformHolidayDto,
+  PlatformQueueOpsOverviewDto,
   PlatformServerHealthDto,
   PlatformUserDto,
 } from "@japra/api-contract";
@@ -14,14 +15,18 @@ import {
   fetchPlatformAuditLogs,
   fetchPlatformHealth,
   fetchPlatformHolidays,
+  fetchPlatformQueueOps,
 } from "@/lib/platform/platformApiClient";
 import { extractApiErrorMessage } from "@/lib/workspace/client/helpers";
+import { QueueOpsPanel } from "./QueueOpsPanel";
 
-type SystemTab = "health" | "audit" | "holidays" | "admins";
+type SystemTab = "health" | "queue" | "audit" | "holidays" | "admins";
 
 export function SystemConsoleView() {
   const [tab, setTab] = useState<SystemTab>("health");
   const [health, setHealth] = useState<PlatformServerHealthDto | null>(null);
+  const [queueOverview, setQueueOverview] = useState<PlatformQueueOpsOverviewDto | null>(null);
+  const [webhookFilter, setWebhookFilter] = useState("FAILED_ONLY");
   const [logs, setLogs] = useState<PlatformAuditLogDto[]>([]);
   const [holidays, setHolidays] = useState<PlatformHolidayDto[]>([]);
   const [admins, setAdmins] = useState<PlatformUserDto[]>([]);
@@ -35,6 +40,10 @@ export function SystemConsoleView() {
       const res = await fetchPlatformHealth();
       if (res.ok && res.data) setHealth(res.data);
       else setError(extractApiErrorMessage(res.data, "Failed to load server health."));
+    } else if (tab === "queue") {
+      const res = await fetchPlatformQueueOps(webhookFilter);
+      if (res.ok && res.data) setQueueOverview(res.data);
+      else setError(extractApiErrorMessage(res.data, "Failed to load queue operations overview."));
     } else if (tab === "audit") {
       const res = await fetchPlatformAuditLogs();
       if (res.ok && res.data) setLogs(res.data.audit_logs);
@@ -48,7 +57,7 @@ export function SystemConsoleView() {
       if (res.ok && res.data) setAdmins(res.data.platform_admins);
       else setError(extractApiErrorMessage(res.data, "Failed to load platform admins."));
     }
-  }, [tab]);
+  }, [tab, webhookFilter]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -75,8 +84,8 @@ export function SystemConsoleView() {
           <h1 className="text-xl font-semibold">Platform System & Observability</h1>
           <p className="text-xs text-muted">Live service health, immutable platform audit trail, national holidays, and internal operators.</p>
         </div>
-        <div className="flex gap-2">
-          {(["health", "audit", "holidays", "admins"] as const).map((t) => (
+        <div className="flex flex-wrap gap-2">
+          {(["health", "queue", "audit", "holidays", "admins"] as const).map((t) => (
             <button
               key={t}
               type="button"
@@ -85,7 +94,7 @@ export function SystemConsoleView() {
                 tab === t ? "bg-ink text-canvas" : "border border-line bg-surface"
               }`}
             >
-              {t}
+              {t === "queue" ? "Queue & Replay" : t}
             </button>
           ))}
         </div>
@@ -103,6 +112,15 @@ export function SystemConsoleView() {
             </div>
           ))}
         </div>
+      ) : null}
+
+      {tab === "queue" ? (
+        <QueueOpsPanel
+          overview={queueOverview}
+          webhookFilter={webhookFilter}
+          onWebhookFilterChange={setWebhookFilter}
+          onRefresh={loadData}
+        />
       ) : null}
 
       {tab === "audit" ? (

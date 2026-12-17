@@ -24,7 +24,7 @@ import {
   submitPurchaseRequisition,
   updatePurchaseRequisition,
 } from "@/lib/workspace/workspaceClient";
-import { usePurchasingPdfDownload } from "../shared/usePurchasingPdfDownload";
+import { useErpPdfDownload } from "@/components/erp/shared/hooks/useErpPdfDownload";
 
 export function useRequisitionDetail(prId: string) {
   const router = useRouter();
@@ -56,7 +56,7 @@ export function useRequisitionDetail(prId: string) {
   const canMutate = canOperationalMutate(context, "purchasing.create_po");
 
   const { downloadingPdf, handleDownloadPdf } =
-    usePurchasingPdfDownload<PurchaseRequisitionDetailDto>({
+    useErpPdfDownload<PurchaseRequisitionDetailDto>({
       downloader: (pr, filename) => downloadPurchaseRequisitionPdf(pr.id, filename),
       getFilename: (pr) => `${pr.pr_number}.pdf`,
       onError: (msg) => feedback.setErrorMessage(msg),

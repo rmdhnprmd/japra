@@ -6,9 +6,15 @@ import {
   resolveBranchStock,
 } from "@/components/erp/shared/line-items/lineItemUtils";
 
+export type PurchasingLineCategory = "INVENTORY" | "EXPENSE" | "ASSET_CAPEX";
+
 export interface DraftPoLineState {
   key: string;
   product_id: string;
+  project_id?: string;
+  line_category: PurchasingLineCategory;
+  is_asset_capex: boolean;
+  capex_asset_coa_code: string;
   uom_name: string;
   ordered_qty: string;
   unit_price: string;
@@ -39,6 +45,10 @@ export function createEmptyDraftPoLine(
   return {
     key,
     product_id: firstProduct?.id ?? "",
+    project_id: "",
+    line_category: "INVENTORY",
+    is_asset_capex: false,
+    capex_asset_coa_code: "1501",
     uom_name: firstProduct?.base_uom ?? "",
     ordered_qty: "1",
     unit_price: suggestedCost,
@@ -52,15 +62,27 @@ export function buildDraftPoLinesFromOrder(
   products: ProductDto[],
 ): DraftPoLineState[] {
   if (order.lines.length > 0) {
-    return order.lines.map((line, index) => ({
-      key: line.id || `line-${index}`,
-      product_id: line.product_id,
-      uom_name: line.uom_name,
-      ordered_qty: String(line.ordered_qty),
-      unit_price: String(line.unit_price),
-      tax_rate: String(line.tax_rate),
-      notes: "",
-    }));
+    return order.lines.map((line, index) => {
+      const isCapex = Boolean(line.is_asset_capex || line.line_category === "ASSET_CAPEX");
+      const lineCategory: PurchasingLineCategory = isCapex
+        ? "ASSET_CAPEX"
+        : line.line_category === "EXPENSE"
+          ? "EXPENSE"
+          : "INVENTORY";
+      return {
+        key: line.id || `line-${index}`,
+        product_id: line.product_id,
+        project_id: line.project_id ?? "",
+        line_category: lineCategory,
+        is_asset_capex: isCapex,
+        capex_asset_coa_code: line.capex_asset_coa_code ?? "1501",
+        uom_name: line.uom_name,
+        ordered_qty: String(line.ordered_qty),
+        unit_price: String(line.unit_price),
+        tax_rate: String(line.tax_rate),
+        notes: "",
+      };
+    });
   }
 
   return [createEmptyDraftPoLine("line-0", products, true, order.branch_id)];
@@ -89,6 +111,13 @@ export function calculateDraftPoTotals(lines: DraftPoLineState[]): DraftPoTotals
 export function serializeDraftPoLines(lines: DraftPoLineState[]) {
   return lines.map((line) => ({
     product_id: line.product_id,
+    project_id: line.project_id?.trim() || undefined,
+    line_category: line.line_category,
+    is_asset_capex: line.is_asset_capex || line.line_category === "ASSET_CAPEX",
+    capex_asset_coa_code:
+      line.is_asset_capex || line.line_category === "ASSET_CAPEX"
+        ? line.capex_asset_coa_code.trim() || "1501"
+        : undefined,
     uom_name: line.uom_name.trim() || undefined,
     ordered_qty: Number(line.ordered_qty) || 1,
     unit_price: clampNonNegative(line.unit_price),

@@ -1,6 +1,6 @@
 "use client";
 
-import { Ban, Copy, Send } from "lucide-react";
+import { Ban, Copy, Download, Printer, Send } from "lucide-react";
 import { useRef } from "react";
 import { ErpDocumentTraceWidget } from "@/components/erp/shared/documents/ErpDocumentTraceWidget";
 import { ErpSplitFormCanvas } from "@/components/erp/shared/documents/ErpSplitCreateShell";
@@ -18,6 +18,7 @@ import { OpnameDetailLinesSection } from "./OpnameDetailLinesSection";
 import { OpnameDetailOverviewSection } from "./OpnameDetailOverviewSection";
 import { OpnameDetailSidebar } from "./OpnameDetailSidebar";
 import { OpnameLineEntrySection } from "./OpnameLineEntrySection";
+import { OpnamePrintModal } from "./OpnamePrintModal";
 import { OpnameSubmitConfirmModal } from "./OpnameSubmitConfirmModal";
 import { resolveOpnameStatusTone } from "./opnameUtils";
 import { useOpnameDetail } from "./useOpnameDetail";
@@ -46,6 +47,13 @@ export function OpnameDetailWorkspace({
 
   const overflowActions: ErpRowActionItem[] = opname
     ? [
+        {
+          id: "download-pdf",
+          label: vm.downloadingPdf ? "Downloading PDF..." : "Download PDF",
+          icon: Download,
+          disabled: vm.submitting || vm.downloadingPdf,
+          onSelect: () => void vm.handleDownloadPdf(opname),
+        },
         {
           id: "copy-opname-number",
           label: "Copy Opname Number",
@@ -89,6 +97,18 @@ export function OpnameDetailWorkspace({
         headerActions={
           opname ? (
             <>
+              <ErpButton
+                type="button"
+                variant={vm.canRecord ? "secondary" : "primary"}
+                size="sm"
+                rounded="lg"
+                disabled={vm.submitting}
+                onClick={() => vm.printTarget.openWith(opname)}
+                className="gap-1.5"
+              >
+                <Printer className="size-3.5" aria-hidden />
+                <span>Print / PDF</span>
+              </ErpButton>
               {vm.canRecord ? (
                 <ErpButton
                   type="button"
@@ -188,6 +208,13 @@ export function OpnameDetailWorkspace({
         submitting={vm.submitting}
         onClose={() => vm.setCancelModalOpen(false)}
         onConfirm={vm.handleConfirmCancel}
+      />
+
+      <OpnamePrintModal
+        open={vm.printTarget.open}
+        opname={vm.printTarget.target}
+        onClose={vm.printTarget.close}
+        onExited={vm.printTarget.clear}
       />
     </>
   );

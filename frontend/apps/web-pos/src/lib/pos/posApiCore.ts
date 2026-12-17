@@ -1,4 +1,10 @@
-import { generateUuidV7, resolveApiBaseUrl } from "@japra/shared";
+import {
+  ensureCsrfToken,
+  fetchCsrfCookie,
+  generateUuidV7,
+  isMutatingHttpMethod,
+  resolveApiBaseUrl,
+} from "@japra/shared";
 import { buildDpopHeader } from "./crypto";
 
 const DEFAULT_API_BASE = "http://localhost:8000";
@@ -30,12 +36,12 @@ export async function posApiRequest<T = Record<string, unknown>>(
   creds?: PosCredentials,
 ): Promise<PosApiResult<T>> {
   const cleanPath = path.startsWith("/") ? path : `/${path}`;
-  const url = `${getPosApiBaseUrl()}${cleanPath}`;
+  const apiBaseUrl = getPosApiBaseUrl();
+  const url = `${apiBaseUrl}${cleanPath}`;
   const method = (init.method ?? "GET").toUpperCase();
 
   const headers = new Headers(init.headers);
   headers.set("Accept", "application/json");
-  headers.set("X-Japra-Surface", "pos");
   if (init.body && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
@@ -51,6 +57,14 @@ export async function posApiRequest<T = Record<string, unknown>>(
   }
   if (creds?.deviceToken && !creds.deviceToken.startsWith("sandbox_")) {
     headers.set("Authorization", `Bearer ${creds.deviceToken}`);
+  }
+
+  const requiresCsrf = isMutatingHttpMethod(method) && !headers.has("Authorization");
+  if (requiresCsrf && !headers.has("X-XSRF-TOKEN")) {
+    const xsrfToken = await ensureCsrfToken(apiBaseUrl);
+    if (xsrfToken) {
+      headers.set("X-XSRF-TOKEN", xsrfToken);
+    }
   }
 
   const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
@@ -72,14 +86,24 @@ export async function posApiRequest<T = Record<string, unknown>>(
         }, DEFAULT_REQUEST_TIMEOUT_MS)
       : null;
 
-  try {
-    const res = await fetch(url, {
+  const dispatch = (): Promise<Response> =>
+    fetch(url, {
       ...init,
       headers,
       credentials: "include",
       cache: "no-store",
       ...(controller ? { signal: controller.signal } : {}),
     });
+
+  try {
+    let res = await dispatch();
+    if (res.status === 419 && requiresCsrf) {
+      const refreshedToken = await fetchCsrfCookie(apiBaseUrl);
+      if (refreshedToken) {
+        headers.set("X-XSRF-TOKEN", refreshedToken);
+        res = await dispatch();
+      }
+    }
     const isJson = (res.headers.get("content-type") ?? "").includes("application/json");
     const parsed = isJson ? await res.json().catch(() => ({})) : {};
     const isGatewayOrProxyDown =

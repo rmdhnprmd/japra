@@ -1,9 +1,17 @@
 "use client";
 
+import { CurrencyRateSelector } from "@/components/erp/finance/shared/CurrencyRateSelector";
 import { SalesSubNav } from "@/components/erp/sales/SalesSubNav";
 import {
+  ErpFormField,
+  ErpInput,
+  ErpSelect,
+} from "@/components/erp/shared/forms/ErpFormPrimitives";
+import {
+  ERP_SPLIT_INPUT_CLASS,
   ErpSplitCreateShell,
   ErpSplitFormCanvas,
+  ErpSplitFormSection,
 } from "@/components/erp/shared/documents/ErpSplitCreateShell";
 import { ErpSplitNotesSection } from "@/components/erp/shared/documents/ErpSplitNotesSection";
 import { ErpSuspenseBoundary } from "@/components/erp/shared/ui/ErpSuspenseBoundary";
@@ -59,6 +67,91 @@ function CreateCustomerReceiptContent() {
             onPaymentProofChange={form.setPaymentProofFile}
             disabled={form.submitting}
           />
+
+          <ErpSplitFormSection
+            title="Settlement Currency & Exchange Rate"
+            description="Set receipt currency and settlement rate; differences vs invoice rate post automatically to Realized FX Gain/Loss."
+          >
+            <CurrencyRateSelector
+              idPrefix={`${ID_PREFIX}-fx`}
+              currencyCode={form.currencyCode}
+              exchangeRate={form.exchangeRate}
+              transactionDate={form.paymentDate}
+              foreignTotal={form.receivedAmount}
+              onChange={({ currencyCode, exchangeRate }) => {
+                form.setCurrencyCode(currencyCode);
+                form.setExchangeRate(exchangeRate);
+              }}
+            />
+          </ErpSplitFormSection>
+
+          <ErpSplitFormSection
+            title="Customer Withholding Tax (PPh 23 / PPh 4(2))"
+            description="Optional. If the customer withheld PPh 23 or PPh 4(2), enter the Bukti Potong details so Prepaid Tax (1152/1153) is balanced against AR."
+          >
+            <div className="grid gap-4 sm:grid-cols-4">
+              <ErpFormField htmlFor={`${ID_PREFIX}-pph-amt`} label="Withheld Amount">
+                <ErpInput
+                  id={`${ID_PREFIX}-pph-amt`}
+                  type="number"
+                  min="0"
+                  step="any"
+                  mono
+                  noMargin
+                  disabled={form.submitting}
+                  className={ERP_SPLIT_INPUT_CLASS}
+                  placeholder="0"
+                  value={form.pphWithheldInput}
+                  onChange={(e) => form.setPphWithheldInput(e.target.value)}
+                />
+              </ErpFormField>
+              <ErpFormField htmlFor={`${ID_PREFIX}-pph-cat`} label="Tax Category">
+                <ErpSelect
+                  id={`${ID_PREFIX}-pph-cat`}
+                  noMargin
+                  disabled={form.submitting}
+                  className={ERP_SPLIT_INPUT_CLASS}
+                  value={form.pphTaxCategory}
+                  onChange={(e) => {
+                    const cat = e.target.value as "PPH_23" | "PPH_4_2";
+                    form.setPphTaxCategory(cat);
+                    form.setPphTaxRate(cat === "PPH_23" ? "2" : "10");
+                  }}
+                >
+                  <option value="PPH_23">PPh 23 (Jasa / Sewa)</option>
+                  <option value="PPH_4_2">PPh Final 4(2)</option>
+                </ErpSelect>
+              </ErpFormField>
+              <ErpFormField htmlFor={`${ID_PREFIX}-pph-rate`} label="Tax Rate (%)">
+                <ErpInput
+                  id={`${ID_PREFIX}-pph-rate`}
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="0.1"
+                  mono
+                  noMargin
+                  disabled={form.submitting}
+                  className={ERP_SPLIT_INPUT_CLASS}
+                  value={form.pphTaxRate}
+                  onChange={(e) => form.setPphTaxRate(e.target.value)}
+                />
+              </ErpFormField>
+              <ErpFormField htmlFor={`${ID_PREFIX}-pph-cert`} label="Bukti Potong No.">
+                <ErpInput
+                  id={`${ID_PREFIX}-pph-cert`}
+                  mono
+                  noMargin
+                  maxLength={100}
+                  disabled={form.submitting}
+                  className={ERP_SPLIT_INPUT_CLASS}
+                  placeholder="BP-23-2026-0001"
+                  value={form.pphCertificateNumber}
+                  onChange={(e) => form.setPphCertificateNumber(e.target.value)}
+                />
+              </ErpFormField>
+            </div>
+          </ErpSplitFormSection>
 
           <ReceiptAllocationSection
             idPrefix={ID_PREFIX}

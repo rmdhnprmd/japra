@@ -24,6 +24,7 @@ interface FinancialReportSectionTableProps {
   emptyMessage?: string;
   filteredEmptyMessage?: string;
   extraFooterRows?: readonly FinancialReportFooterRow[];
+  onSelectAccount?: (coaId: string) => void;
 }
 
 function accountCountLabel(visibleCount: number, totalCount: number, isFiltered: boolean): string {
@@ -51,6 +52,7 @@ export function FinancialReportSectionTable({
   emptyMessage = "No posted account balances in this section.",
   filteredEmptyMessage = "No matching accounts in this section.",
   extraFooterRows,
+  onSelectAccount,
 }: FinancialReportSectionTableProps) {
   const totalCount = totalRowCount ?? rows.length;
   const resolvedEmptyMessage = isFiltered && totalCount > 0 ? filteredEmptyMessage : emptyMessage;
@@ -137,7 +139,18 @@ export function FinancialReportSectionTable({
             return (
               <tr key={row.coa_id} className="transition-colors hover:bg-surface-2/40">
                 <td className="px-4 py-3 font-mono text-xs font-semibold text-accent">
-                  {row.code}
+                  {onSelectAccount && row.coa_id !== "interbranch-in-transit" ? (
+                    <button
+                      type="button"
+                      onClick={() => onSelectAccount(row.coa_id)}
+                      className="cursor-pointer font-mono text-xs font-semibold text-accent underline-offset-4 hover:underline"
+                      title={`View Account Ledger for ${row.code}`}
+                    >
+                      {row.code}
+                    </button>
+                  ) : (
+                    row.code
+                  )}
                 </td>
                 <td className="px-4 py-3 text-xs text-ink">{row.name}</td>
                 <td

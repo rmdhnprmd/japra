@@ -21,11 +21,11 @@ Saat status workspace normal, sidebar Anda terbagi menjadi tiga kelompok utama (
 | Kelompok | Menu | Sub-menu | Untuk apa |
 | :--- | :--- | :--- | :--- |
 | **OPERATIONS** | **Approvals** | `Needs my decision`, `Payroll final`, `History` | Memutuskan pengajuan eskalasi Tier 2, persetujuan final penggajian, dan melihat riwayat keputusan (`/approvals`). |
-| **OPERATIONS** | **Dashboard** | — | Ringkasan eksekutif lintas cabang: grafik penjualan, kas & bank, piutang (**AR**) vs utang (**AP**), kesehatan persetujuan, dan peringatan SoD (`/dashboard`). |
+| **OPERATIONS** | **Dashboard** | — | Ringkasan eksekutif lintas cabang: grafik penjualan, target bulanan cabang (**Set Monthly Sales Target**), kas & bank, piutang (**AR**) vs utang (**AP**), kesehatan persetujuan, peringatan SoD, dan kustomisasi widget (**Customize**) (`/dashboard`). |
 | **OPERATIONS** | **Sales** | `Quotations`, `Sales Orders`, `Invoices`, `Receipts`, `Credit Notes`, `Customers` | Memantau penawaran, **SO** (*Sales Order*), faktur penjualan, bukti terima/DP (**Receipts**), nota kredit, dan saldo kredit pelanggan. |
 | **OPERATIONS** | **Purchasing** | `Requisitions`, `RFQs & Quotes`, `Purchase Orders`, `Goods Received`, `Supplier Bills`, `AP Payments`, `Debit Notes`, `Suppliers` | Memantau **PR**, **RFQ**, **PO** (*Purchase Order*), **GRN** (hanya di unit berinventori), tagihan pemasok, pembayaran AP/DP (`AP Payments`), **Debit Note**, dan saldo kredit pemasok **`1125`**. |
-| **OPERATIONS** | **Inventory** *(hanya unit berinventori)* | `Products`, `Stock Movements`, `Stock Opname`, `Branch Transfer`, `Batch, Expiry & Bins` | Memantau katalog produk, mutasi stok, **Stock Opname** (hitung fisik stok), transfer antar-cabang (tersembunyi saat Trial atau jika belum memenuhi syarat multi-cabang/inter-unit), serta batch/kedaluwarsa. |
-| **OPERATIONS** | **Finance** | `Accounts Payable`, `Cash & Bank`, `Journal Entries`, `Chart of Accounts`, `Accounting Periods`, `Financial Reports`, `Multi-Currency & Consolidation` | Memantau AP, kas & bank, jurnal, bagan akun (COA), periode akuntansi, laporan keuangan, dan konsolidasi mata uang. |
+| **OPERATIONS** | **Inventory** *(hanya unit berinventori)* | `Products`, `Stock Movements`, `Stock Opname`, `Stock Adjustments`, `Replenishment`, `Valuation & Aging`, `Branch Transfer`, `Batch, Expiry & Bins` | Memantau katalog produk, mutasi stok, **Stock Opname**, **Stock Adjustments**, **Replenishment**, **Valuation & Aging** (rekonsiliasi GL `1130` & aging), transfer antar-cabang (tersembunyi saat Trial atau bila syarat tidak terpenuhi), serta batch/kedaluwarsa. |
+| **OPERATIONS** | **Finance** | `Accounts Payable`, `Cash & Bank`, `Journal Entries`, `Chart of Accounts`, `Accounting Periods`, `Financial Reports`, `Multi-Currency & Consolidation` | Memantau AP, kas & bank, jurnal, bagan akun (COA), periode akuntansi, laporan keuangan (termasuk **Cash Flow** & ekspor CSV/PDF), dan konsolidasi mata uang. |
 | **OPERATIONS** | **HR & Payroll** | `Staff & Compensation`, `Attendance`, `Work Shifts`, `Leave Requests`, `Payroll Runs` | Memantau data staf, absensi, shift kerja, pengajuan cuti, serta melihat/mencairkan (`Disburse`) payroll yang sudah disetujui. |
 | **ADD-ON MODULES** *(jika aktif di cabang; terkunci `Upgrade` di paket Basic selain POS)* | **Point of Sale** | `Closing & Z-Reports`, `Sync Resolution Center`, `Quarantined Batches` | Memantau **Z-Report** (laporan tutup shift kasir), status sinkronisasi offline, dan batch POS terkarantina (`/pos`). |
 | **ADD-ON MODULES** | **Manufacturing** *(Add-on, paket Business+)* | — | Memantau resep produksi (BOM) dan *Work Order* (`/manufacturing`). |
@@ -64,8 +64,9 @@ Saat status workspace normal, sidebar Anda terbagi menjadi tiga kelompok utama (
 ### Mengelola unit bisnis, cabang, dan identitas perusahaan
 1. Buka **Workspace → Units & Branches** (`/workspace/units`).
 2. Pada **Company Profile & Main Logo**, perbarui **Company Display Name** atau unggah logo, lalu klik **Save Changes**. Klik **Edit Legal Name** (dengan **Online PIN**) jika nama badan hukum berubah.
-3. Gunakan form **Add Business Unit** dan **Add New Branch** untuk menambah unit atau cabang baru sesuai kuota paket Anda.
-4. Gunakan tombol **Edit**, **POS Devices**, atau **Archive / Restore** pada daftar cabang untuk mengelola detail dan status cabang.
+3. Gunakan form **Add Business Unit** dan **Add New Branch** untuk menambah unit atau cabang baru sesuai kuota paket Anda (termasuk memilih **Active Add-on Modules** cabang).
+4. Gunakan tombol **Edit** (**Edit Branch Details**, termasuk pengaturan **Active Add-on Modules** per cabang), **POS Devices**, atau **Archive / Restore** pada daftar cabang untuk mengelola detail dan status cabang.
+5. Di `/dashboard`, Anda juga dapat mengatur target penjualan bulanan tiap cabang lewat **Set Monthly Sales Target** serta menyesuaikan tata letak widget lewat **Customize** (dan shortcut sidebar di `/profile/security` tab **Navigation**).
 
 ### Mengundang anggota, memindahkan cabang, dan menunjuk Deputy Approver
 1. Buka **Workspace → Members** (`/workspace/members`) dan klik **Add Member** untuk mendaftarkan staf baru (pakai **Work Email** untuk staf kantor/manajer, atau **Direct Staff ID** khusus untuk Kasir dan Staf Gudang).

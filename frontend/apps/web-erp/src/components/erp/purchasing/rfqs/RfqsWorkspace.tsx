@@ -4,6 +4,7 @@ import { PurchasingSubNav } from "@/components/erp/purchasing/PurchasingSubNav";
 import { ErpListWorkspaceShell } from "@/components/erp/shared/ui/ErpListWorkspaceShell";
 import { ErpSuspenseBoundary } from "@/components/erp/shared/ui/ErpSuspenseBoundary";
 import { RfqPrintModal } from "./RfqPrintModal";
+import { RfqsSummaryStrip } from "./RfqsSummaryStrip";
 import { RfqsTable } from "./RfqsTable";
 import type { RfqTabFilter } from "./rfqUtils";
 import { useRfqsWorkspace } from "./useRfqsWorkspace";
@@ -25,7 +26,7 @@ function RfqsWorkspaceContent() {
       }}
       createAction={{
         href: "/purchasing/rfqs/create",
-        label: "New RFQ",
+        label: "RFQ",
         visible: vm.canCreate,
       }}
       refreshAction={{
@@ -48,23 +49,8 @@ function RfqsWorkspaceContent() {
         items: vm.filter.statusTabs,
       }}
       beforeContent={
-        vm.summary ? (
-          <div className="mb-3 flex flex-wrap items-center gap-4 border-b border-line pb-3 text-xs text-muted">
-            <span>
-              Total: <strong className="font-mono text-ink">{vm.summary.total_count}</strong>
-            </span>
-            <span>
-              Draft: <strong className="font-mono text-ink">{vm.summary.draft_count}</strong>
-            </span>
-            <span>
-              Active Tenders:{" "}
-              <strong className="font-mono text-ink">{vm.summary.active_count}</strong>
-            </span>
-            <span>
-              Awarded:{" "}
-              <strong className="font-mono text-ink">{vm.summary.awarded_count}</strong>
-            </span>
-          </div>
+        !vm.loading && vm.summary && vm.summary.total_count > 0 ? (
+          <RfqsSummaryStrip summary={vm.summary} />
         ) : undefined
       }
       feedback={vm.feedback}

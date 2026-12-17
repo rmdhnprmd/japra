@@ -1,6 +1,7 @@
 "use client";
 
 import type { AccountingPeriodDetailDto } from "@japra/api-contract";
+import { Building2, Calendar, History, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { PeriodPreLockChecklistCard } from "@/components/erp/finance/periods-claims/PeriodPreLockChecklistCard";
 import { PeriodReopenPanel } from "@/components/erp/finance/periods-claims/PeriodReopenPanel";
@@ -9,50 +10,18 @@ import {
   ErpDocumentAuditCard,
   type ErpDocumentAuditEntry,
 } from "@/components/erp/shared/documents/ErpDocumentAuditCard";
-import type { ErpDocumentMetaItem } from "@/components/erp/shared/documents/ErpDocumentDetailShell";
+import {
+  ErpSplitFormCanvas,
+  ErpSplitFormSection,
+} from "@/components/erp/shared/documents/ErpSplitCreateShell";
+import {
+  ErpDetailField,
+  ErpDetailFieldGrid,
+  ErpDetailRail,
+  ErpDetailRailSection,
+} from "@/components/erp/shared/documents/ErpSplitDetailShell";
 import { ErpCallout } from "@/components/erp/shared/ui/ErpCallout";
 import { formatDateTimeId, formatEnumLabel } from "@/lib/workspace/formatters";
-
-export function buildAccountingPeriodMetaItems(
-  period: AccountingPeriodDetailDto,
-): ErpDocumentMetaItem[] {
-  return [
-    {
-      label: "Period",
-      value: formatYearMonth(period.period_year_month),
-      subvalue: period.period_year_month,
-      mono: true,
-    },
-    {
-      label: "Branch",
-      value: period.branch_name ?? "Branch",
-      subvalue: period.branch_code ?? undefined,
-    },
-    {
-      label: "Reopen History",
-      value: `Count: ${period.reopen_count}`,
-      subvalue:
-        period.reopen_window_ends_at && period.status === "REOPENED_48H"
-          ? `Window ends ${formatDateTimeId(period.reopen_window_ends_at)}`
-          : period.reopen_count >= 2
-            ? "Next reopen requires Platform Compliance SLA"
-            : undefined,
-    },
-    {
-      label: "Active Governance",
-      value: period.active_approval ? (
-        <Link href={`/approvals/${period.active_approval.id}`} className="text-accent hover:underline">
-          {formatEnumLabel(period.active_approval.subject_type)} →
-        </Link>
-      ) : period.compliance_clearance_status ? (
-        formatEnumLabel(period.compliance_clearance_status)
-      ) : (
-        "No pending approval"
-      ),
-      subvalue: period.locked_by_name ? `Last locked by ${period.locked_by_name}` : undefined,
-    },
-  ];
-}
 
 export function AccountingPeriodDetailSidebar({ period }: { period: AccountingPeriodDetailDto }) {
   const entries: ErpDocumentAuditEntry[] = [
@@ -89,34 +58,44 @@ export function AccountingPeriodDetailSidebar({ period }: { period: AccountingPe
   ];
 
   return (
-    <div className="space-y-4">
+    <ErpDetailRail>
       {period.reopen_reason ? (
-        <ErpCallout tone="neutral" size="sm">
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">
-              Latest Reopen Justification
-            </p>
-            <p className="mt-1 whitespace-pre-wrap text-xs text-ink">{period.reopen_reason}</p>
-          </div>
-        </ErpCallout>
+        <ErpDetailRailSection>
+          <ErpCallout tone="neutral" size="sm">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">
+                Latest Reopen Justification
+              </p>
+              <p className="mt-1 whitespace-pre-wrap text-xs text-ink">{period.reopen_reason}</p>
+            </div>
+          </ErpCallout>
+        </ErpDetailRailSection>
       ) : null}
 
       {period.compliance_clearance_notes ? (
-        <ErpCallout
-          tone={period.status === "REOPEN_REJECTED_BY_COMPLIANCE" ? "danger" : "warning"}
-          size="sm"
-        >
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-wide">
-              Platform Compliance Notes
-            </p>
-            <p className="mt-1 whitespace-pre-wrap text-xs">{period.compliance_clearance_notes}</p>
-          </div>
-        </ErpCallout>
+        <ErpDetailRailSection>
+          <ErpCallout
+            tone={period.status === "REOPEN_REJECTED_BY_COMPLIANCE" ? "danger" : "warning"}
+            size="sm"
+          >
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wide">
+                Platform Compliance Notes
+              </p>
+              <p className="mt-1 whitespace-pre-wrap text-xs">{period.compliance_clearance_notes}</p>
+            </div>
+          </ErpCallout>
+        </ErpDetailRailSection>
       ) : null}
 
-      <ErpDocumentAuditCard entries={entries} timeline={period.audit_timeline} />
-    </div>
+      <ErpDetailRailSection>
+        <ErpDocumentAuditCard
+          variant="sheet"
+          entries={entries}
+          timeline={period.audit_timeline}
+        />
+      </ErpDetailRailSection>
+    </ErpDetailRail>
   );
 }
 
@@ -131,18 +110,74 @@ export function AccountingPeriodDetailContent({
   submitting: boolean;
   onRequestReopen: (reason: string) => Promise<void>;
 }) {
-  return (
-    <div className="space-y-4">
-      <PeriodPreLockChecklistCard guards={period.pre_lock_guards} />
+  const reopenSubvalue =
+    period.reopen_window_ends_at && period.status === "REOPENED_48H"
+      ? `Window ends ${formatDateTimeId(period.reopen_window_ends_at)}`
+      : period.reopen_count >= 2
+        ? "Next reopen requires Platform Compliance SLA"
+        : undefined;
 
-      {period.status === "LOCKED" && canRequestReopen && !period.active_approval ? (
-        <PeriodReopenPanel
-          periodId={period.id}
-          reopenCount={period.reopen_count}
-          submitting={submitting}
-          onRequestReopen={onRequestReopen}
-        />
-      ) : null}
-    </div>
+  return (
+    <ErpSplitFormCanvas>
+      <ErpSplitFormSection title="Period Overview">
+        <ErpDetailFieldGrid>
+          <ErpDetailField icon={Calendar} label="Period" mono>
+            <p>{formatYearMonth(period.period_year_month)}</p>
+            <p className="mt-0.5 text-xs font-normal text-muted">{period.period_year_month}</p>
+          </ErpDetailField>
+
+          <ErpDetailField icon={Building2} label="Branch">
+            <p>{period.branch_name ?? "Branch"}</p>
+            {period.branch_code ? (
+              <p className="mt-0.5 font-mono text-xs font-normal text-muted">
+                {period.branch_code}
+              </p>
+            ) : null}
+          </ErpDetailField>
+
+          <ErpDetailField icon={History} label="Reopen History">
+            <p className="font-mono tabular-nums">Count: {period.reopen_count}</p>
+            {reopenSubvalue ? (
+              <p className="mt-0.5 text-xs font-normal text-muted">{reopenSubvalue}</p>
+            ) : null}
+          </ErpDetailField>
+
+          <ErpDetailField icon={ShieldCheck} label="Active Governance">
+            {period.active_approval ? (
+              <Link
+                href={`/approvals/${period.active_approval.id}`}
+                className="text-accent hover:underline"
+              >
+                {formatEnumLabel(period.active_approval.subject_type)} →
+              </Link>
+            ) : period.compliance_clearance_status ? (
+              formatEnumLabel(period.compliance_clearance_status)
+            ) : (
+              "No pending approval"
+            )}
+            {period.locked_by_name ? (
+              <p className="mt-0.5 text-xs font-normal text-muted">
+                Last locked by {period.locked_by_name}
+              </p>
+            ) : null}
+          </ErpDetailField>
+        </ErpDetailFieldGrid>
+      </ErpSplitFormSection>
+
+      <ErpSplitFormSection title="Pre-Lock Checklist & Reopen">
+        <div className="space-y-4">
+          <PeriodPreLockChecklistCard guards={period.pre_lock_guards} />
+
+          {period.status === "LOCKED" && canRequestReopen && !period.active_approval ? (
+            <PeriodReopenPanel
+              periodId={period.id}
+              reopenCount={period.reopen_count}
+              submitting={submitting}
+              onRequestReopen={onRequestReopen}
+            />
+          ) : null}
+        </div>
+      </ErpSplitFormSection>
+    </ErpSplitFormCanvas>
   );
 }

@@ -60,6 +60,8 @@ export function createSalesQuotation(payload: {
   branch_id?: string;
   customer_id: string;
   valid_until: string;
+  currency_code?: string;
+  exchange_rate?: number;
   notes?: string;
   lines: Array<{
     product_id: string;

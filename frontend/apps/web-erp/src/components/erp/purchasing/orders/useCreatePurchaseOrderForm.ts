@@ -1,11 +1,12 @@
 "use client";
 
-import type { ProductDto, SupplierDto } from "@japra/api-contract";
+import type { ProductDto, ProjectSummaryDto, SupplierDto } from "@japra/api-contract";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useMemo, useRef, useState, type FormEvent } from "react";
 import { useModuleBranchScope } from "@/components/erp/shared/utils/moduleBranchScope";
 import { useErpAsyncLoad } from "@/components/erp/shared/hooks/useErpAsyncLoad";
 import { useErpFeedback } from "@/components/erp/shared/hooks/useErpFeedback";
+import { fetchProjects } from "@/lib/workspace/client/projectsClient";
 import {
   createPurchaseOrder,
   fetchInventoryProducts,
@@ -38,9 +39,13 @@ export function useCreatePurchaseOrderForm() {
 
   const [suppliers, setSuppliers] = useState<SupplierDto[]>([]);
   const [products, setProducts] = useState<ProductDto[]>([]);
+  const [projects, setProjects] = useState<ProjectSummaryDto[]>([]);
 
   const [supplierId, setSupplierId] = useState("");
+  const [projectId, setProjectId] = useState("");
   const [deliveryDate, setDeliveryDate] = useState("");
+  const [currencyCode, setCurrencyCode] = useState("IDR");
+  const [exchangeRate, setExchangeRate] = useState("1");
   const [notes, setNotes] = useState("");
   const createLine = useCallback(
     (key: string) => createEmptyDraftPoLine(key, products, false, effectiveBranchId),
@@ -54,9 +59,10 @@ export function useCreatePurchaseOrderForm() {
 
   const loadMasterData = useCallback(
     async (isCurrent: () => boolean) => {
-      const [supRes, prodRes, dupRes] = await Promise.all([
+      const [supRes, prodRes, prjRes, dupRes] = await Promise.all([
         fetchSuppliers(),
         fetchInventoryProducts({ branch_id: effectiveBranchId || undefined }),
+        fetchProjects({ branch_id: effectiveBranchId || undefined }),
         duplicateFromPoId && !prefillAppliedRef.current
           ? fetchPurchaseOrderDetail(duplicateFromPoId)
           : Promise.resolve(null),
@@ -69,6 +75,7 @@ export function useCreatePurchaseOrderForm() {
       else handleApiError(supRes.data, "Failed to load suppliers.");
       if (prodRes.ok && prodRes.data) setProducts(loadedProducts);
       else handleApiError(prodRes.data, "Failed to load product catalog.");
+      if (prjRes.ok && prjRes.data) setProjects(prjRes.data.projects);
 
       if (!prefillAppliedRef.current) {
         prefillAppliedRef.current = true;
@@ -125,7 +132,10 @@ export function useCreatePurchaseOrderForm() {
         createPurchaseOrder({
           branch_id: effectiveBranchId,
           supplier_id: supplierId,
+          project_id: projectId || undefined,
           expected_delivery_date: deliveryDate || undefined,
+          currency_code: currencyCode,
+          exchange_rate: currencyCode === "IDR" ? 1 : Number(exchangeRate) || 1,
           notes: notes.trim() || undefined,
           lines: serializeDraftPoLines(lines),
         }),
@@ -139,13 +149,20 @@ export function useCreatePurchaseOrderForm() {
     branchScope,
     suppliers,
     products,
+    projects,
     loadingMaster,
     submittingMode,
     supplierId,
     setSupplierId,
+    projectId,
+    setProjectId,
     selectedSupplier,
     deliveryDate,
     setDeliveryDate,
+    currencyCode,
+    setCurrencyCode,
+    exchangeRate,
+    setExchangeRate,
     notes,
     setNotes,
     lines,

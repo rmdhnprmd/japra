@@ -3,6 +3,7 @@ import type {
   ProjectDetailResponse,
   ProjectMemberDto,
   ProjectMilestoneDto,
+  ProjectProfitabilityResponse,
   ProjectsOverviewResponse,
 } from "@japra/api-contract";
 import { apiRequest, type ApiResponse } from "@/lib/apiClient";
@@ -21,6 +22,14 @@ export function fetchProjectDetail(projectId: string): Promise<ApiResponse<Proje
   return apiRequest<ProjectDetailResponse>(`/api/projects/${projectId}`, { method: "GET" });
 }
 
+export function fetchProjectProfitability(
+  projectId: string,
+): Promise<ApiResponse<ProjectProfitabilityResponse>> {
+  return apiRequest<ProjectProfitabilityResponse>(`/api/projects/${projectId}/profitability`, {
+    method: "GET",
+  });
+}
+
 export function createProject(payload: {
   branch_id?: string;
   customer_id?: string | null;
@@ -30,6 +39,7 @@ export function createProject(payload: {
   contract_reference?: string;
   description?: string;
   budget_hours?: number;
+  cost_budget_amount?: number;
   contract_value?: number;
   default_hourly_rate?: number;
   start_date?: string;
@@ -51,7 +61,12 @@ export function closeProject(projectId: string): Promise<ApiResponse<ProjectDeta
 
 export function upsertProjectMember(
   projectId: string,
-  payload: { user_id: string; role_label?: string; hourly_billing_rate?: number | null },
+  payload: {
+    user_id: string;
+    role_label?: string;
+    hourly_billing_rate?: number | null;
+    cost_rate_per_hour?: number | null;
+  },
 ): Promise<ApiResponse<{ member: ProjectMemberDto }>> {
   return postJson<{ member: ProjectMemberDto }>(`/api/projects/${projectId}/members`, payload);
 }

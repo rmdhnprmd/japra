@@ -2,13 +2,14 @@
 
 import { ErpNotificationsMenu } from "@/components/erp/header/notifications/ErpNotificationsMenu";
 import { ErpThemeToggle } from "@/components/erp/header/ErpThemeToggle";
-import { ErpButton, ErpLinkButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { ErpLinkButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { ErpRefreshButton } from "@/components/erp/shared/ui/ErpRefreshButton";
 import { ErpSolidIcon } from "@/components/erp/shared/ui/ErpSolidIcon";
 
 interface SidebarUtilityBarProps {
   collapsed: boolean;
   isMfaEnabled: boolean;
-  onRefresh?: () => void;
+  onRefresh?: () => void | Promise<unknown>;
   refreshing?: boolean;
   onCloseMobile: () => void;
 }
@@ -20,25 +21,23 @@ function SyncWorkspaceButton({
   onRefresh,
   refreshing,
 }: {
-  onRefresh?: () => void;
+  onRefresh?: () => void | Promise<unknown>;
   refreshing: boolean;
 }) {
   return (
-    <ErpButton
-      variant="ghost"
-      rounded="xl"
-      onClick={onRefresh}
+    <ErpRefreshButton
+      refreshing={refreshing}
       disabled={!onRefresh}
-      aria-label="Sync workspace"
+      onClick={() => onRefresh?.()}
+      variant="ghost"
+      size="sm"
+      rounded="xl"
+      ariaLabel="Sync workspace"
       title="Refresh workspace context"
+      toastMessage="Workspace synced"
+      toastId="erp-workspace-refresh"
       className={GHOST_ICON_BTN_CLASS}
-    >
-      <ErpSolidIcon
-        name="sync"
-        solid={false}
-        className={refreshing ? "size-4 animate-spin" : "size-4"}
-      />
-    </ErpButton>
+    />
   );
 }
 

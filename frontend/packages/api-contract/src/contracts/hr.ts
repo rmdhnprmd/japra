@@ -1,4 +1,10 @@
+export type PayrollRunType = "MONTHLY" | "THR";
+export type Pph21Mode = "GROSS" | "NET" | "NETT" | "GROSS_UP";
+export type JkkRiskClass = "CLASS_1" | "CLASS_2" | "CLASS_3" | "CLASS_4" | "CLASS_5";
 export type PayrollBatchScope = "REGULAR_STAFF" | "EXECUTIVE_OFFICER" | "OWNER_PAYROLL";
+export type PayrollDisburseChannel = "XENPAYOUTS" | "BANK_TRANSFER" | "BANK_FILE_EXPORT";
+export type BankExportFormat = "BCA_KLIKBISNIS" | "MANDIRI_MCM" | "BNI" | "BRI";
+export type PayslipPasswordMode = "NONE" | "BIRTH_DATE" | "NIK";
 
 export type PayrollBatchStatus =
   | "DRAFT"
@@ -32,6 +38,9 @@ export interface HrEmployeeDto {
   bank_account_number: string | null;
   bank_account_holder: string | null;
   monthly_base_salary: number | null;
+  fixed_allowance_amount?: number | null;
+  bpjs_kes_number?: string | null;
+  bpjs_tk_number?: string | null;
   salary_visible: boolean;
   salary_redacted: boolean;
   is_executive: boolean;
@@ -40,6 +49,8 @@ export interface HrEmployeeDto {
   npwp_masked: string | null;
   has_tax_vault_record: boolean;
   joined_at: string | null;
+  resigned_at?: string | null;
+  birth_date?: string | null;
   annual_leave_quota: number;
   annual_leave_used: number;
   annual_leave_remaining: number;
@@ -64,10 +75,15 @@ export interface UpsertEmployeePayload {
   bank_account_number?: string | null;
   bank_account_holder?: string | null;
   monthly_base_salary?: number;
+  fixed_allowance_amount?: number;
+  bpjs_kes_number?: string | null;
+  bpjs_tk_number?: string | null;
   is_executive?: boolean;
   nik?: string | null;
   npwp?: string | null;
   joined_at?: string | null;
+  resigned_at?: string | null;
+  birth_date?: string | null;
   annual_leave_quota?: number;
   status?: "ACTIVE" | "INACTIVE" | "TERMINATED";
 }
@@ -154,10 +170,19 @@ export interface PayrollBatchItemDto {
   base_salary: number;
   allowances_amount: number;
   overtime_amount: number;
-  pph21_mode: "NET" | "GROSS_UP";
+  thr_amount?: number;
+  bonus_amount?: number;
+  pph21_mode: Pph21Mode;
   pph21_gross_up_allowance: number;
+  pph21_employer_borne?: number;
   gross_salary: number;
   pph21_employee: number;
+  pph21_ter_category?: string | null;
+  pph21_ter_rate_percent?: number | null;
+  pph21_taxable_gross?: number;
+  pph21_annual_reconciliation_adjustment?: number;
+  pph21_calculation_method?: string;
+  pph21_breakdown_json?: Record<string, unknown> | null;
   bpjs_kes_employee: number;
   bpjs_jht_employee: number;
   bpjs_jp_employee: number;
@@ -176,15 +201,46 @@ export interface PayoutBatchItemDto {
   id: string;
   payroll_batch_item_id: string | null;
   recipient_reference_id: string;
+  channel?: PayrollDisburseChannel;
   bank_code: string;
   account_number: string;
   account_holder_name: string;
   amount: number;
   xendit_disbursement_id: string | null;
+  external_reference?: string | null;
   status: "PENDING" | "PROCESSING" | "COMPLETED" | "FAILED";
+  transfer_status?: "PENDING" | "DISBURSED" | "FAILED";
+  provider_status?: string | null;
+  provider_updated_at?: string | null;
   failure_code: string | null;
+  failure_reason?: string | null;
   retry_count: number;
   disbursed_at: string | null;
+}
+
+export interface PayslipDistributionDto {
+  id: string;
+  payroll_batch_item_id: string;
+  employee_id: string;
+  channel: "EMAIL" | "WHATSAPP";
+  recipient_masked: string | null;
+  status: "PENDING" | "SENT" | "FAILED";
+  attempt_count: number;
+  password_mode: PayslipPasswordMode;
+  failure_reason: string | null;
+  sent_at: string | null;
+  last_attempt_at: string | null;
+}
+
+export interface PayslipDistributionResponseDto {
+  status?: string;
+  data: PayslipDistributionDto[];
+  summary: {
+    total: number;
+    sent: number;
+    failed: number;
+    pending: number;
+  };
 }
 
 export interface PayrollBatchDto {
@@ -195,6 +251,9 @@ export interface PayrollBatchDto {
   run_group_id: string;
   batch_number: string;
   period_year_month: string;
+  run_type?: PayrollRunType;
+  thr_holiday_date?: string | null;
+  is_year_end_reconciliation?: boolean;
   batch_scope: PayrollBatchScope;
   status: PayrollBatchStatus;
   redacted: boolean;
@@ -205,6 +264,7 @@ export interface PayrollBatchDto {
   auditor_decision_reason: string | null;
   recipient_count: number;
   total_gross_amount: number | null;
+  total_thr_amount?: number | null;
   total_pph21_amount: number | null;
   total_bpjs_employee: number | null;
   total_bpjs_employer: number | null;
@@ -225,11 +285,17 @@ export interface PayrollBatchDto {
   payout_batch: {
     id: string;
     batch_reference: string;
+    channel?: PayrollDisburseChannel;
+    bank_export_format?: BankExportFormat | null;
+    exported_at?: string | null;
+    manual_confirmed_at?: string | null;
+    manual_transfer_reference?: string | null;
     status: string;
     total_recipients: number;
     total_amount: number;
     items: PayoutBatchItemDto[];
   } | null;
+  payslip_distributions?: PayslipDistributionDto[];
 }
 
 export interface PayrollBatchesIndexDto {
@@ -246,9 +312,13 @@ export interface PayrollBatchesIndexDto {
 export interface CreatePayrollRunPayload {
   branch_id?: string | null;
   period_year_month: string;
+  run_type?: PayrollRunType;
+  thr_holiday_date?: string | null;
   include_owner?: boolean;
-  default_pph21_mode?: "NET" | "GROSS_UP";
+  default_pph21_mode?: Pph21Mode;
   auto_calculate_bpjs?: boolean;
+  auto_calculate_pph21?: boolean;
+  force_annual_reconciliation?: boolean;
   auto_deduct_shortage_claims?: boolean;
   auto_cap_shortage?: boolean;
   notes?: string | null;
@@ -257,19 +327,116 @@ export interface CreatePayrollRunPayload {
     base_salary?: number;
     allowances_amount?: number;
     overtime_amount?: number;
-    pph21_mode?: "NET" | "GROSS_UP";
+    thr_amount?: number;
+    bonus_amount?: number;
+    pph21_mode?: Pph21Mode;
     pph21_employee?: number;
     auto_calculate_bpjs?: boolean;
+    auto_calculate_pph21?: boolean;
     auto_deduct_shortage_claims?: boolean;
     auto_cap_shortage?: boolean;
     shortage_claim_deduction?: number;
   }>;
 }
 
+export interface PayrollStatutoryConfigDto {
+  id: string | null;
+  tenant_id: string;
+  bpjs_kes_enabled: boolean;
+  bpjs_tk_enabled: boolean;
+  bpjs_kes_cap: number;
+  bpjs_jp_cap: number;
+  jkk_risk_class: JkkRiskClass;
+  jkk_rate: number;
+  jkk_rate_percent: number;
+  bpjs_kes_employee_rate: number;
+  bpjs_kes_employer_rate: number;
+  bpjs_jht_employee_rate: number;
+  bpjs_jht_employer_rate: number;
+  bpjs_jp_employee_rate: number;
+  bpjs_jp_employer_rate: number;
+  bpjs_jkm_employer_rate: number;
+  default_pph21_method: "GROSS" | "NETT" | "GROSS_UP";
+  payslip_password_mode?: PayslipPasswordMode;
+  company_npwp: string | null;
+  tax_signer_name: string | null;
+  tax_signer_npwp: string | null;
+  updated_at: string | null;
+}
+
+export interface JkkRiskOptionDto {
+  code: JkkRiskClass;
+  rate: number;
+  rate_percent: number;
+  label: string;
+}
+
+export interface PayrollStatutoryConfigResponseDto {
+  data: PayrollStatutoryConfigDto;
+  jkk_risk_options: JkkRiskOptionDto[];
+  can_edit: boolean;
+}
+
+export interface UpdatePayrollStatutoryConfigPayload {
+  bpjs_kes_enabled?: boolean;
+  bpjs_tk_enabled?: boolean;
+  bpjs_kes_cap?: number;
+  bpjs_jp_cap?: number;
+  jkk_risk_class?: JkkRiskClass;
+  bpjs_kes_employee_rate?: number;
+  bpjs_kes_employer_rate?: number;
+  bpjs_jht_employee_rate?: number;
+  bpjs_jht_employer_rate?: number;
+  bpjs_jp_employee_rate?: number;
+  bpjs_jp_employer_rate?: number;
+  bpjs_jkm_employer_rate?: number;
+  default_pph21_method?: "GROSS" | "NETT" | "GROSS_UP";
+  payslip_password_mode?: PayslipPasswordMode;
+  company_npwp?: string | null;
+  tax_signer_name?: string | null;
+  tax_signer_npwp?: string | null;
+}
+
+export interface ThrPreviewItemDto {
+  employee_id: string;
+  employee_code: string;
+  employee_name: string;
+  batch_scope: PayrollBatchScope;
+  redacted: boolean;
+  joined_at: string | null;
+  service_months: number;
+  eligibility: "FULL" | "PRO_RATA" | "INELIGIBLE_UNDER_1_MONTH" | "INELIGIBLE_NO_JOIN_DATE" | "INELIGIBLE_NOT_YET_JOINED";
+  prorate_ratio: number;
+  fixed_wage_basis: number | null;
+  thr_amount: number | null;
+  pph21_ter_category: string | null;
+  pph21_ter_rate_percent: number | null;
+  estimated_pph21: number | null;
+  estimated_net_thr: number | null;
+  same_month_prior_gross: number | null;
+  combined_period_gross: number | null;
+}
+
+export interface ThrPreviewResponseDto {
+  period_year_month: string;
+  thr_holiday_date: string;
+  summary: {
+    total_employees: number;
+    eligible_employees: number;
+    total_thr_amount: number;
+    total_estimated_pph21: number;
+    total_estimated_net: number;
+  };
+  items: ThrPreviewItemDto[];
+}
+
 export interface AuditorOversightSummaryDto {
   payroll_batch_id: string;
   batch_number: string;
   period_year_month: string;
+  run_type?: PayrollRunType;
+  thr_holiday_date?: string | null;
+  is_year_end_reconciliation?: boolean;
   batch_scope: PayrollBatchScope;
   status: PayrollBatchStatus;
   tenant_legal_name: string | null;

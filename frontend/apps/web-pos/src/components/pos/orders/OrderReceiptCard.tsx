@@ -79,6 +79,30 @@ export function OrderReceiptCard({
         </p>
       </div>
 
+      {order.payments && order.payments.length > 0 ? (
+        <div className="flex flex-wrap gap-1.5 border-t border-line/70 pt-2">
+          {order.payments.map((p, idx) => (
+            <span
+              key={p.id ?? idx}
+              className="rounded-lg border border-line bg-surface-2 px-2 py-0.5 font-mono text-[11px] text-ink"
+            >
+              {p.channel_name ?? formatPaymentMethodLabel(p.payment_method)}: {formatIdr(p.amount)}
+              {p.approval_code ? ` · Appr ${p.approval_code}` : ""}
+            </span>
+          ))}
+          {order.voucher_code ? (
+            <span className="rounded-lg border border-positive/30 bg-positive/10 px-2 py-0.5 font-mono text-[11px] text-positive">
+              Voucher {order.voucher_code}: -{formatIdr(order.voucher_discount_amount ?? 0)}
+            </span>
+          ) : null}
+          {(order.loyalty_points_redeemed ?? 0) > 0 ? (
+            <span className="rounded-lg border border-accent-border bg-accent-soft px-2 py-0.5 font-mono text-[11px] text-accent-text">
+              -{order.loyalty_points_redeemed} pts ({formatIdr(order.loyalty_redeem_amount ?? 0)})
+            </span>
+          ) : null}
+        </div>
+      ) : null}
+
       {order.lines.some((l) => Boolean(l.note)) ? (
         <div className="flex flex-wrap gap-1.5 border-t border-line/70 pt-2">
           {order.lines.map((line) => (

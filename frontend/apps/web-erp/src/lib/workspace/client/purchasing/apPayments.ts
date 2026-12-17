@@ -31,6 +31,16 @@ export interface CreateApPaymentPayload {
   payment_type: ApPaymentType;
   payment_date: string;
   paid_amount: number;
+  pph_tax_mapping_id?: string | null;
+  pph_tax_category?: "PPH_23" | "PPH_4_2" | "PPH_22" | null;
+  pph_tax_object_code?: string | null;
+  pph_tax_rate?: number | null;
+  pph_dpp_amount?: number | null;
+  pph_withheld_amount?: number | null;
+  pph_certificate_number?: string | null;
+  pph_certificate_date?: string | null;
+  currency_code?: string;
+  exchange_rate?: number;
   purchase_order_id?: string | null;
   transfer_reference?: string | null;
   notes?: string | null;
@@ -124,6 +134,16 @@ export function createApPayment(
       payment_type: payload.payment_type,
       payment_date: payload.payment_date,
       paid_amount: payload.paid_amount,
+      pph_tax_mapping_id: payload.pph_tax_mapping_id || undefined,
+      pph_tax_category: payload.pph_tax_category || undefined,
+      pph_tax_object_code: payload.pph_tax_object_code || undefined,
+      pph_tax_rate: payload.pph_tax_rate ?? undefined,
+      pph_dpp_amount: payload.pph_dpp_amount ?? undefined,
+      pph_withheld_amount: payload.pph_withheld_amount ?? undefined,
+      pph_certificate_number: payload.pph_certificate_number || undefined,
+      pph_certificate_date: payload.pph_certificate_date || undefined,
+      currency_code: payload.currency_code,
+      exchange_rate: payload.exchange_rate,
       purchase_order_id: payload.purchase_order_id || undefined,
       transfer_reference: payload.transfer_reference?.trim() || undefined,
       notes: payload.notes?.trim() || undefined,
@@ -139,6 +159,22 @@ export function createApPayment(
   form.append("payment_type", payload.payment_type);
   form.append("payment_date", payload.payment_date);
   form.append("paid_amount", String(payload.paid_amount));
+  if (payload.pph_tax_mapping_id) form.append("pph_tax_mapping_id", payload.pph_tax_mapping_id);
+  if (payload.pph_tax_category) form.append("pph_tax_category", payload.pph_tax_category);
+  if (payload.pph_tax_object_code) form.append("pph_tax_object_code", payload.pph_tax_object_code);
+  if (payload.pph_tax_rate !== undefined && payload.pph_tax_rate !== null) {
+    form.append("pph_tax_rate", String(payload.pph_tax_rate));
+  }
+  if (payload.pph_dpp_amount !== undefined && payload.pph_dpp_amount !== null) {
+    form.append("pph_dpp_amount", String(payload.pph_dpp_amount));
+  }
+  if (payload.pph_withheld_amount !== undefined && payload.pph_withheld_amount !== null) {
+    form.append("pph_withheld_amount", String(payload.pph_withheld_amount));
+  }
+  if (payload.pph_certificate_number) form.append("pph_certificate_number", payload.pph_certificate_number);
+  if (payload.pph_certificate_date) form.append("pph_certificate_date", payload.pph_certificate_date);
+  if (payload.currency_code) form.append("currency_code", payload.currency_code);
+  if (payload.exchange_rate !== undefined) form.append("exchange_rate", String(payload.exchange_rate));
   if (payload.purchase_order_id) form.append("purchase_order_id", payload.purchase_order_id);
   if (payload.transfer_reference?.trim()) form.append("transfer_reference", payload.transfer_reference.trim());
   if (payload.notes?.trim()) form.append("notes", payload.notes.trim());

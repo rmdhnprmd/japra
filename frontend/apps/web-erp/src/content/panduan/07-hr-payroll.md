@@ -88,9 +88,9 @@ Buka **HR & Payroll → Payroll Runs** (`/hr/payroll`).
    - *Catatan privasi*: Setelah *draft* terbentuk, role non-admin hanya melihat sub-batch **REGULAR_STAFF** di daftar; sub-batch **EXECUTIVE_OFFICER** dan **OWNER_PAYROLL** otomatis disembunyikan dan hanya bisa dilihat serta diproses oleh **Owner / Co-Admin**.
 3. Periksa total gaji kotor, PPh 21, BPJS, potongan klaim kasir, dan gaji bersih pada kartu sub-batch **REGULAR_STAFF**, lalu klik **Submit Batch**.
 4. Setelah Anda menekan **Submit Batch**, alur berlanjut ke role lain:
-   - **Tahap 1 — Verifikasi (Accountant)**: Jika cabang memiliki **Branch Accountant** independen, status berubah menjadi `SUBMITTED`. Accountant memeriksa angka dan menekan **Accountant Verify → Approval**, sehingga status menjadi `VERIFIED` dan masuk ke **Approvals → Payroll final**. *(Jika di cabang belum ada Accountant independen, sistem otomatis mengeskalasi batch langsung ke kotak persetujuan Owner dengan penanda SoD).*
+   - **Tahap 1 — Verifikasi (Accountant)**: Jika cabang memiliki **Branch Accountant** independen, status berubah menjadi `SUBMITTED`. Accountant memeriksa angka dan menekan **Verify → Approval**, sehingga status menjadi `VERIFIED` dan masuk ke **Approvals → Payroll final** (tautan **Approval Inbox →**). *(Jika di cabang belum ada Accountant independen, sistem otomatis mengeskalasi batch langsung ke kotak persetujuan Owner dengan penanda SoD).*
    - **Tahap 2 — Approval Final (Owner / Co-Admin)**: Owner atau Co-Admin membuka **Approvals → Payroll final** untuk menyetujui batch menjadi `APPROVED_FOR_DISBURSEMENT` (atau menolak menjadi `REJECTED` agar bisa Anda perbaiki dan submit ulang). Untuk sub-batch `OWNER_PAYROLL` saat hanya ada 1 Owner aktif, mode SoD *Strict* mewajibkan tanda tangan *256-bit Secondary Oversight / External Auditor* (`AWAITING_AUDITOR_SIGN_OFF`), sedangkan mode *Light* memakai 6-digit Online PIN Owner dan notifikasi email auditor.
-   - **Tahap 3 — Pencairan & Jurnal GL (Accountant / Owner)**: Setelah berstatus `APPROVED_FOR_DISBURSEMENT`, **Branch Accountant** (untuk `REGULAR_STAFF`) atau **Owner / Co-Admin** menekan **Disburse Payroll & Post GL**, memilih akun kas/bank dan kanal pembayaran (`XenPayouts Batch` atau `Manual Bank Transfer`), sehingga gaji dibayarkan dan jurnal Buku Besar (**GL** = *General Ledger*) otomatis terbentuk. Jika ada transfer gagal di `XenPayouts Batch`, status menjadi `PARTIALLY_FAILED_DISBURSEMENT` dan dapat dicoba ulang lewat **Retry Failed Payouts**.
+   - **Tahap 3 — Pencairan & Jurnal GL (Accountant / Owner)**: Setelah berstatus `APPROVED_FOR_DISBURSEMENT`, **Branch Accountant** (untuk `REGULAR_STAFF`) atau **Owner / Co-Admin** menekan **Disburse & Post GL**, memilih akun kas/bank dan kanal pembayaran (`XenPayouts Batch` atau `Manual Bank Transfer`), sehingga gaji dibayarkan dan jurnal Buku Besar (**GL** = *General Ledger*) otomatis terbentuk. Jika ada transfer gagal di `XenPayouts Batch`, status menjadi `PARTIALLY_FAILED_DISBURSEMENT` dan dapat dicoba ulang lewat **Retry Failed Payouts**.
 
 ## 5. Serah-terima dengan role lain
 
@@ -99,14 +99,14 @@ Buka **HR & Payroll → Payroll Runs** (`/hr/payroll`).
   - **Branch Manager** dapat ikut mencatat absensi harian, menyusun shift, atau mengajukan cuti staf di cabang yang sama.
   - **Project Staff** mengisi dan mengajukan *timesheet* proyek; setelah disetujui, rekap jamnya dapat Anda tinjau pada **Timesheets Summary (Read-Only)**.
 - **Sesudah Anda**:
-  - **Accountant** memverifikasi *sub-batch* `REGULAR_STAFF` (`Accountant Verify → Approval`) lalu mencairkan gaji yang sudah disetujui (`Disburse Payroll & Post GL`).
+  - **Accountant** memverifikasi *sub-batch* `REGULAR_STAFF` (**Verify → Approval**) lalu mencairkan gaji yang sudah disetujui (**Disburse & Post GL**).
   - **Owner / Co-Admin** memproses dan menyetujui `REGULAR_STAFF` di **Approvals → Payroll final**, serta menangani penuh sub-batch `EXECUTIVE_OFFICER` dan `OWNER_PAYROLL`.
 
 ## 6. Kenapa saya tidak bisa…?
 
 - **Q:** Kenapa saya tidak bisa melihat gaji Branch Manager, Accountant, HR lain, Owner, atau gaji saya sendiri?
   - **A:** JapraERP memberlakukan isolasi privasi kompensasi dan SoD. Hanya **Owner / Co-Admin** yang dapat melihat dan mengelola gaji tingkat eksekutif/owner maupun sub-batch `EXECUTIVE_OFFICER` dan `OWNER_PAYROLL`.
-- **Q:** Kenapa tombol **Accountant Verify → Approval** dan **Disburse Payroll & Post GL** tidak muncul di halaman **Payroll Runs**?
+- **Q:** Kenapa tombol **Verify → Approval** dan **Disburse & Post GL** tidak muncul di halaman **Payroll Runs**?
   - **A:** Sesuai prinsip SoD, penyusun draf gaji (**HR & Payroll**) tidak boleh sekaligus memverifikasi atau mencairkan dana gaji. Verifikasi reguler dilakukan oleh **Accountant**, persetujuan akhir oleh **Owner / Co-Admin**, dan pencairan oleh **Accountant** (untuk *Regular Staff*) atau **Owner / Co-Admin**.
 - **Q:** Kenapa saya tidak bisa menyetujui pengajuan cuti milik saya sendiri atau memverifikasi absensi yang saya input sendiri?
   - **A:** Sistem menolak persetujuan diri sendiri (*self-approval guard*). Minta **Branch Manager** atau rekan **HR & Payroll** lain untuk memverifikasi absensi atau memutuskan cuti tersebut.

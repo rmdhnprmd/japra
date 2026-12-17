@@ -9,13 +9,8 @@ import { MemberRolePicker } from "@/components/erp/members/shared/MemberRolePick
 import { useMemberRoleSelection } from "@/components/erp/members/shared/useMemberRoleSelection";
 import type { ActiveBranchOption } from "@/components/erp/members/types";
 import { ErpFormField } from "@/components/erp/shared/forms/ErpFormPrimitives";
-import {
-  ErpModalError,
-  ErpModalFooter,
-  ErpModalFrame,
-} from "@/components/erp/shared/overlays/ErpModalFrame";
-import { ErpModal } from "@/components/erp/shared/overlays/ErpOverlay";
 import { useErpMutation } from "@/components/erp/shared/hooks/useErpMutation";
+import { ErpSheetModal } from "@/components/erp/shared/overlays/ErpSheetModal";
 import { updateMember } from "@/lib/workspace/workspaceClient";
 
 const ADMIN_ROLE_CODES = new Set(["TENANT_ADMIN", "CO_ADMIN"]);
@@ -83,7 +78,7 @@ export function EditMemberRolesModal({
     toggleRole(roleId);
   }
 
-  async function handleSubmit(e: FormEvent) {
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setLocalError(null);
     if (selectedRoleIds.length === 0) {
@@ -104,7 +99,6 @@ export function EditMemberRolesModal({
       {
         errorFallback: "Failed to update member roles.",
         onError: (res) => {
-          // Shown after runMutation sets its generic message, so it wins.
           if (errorCodeOf(res.data) === "BRANCH_ASSIGNMENT_REQUIRED") {
             queueMicrotask(() => setLocalError(BRANCH_ASSIGNMENT_MESSAGE));
           }
@@ -115,84 +109,75 @@ export function EditMemberRolesModal({
   }
 
   return (
-    <ErpModal
+    <ErpSheetModal
       open={open}
       onClose={onClose}
       onExited={onExited}
-      ariaLabelledBy="edit-member-roles-title"
+      titleId="edit-member-roles-title"
+      title={
+        <span className="flex items-center gap-2">
+          <ShieldCheck className="size-4 text-accent" aria-hidden />
+          <span>Edit Member Roles</span>
+        </span>
+      }
+      subtitle={`${member.full_name} · ${member.branch ? `${member.branch.name} (${member.branch.code})` : "All Branches (HQ)"}`}
+      closeDisabled={isPending}
       panelClassName="w-full max-w-lg"
+      bodyClassName="px-5 py-5 sm:px-7 sm:py-6"
+      errorMessage={localError}
+      onSubmit={handleSubmit}
+      submitting={isPending}
+      submitDisabled={
+        selectedRoleIds.length === 0 ||
+        isUnchanged ||
+        (needsBranch && !branchId) ||
+        Boolean(activeEvaluation?.has_blocking_conflict)
+      }
+      submitVariant="cta"
+      submitLabel={isPending ? "Saving..." : "Save Roles"}
     >
-      <ErpModalFrame
-        titleId="edit-member-roles-title"
-        title={
-          <span className="flex items-center gap-2">
-            <ShieldCheck className="size-4 text-accent" aria-hidden />
-            <span>Edit Member Roles</span>
-          </span>
-        }
-        subtitle={`${member.full_name} · ${member.branch ? `${member.branch.name} (${member.branch.code})` : "All Branches (HQ)"}`}
-        onClose={onClose}
-        closeDisabled={isPending}
-        closeIconOnly
-      >
-        <form onSubmit={handleSubmit} className="mt-4 space-y-4 text-xs">
-          <MemberRolePicker
-            roles={roles}
-            selectedRoleIds={selectedRoleIds}
-            onToggle={handleToggleRole}
-            label="Roles (Built-in / Custom)"
+      <div className="space-y-4 text-xs">
+        <MemberRolePicker
+          roles={roles}
+          selectedRoleIds={selectedRoleIds}
+          onToggle={handleToggleRole}
+          label="Roles (Built-in / Custom)"
+        >
+          <p className="mt-2 text-[11px] text-muted">
+            Changing roles bumps the member&apos;s access context, so open sessions refresh their
+            permissions on the next request.
+          </p>
+        </MemberRolePicker>
+
+        {needsBranch ? (
+          <ErpFormField
+            htmlFor="edit-member-branch"
+            label="Branch Assignment (1 Account = 1 Branch)"
+            size="compact"
+            labelTone="muted"
+            required
           >
-            <p className="mt-2 text-[11px] text-muted">
-              Changing roles bumps the member&apos;s access context, so open sessions refresh their
-              permissions on the next request.
-            </p>
-          </MemberRolePicker>
-
-          {needsBranch ? (
-            <ErpFormField
-              htmlFor="edit-member-branch"
-              label="Branch Assignment (1 Account = 1 Branch)"
-              size="compact"
-              labelTone="muted"
+            <MemberBranchSelect
+              id="edit-member-branch"
               required
-            >
-              <MemberBranchSelect
-                id="edit-member-branch"
-                required
-                branches={branches}
-                value={branchId}
-                onChange={(value) => {
-                  setBranchId(value);
-                  setLocalError(null);
-                }}
-                placeholder="Select a branch..."
-                placeholderDisabled
-              />
-              <p className="mt-1 text-[11px] text-muted">
-                This member has no branch yet. Without an admin role, they must belong to exactly
-                one active branch.
-              </p>
-            </ErpFormField>
-          ) : null}
+              branches={branches}
+              value={branchId}
+              onChange={(value) => {
+                setBranchId(value);
+                setLocalError(null);
+              }}
+              placeholder="Select a branch..."
+              placeholderDisabled
+            />
+            <p className="mt-1 text-[11px] text-muted">
+              This member has no branch yet. Without an admin role, they must belong to exactly
+              one active branch.
+            </p>
+          </ErpFormField>
+        ) : null}
 
-          {activeEvaluation ? <MemberSodEvaluationBanner evaluation={activeEvaluation} /> : null}
-
-          <ErpModalError message={localError} />
-
-          <ErpModalFooter
-            onCancel={onClose}
-            submitting={isPending}
-            submitDisabled={
-              selectedRoleIds.length === 0 ||
-              isUnchanged ||
-              (needsBranch && !branchId) ||
-              Boolean(activeEvaluation?.has_blocking_conflict)
-            }
-            submitTone="cta"
-            submitLabel={isPending ? "Saving..." : "Save Roles"}
-          />
-        </form>
-      </ErpModalFrame>
-    </ErpModal>
+        {activeEvaluation ? <MemberSodEvaluationBanner evaluation={activeEvaluation} /> : null}
+      </div>
+    </ErpSheetModal>
   );
 }

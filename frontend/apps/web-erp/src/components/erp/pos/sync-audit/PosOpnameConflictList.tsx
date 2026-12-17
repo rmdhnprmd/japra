@@ -1,6 +1,7 @@
 import type { PosOpnameReviewDto } from "@japra/api-contract";
 import { ErpDocumentCard } from "@/components/erp/shared/documents/ErpDocumentCard";
 import { ErpButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { ErpSectionHeader } from "@/components/erp/shared/ui/ErpSectionHeader";
 import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
 import { ErpStatusBox } from "@/components/erp/shared/ui/ErpStatusBox";
 import { formatEnumLabel } from "@/lib/workspace/formatters";
@@ -25,10 +26,12 @@ export function PosOpnameConflictList({
   onResolveOpnameReview,
 }: PosOpnameConflictListProps) {
   return (
-    <section className="space-y-3">
-      <h2 className="font-display text-sm font-semibold text-ink">
-        Offline Sales vs. Stock Opname Conflicts ({opnameReviews.length})
-      </h2>
+    <section aria-labelledby="pos-opname-conflicts-heading" className="space-y-3">
+      <ErpSectionHeader
+        id="pos-opname-conflicts-heading"
+        title="Offline Sales vs. Stock Opname Conflicts"
+        meta={`${opnameReviews.length} ${opnameReviews.length === 1 ? "conflict" : "conflicts"}`}
+      />
       {opnameReviews.length === 0 ? (
         <ErpStatusBox message="No offline sales conflict with Stock Opname sessions." />
       ) : (

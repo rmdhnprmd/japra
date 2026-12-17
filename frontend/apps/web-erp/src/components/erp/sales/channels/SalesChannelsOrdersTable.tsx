@@ -2,6 +2,7 @@
 
 import type { SalesChannelOrderRecord } from "@japra/api-contract";
 import { ErpButton } from "@/components/erp/shared/forms/ErpFormButtons";
+import { ErpSectionHeader } from "@/components/erp/shared/ui/ErpSectionHeader";
 import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
 import { ErpTableEmptyRow, ErpTableShell } from "@/components/erp/shared/ui/ErpTableShell";
 import {
@@ -23,17 +24,15 @@ export function SalesChannelsOrdersTable({
 }: SalesChannelsOrdersTableProps) {
   return (
     <section aria-labelledby="sales-channels-orders-heading" className="space-y-3">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2
-          id="sales-channels-orders-heading"
-          className="text-sm font-semibold text-ink"
-        >
-          Marketplace Orders &amp; Settlement Queue
-        </h2>
-        <span className="font-mono text-[11px] text-muted tabular-nums">
-          {orders.length} {orders.length === 1 ? "order" : "orders"}
-        </span>
-      </div>
+      <ErpSectionHeader
+        id="sales-channels-orders-heading"
+        title="Marketplace Orders & Settlement Queue"
+        meta={
+          <span className="font-mono text-[11px]">
+            {orders.length} {orders.length === 1 ? "order" : "orders"}
+          </span>
+        }
+      />
 
       <ErpTableShell
         minWidthClassName="min-w-[680px]"

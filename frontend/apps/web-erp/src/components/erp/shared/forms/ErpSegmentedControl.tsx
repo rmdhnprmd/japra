@@ -1,10 +1,11 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 export interface ErpSegmentedOption<T extends string | number> {
   value: T;
-  label: string;
+  label: ReactNode;
 }
 
 export interface ErpSegmentedControlProps<T extends string | number> {

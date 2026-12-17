@@ -1,6 +1,5 @@
-import { ErpLegendDot } from "@/components/erp/shared/ui/ErpLegendDot";
-import { ErpProgressBar } from "@/components/erp/shared/ui/ErpProgressBar";
 import {
+  ErpSummaryBreakdown,
   ErpSummaryStrip,
   type ErpSummaryFigure,
 } from "@/components/erp/shared/ui/ErpSummaryStrip";
@@ -12,11 +11,6 @@ const PENDING_COLOR = "var(--muted)";
 
 interface PayrollSummaryStripProps {
   summary: PayrollSummaryMetrics;
-}
-
-function sharePercent(part: number, total: number): string {
-  if (total <= 0) return "0%";
-  return `${Math.round((part / total) * 100)}%`;
 }
 
 /**
@@ -84,33 +78,23 @@ export function PayrollSummaryStrip({ summary }: PayrollSummaryStripProps) {
         value: summary.visibleBatches > 0 ? formatIdr(summary.totalNet) : "Redacted",
         hint: primaryHint,
         children: canChart ? (
-          <div className="max-w-md space-y-2.5">
-            <ErpProgressBar
-              height="xs"
-              trackTone="line"
-              max={summary.totalNet}
-              segments={[
-                { value: summary.disbursedNet, color: DISBURSED_COLOR },
-                { value: summary.pendingNet, color: PENDING_COLOR },
-              ]}
-            />
-            <div className="flex flex-wrap gap-x-5 gap-y-1 text-[11.5px] text-muted">
-              <span className="inline-flex items-center gap-1.5">
-                <ErpLegendDot color={DISBURSED_COLOR} />
-                Disbursed{" "}
-                <span className="tabular-nums text-ink">
-                  {sharePercent(summary.disbursedNet, summary.totalNet)}
-                </span>
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <ErpLegendDot color={PENDING_COLOR} />
-                In Pipeline{" "}
-                <span className="tabular-nums text-ink">
-                  {sharePercent(summary.pendingNet, summary.totalNet)}
-                </span>
-              </span>
-            </div>
-          </div>
+          <ErpSummaryBreakdown
+            total={summary.totalNet}
+            items={[
+              {
+                key: "disbursed",
+                label: "Disbursed",
+                value: summary.disbursedNet,
+                color: DISBURSED_COLOR,
+              },
+              {
+                key: "in-pipeline",
+                label: "In Pipeline",
+                value: summary.pendingNet,
+                color: PENDING_COLOR,
+              },
+            ]}
+          />
         ) : null,
       }}
       figures={figures}

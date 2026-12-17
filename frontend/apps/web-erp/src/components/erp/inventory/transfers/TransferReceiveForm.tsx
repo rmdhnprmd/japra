@@ -1,18 +1,19 @@
 "use client";
 
-import type { BranchTransferDto } from "@japra/api-contract";
-import { useState, type FormEvent } from "react";
+import type { BranchTransferDto, WarehouseBinRecord } from "@japra/api-contract";
+import { useEffect, useState, type FormEvent } from "react";
 import {
   ErpButton,
   ErpFormField,
   ErpInput,
   ErpSelect,
 } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { fetchWarehouseBins } from "@/lib/workspace/workspaceClient";
 
 export type TransferReceivePayload = {
   shortage_resolution?: "ESCALATE_SHORTAGE" | "LOGISTICS_CLAIM" | "SHRINKAGE_WRITE_OFF";
   over_receive_resolution?: "RETURN_EXCESS" | "ACCEPT_EXCESS";
-  lines: Array<{ line_id: string; received_qty: number }>;
+  lines: Array<{ line_id: string; received_qty: number; bin_id?: string | null }>;
 };
 
 interface TransferReceiveFormProps {
@@ -33,10 +34,26 @@ export function TransferReceiveForm({
   const [qtyMap, setQtyMap] = useState<Record<string, string>>(() =>
     Object.fromEntries(transfer.lines.map((l) => [l.id, String(l.dispatched_qty)])),
   );
+  const [binIdMap, setBinIdMap] = useState<Record<string, string>>({});
+  const [destBins, setDestBins] = useState<WarehouseBinRecord[]>([]);
   const [shortageRes, setShortageRes] = useState<
     "ESCALATE_SHORTAGE" | "LOGISTICS_CLAIM" | "SHRINKAGE_WRITE_OFF"
   >("LOGISTICS_CLAIM");
   const [overRes, setOverRes] = useState<"RETURN_EXCESS" | "ACCEPT_EXCESS">("RETURN_EXCESS");
+
+  useEffect(() => {
+    let active = true;
+    fetchWarehouseBins(transfer.destination_branch_id)
+      .then((res) => {
+        if (active) setDestBins((res.bins ?? []).filter((b) => b.is_active));
+      })
+      .catch(() => {
+        if (active) setDestBins([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [transfer.destination_branch_id]);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -46,6 +63,7 @@ export function TransferReceiveForm({
       lines: transfer.lines.map((l) => ({
         line_id: l.id,
         received_qty: Number(qtyMap[l.id] ?? l.dispatched_qty) || 0,
+        bin_id: binIdMap[l.id]?.trim() || undefined,
       })),
     });
     if (ok) {
@@ -83,23 +101,45 @@ export function TransferReceiveForm({
               <p className="mt-0.5 font-mono text-[10.5px] tabular-nums text-muted">
                 Dispatched: {l.dispatched_qty}
                 {l.base_uom ? ` ${l.base_uom}` : ""}
+                {l.batch_number ? ` · Batch ${l.batch_number}` : ""}
               </p>
             </div>
-            <ErpInput
-              id={`trf-recv-qty-${l.id}`}
-              name={`received_qty_${l.id}`}
-              noMargin
-              mono
-              sizeVariant="compact"
-              aria-label={`Received quantity for ${l.sku ?? l.id}`}
-              type="number"
-              min="0"
-              step="0.01"
-              autoComplete="off"
-              value={qtyMap[l.id] ?? String(l.dispatched_qty)}
-              onChange={(e) => setQtyMap((prev) => ({ ...prev, [l.id]: e.target.value }))}
-              className="w-28 text-right text-xs tabular-nums"
-            />
+            <div className="flex flex-wrap items-center gap-2">
+              {destBins.length > 0 ? (
+                <ErpSelect
+                  aria-label={`Destination bin for ${l.sku ?? l.id}`}
+                  sizeVariant="compact"
+                  noMargin
+                  value={binIdMap[l.id] ?? ""}
+                  onChange={(e) =>
+                    setBinIdMap((prev) => ({ ...prev, [l.id]: e.target.value }))
+                  }
+                  className="h-8 w-44 text-xs"
+                >
+                  <option value="">Select dest bin...</option>
+                  {destBins.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.bin_code} — {b.name}
+                    </option>
+                  ))}
+                </ErpSelect>
+              ) : null}
+              <ErpInput
+                id={`trf-recv-qty-${l.id}`}
+                name={`received_qty_${l.id}`}
+                noMargin
+                mono
+                sizeVariant="compact"
+                aria-label={`Received quantity for ${l.sku ?? l.id}`}
+                type="number"
+                min="0"
+                step="0.01"
+                autoComplete="off"
+                value={qtyMap[l.id] ?? String(l.dispatched_qty)}
+                onChange={(e) => setQtyMap((prev) => ({ ...prev, [l.id]: e.target.value }))}
+                className="w-28 text-right text-xs tabular-nums"
+              />
+            </div>
           </div>
         ))}
       </div>

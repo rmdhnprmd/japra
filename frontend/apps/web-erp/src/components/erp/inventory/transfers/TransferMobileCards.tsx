@@ -27,11 +27,14 @@ interface TransferMobileCardsProps {
   transfers: BranchTransferDto[];
   permissionCtx: TransferPermissionContext;
   submitting: boolean;
+  downloadingPdf?: boolean;
   tenantTimezone?: string | null;
   receivingId: string | null;
   onSetReceivingId: (transferId: string | null) => void;
   onDispatch: (transferId: string) => Promise<void>;
   onReceive: (transferId: string, payload: TransferReceivePayload) => Promise<boolean>;
+  onPreviewPrint?: (transfer: BranchTransferDto) => void;
+  onDownloadPdf?: (transfer: BranchTransferDto) => void;
 }
 
 /**
@@ -41,11 +44,14 @@ export function TransferMobileCards({
   transfers,
   permissionCtx,
   submitting,
+  downloadingPdf = false,
   tenantTimezone,
   receivingId,
   onSetReceivingId,
   onDispatch,
   onReceive,
+  onPreviewPrint,
+  onDownloadPdf,
 }: TransferMobileCardsProps) {
   const router = useRouter();
 
@@ -64,9 +70,12 @@ export function TransferMobileCards({
           canReceive,
           isReceiving,
           submitting,
+          downloadingPdf,
           onDispatch: () => void onDispatch(t.id),
           onToggleReceive: () => onSetReceivingId(isReceiving ? null : t.id),
           onViewDetails: () => router.push(`/inventory/transfers/${t.id}`),
+          onPreviewPrint: onPreviewPrint ? () => onPreviewPrint(t) : undefined,
+          onDownloadPdf: onDownloadPdf ? () => onDownloadPdf(t) : undefined,
           onViewProduct: singleLineProductId
             ? () => router.push(`/inventory/products/${singleLineProductId}`)
             : undefined,

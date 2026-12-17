@@ -11,6 +11,7 @@ import type {
 import { apiRequest, type ApiResponse } from "@/lib/apiClient";
 import {
   buildQueryString,
+  downloadCsvBlobFile,
   downloadPdfBlobFile,
   fetchPdfBlob,
   patchJson,
@@ -49,9 +50,59 @@ export function fetchStockMovements(params: {
   });
 }
 
+export function downloadStockMovementsCsv(params: {
+  branch_id?: string | null;
+  product_id?: string | null;
+  movement_type?: string | null;
+  sort?: StockMovementSortKey | null;
+  dir?: "asc" | "desc";
+} = {}): Promise<{ ok: boolean; error?: string }> {
+  const qs = buildQueryString(params);
+  return downloadCsvBlobFile(
+    `/api/inventory/movements/export${qs}`,
+    "stock-movements.csv",
+    "Failed to export Stock Movements CSV.",
+  );
+}
+
 export function fetchStockOpnames(branchId?: string | null): Promise<ApiResponse<{ data: StockOpnameDto[] }>> {
   const qs = buildQueryString({ branch_id: branchId });
   return apiRequest<{ data: StockOpnameDto[] }>(`/api/inventory/opnames${qs}`, { method: "GET" });
+}
+
+export function downloadStockOpnamesCsv(params: {
+  branch_id?: string | null;
+  status?: string;
+  q?: string;
+} = {}): Promise<{ ok: boolean; error?: string }> {
+  const qs = buildQueryString(params);
+  return downloadCsvBlobFile(
+    `/api/inventory/opnames/export${qs}`,
+    "stock-opnames.csv",
+    "Failed to export Stock Opnames CSV.",
+  );
+}
+
+export function fetchStockOpnamePdfBlob(
+  opnameId: string,
+  signal?: AbortSignal,
+): Promise<PdfBlobResult> {
+  return fetchPdfBlob(
+    `/api/inventory/opnames/${opnameId}/pdf`,
+    "Failed to load Stock Opname PDF.",
+    signal,
+  );
+}
+
+export function downloadStockOpnamePdf(
+  opnameId: string,
+  filename: string,
+): Promise<{ ok: boolean; error?: string }> {
+  return downloadPdfBlobFile(
+    `/api/inventory/opnames/${opnameId}/pdf`,
+    filename,
+    "Failed to download Stock Opname PDF.",
+  );
 }
 
 export function fetchStockOpnameDetail(
@@ -106,6 +157,41 @@ export function fetchBranchTransfers(branchId?: string | null): Promise<
   }>(`/api/inventory/transfers${qs}`, { method: "GET" });
 }
 
+export function downloadBranchTransfersCsv(params: {
+  branch_id?: string | null;
+  status?: string;
+  q?: string;
+} = {}): Promise<{ ok: boolean; error?: string }> {
+  const qs = buildQueryString(params);
+  return downloadCsvBlobFile(
+    `/api/inventory/transfers/export${qs}`,
+    "branch-transfers.csv",
+    "Failed to export Branch Transfers CSV.",
+  );
+}
+
+export function fetchBranchTransferPdfBlob(
+  transferId: string,
+  signal?: AbortSignal,
+): Promise<PdfBlobResult> {
+  return fetchPdfBlob(
+    `/api/inventory/transfers/${transferId}/pdf`,
+    "Failed to load Branch Transfer PDF.",
+    signal,
+  );
+}
+
+export function downloadBranchTransferPdf(
+  transferId: string,
+  filename: string,
+): Promise<{ ok: boolean; error?: string }> {
+  return downloadPdfBlobFile(
+    `/api/inventory/transfers/${transferId}/pdf`,
+    filename,
+    "Failed to download Branch Transfer PDF.",
+  );
+}
+
 export function fetchBranchTransferDetail(
   transferId: string,
 ): Promise<ApiResponse<{ data: BranchTransferDto }>> {
@@ -121,7 +207,15 @@ export function createBranchTransfer(payload: {
   transfer_scope: "INTERNAL_UNIT" | "INTER_UNIT_REQUISITION" | "EMERGENCY_RELOCATION";
   bap_attachment_key?: string | null;
   notes?: string;
-  lines: Array<{ product_id: string; requested_qty: number; notes?: string }>;
+  lines: Array<{
+    product_id: string;
+    requested_qty: number;
+    batch_id?: string | null;
+    batch_number?: string | null;
+    expiry_date?: string | null;
+    bin_id?: string | null;
+    notes?: string;
+  }>;
 }): Promise<ApiResponse<{ data: BranchTransferDto }>> {
   return postJson<{ data: BranchTransferDto }>("/api/inventory/transfers", payload);
 }
@@ -138,7 +232,13 @@ export function receiveBranchTransfer(
     shortage_resolution?: "ESCALATE_SHORTAGE" | "LOGISTICS_CLAIM" | "SHRINKAGE_WRITE_OFF";
     over_receive_resolution?: "RETURN_EXCESS" | "ACCEPT_EXCESS";
     resolution_notes?: string;
-    lines: Array<{ line_id: string; received_qty: number }>;
+    lines: Array<{
+      line_id: string;
+      received_qty: number;
+      bin_id?: string | null;
+      batch_number?: string | null;
+      expiry_date?: string | null;
+    }>;
   },
 ): Promise<ApiResponse<{ data: BranchTransferDto }>> {
   return postJson<{ data: BranchTransferDto }>(`/api/inventory/transfers/${transferId}/receive`, payload);
@@ -177,6 +277,21 @@ export function fetchDeliveryOrders(params: {
   });
 }
 
+export function downloadDeliveryOrdersCsv(params: {
+  branch_id?: string | null;
+  q?: string;
+  status?: string;
+  sort?: DeliveryOrderSortKey | null;
+  dir?: "asc" | "desc";
+} = {}): Promise<{ ok: boolean; error?: string }> {
+  const qs = buildQueryString(params);
+  return downloadCsvBlobFile(
+    `/api/inventory/delivery-orders/export${qs}`,
+    "delivery-orders.csv",
+    "Failed to export Delivery Orders CSV.",
+  );
+}
+
 export function fetchDeliveryOrderDetail(
   deliveryOrderId: string,
 ): Promise<ApiResponse<{ data: DeliveryOrderDetailDto }>> {
@@ -193,7 +308,13 @@ export function dispatchDeliveryOrder(payload: {
   tracking_number?: string;
   notes?: string;
   resolution_mode?: "NORMAL" | "PARTIAL_DELIVERY" | "HOLD_ORDER";
-  lines?: Array<{ sales_order_line_id: string; qty: number }>;
+  lines?: Array<{
+    sales_order_line_id: string;
+    qty: number;
+    batch_id?: string | null;
+    bin_id?: string | null;
+    allocation_strategy?: "FEFO" | "FIFO" | null;
+  }>;
 }): Promise<ApiResponse<{ data: DeliveryOrderDto }>> {
   return postJson<{ data: DeliveryOrderDto }>("/api/inventory/delivery-orders", payload);
 }

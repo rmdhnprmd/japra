@@ -1,9 +1,12 @@
 "use client";
 
+import { CurrencyRateSelector } from "@/components/erp/finance/shared/CurrencyRateSelector";
 import { PurchasingSubNav } from "@/components/erp/purchasing/PurchasingSubNav";
+import { PurchasingWithholdingSection } from "@/components/erp/purchasing/shared/PurchasingWithholdingSection";
 import {
   ErpSplitCreateShell,
   ErpSplitFormCanvas,
+  ErpSplitFormSection,
 } from "@/components/erp/shared/documents/ErpSplitCreateShell";
 import { ErpSplitNotesSection } from "@/components/erp/shared/documents/ErpSplitNotesSection";
 import { ErpSuspenseBoundary } from "@/components/erp/shared/ui/ErpSuspenseBoundary";
@@ -60,6 +63,23 @@ function CreateApPaymentContent() {
             disabled={form.submitting}
           />
 
+          <ErpSplitFormSection
+            title="Settlement Currency & Exchange Rate"
+            description="Set payment currency and settlement rate; differences vs supplier bill rate post automatically to Realized FX Gain/Loss."
+          >
+            <CurrencyRateSelector
+              idPrefix={`${ID_PREFIX}-fx`}
+              currencyCode={form.currencyCode}
+              exchangeRate={form.exchangeRate}
+              transactionDate={form.paymentDate}
+              foreignTotal={form.paidAmount}
+              onChange={({ currencyCode, exchangeRate }) => {
+                form.setCurrencyCode(currencyCode);
+                form.setExchangeRate(exchangeRate);
+              }}
+            />
+          </ErpSplitFormSection>
+
           <ApPaymentAllocationSection
             idPrefix={ID_PREFIX}
             mode={form.mode}
@@ -83,6 +103,22 @@ function CreateApPaymentContent() {
             onClearAllocations={form.clearAllocations}
             disabled={form.submitting}
           />
+
+          {form.mode === "settlement" ? (
+            <PurchasingWithholdingSection
+              idPrefix={`${ID_PREFIX}-pph`}
+              title="Payment-Time PPh Withholding (If Not Deducted on Bill)"
+              description="Deducts PPh 23 / 4(2) / 22 at AP disbursement; reduces Cash/Bank outflow while settling full allocated bill AP."
+              hasNpwp={Boolean(form.selectedSupplier?.tax_id_npwp?.trim())}
+              supplierNpwp={form.selectedSupplier?.tax_id_npwp}
+              defaultDpp={form.defaultPphDpp}
+              grossAmount={form.allocatedTotal > 0 ? form.allocatedTotal : form.paidAmount + form.pphWithheldAmount}
+              value={form.pph}
+              onChange={form.setPph}
+              disabled={form.submitting}
+              netLabel="Net Cash / Bank Paid"
+            />
+          ) : null}
 
           <ErpSplitNotesSection
             id={`${ID_PREFIX}-notes`}

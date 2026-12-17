@@ -64,10 +64,17 @@ export function fetchPurchaseOrderDetail(
 export function createPurchaseOrder(payload: {
   branch_id?: string;
   supplier_id: string;
+  project_id?: string | null;
   expected_delivery_date?: string | null;
+  currency_code?: string;
+  exchange_rate?: number;
   notes?: string;
   lines: Array<{
     product_id: string;
+    project_id?: string | null;
+    line_category?: "INVENTORY" | "EXPENSE" | "ASSET_CAPEX";
+    is_asset_capex?: boolean;
+    capex_asset_coa_code?: string | null;
     uom_name?: string;
     conversion_to_base?: number;
     ordered_qty: number;
@@ -81,10 +88,17 @@ export function createPurchaseOrder(payload: {
 
 export interface UpdatePurchaseOrderPayload {
   supplier_id?: string;
+  project_id?: string | null;
   expected_delivery_date?: string | null;
+  currency_code?: string;
+  exchange_rate?: number;
   notes?: string | null;
   lines?: Array<{
     product_id: string;
+    project_id?: string | null;
+    line_category?: "INVENTORY" | "EXPENSE" | "ASSET_CAPEX";
+    is_asset_capex?: boolean;
+    capex_asset_coa_code?: string | null;
     uom_name?: string;
     conversion_to_base?: number;
     ordered_qty: number;

@@ -13,6 +13,7 @@ export interface CashBankAccountDto {
   account_type: "CASH" | "BANK";
   bank_name?: string | null;
   account_number?: string | null;
+  currency_code?: string;
   balance: number;
   is_active?: boolean;
   last_reconciled_at?: string | null;
@@ -96,6 +97,11 @@ export interface ProfitAndLossReportDto {
   branch_id: string | null;
   branch_name: string;
   elimination_applied: boolean;
+  filters?: {
+    cost_center_id: string | null;
+    department_id: string | null;
+    project_id: string | null;
+  };
   sections: {
     revenue: FinancialReportAccountRow[];
     cogs: FinancialReportAccountRow[];
@@ -158,4 +164,118 @@ export interface CashFlowReportDto {
     ledger_closing_cash: number;
     is_reconciled: boolean;
   };
+}
+
+export interface AccountLedgerLineDto {
+  line_id: string;
+  journal_entry_id: string;
+  journal_number: string;
+  posting_date: string;
+  branch_id: string;
+  branch_code: string | null;
+  branch_name: string | null;
+  source_type: string;
+  description: string;
+  memo: string | null;
+  cost_center_id?: string | null;
+  cost_center_code?: string | null;
+  cost_center_name?: string | null;
+  department_id?: string | null;
+  department_code?: string | null;
+  department_name?: string | null;
+  project_id?: string | null;
+  project_code?: string | null;
+  project_name?: string | null;
+  debit: number;
+  credit: number;
+  running_balance: number;
+}
+
+export interface AccountLedgerReportDto {
+  view_scope: "CONSOLIDATED" | "BRANCH";
+  branch_id: string | null;
+  branch_name: string;
+  account: {
+    id: string;
+    code: string;
+    name: string;
+    account_type: CoaAccountType;
+    normal_side: "DEBIT" | "CREDIT";
+  };
+  filters: {
+    date_from: string | null;
+    date_to: string | null;
+    source_type: string | null;
+    cost_center_id?: string | null;
+    department_id?: string | null;
+    project_id?: string | null;
+  };
+  summary: {
+    opening_balance: number;
+    period_debit: number;
+    period_credit: number;
+    net_movement: number;
+    closing_balance: number;
+    entry_count: number;
+  };
+  entries: AccountLedgerLineDto[];
+}
+
+export type AgingBucketKey =
+  | "current"
+  | "days_1_30"
+  | "days_31_60"
+  | "days_61_90"
+  | "days_over_90";
+
+export interface AgingDocumentRowDto {
+  id: string;
+  document_number: string;
+  branch_id: string;
+  branch_code: string | null;
+  branch_name: string | null;
+  status: string;
+  issue_date: string;
+  due_date: string;
+  days_overdue: number;
+  bucket: AgingBucketKey;
+  total_amount: number;
+  settled_amount: number;
+  open_balance: number;
+}
+
+export interface AgingCounterpartyRowDto {
+  counterparty_id: string;
+  counterparty_name: string;
+  counterparty_phone: string | null;
+  current: number;
+  days_1_30: number;
+  days_31_60: number;
+  days_61_90: number;
+  days_over_90: number;
+  total_outstanding: number;
+  overdue_amount: number;
+  document_count: number;
+  documents: AgingDocumentRowDto[];
+}
+
+export interface AgingReportDto {
+  report_type: "AR_AGING" | "AP_AGING";
+  view_scope: "CONSOLIDATED" | "BRANCH";
+  branch_id: string | null;
+  branch_name: string;
+  as_of_date: string;
+  summary: {
+    current: number;
+    days_1_30: number;
+    days_31_60: number;
+    days_61_90: number;
+    days_over_90: number;
+    total_outstanding: number;
+    total_overdue: number;
+    overdue_percentage: number;
+    counterparty_count: number;
+    document_count: number;
+  };
+  rows: AgingCounterpartyRowDto[];
 }

@@ -3,12 +3,14 @@
 import type { ProductCategoryDto, ProductDto } from "@japra/api-contract";
 import { useCallback, useState } from "react";
 import { useErpAsyncLoad } from "@/components/erp/shared/hooks/useErpAsyncLoad";
+import { useErpCsvExport } from "@/components/erp/shared/hooks/useErpCsvExport";
 import { createCreatedRedirectBannerBuilder } from "@/components/erp/shared/hooks/useErpRedirectBanner";
 import { useErpServerListFilter } from "@/components/erp/shared/hooks/useErpServerListFilter";
 import { useErpWorkspaceWithRedirect } from "@/components/erp/shared/hooks/useErpWorkspaceBootstrap";
 import { canOperationalMutate } from "@/components/erp/shared/utils/erpPermissions";
 import {
   archiveInventoryProduct,
+  downloadInventoryProductsCsv,
   extractApiErrorMessage,
   fetchInventoryProducts,
   fetchProductCategories,
@@ -115,6 +117,32 @@ export function useInventoryProductsPage() {
   const { loading, reload: reloadProducts } = useErpAsyncLoad(loadProducts);
   useErpAsyncLoad(loadCategories);
 
+  const exportCsv = useCallback(
+    () =>
+      downloadInventoryProductsCsv({
+        branch_id: branchParam,
+        q: filter.debouncedSearch || undefined,
+        category_id: categoryFilter || undefined,
+        status: filter.statusFilter,
+        sort: filter.sortKey,
+        dir: filter.sortDir,
+      }),
+    [
+      branchParam,
+      categoryFilter,
+      filter.debouncedSearch,
+      filter.sortDir,
+      filter.sortKey,
+      filter.statusFilter,
+    ],
+  );
+
+  const { exportingCsv, handleExportCsv } = useErpCsvExport({
+    exporter: exportCsv,
+    onError: feedback.setErrorMessage,
+    fallbackError: "Failed to export Products CSV.",
+  });
+
   const clearArchiveError = useCallback(() => {
     setArchiveError(null);
   }, []);
@@ -183,6 +211,8 @@ export function useInventoryProductsPage() {
     setCategoryFilter,
     loading,
     reloadProducts,
+    exportingCsv,
+    handleExportCsv,
     archiving,
     archiveError,
     clearArchiveError,

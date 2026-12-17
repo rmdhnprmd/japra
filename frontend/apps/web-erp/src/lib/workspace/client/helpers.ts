@@ -50,6 +50,23 @@ export function patchJson<TResponse = Record<string, unknown>>(
   });
 }
 
+export function putJson<TResponse = Record<string, unknown>>(
+  path: string,
+  payload: unknown,
+  init?: Omit<RequestInit, "method" | "body">,
+): Promise<ApiResponse<TResponse>> {
+  const headers = new Headers(init?.headers);
+  if (!headers.has("Idempotency-Key")) {
+    headers.set("Idempotency-Key", createIdempotencyKey());
+  }
+  return apiRequest<TResponse>(path, {
+    ...init,
+    method: "PUT",
+    headers,
+    body: JSON.stringify(payload),
+  });
+}
+
 export function deleteJson<TResponse = Record<string, unknown>>(
   path: string,
 ): Promise<ApiResponse<TResponse>> {

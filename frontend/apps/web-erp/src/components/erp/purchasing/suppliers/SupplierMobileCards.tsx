@@ -105,7 +105,7 @@ export function SupplierMobileCards({
                 <ErpUserCell
                   src={supplier.avatar_data_url}
                   name={supplier.name}
-                  nameClassName="group-hover:underline"
+                  nameClassName="transition-colors group-hover:text-accent group-hover:underline"
                   subtitle={supplier.pic_name ? `PIC: ${supplier.pic_name}` : undefined}
                   subtitleClassName="truncate font-sans text-[11px]"
                   size="sm"

@@ -1,8 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import type { ErpDocumentMetaItem } from "@/components/erp/shared/documents/ErpDocumentDetailShell";
-import { CustomerEmailLink, CustomerLocationBadge } from "./SalesCustomerPartyBadges";
+import { CustomerLocationBadge } from "./SalesCustomerPartyBadges";
 
 interface SalesCustomerPartyInput {
   customerName?: string | null;
@@ -19,61 +18,6 @@ export interface SalesCustomerDetailPartyInput {
   customer_pic_name?: string | null;
   customer_email?: string | null;
   customer_phone?: string | null;
-}
-
-/**
- * Standard Card 1 metadata builder (`Customer` + `code · location`) for Sales document details.
- */
-export function buildSalesCustomerMetaCard(
-  party: Pick<
-    SalesCustomerDetailPartyInput,
-    "customer_name" | "customer_code" | "customer_location_name"
-  >,
-): ErpDocumentMetaItem {
-  const customerSubvalue =
-    [party.customer_code?.trim(), party.customer_location_name?.trim()]
-      .filter(Boolean)
-      .join(" · ") || undefined;
-
-  return {
-    label: "Customer",
-    value: party.customer_name?.trim() || "—",
-    subvalue: customerSubvalue,
-  };
-}
-
-/**
- * Standard Card 2 metadata builder (`Customer PIC` + `email` or phone fallback) for Sales document details.
- */
-export function buildSalesCustomerPicMetaCard(
-  party: Pick<
-    SalesCustomerDetailPartyInput,
-    "customer_pic_name" | "customer_email" | "customer_phone"
-  >,
-): ErpDocumentMetaItem {
-  const picName = party.customer_pic_name?.trim() || null;
-  const email = party.customer_email?.trim() || null;
-  const phone = party.customer_phone?.trim() || null;
-
-  const picContactSubvalue = email ? (
-    <CustomerEmailLink email={email} />
-  ) : phone ? (
-    <span className="block truncate" title={phone}>
-      {phone}
-    </span>
-  ) : undefined;
-
-  return {
-    label: "Customer PIC",
-    value: picName ? (
-      <span className="block truncate" title={picName}>
-        {picName}
-      </span>
-    ) : (
-      "—"
-    ),
-    subvalue: picContactSubvalue,
-  };
 }
 
 /**

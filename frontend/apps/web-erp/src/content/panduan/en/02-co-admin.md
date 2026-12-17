@@ -21,11 +21,11 @@ The **Co-Admin** sidebar mirrors **Tenant Admin (Owner)**: **OPERATIONS**, **ADD
 | Group | Menu | Sub-menus | Purpose |
 | :--- | :--- | :--- | :--- |
 | **OPERATIONS** | **Approvals** | `Needs my decision`, `Payroll final`, `History` | Review and decide Tier 2 branch escalations, final payroll approvals (including *Owner Payroll*), and approval history (`/approvals`). |
-| **OPERATIONS** | **Dashboard** | — | Monitor company-wide performance, cash & bank, **AR** vs **AP**, and SoD alerts (`/dashboard`). |
+| **OPERATIONS** | **Dashboard** | — | Monitor company-wide performance, monthly sales targets (**Set Monthly Sales Target**), cash & bank, **AR** vs **AP**, SoD alerts, and widget customization (**Customize**) (`/dashboard`). |
 | **OPERATIONS** | **Sales** | `Quotations`, `Sales Orders`, `Invoices`, `Receipts`, `Credit Notes`, `Customers` | Monitor quotations, **SO** (*Sales Orders*), sales invoices, customer **Receipts/Deposits**, credit notes, and customer credit balances. |
 | **OPERATIONS** | **Purchasing** | `Requisitions`, `RFQs & Quotes`, `Purchase Orders`, `Goods Received`, `Supplier Bills`, `AP Payments`, `Debit Notes`, `Suppliers` | Monitor **PRs**, **RFQs**, **POs** (*Purchase Orders*), **GRNs** (inventory units only), supplier bills, **AP Payments/DP**, **Debit Notes**, and **`1125`** supplier credit balances. |
-| **OPERATIONS** | **Inventory** *(inventory units only)* | `Products`, `Stock Movements`, `Stock Opname`, `Branch Transfer`, `Batch, Expiry & Bins` | Monitor product catalog, stock movements, **Stock Opname** (physical count), branch transfers (hidden during Trial or when multi-branch/inter-unit rules aren't met), and batch/expiry tracking. |
-| **OPERATIONS** | **Finance** | `Accounts Payable`, `Cash & Bank`, `Journal Entries`, `Chart of Accounts`, `Accounting Periods`, `Financial Reports`, `Multi-Currency & Consolidation` | Monitor accounts payable, cash & bank, journals, COA, accounting periods, financial reports, and multi-currency. |
+| **OPERATIONS** | **Inventory** *(inventory units only)* | `Products`, `Stock Movements`, `Stock Opname`, `Stock Adjustments`, `Replenishment`, `Valuation & Aging`, `Branch Transfer`, `Batch, Expiry & Bins` | Monitor product catalog, stock movements, **Stock Opname**, **Stock Adjustments**, **Replenishment**, **Valuation & Aging** (GL `1130` reconciliation & aging), branch transfers (hidden during Trial or when rules aren't met), and batch/expiry tracking. |
+| **OPERATIONS** | **Finance** | `Accounts Payable`, `Cash & Bank`, `Journal Entries`, `Chart of Accounts`, `Accounting Periods`, `Financial Reports`, `Multi-Currency & Consolidation` | Monitor accounts payable, cash & bank, journals, COA, accounting periods, financial reports (including **Cash Flow** & CSV/PDF exports), and multi-currency. |
 | **OPERATIONS** | **HR & Payroll** | `Staff & Compensation`, `Attendance`, `Work Shifts`, `Leave Requests`, `Payroll Runs` | Monitor staff, attendance, shifts, leave, and disburse (`Disburse`) approved payroll runs. |
 | **ADD-ON MODULES** *(per branch & plan)* | **Point of Sale**, **Manufacturing**, **Projects & Timesheets**, **CRM & Loyalty**, **Asset & Maintenance**, **Sales Channels** | Per module | Monitor **Z-Reports** (cashier shift close reports) & quarantined POS batches, production, projects/timesheets, CRM, fixed assets, and sales channels. |
 | **WORKSPACE** | **Units & Branches** | — | Manage business units, branches, and company branding (`/workspace/units`). |
@@ -57,10 +57,11 @@ The **Co-Admin** sidebar mirrors **Tenant Admin (Owner)**: **OPERATIONS**, **ADD
 4. Under **Deputy Approver**, appoint a trusted branch member as a temporary approval substitute using your **Online PIN**.
 
 ### Manage Branches, Custom Roles, Controls & Audits
-- **Units & Branches** (`/workspace/units`): add or edit business units and branches within plan quotas and update company branding.
+- **Units & Branches** (`/workspace/units`): add or edit business units and branches within plan quotas (including toggling **Active Add-on Modules** per branch) and update company branding.
 - **Roles & Permissions** (`/workspace/roles`): duplicate built-in branch roles into *Custom Roles* (Trial, Business, Enterprise) and tailor permissions without breaking the 9 SoD Task Markers.
 - **Controls & SoD** (`/workspace/controls`): tighten approval limits immediately, or loosen limits/SLAs when your personal **2FA** is active, the workspace **Auditor Email** is `VERIFIED`, no 24-hour cooling period is active, and you enter your **Online PIN**.
 - **Activity Log** (`/workspace/activity-log`): audit workspace events and export CSV (Trial, Business, and Enterprise plans).
+- **Dashboard & Settings**: set monthly branch targets via **Set Monthly Sales Target**, arrange widgets via **Customize** (`/dashboard`), or update your personal email/phone and **Quick Navigation** shortcuts under `/profile/security`.
 
 ### Disburse Payroll & Monitor Subscription Health
 - Open **HR & Payroll → Payroll Runs** (`/hr/payroll`) to `Disburse` payroll batches with final approval.

@@ -6,7 +6,7 @@ import { useState } from "react";
 import type { SelectedScope } from "@/components/erp/WorkspaceContextProvider";
 import { isPosSupervisoryDeviceManager } from "@/lib/workspace/ddnsNav";
 
-export type PosTabKey = "devices" | "sync" | "anomalies" | "quarantine" | "orders";
+export type PosTabKey = "devices" | "channels" | "sync" | "anomalies" | "quarantine" | "orders";
 
 function parseInitialTab(
   rawTab: string | null,
@@ -16,7 +16,7 @@ function parseInitialTab(
   preferOrdersDefault: boolean,
 ): PosTabKey {
   if (isHardSuspended) return "quarantine";
-  if (rawTab === "sync" || rawTab === "quarantine" || rawTab === "orders") return rawTab;
+  if (rawTab === "sync" || rawTab === "quarantine" || rawTab === "orders" || rawTab === "channels") return rawTab;
   if (rawTab === "anomalies" && canAccessAnomaliesTab) return "anomalies";
   if (rawTab === "devices" && canAccessDevicesTab) return "devices";
   if (!canAccessDevicesTab || preferOrdersDefault) return "orders";

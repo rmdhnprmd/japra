@@ -1,5 +1,6 @@
 "use client";
 
+import type { ProjectSummaryDto } from "@japra/api-contract";
 import { Receipt } from "lucide-react";
 import { ErpLineItemsEditorShell } from "@/components/erp/shared/line-items/ErpLineItemPrimitives";
 import { SupplierBillLineItemRow } from "./SupplierBillLineItemRow";
@@ -17,6 +18,7 @@ export {
 
 interface SupplierBillLineItemsEditorProps {
   lines: DraftBillLineState[];
+  projects?: ProjectSummaryDto[];
   submitting: boolean;
   idPrefix: string;
   title?: string;
@@ -29,6 +31,7 @@ interface SupplierBillLineItemsEditorProps {
 
 export function SupplierBillLineItemsEditor({
   lines,
+  projects = [],
   submitting,
   idPrefix,
   title = "Bill Line Items",
@@ -57,6 +60,7 @@ export function SupplierBillLineItemsEditor({
           variant={variant}
           line={line}
           index={index}
+          projects={projects}
           idPrefix={idPrefix}
           canRemove={lines.length > 1}
           disabled={submitting}

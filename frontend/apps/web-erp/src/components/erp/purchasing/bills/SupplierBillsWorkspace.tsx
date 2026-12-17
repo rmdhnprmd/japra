@@ -1,6 +1,6 @@
 "use client";
 
-import { ErpConfirmModal } from "@/components/erp/shared/overlays/ErpConfirmModal";
+import { ErpSheetConfirmModal } from "@/components/erp/shared/overlays/ErpSheetModal";
 import { ErpListWorkspaceShell } from "@/components/erp/shared/ui/ErpListWorkspaceShell";
 import { ErpSuspenseBoundary } from "@/components/erp/shared/ui/ErpSuspenseBoundary";
 import { formatIdr } from "@/lib/workspace/formatters";
@@ -95,27 +95,27 @@ function SupplierBillsWorkspaceContent() {
             onConfirm={ws.handleCancel}
           />
 
-          <ErpConfirmModal
+          <ErpSheetConfirmModal
             open={ws.submitTarget.open}
             onClose={() => {
               ws.setModalError(null);
               ws.submitTarget.close();
             }}
             onExited={ws.submitTarget.clear}
-            ariaLabel="Confirm Supplier Bill submission"
-            eyebrow="Submit for 3-Way Match"
-            eyebrowTone="accent"
+            titleId="supplier-bill-submit-workspace-modal-title"
+            subtitle="Submit for 3-Way Match"
+            code={submitBill?.bill_number}
             title={submitBill ? `Submit ${submitBill.bill_number}?` : "Submit Supplier Bill?"}
             errorMessage={ws.modalError}
             submitting={ws.submitting}
             confirmLabel="Submit for 3-Way Match"
-            confirmTone="cta"
+            confirmVariant="cta"
             onConfirm={() => {
               void ws.handleConfirmSubmit();
             }}
           >
             {submitBill ? (
-              <p>
+              <p className="text-xs leading-relaxed text-muted">
                 Submit bill{" "}
                 <span className="font-mono font-semibold text-ink">{submitBill.bill_number}</span>{" "}
                 for <span className="font-semibold text-ink">{submitBill.supplier_name ?? "Supplier"}</span>{" "}
@@ -126,7 +126,7 @@ function SupplierBillsWorkspaceContent() {
                 to Accounting for 3-way verification? Once submitted, draft line items can no longer be edited.
               </p>
             ) : null}
-          </ErpConfirmModal>
+          </ErpSheetConfirmModal>
           <SupplierBillPrintModal
             open={ws.printTarget.open}
             bill={ws.printTarget.target}

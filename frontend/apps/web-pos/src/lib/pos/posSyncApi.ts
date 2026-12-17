@@ -66,6 +66,11 @@ export function createQrisCheckoutIntent(
     order_type?: PosOrderType;
     order_label?: string | null;
     discount_amount: number;
+    voucher_code?: string | null;
+    redeemed_points?: number;
+    qris_amount?: number;
+    qris_channel_id?: string | null;
+    payments?: unknown[];
     lines: Array<{
       product_id: string;
       uom_name: string;

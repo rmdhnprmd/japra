@@ -116,6 +116,7 @@ export function useLoginFlow(initialTab: AuthTab) {
       handleOpenForgotPassword: () => dispatchAndInvalidate({ type: "OPEN_FORGOT_PASSWORD" }),
       handleOpenSetupPreview: () => dispatchAndInvalidate({ type: "OPEN_SETUP_PREVIEW" }),
       handleStaffQuery: () => dispatch({ type: "SYNC_STAFF_QUERY" }),
+      handleIdleTimeoutNotice: () => dispatch({ type: "SET_IDLE_TIMEOUT_NOTICE" }),
     }),
     [dispatchAndInvalidate],
   );
@@ -156,10 +157,19 @@ export function useLoginFlow(initialTab: AuthTab) {
   }, [dispatchAndInvalidate, runAuthAction]);
 
   const handlePasswordReset = useCallback(
-    (email: string) =>
+    (email: string, turnstileToken?: string | null) =>
       runTransitionTask(
-        () => requestPasswordReset(email),
-        (result) => dispatch({ type: "PASSWORD_RESET_SENT", sentTo: result.sentTo }),
+        () => requestPasswordReset(email, turnstileToken),
+        (result) => {
+          if (!result.ok) {
+            dispatch({
+              type: "APPLY_OUTCOME",
+              outcome: { status: "error", error: result.error },
+            });
+            return;
+          }
+          dispatch({ type: "PASSWORD_RESET_SENT", sentTo: result.sentTo });
+        },
       ),
     [runTransitionTask],
   );

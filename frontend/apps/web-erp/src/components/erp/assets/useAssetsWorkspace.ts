@@ -3,6 +3,7 @@
 import type {
   AssetDepreciationPreviewResponse,
   AssetDisposalRecord,
+  AssetFiscalReconciliationResponse,
   AssetMaintenanceTicketRecord,
   AssetsOverviewResponse,
   AssetTagPayload,
@@ -18,7 +19,9 @@ import {
 } from "@/components/erp/shared/utils/erpPermissions";
 import type { ApiResponse } from "@/lib/apiClient";
 import {
+  downloadFiscalReconciliationCsv,
   fetchAssetsOverview,
+  fetchFiscalReconciliation,
   fetchFixedAssetDetail,
   scanAssetByTag,
 } from "@/lib/workspace/client/assetsClient";
@@ -38,6 +41,9 @@ export function useAssetsWorkspace() {
   const [statusFilter, setStatusFilter] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
   const [depPeriod, setDepPeriod] = useState(() => new Date().toISOString().slice(0, 7));
+  const [fiscalYear, setFiscalYear] = useState(() => new Date().getFullYear());
+  const [fiscalRecon, setFiscalRecon] = useState<AssetFiscalReconciliationResponse | null>(null);
+  const [unitsByAsset, setUnitsByAsset] = useState<Record<string, number>>({});
   const [moduleLocked, setModuleLocked] = useState(false);
 
   const [overview, setOverview] = useState<AssetsOverviewResponse | null>(null);
@@ -73,7 +79,7 @@ export function useAssetsWorkspace() {
       }
       setErrorMessage(null);
 
-      const [ovRes, prevRes] = await Promise.all([
+      const [ovRes, prevRes, reconRes] = await Promise.all([
         fetchAssetsOverview({
           branch_id: branchParam,
           status: statusFilter || undefined,
@@ -83,6 +89,10 @@ export function useAssetsWorkspace() {
         fetchDepreciationPreview({
           branch_id: branchParam,
           period_year_month: depPeriod,
+        }),
+        fetchFiscalReconciliation({
+          branch_id: branchParam,
+          fiscal_year: fiscalYear,
         }),
       ]);
       if (!isCurrent()) return;
@@ -100,6 +110,7 @@ export function useAssetsWorkspace() {
       setModuleLocked(false);
       setOverview(ovRes.data);
       setDepPreview(prevRes.ok ? prevRes.data : null);
+      setFiscalRecon(reconRes.ok ? reconRes.data : null);
 
       const currentId = selectedAssetIdRef.current;
       const targetId =
@@ -117,8 +128,18 @@ export function useAssetsWorkspace() {
         setDetail(null);
       }
     },
-    [branchParam, categoryFilter, context, depPeriod, search, selectedScope, setErrorMessage, statusFilter],
+    [branchParam, categoryFilter, context, depPeriod, fiscalYear, search, selectedScope, setErrorMessage, statusFilter],
   );
+
+  const exportFiscalCsv = useCallback(async () => {
+    const res = await downloadFiscalReconciliationCsv({
+      branch_id: branchParam,
+      fiscal_year: fiscalYear,
+    });
+    if (!res.ok) {
+      setErrorMessage(res.error ?? "Failed to export fiscal depreciation CSV.");
+    }
+  }, [branchParam, fiscalYear, setErrorMessage]);
 
   const { loading, reload } = useErpAsyncLoad(loadWorkspace);
 
@@ -168,7 +189,8 @@ export function useAssetsWorkspace() {
     context, selectedScope, branchParam, feedback, clearFeedback, submitting, loading, reload,
     addonEnabled, readOnly, isTrialTa, canManage, canVerifyDep, canApproveTier1, canApproveTier2,
     tab, setTab, search, setSearch, statusFilter, setStatusFilter, categoryFilter, setCategoryFilter,
-    depPeriod, setDepPeriod, overview, depPreview, selectedAssetId, detail, selectAsset, scanByTag,
+    depPeriod, setDepPeriod, fiscalYear, setFiscalYear, fiscalRecon, unitsByAsset, setUnitsByAsset, exportFiscalCsv,
+    overview, depPreview, selectedAssetId, detail, selectAsset, scanByTag,
     registerOpen, setRegisterOpen, tagTarget, setTagTarget, scheduleOpen, setScheduleOpen,
     ticketOpen, setTicketOpen, completeTicketTarget, setCompleteTicketTarget,
     disposalAssetTarget, setDisposalAssetTarget, verifyDisposalTarget, setVerifyDisposalTarget,

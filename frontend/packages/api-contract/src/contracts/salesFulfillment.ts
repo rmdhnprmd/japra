@@ -27,15 +27,31 @@ export type CreditNoteStatus =
 
 export type ReturnCondition = "AVAILABLE" | "DAMAGED_QUARANTINE" | "PRICE_ADJUSTMENT";
 
+export type SalesInvoiceMode = "FULL" | "DO_BASED" | "PROGRESS_TERMIN";
+
 export interface DeliveryOrderLineDto {
   id: string;
+  sales_order_line_id?: string | null;
   product_id: string;
   sku: string | null;
   product_name: string | null;
   uom_name: string;
+  batch_id?: string | null;
+  batch_number?: string | null;
+  expiry_date?: string | null;
+  bin_id?: string | null;
+  bin_code?: string | null;
+  batch_allocations?: Array<{
+    batch_id: string;
+    batch_number?: string | null;
+    bin_id?: string | null;
+    qty: number;
+  }>;
   requested_qty: number;
   dispatched_qty: number;
   backorder_qty: number;
+  invoiced_qty?: number;
+  remaining_to_invoice_qty?: number;
   unit_cost_snapshot: number;
 }
 
@@ -73,6 +89,8 @@ export interface DeliveryOrderDetailDto extends DeliveryOrderDto {
 
 export interface SalesInvoiceLineDto {
   id: string;
+  sales_order_line_id?: string | null;
+  delivery_order_line_id?: string | null;
   product_id?: string | null;
   sku?: string | null;
   product_name?: string | null;
@@ -110,8 +128,21 @@ export interface SalesInvoiceDto {
   customer_npwp?: string | null;
   invoice_number: string;
   tax_invoice_no: string | null;
+  nsfp_allocation_id?: string | null;
+  tax_invoice_date?: string | null;
+  tax_transaction_code?: string | null;
+  invoice_mode?: SalesInvoiceMode;
+  progress_percent?: number | null;
+  progress_label?: string | null;
   status: SalesInvoiceStatus;
   total_amount: number;
+  currency_code?: string;
+  exchange_rate?: number;
+  foreign_amount?: number;
+  base_amount?: number;
+  cost_center_id?: string | null;
+  department_id?: string | null;
+  project_id?: string | null;
   paid_amount: number;
   credited_amount: number;
   remaining_balance: number;

@@ -2,7 +2,9 @@
 
 import { FinanceSubNav } from "@/components/erp/finance/FinanceSubNav";
 import { JournalsOverviewSection } from "@/components/erp/finance/journals/JournalsOverviewSection";
+import { JOURNAL_ROUTES } from "@/components/erp/finance/journals/journalUtils";
 import { useJournalsWorkspace } from "@/components/erp/finance/journals/useJournalsWorkspace";
+import { ErpCtaPillLink } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { ErpListWorkspaceShell } from "@/components/erp/shared/ui/ErpListWorkspaceShell";
 import { ErpSuspenseBoundary } from "@/components/erp/shared/ui/ErpSuspenseBoundary";
 
@@ -32,6 +34,13 @@ function JournalsWorkspaceContent() {
     <ErpListWorkspaceShell
       title="Journals"
       description="Immutable general ledger postings, manual adjustments routed through approval, and append-only reversals."
+      headerActions={
+        canCreateJournal ? (
+          <ErpCtaPillLink href={JOURNAL_ROUTES.create}>
+            <span>Manual Journal</span>
+          </ErpCtaPillLink>
+        ) : undefined
+      }
       subNav={<FinanceSubNav />}
       feedback={feedback}
       redirectBanner={redirectBanner}

@@ -4,6 +4,8 @@ import type {
   CashBankAccountDto,
   EmployeeShortageClaimDetailDto,
   EmployeeShortageClaimDto,
+  FiscalYearClosingDto,
+  FiscalYearClosingPreviewDto,
   TaxAmendmentDetailDto,
   TaxAmendmentRecordDto,
 } from "@japra/api-contract";
@@ -273,5 +275,49 @@ export async function downloadTaxAmendmentPdf(
     `/api/finance/tax-amendments/${recordId}/pdf`,
     filename,
     "Failed to download Tax Amendment PDF.",
+  );
+}
+
+export function fetchFiscalYearClosings(
+  branchId?: string | null,
+): Promise<ApiResponse<{ data: FiscalYearClosingDto[] }>> {
+  const qs = buildQueryString({ branch_id: branchId });
+  return apiRequest<{ data: FiscalYearClosingDto[] }>(
+    `/api/finance/year-end-closings${qs}`,
+    { method: "GET" },
+  );
+}
+
+export function previewFiscalYearClosing(params: {
+  branch_id?: string | null;
+  fiscal_year: number;
+  retained_earnings_coa_id?: string | null;
+}): Promise<ApiResponse<{ data: FiscalYearClosingPreviewDto }>> {
+  const qs = buildQueryString(params);
+  return apiRequest<{ data: FiscalYearClosingPreviewDto }>(
+    `/api/finance/year-end-closings/preview${qs}`,
+    { method: "GET" },
+  );
+}
+
+export function executeFiscalYearClosing(payload: {
+  branch_id?: string;
+  fiscal_year: number;
+  retained_earnings_coa_id?: string;
+  notes?: string;
+}): Promise<ApiResponse<{ data: FiscalYearClosingDto }>> {
+  return postJson<{ data: FiscalYearClosingDto }>(
+    "/api/finance/year-end-closings",
+    payload,
+  );
+}
+
+export function reverseFiscalYearClosing(
+  closingId: string,
+  payload: { reason: string },
+): Promise<ApiResponse<{ data: FiscalYearClosingDto }>> {
+  return postJson<{ data: FiscalYearClosingDto }>(
+    `/api/finance/year-end-closings/${closingId}/reverse`,
+    payload,
   );
 }

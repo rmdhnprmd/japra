@@ -1,7 +1,7 @@
 "use client";
 
 import type { ExchangeRateRecord } from "@japra/api-contract";
-import { ArrowLeftRight, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { ArrowLeftRight, Pencil, Plus, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import {
   EXCHANGE_RATE_SOURCE_LABELS,
@@ -15,6 +15,7 @@ import { ErpSearchInput } from "@/components/erp/shared/forms/ErpSearchInput";
 import { ErpSegmentedControl } from "@/components/erp/shared/forms/ErpSegmentedControl";
 import { useErpClientPagination } from "@/components/erp/shared/hooks/useErpPagination";
 import { ErpEmptyState } from "@/components/erp/shared/ui/ErpEmptyState";
+import { ErpRefreshButton } from "@/components/erp/shared/ui/ErpRefreshButton";
 import {
   ErpRowActionMenu,
   type ErpRowActionItem,
@@ -98,33 +99,14 @@ export function ExchangeRatesSection({
             : pluralize(rates.length, "rate")
         }
         actions={
-          canMutate ? (
-            <div className="flex flex-wrap items-center gap-2">
-              {onSyncBiJisdor ? (
-                <ErpButton
-                  type="button"
-                  variant="secondary"
-                  size="xs"
-                  onClick={onSyncBiJisdor}
-                  disabled={syncingJisdor}
-                >
-                  <RefreshCw
-                    className={`size-3.5${syncingJisdor ? " animate-spin" : ""}`}
-                    aria-hidden
-                  />
-                  <span>{syncingJisdor ? "Syncing..." : "Sync BI JISDOR"}</span>
-                </ErpButton>
-              ) : null}
-              <ErpButton
-                type="button"
-                variant="secondary"
-                size="xs"
-                onClick={onOpenAddModal}
-              >
-                <Plus className="size-3.5" aria-hidden />
-                <span>Record rate</span>
-              </ErpButton>
-            </div>
+          canMutate && onSyncBiJisdor ? (
+            <ErpRefreshButton
+              refreshing={syncingJisdor}
+              onClick={onSyncBiJisdor}
+              size="xs"
+              ariaLabel="Sync BI JISDOR exchange rates"
+              label={syncingJisdor ? "Syncing..." : "Sync BI JISDOR"}
+            />
           ) : undefined
         }
       />

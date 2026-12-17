@@ -1,7 +1,10 @@
 "use client";
 
 import type { OfflineOrderRecord, OfflineShiftRecord } from "@/lib/pos/indexedDb";
-import { computeExpectedShiftClosingCash } from "@/lib/pos/posCheckoutActions";
+import {
+  computeExpectedShiftClosingCash,
+  computeShiftChannelBreakdown,
+} from "@/lib/pos/posCheckoutActions";
 import { formatIdr } from "@japra/shared";
 
 interface ShiftSummaryPrintViewProps {
@@ -27,12 +30,12 @@ export function ShiftSummaryPrintView({
 }: ShiftSummaryPrintViewProps) {
   const validOrders = shiftOrders.filter((o) => !o.is_voided);
   const voidedOrders = shiftOrders.filter((o) => o.is_voided);
-  const cashSales = validOrders
-    .filter((o) => o.payment_method === "CASH")
-    .reduce((sum, o) => sum + o.total_amount, 0);
-  const nonCashSales = validOrders
-    .filter((o) => o.payment_method !== "CASH")
-    .reduce((sum, o) => sum + o.total_amount, 0);
+  const channelBreakdown = computeShiftChannelBreakdown(shiftOrders);
+  const cashSales = channelBreakdown
+    .filter((c) => c.paymentMethod === "CASH")
+    .reduce((sum, c) => sum + c.grossAmount, 0);
+  const nonCashChannels = channelBreakdown.filter((c) => c.paymentMethod !== "CASH");
+  const nonCashSales = nonCashChannels.reduce((sum, c) => sum + c.grossAmount, 0);
   const voidedTotal = voidedOrders.reduce((sum, o) => sum + o.total_amount, 0);
   const cashInTotal = shift.cash_movements
     .filter((m) => m.event_type === "CASH_IN")
@@ -91,9 +94,20 @@ export function ShiftSummaryPrintView({
         <span>{formatIdr(cashSales)}</span>
       </div>
       <div style={{ display: "flex", justifyContent: "space-between" }}>
-        <span>Non-Tunai</span>
+        <span>Non-Tunai (Total)</span>
         <span>{formatIdr(nonCashSales)}</span>
       </div>
+      {nonCashChannels.map((ch) => (
+        <div
+          key={ch.key}
+          style={{ display: "flex", justifyContent: "space-between", fontSize: "10px", paddingLeft: "8px" }}
+        >
+          <span>
+            {ch.channelName} ({ch.txCount}x)
+          </span>
+          <span>{formatIdr(ch.grossAmount)}</span>
+        </div>
+      ))}
       <div style={{ display: "flex", justifyContent: "space-between" }}>
         <span>Kas Masuk</span>
         <span>{formatIdr(cashInTotal)}</span>

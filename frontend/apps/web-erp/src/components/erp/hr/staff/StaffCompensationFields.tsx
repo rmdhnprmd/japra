@@ -51,6 +51,18 @@ export function StaffCompensationFields({
           />
         </ErpFormField>
 
+        <ErpFormField htmlFor="staff-fixed-allowance" label="Fixed Allowance / Tunjangan Tetap (IDR)">
+          <ErpInput
+            id="staff-fixed-allowance"
+            type="number"
+            min={0}
+            step="1"
+            mono
+            value={values.fixedAllowanceAmount}
+            onChange={(e) => onChange({ fixedAllowanceAmount: e.target.value })}
+          />
+        </ErpFormField>
+
         <ErpFormField htmlFor="staff-ptkp" label="PTKP Status">
           <ErpSelect
             id="staff-ptkp"
@@ -119,6 +131,48 @@ export function StaffCompensationFields({
             value={values.npwp}
             onChange={(e) => onChange({ npwp: e.target.value })}
             placeholder="Leave blank to keep unchanged"
+          />
+        </ErpFormField>
+
+        <ErpFormField htmlFor="staff-bpjs-kes" label="BPJS Kesehatan Card No.">
+          <ErpInput
+            id="staff-bpjs-kes"
+            type="text"
+            mono
+            value={values.bpjsKesNumber}
+            onChange={(e) => onChange({ bpjsKesNumber: e.target.value })}
+            placeholder="Optional 13-digit card no."
+          />
+        </ErpFormField>
+
+        <ErpFormField htmlFor="staff-bpjs-tk" label="BPJS TK KPJ No.">
+          <ErpInput
+            id="staff-bpjs-tk"
+            type="text"
+            mono
+            value={values.bpjsTkNumber}
+            onChange={(e) => onChange({ bpjsTkNumber: e.target.value })}
+            placeholder="Optional 11-digit KPJ no."
+          />
+        </ErpFormField>
+
+        <ErpFormField htmlFor="staff-joined-at" label="Join Date (THR & PPh 21 Basis)">
+          <ErpInput
+            id="staff-joined-at"
+            type="date"
+            mono
+            value={values.joinedAt}
+            onChange={(e) => onChange({ joinedAt: e.target.value })}
+          />
+        </ErpFormField>
+
+        <ErpFormField htmlFor="staff-resigned-at" label="Resign Date (Optional)">
+          <ErpInput
+            id="staff-resigned-at"
+            type="date"
+            mono
+            value={values.resignedAt}
+            onChange={(e) => onChange({ resignedAt: e.target.value })}
           />
         </ErpFormField>
       </div>

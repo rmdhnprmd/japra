@@ -3,6 +3,7 @@
 import type {
   AccountingPeriodDto,
   EmployeeShortageClaimDto,
+  FiscalYearClosingDto,
   TaxAmendmentRecordDto,
 } from "@japra/api-contract";
 import { useSearchParams } from "next/navigation";
@@ -23,11 +24,12 @@ import { canOperationalMutate } from "@/components/erp/shared/utils/erpPermissio
 import type { ApiResponse } from "@/lib/apiClient";
 import {
   fetchAccountingPeriods,
+  fetchFiscalYearClosings,
   fetchShortageClaims,
   fetchTaxAmendments,
 } from "@/lib/workspace/workspaceClient";
 
-export type PeriodsAndClaimsTab = "PERIODS" | "SPT" | "CLAIMS";
+export type PeriodsAndClaimsTab = "PERIODS" | "YEAR_END" | "SPT" | "CLAIMS";
 
 const REDIRECT_PARAM_KEYS = ["created_spt"] as const;
 
@@ -38,14 +40,14 @@ const buildPeriodsRedirectBanner = createCreatedRedirectBannerBuilder(
 
 function resolveCleanHref(searchParams: URLSearchParams): string {
   const tab = searchParams.get("tab");
-  if (tab === "PERIODS" || tab === "SPT" || tab === "CLAIMS") {
+  if (tab === "PERIODS" || tab === "YEAR_END" || tab === "SPT" || tab === "CLAIMS") {
     return `/finance/periods?tab=${tab}`;
   }
   return "/finance/periods";
 }
 
 function parseInitialTab(tabParam: string | null): PeriodsAndClaimsTab {
-  if (tabParam === "SPT" || tabParam === "CLAIMS" || tabParam === "PERIODS") {
+  if (tabParam === "SPT" || tabParam === "CLAIMS" || tabParam === "PERIODS" || tabParam === "YEAR_END") {
     return tabParam;
   }
   return "PERIODS";
@@ -67,6 +69,7 @@ export function usePeriodsAndClaimsWorkspace() {
     parseInitialTab(searchParams.get("tab")),
   );
   const [periods, setPeriods] = useState<AccountingPeriodDto[]>([]);
+  const [closings, setClosings] = useState<FiscalYearClosingDto[]>([]);
   const [taxRecords, setTaxRecords] = useState<TaxAmendmentRecordDto[]>([]);
   const [claims, setClaims] = useState<EmployeeShortageClaimDto[]>([]);
 
@@ -98,17 +101,24 @@ export function usePeriodsAndClaimsWorkspace() {
     "finance.reconcile_bank",
     "finance.journal_create",
   );
+  const canManageYearEndClosing = canOperationalMutate(
+    context,
+    "finance.period_lock",
+    "finance.journal_create",
+  );
 
   const loadData = useCallback(
     async (isCurrent: () => boolean) => {
-      const [pRes, tRes, cRes] = await Promise.all([
+      const [pRes, yRes, tRes, cRes] = await Promise.all([
         fetchAccountingPeriods(branchParam),
+        fetchFiscalYearClosings(branchParam),
         fetchTaxAmendments(branchParam),
         fetchShortageClaims(branchParam),
       ]);
       if (!isCurrent()) return;
       if (pRes.ok && pRes.data) setPeriods(pRes.data.data);
       else handleApiError(pRes.data, "Failed to load accounting periods.");
+      if (yRes.ok && yRes.data) setClosings(yRes.data.data);
       if (tRes.ok && tRes.data) setTaxRecords(tRes.data.data);
       if (cRes.ok && cRes.data) setClaims(cRes.data.data);
     },
@@ -182,6 +192,7 @@ export function usePeriodsAndClaimsWorkspace() {
     submitting,
     summary,
     periods,
+    closings,
     taxRecords,
     claims,
     filteredPeriods,
@@ -215,6 +226,7 @@ export function usePeriodsAndClaimsWorkspace() {
     canRequestLock,
     canEnsurePeriod,
     canCreateTaxAmendment,
+    canManageYearEndClosing,
     runAction,
   };
 }

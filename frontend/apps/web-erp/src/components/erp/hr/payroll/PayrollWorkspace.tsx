@@ -1,16 +1,18 @@
 "use client";
 
-import { Plus, Wallet } from "lucide-react";
+import { Plus, Settings2, Wallet } from "lucide-react";
 import { HrSubNav } from "@/components/erp/hr/HrSubNav";
 import { PayrollBatchesList } from "@/components/erp/hr/payroll/PayrollBatchesList";
 import { PayrollDisburseModal } from "@/components/erp/hr/payroll/PayrollDisburseModal";
 import { PayrollRetryPayoutsModal } from "@/components/erp/hr/payroll/PayrollRetryPayoutsModal";
 import { PayrollRunModal } from "@/components/erp/hr/payroll/PayrollRunModal";
+import { PayrollStatutoryExportsCard } from "@/components/erp/hr/payroll/PayrollStatutoryExportsCard";
 import { PayrollSummaryStrip } from "@/components/erp/hr/payroll/PayrollSummaryStrip";
 import { usePayrollWorkspace } from "@/components/erp/hr/payroll/usePayrollWorkspace";
 import {
   ErpButton,
   ErpCtaPillButton,
+  ErpLinkButton,
 } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { ErpCallout } from "@/components/erp/shared/ui/ErpCallout";
 import { ErpEmptyState } from "@/components/erp/shared/ui/ErpEmptyState";
@@ -27,11 +29,17 @@ export function PayrollWorkspace() {
       title="Payroll"
       description="Monthly payroll runs, PPh 21 & BPJS calculations, SoD verification, and bank disbursements."
       headerActions={
-        meta.can_draft ? (
-          <ErpCtaPillButton onClick={ws.openRunModal}>
-            <span>New Payroll Run</span>
-          </ErpCtaPillButton>
-        ) : undefined
+        <div className="flex flex-wrap items-center gap-2">
+          <ErpLinkButton href="/hr/payroll/settings" variant="secondary" size="sm">
+            <Settings2 className="size-3.5" aria-hidden />
+            <span>BPJS &amp; Tax Settings</span>
+          </ErpLinkButton>
+          {meta.can_draft ? (
+            <ErpCtaPillButton onClick={ws.openRunModal}>
+              <span>New Payroll Run</span>
+            </ErpCtaPillButton>
+          ) : null}
+        </div>
       }
       subNav={<HrSubNav />}
       actionsPlacement="sheet"
@@ -71,6 +79,12 @@ export function PayrollWorkspace() {
             ) : null}
 
             {hasBatches ? <PayrollSummaryStrip summary={ws.summary} /> : null}
+
+            <PayrollStatutoryExportsCard
+              branchId={ws.branchParam}
+              onNotice={feedback.setNotice}
+              onError={feedback.setErrorMessage}
+            />
           </div>
         ) : null
       }
@@ -148,6 +162,10 @@ export function PayrollWorkspace() {
           onVerify={ws.handleVerifyBatch}
           onOpenDisburse={ws.disburseModal.openWith}
           onOpenRetry={ws.retryModal.openWith}
+          onExportBankFile={ws.handleExportBankFile}
+          onConfirmBankTransfer={ws.handleConfirmBankTransfer}
+          onDownloadPayslip={ws.handleDownloadPayslip}
+          onDistributePayslips={ws.handleDistributePayslips}
         />
       )}
     </ErpListWorkspaceShell>

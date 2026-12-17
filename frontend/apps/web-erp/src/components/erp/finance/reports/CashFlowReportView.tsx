@@ -3,6 +3,7 @@ import { CheckCircle2, AlertTriangle } from "lucide-react";
 import { FinancialReportMetadataBar } from "@/components/erp/finance/reports/FinancialReportMetadataBar";
 import { FinancialReportSectionTable } from "@/components/erp/finance/reports/FinancialReportSectionTable";
 import { filterAccountRows } from "@/components/erp/finance/reports/reportUtils";
+import { ErpCallout } from "@/components/erp/shared/ui/ErpCallout";
 import {
   ErpSummaryStrip,
   type ErpSummaryFigure,
@@ -147,13 +148,10 @@ export function CashFlowReportView({
         ]}
       />
 
-      <div
-        className={cn(
-          "flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-xs",
-          summary.is_reconciled
-            ? "border-positive/25 bg-positive-tint/40 text-positive-ink"
-            : "border-danger/30 bg-danger-tint/40 text-danger-ink",
-        )}
+      <ErpCallout
+        tone={summary.is_reconciled ? "success" : "danger"}
+        size="md"
+        className="flex flex-wrap items-center justify-between gap-3"
       >
         <div className="flex items-center gap-2 font-medium">
           {summary.is_reconciled ? (
@@ -170,7 +168,7 @@ export function CashFlowReportView({
         <span className="font-mono tabular-nums">
           Ledger Closing: {formatIdr(summary.ledger_closing_cash)}
         </span>
-      </div>
+      </ErpCallout>
     </div>
   );
 }

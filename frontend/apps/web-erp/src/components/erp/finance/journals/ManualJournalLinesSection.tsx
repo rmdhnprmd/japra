@@ -1,6 +1,6 @@
 "use client";
 
-import type { CoaAccountDto } from "@japra/api-contract";
+import type { CoaAccountDto, ProjectSummaryDto } from "@japra/api-contract";
 import { FinanceLedgerLineEditor } from "@/components/erp/finance/FinanceLedgerLineEditor";
 import {
   MANUAL_JOURNAL_MIN_DISTINCT_COAS,
@@ -16,6 +16,7 @@ import { formatIdr } from "@/lib/workspace/formatters";
 
 interface ManualJournalLinesSectionProps {
   coas: CoaAccountDto[];
+  projects?: ProjectSummaryDto[];
   lines: FinanceLedgerLineDraft[];
   totals: FinanceLedgerTotals;
   hasDuplicateSingleCoa: boolean;
@@ -33,6 +34,7 @@ interface ManualJournalLinesSectionProps {
  */
 export function ManualJournalLinesSection({
   coas,
+  projects = [],
   lines,
   totals,
   hasDuplicateSingleCoa,
@@ -85,6 +87,7 @@ export function ManualJournalLinesSection({
         variant="sheet"
         lines={lines}
         coas={coas}
+        projects={projects}
         minLines={MANUAL_JOURNAL_MIN_LINES}
         idPrefix="mj-line"
         disabled={submitting}

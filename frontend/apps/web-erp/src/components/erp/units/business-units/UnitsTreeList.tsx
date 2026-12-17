@@ -8,6 +8,7 @@ import {
 } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
 import { ErpStatusBox } from "@/components/erp/shared/ui/ErpStatusBox";
+import { resolveErpStatusTone } from "@/components/erp/shared/utils/erpStatusTone";
 import { formatEnumLabel } from "@/lib/workspace/formatters";
 import { UnitBranchRow } from "../branches/UnitBranchRow";
 
@@ -69,7 +70,7 @@ export function UnitsTreeList({
                 {formatEnumLabel(unit.unit_type)}
               </ErpStatusBadge>
               <ErpStatusBadge
-                tone={unit.status === "ACTIVE" ? "mint" : "neutral"}
+                tone={resolveErpStatusTone(unit.status)}
                 mono={false}
                 className={`px-2 text-[10.5px] ${unit.status !== "ACTIVE" ? "text-muted" : ""}`}
               >

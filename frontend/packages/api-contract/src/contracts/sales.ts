@@ -25,6 +25,9 @@ export interface CustomerDto {
   id: string;
   code: string;
   name: string;
+  customer_group_id?: string | null;
+  customer_group_code?: string | null;
+  customer_group_name?: string | null;
   pic_name: string | null;
   location_name: string | null;
   avatar_data_url: string | null;
@@ -203,9 +206,20 @@ export interface CustomerReceiptDto {
   transfer_reference: string;
   has_payment_proof?: boolean;
   received_amount: number;
+  currency_code?: string;
+  exchange_rate?: number;
+  foreign_amount?: number;
+  base_amount?: number;
+  realized_fx_gain_loss?: number;
   allocated_amount: number;
   refunded_amount: number;
   unallocated_amount: number;
+  pph_withheld_amount?: number;
+  pph_tax_category?: "PPH_23" | "PPH_4_2" | null;
+  pph_tax_rate?: number | null;
+  pph_certificate_number?: string | null;
+  pph_certificate_date?: string | null;
+  withholding_tax_certificate_id?: string | null;
   journal_entry_id: string | null;
   approval_item_id: string | null;
   verified_by_name: string | null;
@@ -315,6 +329,10 @@ export interface SalesQuotationDto {
   status: SalesQuotationStatus;
   valid_until: string | null;
   total_amount: number;
+  currency_code?: string;
+  exchange_rate?: number;
+  foreign_amount?: number;
+  base_amount?: number;
   notes: string | null;
   rejection_reason: string | null;
   converted_sales_order_id: string | null;
@@ -346,7 +364,9 @@ export interface SalesOrderLineDto {
   conversion_to_base: number;
   ordered_qty: number;
   delivered_qty: number;
+  invoiced_qty?: number;
   remaining_qty: number;
+  remaining_to_invoice_qty?: number;
   unit_price: number;
   discount_amount: number;
   tax_rate: number;
@@ -384,6 +404,13 @@ export interface SalesOrderDto {
   discount_amount: number;
   has_special_discount: boolean;
   total_amount: number;
+  invoiced_total?: number;
+  remaining_invoicable_amount?: number;
+  invoiced_progress_percent?: number;
+  currency_code?: string;
+  exchange_rate?: number;
+  foreign_amount?: number;
+  base_amount?: number;
   notes: string | null;
   created_by: string | null;
   created_by_name: string | null;
@@ -408,3 +435,4 @@ export interface SalesOrderDetailDto extends SalesOrderDto {
 }
 
 export * from "./salesFulfillment";
+export * from "./salesPricingAndTax";

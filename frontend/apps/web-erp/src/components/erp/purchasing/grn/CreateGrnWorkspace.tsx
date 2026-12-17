@@ -40,13 +40,20 @@ function CreateGrnContent() {
 
           <GrnInspectionLinesEditor
             selectedPo={form.selectedPo}
+            bins={form.bins}
             goodQtyMap={form.goodQtyMap}
             damagedQtyMap={form.damagedQtyMap}
             lineNotesMap={form.lineNotesMap}
+            batchNoMap={form.batchNoMap}
+            expiryDateMap={form.expiryDateMap}
+            binIdMap={form.binIdMap}
             disabled={form.submitting}
             onGoodQtyChange={form.setGoodQty}
             onDamagedQtyChange={form.setDamagedQty}
             onLineNotesChange={form.setLineNote}
+            onBatchNoChange={form.setBatchNo}
+            onExpiryDateChange={form.setExpiryDate}
+            onBinIdChange={form.setBinId}
             onFillRemaining={form.handleFillRemaining}
             onClearQty={form.handleClearQty}
           />

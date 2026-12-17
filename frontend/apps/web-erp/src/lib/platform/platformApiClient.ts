@@ -8,12 +8,18 @@ import type {
   PlatformPlanDto,
   PlatformPublicSiteSectionDto,
   PlatformPurgeMonitorItemDto,
+  PlatformQueueForgetResultDto,
+  PlatformQueueOpsOverviewDto,
+  PlatformQueueRetryResultDto,
   PlatformRecoveryRequestDto,
+  PlatformRegenerateRecoveryCodesDto,
   PlatformServerHealthDto,
   PlatformSubscriptionInvoiceDto,
+  PlatformSupportHandoffDto,
   PlatformSupportSessionDto,
   PlatformTenantDto,
   PlatformUserDto,
+  PlatformWebhookReplayResultDto,
 } from "@japra/api-contract";
 import { apiRequest, type ApiResponse } from "@/lib/apiClient";
 import { buildQueryString, deleteJson, patchJson, postJson } from "@/lib/workspace/client/helpers";
@@ -111,11 +117,14 @@ export const fetchPlatformSupportSessions = (status?: string) =>
     { method: "GET" },
   );
 
-export const createPlatformSupportSession = (payload: { tenant_id: string; reason: string }) =>
-  postJson<{ support_session: PlatformSupportSessionDto }>("/api/platform/support/sessions", payload);
+export const createPlatformSupportSession = (payload: {
+  tenant_id: string;
+  reason: string;
+  requested_duration_minutes?: number;
+}) => postJson<{ support_session: PlatformSupportSessionDto }>("/api/platform/support/sessions", payload);
 
 export const issuePlatformSupportHandoff = (sessionId: string) =>
-  postJson<{ handoff: Record<string, unknown> }>(`/api/platform/support/sessions/${sessionId}/handoff`);
+  postJson<{ handoff: PlatformSupportHandoffDto }>(`/api/platform/support/sessions/${sessionId}/handoff`);
 
 export const revokePlatformSupportSession = (sessionId: string) =>
   postJson<{ status: string }>(`/api/platform/support/sessions/${sessionId}/revoke`);
@@ -141,6 +150,24 @@ export const publishPlatformPublicSiteSection = (sectionKey: string) =>
 export const fetchPlatformHealth = () =>
   apiRequest<PlatformServerHealthDto>("/api/platform/system/health", { method: "GET" });
 
+export const fetchPlatformQueueOps = (webhookStatus?: string) =>
+  apiRequest<PlatformQueueOpsOverviewDto>(
+    `/api/platform/system/queue${buildQueryString({ webhook_status: webhookStatus })}`,
+    { method: "GET" },
+  );
+
+export const retryPlatformFailedJobs = (uuids: string[]) =>
+  postJson<PlatformQueueRetryResultDto>("/api/platform/system/queue/failed-jobs/retry", { uuids });
+
+export const forgetPlatformFailedJobs = (uuids: string[]) =>
+  postJson<PlatformQueueForgetResultDto>("/api/platform/system/queue/failed-jobs/forget", { uuids });
+
+export const replayPlatformWebhooks = (kind: "PAYMENT" | "CHANNEL", ids: string[]) =>
+  postJson<PlatformWebhookReplayResultDto>("/api/platform/system/queue/webhooks/replay", {
+    kind,
+    ids,
+  });
+
 export const fetchPlatformAuditLogs = (params?: { action?: string; tenant_id?: string }) =>
   apiRequest<{ audit_logs: PlatformAuditLogDto[] }>(
     `/api/platform/system/audit-logs${buildQueryString(params ?? {})}`,
@@ -164,3 +191,12 @@ export const createPlatformAdmin = (payload: Record<string, unknown>) =>
 
 export const updatePlatformAdmin = (adminId: string, payload: Record<string, unknown>) =>
   patchJson<{ platform_admin: PlatformUserDto }>(`/api/platform/system/admins/${adminId}`, payload);
+
+export const regeneratePlatformRecoveryCodes = (payload: {
+  current_password: string;
+  code: string;
+}) =>
+  postJson<PlatformRegenerateRecoveryCodesDto>(
+    "/api/platform/auth/mfa/recovery-codes/regenerate",
+    payload,
+  );

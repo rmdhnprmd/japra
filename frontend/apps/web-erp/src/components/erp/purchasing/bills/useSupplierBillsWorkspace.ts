@@ -15,7 +15,7 @@ import {
   fetchSupplierBills,
   fetchSuppliers,
 } from "@/lib/workspace/workspaceClient";
-import { usePurchasingPdfDownload } from "../shared/usePurchasingPdfDownload";
+import { useErpPdfDownload } from "@/components/erp/shared/hooks/useErpPdfDownload";
 import { createSupplierBillWorkspaceMutations } from "./supplierBillsMutationHandlers";
 import {
   BILL_REDIRECT_KEYS,
@@ -139,7 +139,7 @@ export function useSupplierBillsWorkspace() {
     fallbackError: "Failed to export Supplier Bills CSV.",
   });
 
-  const { downloadingPdf, handleDownloadPdf } = usePurchasingPdfDownload<SupplierBillDto>({
+  const { downloadingPdf, handleDownloadPdf } = useErpPdfDownload<SupplierBillDto>({
     downloader: (bill, filename) => downloadSupplierBillPdf(bill.id, filename),
     getFilename: (bill) => `${bill.bill_number}.pdf`,
     onError: (msg) => feedback.setErrorMessage(msg),

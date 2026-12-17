@@ -195,6 +195,13 @@ export function resolveErpBreadcrumb(
   if (pathname === "/profile/security" || pathname.startsWith("/profile/")) {
     return { parentLabel: "Account", currentLabel: "Settings & Security" };
   }
+  if (pathname === "/hr/payroll/settings") {
+    return {
+      parentLabel: "Payroll Runs",
+      parentHref: "/hr/payroll",
+      currentLabel: "BPJS & Tax Settings",
+    };
+  }
   if (pathname === "/hr/payroll" || pathname.startsWith("/hr/payroll/")) {
     return { parentLabel: "HR & Payroll", currentLabel: "Payroll Runs" };
   }

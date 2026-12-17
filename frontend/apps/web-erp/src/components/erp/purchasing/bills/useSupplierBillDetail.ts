@@ -15,6 +15,7 @@ import { useOverlayTarget } from "@/components/erp/shared/overlays/ErpOverlay";
 import { canOperationalMutate } from "@/components/erp/shared/utils/erpPermissions";
 import {
   cancelSupplierBill,
+  capitalizeSupplierBillAssets,
   downloadSupplierBillAttachment,
   downloadSupplierBillPdf,
   fetchPurchaseOrders,
@@ -25,7 +26,7 @@ import {
   uploadSupplierBillAttachment,
   type UpdateSupplierBillPayload,
 } from "@/lib/workspace/workspaceClient";
-import { usePurchasingPdfDownload } from "../shared/usePurchasingPdfDownload";
+import { useErpPdfDownload } from "@/components/erp/shared/hooks/useErpPdfDownload";
 import { useSupplierBillCredit } from "./useSupplierBillCredit";
 
 export function useSupplierBillDetail(billId: string) {
@@ -52,7 +53,7 @@ export function useSupplierBillDetail(billId: string) {
   const [downloadingAttachment, setDownloadingAttachment] = useState(false);
 
   const canMutate = canOperationalMutate(context, "purchasing.create_po");
-  const { downloadingPdf, handleDownloadPdf } = usePurchasingPdfDownload<SupplierBillDetailDto>({
+  const { downloadingPdf, handleDownloadPdf } = useErpPdfDownload<SupplierBillDetailDto>({
     downloader: (doc, filename) => downloadSupplierBillPdf(doc.id, filename),
     getFilename: (doc) => `${doc.bill_number}.pdf`,
     onError: (msg) => feedback.setErrorMessage(msg),
@@ -154,6 +155,23 @@ export function useSupplierBillDetail(billId: string) {
     }
   }
 
+  async function handleCapitalizeAssets() {
+    if (!bill) return;
+    await runMutation(() => capitalizeSupplierBillAssets(bill.id, {}), {
+      errorFallback: "Failed to capitalize CapEx items into Fixed Assets.",
+      errorTarget: "feedback",
+      onSuccess: async (res) => {
+        const count = res.data.created_count;
+        feedback.setNotice(
+          count > 0
+            ? `Capitalized ${count} Fixed Asset draft(s) from ${bill.bill_number} (no duplicate GL posted).`
+            : `All CapEx lines on ${bill.bill_number} are already capitalized.`,
+        );
+        await reload();
+      },
+    });
+  }
+
   const subtotal = useMemo(
     () => (bill ? bill.lines.reduce((sum, l) => sum + l.qty * l.unit_price, 0) : 0),
     [bill],
@@ -171,7 +189,7 @@ export function useSupplierBillDetail(billId: string) {
     feedback, bill, notFound, loading, reload, suppliers, orders, submitting,
     modalError, setModalError, canMutate, subtotal, taxAmount, outstanding, credit,
     editTarget, cancelTarget, submitTarget, printTarget, downloadingPdf, handleDownloadPdf,
-    downloadingAttachment, handleUploadAttachment, handleDownloadAttachment, handleOpenEdit,
+    downloadingAttachment, handleUploadAttachment, handleDownloadAttachment, handleCapitalizeAssets, handleOpenEdit,
     handleUpdate, handleCancel, handleConfirmSubmit,
   };
 }

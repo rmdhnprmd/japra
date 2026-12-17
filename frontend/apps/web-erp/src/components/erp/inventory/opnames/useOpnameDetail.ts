@@ -6,14 +6,17 @@ import { useWorkspaceContext } from "@/components/erp/WorkspaceContextProvider";
 import { useErpAsyncLoad } from "@/components/erp/shared/hooks/useErpAsyncLoad";
 import { useErpFeedback } from "@/components/erp/shared/hooks/useErpFeedback";
 import { useErpMutation } from "@/components/erp/shared/hooks/useErpMutation";
+import { useOverlayTarget } from "@/components/erp/shared/overlays/ErpOverlay";
 import { canOperationalMutate } from "@/components/erp/shared/utils/erpPermissions";
 import {
   cancelStockOpname,
+  downloadStockOpnamePdf,
   fetchInventoryProducts,
   fetchStockOpnameDetail,
   recordOpnameLines,
   submitStockOpname,
 } from "@/lib/workspace/workspaceClient";
+import { useErpPdfDownload } from "@/components/erp/shared/hooks/useErpPdfDownload";
 import { summarizeOpname } from "./opnameUtils";
 
 /**
@@ -37,6 +40,14 @@ export function useOpnameDetail(opnameId: string) {
 
   const [submitModalOpen, setSubmitModalOpen] = useState(false);
   const [cancelModalOpen, setCancelModalOpen] = useState(false);
+
+  const printTarget = useOverlayTarget<StockOpnameDto>();
+  const { downloadingPdf, handleDownloadPdf } = useErpPdfDownload<StockOpnameDto>({
+    downloader: (doc, filename) => downloadStockOpnamePdf(doc.id, filename),
+    getFilename: (doc) => `${doc.opname_number}.pdf`,
+    onError: feedback.setErrorMessage,
+    fallbackError: "Failed to download Stock Opname PDF.",
+  });
 
   const canMutate = canOperationalMutate(context, "inventory.stock_opname");
   const tenantTimezone = context?.tenant?.default_timezone ?? null;
@@ -179,6 +190,9 @@ export function useOpnameDetail(opnameId: string) {
     reload,
     feedback,
     submitting,
+    printTarget,
+    downloadingPdf,
+    handleDownloadPdf,
     canRecord,
     canSubmit,
     canCancel,

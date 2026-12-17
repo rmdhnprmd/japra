@@ -9,8 +9,7 @@ import {
   ErpTextarea,
 } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { useErpMutation } from "@/components/erp/shared/hooks/useErpMutation";
-import { ErpModalError, ErpModalFooter, ErpModalFrame } from "@/components/erp/shared/overlays/ErpModalChrome";
-import { ErpModal } from "@/components/erp/shared/overlays/ErpOverlay";
+import { ErpSheetModal } from "@/components/erp/shared/overlays/ErpSheetModal";
 import { createAssetSchedule } from "@/lib/workspace/client/assetsClient";
 
 interface CreateScheduleModalProps {
@@ -41,7 +40,7 @@ export function CreateScheduleModal({
 
   const resolvedAssetId = assetId || defaultAssetId || activeAssets[0]?.id || "";
 
-  async function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!resolvedAssetId) return;
     await runMutation(
@@ -72,59 +71,89 @@ export function CreateScheduleModal({
   }
 
   return (
-    <ErpModal open={open} onClose={onClose} ariaLabel="Create Maintenance Schedule" panelClassName="max-w-lg">
-      <ErpModalFrame
-        eyebrow="PREVENTIVE MAINTENANCE"
-        title="New Maintenance Schedule"
-        subtitle="Configure recurring inspection or service cadence"
-        onClose={onClose}
-      >
-        <form onSubmit={handleSubmit} className="mt-4 space-y-3 text-xs">
-          <ErpModalError message={errorMessage} />
-          <ErpFormField label="Fixed Asset" required>
-            <ErpSelect value={resolvedAssetId} onChange={(e) => setAssetId(e.target.value)} required>
-              {activeAssets.map((a) => (
-                <option key={a.id} value={a.id}>{a.asset_code} · {a.name}</option>
-              ))}
+    <ErpSheetModal
+      open={open}
+      onClose={onClose}
+      titleId="create-schedule-modal-title"
+      title="New Maintenance Schedule"
+      subtitle="Configure recurring inspection or service cadence"
+      panelClassName="w-full max-w-lg"
+      bodyClassName="px-5 py-5 sm:px-7 sm:py-6"
+      errorMessage={errorMessage}
+      onSubmit={handleSubmit}
+      submitLabel={submitting ? "Saving..." : "Save Schedule"}
+      submitting={submitting}
+    >
+      <div className="space-y-3 text-xs">
+        <ErpFormField label="Fixed Asset" required>
+          <ErpSelect value={resolvedAssetId} onChange={(e) => setAssetId(e.target.value)} required>
+            {activeAssets.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.asset_code} · {a.name}
+              </option>
+            ))}
+          </ErpSelect>
+        </ErpFormField>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <ErpFormField label="Schedule Title" required>
+            <ErpInput
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              required
+              placeholder="Quarterly Oil & Belt Check"
+            />
+          </ErpFormField>
+          <ErpFormField label="Type" required>
+            <ErpSelect
+              value={maintenanceType}
+              onChange={(e) => setMaintenanceType(e.target.value as typeof maintenanceType)}
+            >
+              <option value="PREVENTIVE">Preventive</option>
+              <option value="INSPECTION">Inspection</option>
+              <option value="CALIBRATION">Calibration</option>
             </ErpSelect>
           </ErpFormField>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <ErpFormField label="Schedule Title" required>
-              <ErpInput value={title} onChange={(e) => setTitle(e.target.value)} required placeholder="Quarterly Oil & Belt Check" />
-            </ErpFormField>
-            <ErpFormField label="Type" required>
-              <ErpSelect value={maintenanceType} onChange={(e) => setMaintenanceType(e.target.value as typeof maintenanceType)}>
-                <option value="PREVENTIVE">Preventive</option>
-                <option value="INSPECTION">Inspection</option>
-                <option value="CALIBRATION">Calibration</option>
-              </ErpSelect>
-            </ErpFormField>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <ErpFormField label="Interval (Days)" required>
-              <ErpInput type="number" min="1" max="3650" value={intervalDays} onChange={(e) => setIntervalDays(e.target.value)} required />
-            </ErpFormField>
-            <ErpFormField label="Next Due Date" required>
-              <ErpInput type="date" value={nextDueDate} onChange={(e) => setNextDueDate(e.target.value)} required />
-            </ErpFormField>
-            <ErpFormField label="Est. Cost (IDR)">
-              <ErpInput type="number" min="0" step="1000" value={estimatedCost} onChange={(e) => setEstimatedCost(e.target.value)} />
-            </ErpFormField>
-          </div>
-          <ErpFormField label="Preferred Vendor">
-            <ErpInput value={vendorName} onChange={(e) => setVendorName(e.target.value)} placeholder="Authorized service vendor..." />
+        </div>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <ErpFormField label="Interval (Days)" required>
+            <ErpInput
+              type="number"
+              min="1"
+              max="3650"
+              value={intervalDays}
+              onChange={(e) => setIntervalDays(e.target.value)}
+              required
+            />
           </ErpFormField>
-          <ErpFormField label="Notes">
-            <ErpTextarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
+          <ErpFormField label="Next Due Date" required>
+            <ErpInput
+              type="date"
+              value={nextDueDate}
+              onChange={(e) => setNextDueDate(e.target.value)}
+              required
+            />
           </ErpFormField>
-          <ErpModalFooter
-            onCancel={onClose}
-            submitLabel={submitting ? "Saving..." : "Save Schedule"}
-            submitTone="accent"
-            submitting={submitting}
+          <ErpFormField label="Est. Cost (IDR)">
+            <ErpInput
+              type="number"
+              min="0"
+              step="1000"
+              value={estimatedCost}
+              onChange={(e) => setEstimatedCost(e.target.value)}
+            />
+          </ErpFormField>
+        </div>
+        <ErpFormField label="Preferred Vendor">
+          <ErpInput
+            value={vendorName}
+            onChange={(e) => setVendorName(e.target.value)}
+            placeholder="Authorized service vendor..."
           />
-        </form>
-      </ErpModalFrame>
-    </ErpModal>
+        </ErpFormField>
+        <ErpFormField label="Notes">
+          <ErpTextarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
+        </ErpFormField>
+      </div>
+    </ErpSheetModal>
   );
 }

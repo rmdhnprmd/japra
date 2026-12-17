@@ -1,7 +1,63 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { ErpLegendDot } from "./ErpLegendDot";
+import { ErpProgressBar } from "./ErpProgressBar";
 
 export type ErpSummaryFigureTone = "default" | "positive" | "warning" | "danger";
+
+export interface ErpSummaryBreakdownItem {
+  key: string;
+  label: string;
+  value: number;
+  color: string;
+  /** Whether to draw a colored bar segment (defaults to true; set false for track remainder items). */
+  inBar?: boolean;
+  /** Whether to render the legend entry (defaults to true). */
+  visible?: boolean;
+}
+
+interface ErpSummaryBreakdownProps {
+  total: number;
+  items: ReadonlyArray<ErpSummaryBreakdownItem>;
+  className?: string;
+}
+
+function formatSharePercent(part: number, total: number): string {
+  if (total <= 0) return "0%";
+  return `${Math.round((part / total) * 100)}%`;
+}
+
+/**
+ * Standardized multi-segment progress bar and percentage legend used inside
+ * `ErpSummaryStrip` primary blocks.
+ */
+export function ErpSummaryBreakdown({
+  total,
+  items,
+  className,
+}: ErpSummaryBreakdownProps) {
+  const segments = items
+    .filter((item) => item.inBar !== false)
+    .map((item) => ({ value: item.value, color: item.color }));
+  const legendItems = items.filter((item) => item.visible !== false);
+
+  return (
+    <div className={cn("max-w-md space-y-2.5", className)}>
+      <ErpProgressBar height="xs" trackTone="line" max={total} segments={segments} />
+      <div className="flex flex-wrap gap-x-5 gap-y-1 text-[11.5px] text-muted">
+        {legendItems.map((item) => (
+          <span key={item.key} className="inline-flex items-center gap-1.5">
+            <ErpLegendDot color={item.color} />
+            {item.label}{" "}
+            <span className="tabular-nums text-ink">
+              {formatSharePercent(item.value, total)}
+            </span>
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 export interface ErpSummaryFigure {
   key: string;

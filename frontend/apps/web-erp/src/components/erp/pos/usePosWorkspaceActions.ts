@@ -1,10 +1,13 @@
 "use client";
 
 import {
+  createPosPaymentChannel,
+  createPosSettlementBatch,
   forceClosePosDeviceShift,
   forceDecommissionPosDevice,
   importPosBackup,
   pairPosDevice,
+  postPosSettlementBatch,
   provisionPosSandbox,
   reconcilePosQuarantinedBatch,
   resolvePosAnomaly,
@@ -12,6 +15,7 @@ import {
   resolvePosSyncFailedItem,
   rotatePosDeviceEoek,
   submitPosCrossShiftRefund,
+  updatePosPaymentChannel,
 } from "@/lib/workspace/workspaceClient";
 import type { PosWorkspaceData } from "./usePosWorkspaceData";
 
@@ -126,6 +130,37 @@ export function usePosWorkspaceActions(ws: PosWorkspaceData) {
         "Failed to submit cross-shift refund.",
         (res) =>
           `Refund ${res.data.data.refund_number} submitted to the Tier 2 Tenant Admin Approval Inbox.`,
+      ),
+
+    createChannel: (payload: Omit<Parameters<typeof createPosPaymentChannel>[0], "branch_id">) =>
+      execAndReload(
+        () => createPosPaymentChannel({ branch_id: branchParam, ...payload }),
+        "Failed to create POS payment channel.",
+        () => "POS payment channel saved and synced to terminal bootstrap.",
+      ),
+
+    toggleChannelActive: (channelId: string, nextActive: boolean) =>
+      execAndReload(
+        () => updatePosPaymentChannel(channelId, { is_active: nextActive }),
+        "Failed to update POS payment channel status.",
+        () => `Payment channel ${nextActive ? "enabled" : "disabled"}.`,
+      ),
+
+    createSettlementBatch: (
+      payload: Omit<Parameters<typeof createPosSettlementBatch>[0], "branch_id">,
+    ) =>
+      execAndReload(
+        () => createPosSettlementBatch({ branch_id: branchParam, ...payload }),
+        "Failed to create settlement reconciliation batch.",
+        (res) => `Draft settlement batch ${res.data.data.settlement_number} created.`,
+      ),
+
+    postSettlementBatch: (batchId: string) =>
+      execAndReload(
+        () => postPosSettlementBatch(batchId),
+        "Failed to post settlement batch to GL.",
+        (res) =>
+          `Settlement batch ${res.data.data.settlement_number} posted to GL (${res.data.data.journal_number ?? "OK"}).`,
       ),
   };
 }

@@ -2,9 +2,8 @@ import {
   type PeriodsClaimsSummary,
   pluralize,
 } from "@/components/erp/finance/periods-claims/periodsClaimsUtils";
-import { ErpLegendDot } from "@/components/erp/shared/ui/ErpLegendDot";
-import { ErpProgressBar } from "@/components/erp/shared/ui/ErpProgressBar";
 import {
+  ErpSummaryBreakdown,
   ErpSummaryStrip,
   type ErpSummaryFigure,
 } from "@/components/erp/shared/ui/ErpSummaryStrip";
@@ -15,11 +14,6 @@ const OPEN_COLOR = "var(--muted)";
 
 interface PeriodsClaimsSummaryStripProps {
   summary: PeriodsClaimsSummary;
-}
-
-function sharePercent(part: number, total: number): string {
-  if (total <= 0) return "0%";
-  return `${Math.round((part / total) * 100)}%`;
 }
 
 /**
@@ -88,33 +82,23 @@ export function PeriodsClaimsSummaryStrip({ summary }: PeriodsClaimsSummaryStrip
             : "No accounting periods opened in this branch scope",
         children:
           summary.totalPeriods > 0 ? (
-            <div className="max-w-md space-y-2.5">
-              <ErpProgressBar
-                height="xs"
-                trackTone="line"
-                max={summary.totalPeriods}
-                segments={[
-                  { value: summary.lockedPeriods, color: LOCKED_COLOR },
-                  { value: nonLockedPeriods, color: OPEN_COLOR },
-                ]}
-              />
-              <div className="flex flex-wrap gap-x-5 gap-y-1 text-[11.5px] text-muted">
-                <span className="inline-flex items-center gap-1.5">
-                  <ErpLegendDot color={LOCKED_COLOR} />
-                  Locked{" "}
-                  <span className="tabular-nums text-ink">
-                    {sharePercent(summary.lockedPeriods, summary.totalPeriods)}
-                  </span>
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <ErpLegendDot color={OPEN_COLOR} />
-                  Open / Active{" "}
-                  <span className="tabular-nums text-ink">
-                    {sharePercent(nonLockedPeriods, summary.totalPeriods)}
-                  </span>
-                </span>
-              </div>
-            </div>
+            <ErpSummaryBreakdown
+              total={summary.totalPeriods}
+              items={[
+                {
+                  key: "locked",
+                  label: "Locked",
+                  value: summary.lockedPeriods,
+                  color: LOCKED_COLOR,
+                },
+                {
+                  key: "open",
+                  label: "Open / Active",
+                  value: nonLockedPeriods,
+                  color: OPEN_COLOR,
+                },
+              ]}
+            />
           ) : null,
       }}
       figures={figures}

@@ -2,8 +2,10 @@
 
 import type { ProductCategoryDto } from "@japra/api-contract";
 import { CategoryPresetIcon, getCategoryPreset } from "@japra/ui/product";
-import { Pencil, Plus, Search, Tags, Trash2, X } from "lucide-react";
+import { Pencil, Plus, Tags, Trash2 } from "lucide-react";
 import { ErpButton } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { ErpSearchInput } from "@/components/erp/shared/forms/ErpSearchInput";
+import { ErpEmptyState } from "@/components/erp/shared/ui/ErpEmptyState";
 import { cn } from "@/lib/utils";
 
 interface ProductCategoryListProps {
@@ -65,43 +67,29 @@ export function ProductCategoryList({
       </div>
 
       {showSearch ? (
-        <div className="relative border-b border-line/70 px-5 py-2.5 sm:px-6">
-          <Search
-            className="pointer-events-none absolute top-1/2 left-8 size-3.5 -translate-y-1/2 text-muted sm:left-9"
-            aria-hidden
-          />
-          <input
-            type="search"
+        <div className="border-b border-line/70 px-5 py-2.5 sm:px-6">
+          <ErpSearchInput
             aria-label="Search categories"
             value={searchQuery}
             onChange={(e) => onChangeSearch(e.target.value)}
+            onClear={() => onChangeSearch("")}
+            clearAriaLabel="Clear category search"
             placeholder="Search categories..."
-            className="h-8 w-full rounded-lg border border-line/80 bg-surface pr-8 pl-8 text-xs text-ink placeholder:text-muted/75 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15"
+            containerClassName="h-8 rounded-lg border border-line/80 bg-surface px-2.5 text-xs focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/15 hover:border-line/80"
+            className="text-xs placeholder:text-muted/75"
           />
-          {searchQuery ? (
-            <button
-              type="button"
-              aria-label="Clear category search"
-              onClick={() => onChangeSearch("")}
-              className="absolute top-1/2 right-7 inline-flex size-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded text-muted transition hover:text-ink sm:right-8"
-            >
-              <X className="size-3" aria-hidden />
-            </button>
-          ) : null}
         </div>
       ) : null}
 
       <div className="flex-1 overflow-y-auto lg:max-h-[460px]">
         {totalCount === 0 ? (
-          <div className="flex h-full min-h-[260px] flex-col items-center justify-center px-6 py-10 text-center">
-            <span className="flex size-10 items-center justify-center rounded-xl border border-line bg-surface text-muted shadow-2xs">
-              <Tags className="size-4" aria-hidden />
-            </span>
-            <p className="mt-3 text-xs font-semibold text-ink">No categories yet</p>
-            <p className="mt-1 max-w-[24ch] text-[11.5px] leading-relaxed text-muted">
-              Create your first category on the right to organize products and POS tabs.
-            </p>
-          </div>
+          <ErpEmptyState
+            variant="plain"
+            icon={Tags}
+            title="No categories yet"
+            description="Create your first category on the right to organize products and POS tabs."
+            className="h-full min-h-[260px] justify-center py-10"
+          />
         ) : categories.length === 0 ? (
           <div className="px-6 py-10 text-center text-xs text-muted">
             No categories match &ldquo;{searchQuery.trim()}&rdquo;.
@@ -178,24 +166,26 @@ export function ProductCategoryList({
                       </>
                     ) : (
                       <>
-                        <button
-                          type="button"
+                        <ErpButton
+                          variant="ghost"
+                          size="xs"
                           disabled={submitting}
                           onClick={() => onEdit(cat)}
                           aria-label={`Edit ${cat.name}`}
-                          className="inline-flex size-7 cursor-pointer items-center justify-center rounded-lg text-muted transition hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:pointer-events-none disabled:opacity-45"
+                          className="size-7 p-0 text-muted hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                         >
                           <Pencil className="size-3.5" aria-hidden />
-                        </button>
-                        <button
-                          type="button"
+                        </ErpButton>
+                        <ErpButton
+                          variant="ghost"
+                          size="xs"
                           disabled={submitting}
                           onClick={() => onRequestDelete(cat.id)}
                           aria-label={`Delete ${cat.name}`}
-                          className="inline-flex size-7 cursor-pointer items-center justify-center rounded-lg text-muted transition hover:bg-danger-soft hover:text-danger-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:pointer-events-none disabled:opacity-45"
+                          className="size-7 p-0 text-muted hover:bg-danger-soft hover:text-danger-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                         >
                           <Trash2 className="size-3.5" aria-hidden />
-                        </button>
+                        </ErpButton>
                       </>
                     )}
                   </div>

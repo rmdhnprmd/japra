@@ -72,16 +72,22 @@ export function useAssetMutations(runAction: RunActionFn, branchParam?: string) 
   );
 
   const createDepRun = useCallback(
-    (periodYearMonth: string, verifyImmediately: boolean, branchId?: string) =>
+    (
+      periodYearMonth: string,
+      verifyImmediately: boolean,
+      branchId?: string,
+      unitsByAsset?: Record<string, number>,
+    ) =>
       runAction(
         () =>
           createDepreciationRun({
             branch_id: branchId || branchParam || undefined,
             period_year_month: periodYearMonth,
             verify_immediately: verifyImmediately,
+            units_by_asset: unitsByAsset,
           }),
         verifyImmediately
-          ? `Straight-line depreciation ${periodYearMonth} verified & posted.`
+          ? `Monthly depreciation ${periodYearMonth} verified & posted.`
           : `Depreciation draft created for ${periodYearMonth}.`,
       ),
     [branchParam, runAction],

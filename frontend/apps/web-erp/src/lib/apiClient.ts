@@ -3,7 +3,12 @@
  * Always includes Host-Only session cookies (`japra_erp_session` / `japra_admin_session`).
  */
 
-import { resolveApiBaseUrl } from "@japra/shared";
+import {
+  ensureCsrfToken,
+  fetchCsrfCookie,
+  isMutatingHttpMethod,
+  resolveApiBaseUrl,
+} from "@japra/shared";
 
 const DEFAULT_API_BASE = "http://localhost:8000";
 
@@ -25,7 +30,9 @@ export async function apiRequest<TData = Record<string, unknown>>(
   path: string,
   init: RequestInit = {},
 ): Promise<ApiResponse<TData>> {
-  const url = `${getApiBaseUrl()}${path.startsWith("/") ? path : `/${path}`}`;
+  const apiBaseUrl = getApiBaseUrl();
+  const url = `${apiBaseUrl}${path.startsWith("/") ? path : `/${path}`}`;
+  const method = (init.method ?? "GET").toUpperCase();
 
   const headers = new Headers(init.headers);
   headers.set("Accept", "application/json");
@@ -33,14 +40,32 @@ export async function apiRequest<TData = Record<string, unknown>>(
     headers.set("Content-Type", "application/json");
   }
 
-  let response: Response;
-  try {
-    response = await fetch(url, {
+  const requiresCsrf = isMutatingHttpMethod(method) && !headers.has("Authorization");
+  if (requiresCsrf && !headers.has("X-XSRF-TOKEN")) {
+    const xsrfToken = await ensureCsrfToken(apiBaseUrl);
+    if (xsrfToken) {
+      headers.set("X-XSRF-TOKEN", xsrfToken);
+    }
+  }
+
+  const dispatch = (): Promise<Response> =>
+    fetch(url, {
       ...init,
       headers,
       credentials: "include",
       cache: "no-store",
     });
+
+  let response: Response;
+  try {
+    response = await dispatch();
+    if (response.status === 419 && requiresCsrf) {
+      const refreshedToken = await fetchCsrfCookie(apiBaseUrl);
+      if (refreshedToken) {
+        headers.set("X-XSRF-TOKEN", refreshedToken);
+        response = await dispatch();
+      }
+    }
   } catch (error) {
     return {
       ok: false,

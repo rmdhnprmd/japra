@@ -11,6 +11,8 @@ export interface TransferLineState {
   key: string;
   product_id: string;
   requested_qty: string;
+  batch_id?: string;
+  bin_id?: string;
   notes: string;
 }
 
@@ -174,7 +176,13 @@ export function validateAndBuildTransferPayload(input: {
         transfer_scope: TransferScope;
         bap_attachment_key?: string;
         notes?: string;
-        lines: Array<{ product_id: string; requested_qty: number; notes?: string }>;
+        lines: Array<{
+          product_id: string;
+          requested_qty: number;
+          batch_id?: string | null;
+          bin_id?: string | null;
+          notes?: string;
+        }>;
       };
     } {
   if (!input.effectiveBranchId) {
@@ -220,6 +228,8 @@ export function validateAndBuildTransferPayload(input: {
       lines: input.lines.map((l) => ({
         product_id: l.product_id,
         requested_qty: Number(l.requested_qty),
+        batch_id: l.batch_id?.trim() || undefined,
+        bin_id: l.bin_id?.trim() || undefined,
         notes: l.notes.trim() || undefined,
       })),
     },

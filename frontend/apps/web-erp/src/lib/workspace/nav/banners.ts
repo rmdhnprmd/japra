@@ -61,10 +61,13 @@ export function resolveTopSystemBanners(ctx: WorkspaceContextDto): TopSystemBann
   const banners: TopSystemBanner[] = [];
 
   if (ctx.is_support_session) {
+    const expiresSuffix = ctx.support_session_expires_at
+      ? ` Expires at ${new Date(ctx.support_session_expires_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.`
+      : "";
     banners.push({
       priority: 1,
       tone: "danger",
-      message: `Support session active by ${ctx.support_staff_name ?? "Japra Support"} — strict READ-ONLY mode enforced at PostgreSQL level.`,
+      message: `Support session active by ${ctx.support_staff_name ?? "Japra Support"} — strict READ-ONLY mode enforced at PostgreSQL level.${expiresSuffix}`,
     });
   }
 

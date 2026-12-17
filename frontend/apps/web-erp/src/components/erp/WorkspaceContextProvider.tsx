@@ -18,7 +18,7 @@ interface WorkspaceContextValue {
   contextConflict: StructuredBlockPayload | null;
   selectedScope: SelectedScope;
   setSelectedScope: (scope: SelectedScope) => void;
-  refreshContext: () => Promise<void>;
+  refreshContext: () => Promise<boolean>;
   signOut: () => Promise<void>;
 }
 
@@ -76,46 +76,50 @@ export function WorkspaceContextProvider({ children }: { children: React.ReactNo
   );
 
   const applyWorkspaceResponse = useCallback(
-    (res: Awaited<ReturnType<typeof fetchWorkspaceContext>>) => {
+    (res: Awaited<ReturnType<typeof fetchWorkspaceContext>>): boolean => {
       if (res.status === 401) {
         clearPersistedScopes();
         setContext(null);
-        router.replace("/login");
-        return;
+        const raw = res.data as unknown as Record<string, unknown> | undefined;
+        const code = String(raw?.code ?? raw?.error ?? "");
+        router.replace(code === "SESSION_IDLE_TIMEOUT" ? "/login?reason=idle_timeout" : "/login");
+        return false;
       }
 
       if (res.status === 409 && isStructuredBlockPayload(res.data)) {
         setContextConflict(res.data);
-        return;
+        return false;
       }
 
       if (!res.ok) {
         setErrorMessage("Unable to load workspace context from the API server.");
-        return;
+        return false;
       }
 
       setContext(res.data);
       // Lock branch staff to their single assigned branch (PRD 02 §5.3)
       if (!res.data.user.is_tenant_admin && !res.data.deputy && res.data.user.branch_id) {
         setSelectedScopeState(res.data.user.branch_id);
-        return;
+        return true;
       }
 
       setSelectedScopeState(resolveRestoredScope(res.data));
+      return true;
     },
     [router],
   );
 
-  const refreshContext = useCallback(async () => {
+  const refreshContext = useCallback(async (): Promise<boolean> => {
     setLoading(true);
     setErrorMessage(null);
     setContextConflict(null);
 
     try {
       const res = await fetchWorkspaceContext();
-      applyWorkspaceResponse(res);
+      return applyWorkspaceResponse(res);
     } catch {
       setErrorMessage("Unable to reach the JapraERP API server.");
+      return false;
     } finally {
       setLoading(false);
     }

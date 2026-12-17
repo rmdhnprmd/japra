@@ -21,11 +21,11 @@ Tampilan menu sidebar **Co-Admin** identik dengan **Tenant Admin (Owner)**: terd
 | Kelompok | Menu | Sub-menu | Untuk apa |
 | :--- | :--- | :--- | :--- |
 | **OPERATIONS** | **Approvals** | `Needs my decision`, `Payroll final`, `History` | Meninjau dan memutuskan eskalasi cabang Tier 2, persetujuan final payroll (termasuk *Owner Payroll*), serta riwayat persetujuan (`/approvals`). |
-| **OPERATIONS** | **Dashboard** | — | Memantau ringkasan performa seluruh cabang, kas & bank, piutang (**AR**) vs utang (**AP**), dan peringatan SoD (`/dashboard`). |
+| **OPERATIONS** | **Dashboard** | — | Memantau ringkasan performa seluruh cabang, target penjualan bulanan (**Set Monthly Sales Target**), kas & bank, piutang (**AR**) vs utang (**AP**), peringatan SoD, dan kustomisasi widget (**Customize**) (`/dashboard`). |
 | **OPERATIONS** | **Sales** | `Quotations`, `Sales Orders`, `Invoices`, `Receipts`, `Credit Notes`, `Customers` | Memantau penawaran, **SO** (*Sales Order*), faktur penjualan, bukti terima/DP (**Receipts**), nota kredit, dan saldo kredit pelanggan. |
 | **OPERATIONS** | **Purchasing** | `Requisitions`, `RFQs & Quotes`, `Purchase Orders`, `Goods Received`, `Supplier Bills`, `AP Payments`, `Debit Notes`, `Suppliers` | Memantau **PR**, **RFQ**, **PO** (*Purchase Order*), **GRN** (khusus unit berinventori), tagihan pemasok, pembayaran AP/DP (`AP Payments`), **Debit Note**, dan saldo kredit pemasok **`1125`**. |
-| **OPERATIONS** | **Inventory** *(hanya unit berinventori)* | `Products`, `Stock Movements`, `Stock Opname`, `Branch Transfer`, `Batch, Expiry & Bins` | Memantau katalog produk, pergerakan stok, **Stock Opname** (hitung fisik stok), transfer cabang (tersembunyi saat Trial atau bila syarat multi-cabang/inter-unit belum terpenuhi), dan manajemen batch/kedaluwarsa. |
-| **OPERATIONS** | **Finance** | `Accounts Payable`, `Cash & Bank`, `Journal Entries`, `Chart of Accounts`, `Accounting Periods`, `Financial Reports`, `Multi-Currency & Consolidation` | Memantau utang usaha, kas & bank, jurnal, COA, periode akuntansi, laporan keuangan, dan multi-mata uang. |
+| **OPERATIONS** | **Inventory** *(hanya unit berinventori)* | `Products`, `Stock Movements`, `Stock Opname`, `Stock Adjustments`, `Replenishment`, `Valuation & Aging`, `Branch Transfer`, `Batch, Expiry & Bins` | Memantau katalog produk, pergerakan stok, **Stock Opname**, **Stock Adjustments**, **Replenishment**, **Valuation & Aging** (rekonsiliasi GL `1130` & aging), transfer cabang (tersembunyi saat Trial atau bila syarat tidak terpenuhi), dan manajemen batch/kedaluwarsa. |
+| **OPERATIONS** | **Finance** | `Accounts Payable`, `Cash & Bank`, `Journal Entries`, `Chart of Accounts`, `Accounting Periods`, `Financial Reports`, `Multi-Currency & Consolidation` | Memantau utang usaha, kas & bank, jurnal, COA, periode akuntansi, laporan keuangan (termasuk **Cash Flow** & ekspor CSV/PDF), dan multi-mata uang. |
 | **OPERATIONS** | **HR & Payroll** | `Staff & Compensation`, `Attendance`, `Work Shifts`, `Leave Requests`, `Payroll Runs` | Memantau staf, absensi, shift, cuti, dan menjalankan pencairan (`Disburse`) payroll yang sudah disetujui. |
 | **ADD-ON MODULES** *(sesuai cabang & paket)* | **Point of Sale**, **Manufacturing**, **Projects & Timesheets**, **CRM & Loyalty**, **Asset & Maintenance**, **Sales Channels** | Sesuai modul masing-masing | Memantau **Z-Report** (laporan tutup shift kasir) & batch karantina POS, produksi, proyek/timesheet, CRM, aset tetap, dan saluran penjualan. |
 | **WORKSPACE** | **Units & Branches** | — | Mengelola unit bisnis, cabang, dan branding perusahaan (`/workspace/units`). |
@@ -56,10 +56,11 @@ Tampilan menu sidebar **Co-Admin** identik dengan **Tenant Admin (Owner)**: terd
 4. Di tab **Deputy Approver**, Anda dapat menunjuk pejabat cabang tepercaya sebagai pengganti persetujuan sementara dengan memasukkan **Online PIN** Anda.
 
 ### Mengelola cabang, custom role, kontrol, dan audit
-- **Units & Branches** (`/workspace/units`): menambah atau mengedit unit bisnis dan cabang sesuai kuota langganan serta memperbarui profil merek perusahaan.
+- **Units & Branches** (`/workspace/units`): menambah atau mengedit unit bisnis dan cabang sesuai kuota langganan (termasuk mengatur **Active Add-on Modules** per cabang) serta memperbarui profil merek perusahaan.
 - **Roles & Permissions** (`/workspace/roles`): membuat *Custom Role* dari role cabang bawaan (paket Trial, Business, Enterprise) dan menyesuaikan izinnya tanpa merusak 9 Task Marker SoD.
 - **Controls & SoD** (`/workspace/controls`): memperketat limit persetujuan langsung, atau melonggarkan limit/SLA dengan syarat **2FA** pribadi aktif, **Auditor Email** workspace `VERIFIED`, tidak sedang dalam cooling period 24 jam, dan **Online PIN** Anda.
 - **Activity Log** (`/workspace/activity-log`): menelusuri jejak audit dan mengekspor CSV (pada paket Trial, Business, dan Enterprise).
+- **Dashboard & Settings**: atur target bulanan cabang via **Set Monthly Sales Target**, sesuaikan widget via **Customize** (`/dashboard`), atau ubah email/telepon pribadi dan shortcut **Quick Navigation** Anda di `/profile/security`.
 
 ### Mencairkan payroll & memantau status langganan
 - Buka **HR & Payroll → Payroll Runs** (`/hr/payroll`) untuk mencairkan (`Disburse`) batch penggajian yang telah disetujui final.

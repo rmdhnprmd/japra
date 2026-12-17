@@ -38,7 +38,8 @@ export type LoginFlowAction =
   | { type: "START_MFA_SETUP_FROM_ERROR" }
   | { type: "OPEN_FORGOT_PASSWORD" }
   | { type: "OPEN_SETUP_PREVIEW" }
-  | { type: "SYNC_STAFF_QUERY" };
+  | { type: "SYNC_STAFF_QUERY" }
+  | { type: "SET_IDLE_TIMEOUT_NOTICE" };
 
 function defaultPresetForTab(tab: AuthTab): AuthPreviewPresetId {
   return tab === "staff" ? "auth-02" : "auth-01";
@@ -183,5 +184,18 @@ export function loginFlowReducer(state: LoginFlowState, action: LoginFlowAction)
 
     case "SYNC_STAFF_QUERY":
       return { ...state, tab: "staff", activePreset: "auth-02" };
+
+    case "SET_IDLE_TIMEOUT_NOTICE":
+      return {
+        ...state,
+        step: "sign-in",
+        error: {
+          httpStatus: 401,
+          code: "SESSION_IDLE_TIMEOUT",
+          title: "Session Timed Out",
+          message:
+            "Your Tenant Admin session expired after 15 minutes of inactivity. Please sign in again to continue.",
+        },
+      };
   }
 }

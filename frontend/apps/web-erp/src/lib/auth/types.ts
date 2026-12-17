@@ -25,7 +25,9 @@ export type AuthErrorCode =
   | "SUBSCRIPTION_HARD_SUSPENDED"
   | "MFA_SETUP_REQUIRED"
   | "INVALID_CREDENTIALS"
-  | "INVALID_MFA_CODE";
+  | "INVALID_MFA_CODE"
+  | "TURNSTILE_VERIFICATION_FAILED"
+  | "SESSION_IDLE_TIMEOUT";
 
 export interface PinCoolingNotice {
   code: "PIN_RESET_COOLING_PERIOD_ACTIVE";
@@ -34,7 +36,7 @@ export interface PinCoolingNotice {
 }
 
 export interface AuthErrorPayload {
-  httpStatus: 400 | 401 | 403 | 429;
+  httpStatus: 400 | 401 | 403 | 422 | 429;
   code: AuthErrorCode;
   title: string;
   message: string;
@@ -88,6 +90,7 @@ export interface EmailSignInInput {
   email: string;
   password: string;
   rememberDevice: boolean;
+  turnstileToken?: string | null;
 }
 
 export interface StaffSignInInput {
@@ -95,6 +98,7 @@ export interface StaffSignInInput {
   staffId: string;
   credentialMode: StaffCredentialMode;
   credential: string;
+  turnstileToken?: string | null;
 }
 
 export interface MfaVerifyInput {

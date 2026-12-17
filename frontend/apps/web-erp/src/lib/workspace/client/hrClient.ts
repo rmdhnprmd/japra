@@ -1,4 +1,5 @@
 import type {
+  BankExportFormat,
   CreatePayrollRunPayload,
   HrAttendanceDto,
   HrEmployeeDto,
@@ -6,12 +7,26 @@ import type {
   HrWorkShiftDto,
   PayrollBatchDto,
   PayrollBatchesIndexDto,
+  PayrollDisburseChannel,
+  PayrollStatutoryConfigDto,
+  PayrollStatutoryConfigResponseDto,
+  PayslipDistributionResponseDto,
+  PayslipPasswordMode,
+  Pph21Mode,
   ResetStaffCredentialsPayload,
   ResetStaffCredentialsResponseDto,
+  ThrPreviewResponseDto,
+  UpdatePayrollStatutoryConfigPayload,
   UpsertEmployeePayload,
 } from "@japra/api-contract";
 import { apiRequest, type ApiResponse } from "@/lib/apiClient";
-import { buildQueryString, patchJson, postJson } from "./helpers";
+import {
+  buildQueryString,
+  downloadAttachmentBlobFile,
+  patchJson,
+  postJson,
+  putJson,
+} from "./helpers";
 
 export interface HrStaffListDto {
   data: HrEmployeeDto[];
@@ -199,8 +214,8 @@ export function disbursePayrollBatch(
   payload: {
     cash_bank_account_id: string;
     posting_date?: string;
-    payment_channel?: "XENPAYOUTS" | "BANK_TRANSFER";
-    failed_employee_ids?: string[];
+    payment_channel?: PayrollDisburseChannel;
+    bank_export_format?: BankExportFormat;
     notes?: string;
   },
   idempotencyKey?: string,
@@ -210,6 +225,79 @@ export function disbursePayrollBatch(
     headers: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined,
     body: JSON.stringify(payload),
   });
+}
+
+export function downloadPayrollBankExport(
+  batchId: string,
+  format: BankExportFormat,
+): Promise<{ ok: boolean; error?: string }> {
+  const qs = buildQueryString({ format });
+  return downloadAttachmentBlobFile(
+    `/api/hr/payroll/batches/${batchId}/bank-export${qs}`,
+    `payroll-${format.toLowerCase()}-${batchId.slice(0, 8)}.csv`,
+    "Failed to export bank mass transfer file.",
+  );
+}
+
+export function confirmBankPayrollTransfer(
+  batchId: string,
+  payload: {
+    manual_transfer_reference?: string;
+    failed_item_ids?: string[];
+    failure_reason?: string;
+  },
+  idempotencyKey?: string,
+): Promise<ApiResponse<{ data: PayrollBatchDto }>> {
+  return apiRequest<{ data: PayrollBatchDto }>(
+    `/api/hr/payroll/batches/${batchId}/bank-transfer/confirm`,
+    {
+      method: "POST",
+      headers: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined,
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export function downloadPayrollPayslipPdf(
+  batchId: string,
+  itemId: string,
+  filenameHint = "payslip.pdf",
+  passwordMode?: PayslipPasswordMode,
+): Promise<{ ok: boolean; error?: string }> {
+  const qs = passwordMode ? buildQueryString({ password_mode: passwordMode }) : "";
+  return downloadAttachmentBlobFile(
+    `/api/hr/payroll/batches/${batchId}/items/${itemId}/payslip${qs}`,
+    filenameHint,
+    "Failed to download employee payslip PDF.",
+  );
+}
+
+export function distributeBatchPayslips(
+  batchId: string,
+  payload: {
+    channels: Array<"EMAIL" | "WHATSAPP">;
+    item_ids?: string[];
+    force_resend?: boolean;
+    password_mode?: PayslipPasswordMode;
+  },
+  idempotencyKey?: string,
+): Promise<ApiResponse<PayslipDistributionResponseDto>> {
+  return apiRequest<PayslipDistributionResponseDto>(
+    `/api/hr/payroll/batches/${batchId}/payslips/distribute`,
+    {
+      method: "POST",
+      headers: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined,
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export function fetchPayslipDistributions(
+  batchId: string,
+): Promise<ApiResponse<PayslipDistributionResponseDto>> {
+  return apiRequest<PayslipDistributionResponseDto>(
+    `/api/hr/payroll/batches/${batchId}/payslips/distributions`,
+  );
 }
 
 export function retryFailedPayrollPayouts(
@@ -232,5 +320,87 @@ export function retryFailedPayrollPayouts(
       headers: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined,
       body: JSON.stringify(payload),
     },
+  );
+}
+
+export function fetchPayrollStatutoryConfig(): Promise<
+  ApiResponse<PayrollStatutoryConfigResponseDto>
+> {
+  return apiRequest<PayrollStatutoryConfigResponseDto>("/api/hr/payroll/statutory-config");
+}
+
+export function updatePayrollStatutoryConfig(
+  payload: UpdatePayrollStatutoryConfigPayload,
+): Promise<ApiResponse<{ data: PayrollStatutoryConfigDto }>> {
+  return putJson<{ data: PayrollStatutoryConfigDto }>(
+    "/api/hr/payroll/statutory-config",
+    payload,
+  );
+}
+
+export function fetchThrPreview(params: {
+  branch_id?: string | null;
+  period_year_month: string;
+  thr_holiday_date: string;
+  pph21_mode?: Pph21Mode;
+  include_owner?: boolean;
+}): Promise<ApiResponse<ThrPreviewResponseDto>> {
+  const qs = buildQueryString({
+    ...params,
+    include_owner: params.include_owner === undefined ? undefined : params.include_owner ? "1" : "0",
+  });
+  return apiRequest<ThrPreviewResponseDto>(`/api/hr/payroll/thr-preview${qs}`);
+}
+
+export function downloadSippExport(params: {
+  branch_id?: string | null;
+  period_year_month: string;
+  format: "csv" | "xlsx";
+}): Promise<{ ok: boolean; error?: string }> {
+  const qs = buildQueryString(params);
+  return downloadAttachmentBlobFile(
+    `/api/hr/payroll/exports/sipp${qs}`,
+    `sipp-bpjs-tk-${params.period_year_month}.${params.format}`,
+    "Failed to download SIPP BPJS TK export.",
+  );
+}
+
+export function downloadEdabuExport(params: {
+  branch_id?: string | null;
+  period_year_month: string;
+  format: "csv" | "xlsx";
+}): Promise<{ ok: boolean; error?: string }> {
+  const qs = buildQueryString(params);
+  return downloadAttachmentBlobFile(
+    `/api/hr/payroll/exports/edabu${qs}`,
+    `edabu-bpjs-kes-${params.period_year_month}.${params.format}`,
+    "Failed to download e-Dabu BPJS Kesehatan export.",
+  );
+}
+
+export function downloadCoretaxEbupot21Export(params: {
+  branch_id?: string | null;
+  period_year_month: string;
+  format: "csv" | "xlsx" | "xml";
+}): Promise<{ ok: boolean; error?: string }> {
+  const qs = buildQueryString(params);
+  return downloadAttachmentBlobFile(
+    `/api/hr/payroll/exports/coretax-ebupot21${qs}`,
+    `coretax-ebupot21-${params.period_year_month}.${params.format}`,
+    "Failed to download Coretax e-Bupot 21 export.",
+  );
+}
+
+export function download1721A1Export(params: {
+  branch_id?: string | null;
+  tax_year: number;
+  employee_id?: string | null;
+  format: "csv" | "xlsx" | "xml";
+}): Promise<{ ok: boolean; error?: string }> {
+  const qs = buildQueryString(params);
+  return downloadAttachmentBlobFile(
+    `/api/hr/payroll/exports/1721-a1${qs}`,
+    `1721-a1-${params.tax_year}.${params.format}`,
+    "Failed to download 1721-A1 export.",
   );
 }

@@ -1,7 +1,11 @@
 "use client";
 
-import type { SalesOrderDto } from "@japra/api-contract";
-import { ErpFormField, ErpInput } from "@/components/erp/shared/forms/ErpFormPrimitives";
+import type { InventoryBatchRecord, SalesOrderDto } from "@japra/api-contract";
+import {
+  ErpFormField,
+  ErpInput,
+  ErpSelect,
+} from "@/components/erp/shared/forms/ErpFormPrimitives";
 import {
   ERP_SHEET_LINE_CONTROL_CLASS,
   ErpInspectionLinesSection,
@@ -14,9 +18,14 @@ import { formatIdr } from "@/lib/workspace/formatters";
 interface DeliveryOrderLinesEditorProps {
   selectedSo: SalesOrderDto | null;
   deliverableLines: SalesOrderDto["lines"];
+  batches?: InventoryBatchRecord[];
   lineQtys: Record<string, string>;
+  strategyMap?: Record<string, "FEFO" | "FIFO">;
+  batchIdMap?: Record<string, string>;
   disabled?: boolean;
   onUpdateLineQty: (lineId: string, value: string) => void;
+  onUpdateLineStrategy?: (lineId: string, value: "FEFO" | "FIFO") => void;
+  onUpdateLineBatchId?: (lineId: string, value: string) => void;
   onFillRemaining: () => void;
   onClearQty: () => void;
 }
@@ -27,9 +36,14 @@ interface DeliveryOrderLinesEditorProps {
 export function DeliveryOrderLinesEditor({
   selectedSo,
   deliverableLines,
+  batches = [],
   lineQtys,
+  strategyMap = {},
+  batchIdMap = {},
   disabled = false,
   onUpdateLineQty,
+  onUpdateLineStrategy,
+  onUpdateLineBatchId,
   onFillRemaining,
   onClearQty,
 }: DeliveryOrderLinesEditorProps) {
@@ -130,6 +144,65 @@ export function DeliveryOrderLinesEditor({
                 </ErpFormField>
               </div>
             </div>
+
+            {onUpdateLineStrategy || batches.some((b) => b.product_id === line.product_id) ? (
+              <div className="mt-2.5 grid gap-3 border-t border-line/50 pt-2.5 sm:grid-cols-12">
+                <ErpFormField
+                  htmlFor={`do-strategy-${line.id}`}
+                  label="Batch Strategy"
+                  size="compact"
+                  labelTone="muted"
+                  className="sm:col-span-4"
+                >
+                  <ErpSelect
+                    id={`do-strategy-${line.id}`}
+                    sizeVariant="compact"
+                    noMargin
+                    disabled={disabled}
+                    value={strategyMap[line.id] ?? "FEFO"}
+                    onChange={(e) =>
+                      onUpdateLineStrategy?.(line.id, e.target.value as "FEFO" | "FIFO")
+                    }
+                    className={ERP_SHEET_LINE_CONTROL_CLASS}
+                  >
+                    <option value="FEFO">Auto FEFO (Nearest Expiry First)</option>
+                    <option value="FIFO">Auto FIFO (Earliest Receipt First)</option>
+                  </ErpSelect>
+                </ErpFormField>
+                <ErpFormField
+                  htmlFor={`do-batch-${line.id}`}
+                  label="Batch Override (Optional)"
+                  size="compact"
+                  labelTone="muted"
+                  className="sm:col-span-8"
+                >
+                  <ErpSelect
+                    id={`do-batch-${line.id}`}
+                    sizeVariant="compact"
+                    noMargin
+                    disabled={disabled}
+                    value={batchIdMap[line.id] ?? ""}
+                    onChange={(e) => onUpdateLineBatchId?.(line.id, e.target.value)}
+                    className={ERP_SHEET_LINE_CONTROL_CLASS}
+                  >
+                    <option value="">Auto-allocate active batches by strategy</option>
+                    {batches
+                      .filter(
+                        (b) =>
+                          b.product_id === line.product_id &&
+                          (!selectedSo?.branch_id || b.branch_id === selectedSo.branch_id),
+                      )
+                      .map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.batch_number} · Qty {b.qty_on_hand}
+                          {b.expiry_date ? ` · Exp ${b.expiry_date}` : ""}
+                          {b.bin_code ? ` · Bin ${b.bin_code}` : ""}
+                        </option>
+                      ))}
+                  </ErpSelect>
+                </ErpFormField>
+              </div>
+            ) : null}
           </ErpInspectionRowShell>
         );
       })}

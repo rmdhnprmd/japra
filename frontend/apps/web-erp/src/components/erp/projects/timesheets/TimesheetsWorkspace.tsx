@@ -1,7 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { ErpConfirmModal } from "@/components/erp/shared/overlays/ErpConfirmModal";
+import { ErpSheetConfirmModal } from "@/components/erp/shared/overlays/ErpSheetModal";
 import { ErpListWorkspaceShell } from "@/components/erp/shared/ui/ErpListWorkspaceShell";
 import { ErpRefreshButton } from "@/components/erp/shared/ui/ErpRefreshButton";
 import { ErpStatCard } from "@/components/erp/shared/ui/ErpStatCard";
@@ -75,19 +75,19 @@ export function TimesheetsWorkspace() {
               await ws.reload();
             }}
           />
-          <ErpConfirmModal
+          <ErpSheetConfirmModal
             open={Boolean(ws.pendingLeave)}
             onClose={() => ws.setPendingLeave(null)}
-            ariaLabel="Confirm unsaved timesheet discard"
-            eyebrow="Unsaved Changes Guard"
+            titleId="timesheets-discard-modal-title"
+            subtitle="Unsaved Changes Guard"
             title="Discard unsaved timesheet edits?"
             confirmLabel="Discard Changes"
             onConfirm={ws.confirmDiscardLeave}
           >
-            <p className="text-xs text-muted">
+            <p className="text-xs leading-relaxed text-muted">
               Your current timesheet grid has unsaved hours or activity notes. Leaving or switching now will discard those edits.
             </p>
-          </ErpConfirmModal>
+          </ErpSheetConfirmModal>
         </>
       }
     >

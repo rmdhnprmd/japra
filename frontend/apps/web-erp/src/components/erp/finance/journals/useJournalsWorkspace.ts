@@ -15,7 +15,7 @@ import {
 } from "@/components/erp/finance/journals/journalUtils";
 import { useErpAsyncLoad } from "@/components/erp/shared/hooks/useErpAsyncLoad";
 import { useErpClientPagination } from "@/components/erp/shared/hooks/useErpPagination";
-import type { ErpRedirectBanner } from "@/components/erp/shared/hooks/useErpRedirectBanner";
+import { createCreatedRedirectBannerBuilder } from "@/components/erp/shared/hooks/useErpRedirectBanner";
 import { useErpWorkspaceWithRedirect } from "@/components/erp/shared/hooks/useErpWorkspaceBootstrap";
 import { canOperationalMutate } from "@/components/erp/shared/utils/erpPermissions";
 import {
@@ -26,18 +26,10 @@ import {
 
 const REDIRECT_PARAM_KEYS = ["submitted_manual_journal"] as const;
 const resolveCleanHref = () => JOURNAL_ROUTES.list;
-
-function buildJournalsRedirectBanner(
-  searchParams: URLSearchParams,
-): ErpRedirectBanner | null {
-  if (searchParams.get("submitted_manual_journal")) {
-    return {
-      kind: "notice",
-      text: "Manual Journal routed to Approval Inbox (MANUAL_JOURNAL).",
-    };
-  }
-  return null;
-}
+const buildJournalsRedirectBanner = createCreatedRedirectBannerBuilder(
+  () => "Manual Journal routed to Approval Inbox (MANUAL_JOURNAL).",
+  "submitted_manual_journal",
+);
 
 /**
  * Data, filtering, pagination, and reversal mutation state for the Journals workspace.

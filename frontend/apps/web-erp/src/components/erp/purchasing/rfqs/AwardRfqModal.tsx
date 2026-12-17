@@ -8,12 +8,7 @@ import {
   ErpSelect,
   ErpTextarea,
 } from "@/components/erp/shared/forms/ErpFormPrimitives";
-import {
-  ErpModalError,
-  ErpModalFooter,
-  ErpModalFrame,
-} from "@/components/erp/shared/overlays/ErpModalChrome";
-import { ErpModal } from "@/components/erp/shared/overlays/ErpOverlay";
+import { ErpCodeBadge, ErpSheetModal } from "@/components/erp/shared/overlays/ErpSheetModal";
 import type { AwardPurchaseRfqPayload } from "@/lib/workspace/client/purchasing/rfqs";
 import { formatIdr } from "@/lib/workspace/formatters";
 
@@ -66,7 +61,7 @@ export function AwardRfqModal({
 
   const selectedVendor = quotedVendors.find((v) => v.supplier_id === supplierId);
 
-  async function handleSubmit(e: FormEvent) {
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!rfq || !supplierId) return;
     await onSubmit(rfq.id, {
@@ -78,93 +73,86 @@ export function AwardRfqModal({
   }
 
   return (
-    <ErpModal
+    <ErpSheetModal
       open={open}
       onClose={onClose}
+      titleId="award-rfq-modal-title"
+      title="Award Winning Vendor & Create PO"
+      titleBadge={rfq ? <ErpCodeBadge code={rfq.rfq_number} /> : undefined}
+      subtitle="Generates a DRAFT Purchase Order using the winning vendor's quoted unit prices."
+      closeDisabled={submitting}
       panelClassName="w-full max-w-lg"
-      ariaLabel="Award RFQ & Generate Draft PO"
+      bodyClassName="px-5 py-5 sm:px-7 sm:py-6"
+      errorMessage={errorMessage}
+      onSubmit={(e) => void handleSubmit(e)}
+      footerLeading={
+        selectedVendor?.quoted_total != null ? (
+          <span className="font-mono text-xs text-muted">
+            PO Total:{" "}
+            <strong className="text-ink">
+              {formatIdr(selectedVendor.quoted_total)}
+            </strong>
+          </span>
+        ) : undefined
+      }
+      submitting={submitting}
+      submitDisabled={!supplierId}
+      submitLabel="Confirm Award & Create PO"
     >
-      <ErpModalFrame
-        eyebrow={rfq?.rfq_number}
-        title="Award Winning Vendor & Create PO"
-        subtitle="Generates a DRAFT Purchase Order using the winning vendor's quoted unit prices."
-        onClose={onClose}
-        closeDisabled={submitting}
-      >
-        <form onSubmit={(e) => void handleSubmit(e)} className="mt-4 space-y-3.5 text-xs">
-          <ErpModalError message={errorMessage} />
+      <div className="space-y-3.5 text-xs">
+        <ErpFormField htmlFor="award-supplier" label="Winning Supplier *">
+          <ErpSelect
+            id="award-supplier"
+            value={supplierId}
+            disabled={submitting}
+            onChange={(e) => setSupplierId(e.target.value)}
+            className="mt-1 h-9 text-xs"
+          >
+            {quotedVendors.map((v) => (
+              <option key={v.id} value={v.supplier_id}>
+                {v.supplier_name} — {formatIdr(v.quoted_total ?? 0)}
+                {v.lead_time_days !== null ? ` (${v.lead_time_days}d)` : ""}
+              </option>
+            ))}
+          </ErpSelect>
+        </ErpFormField>
 
-          <ErpFormField htmlFor="award-supplier" label="Winning Supplier *">
-            <ErpSelect
-              id="award-supplier"
-              value={supplierId}
-              disabled={submitting}
-              onChange={(e) => setSupplierId(e.target.value)}
-              className="mt-1 h-9 text-xs"
-            >
-              {quotedVendors.map((v) => (
-                <option key={v.id} value={v.supplier_id}>
-                  {v.supplier_name} — {formatIdr(v.quoted_total ?? 0)}
-                  {v.lead_time_days !== null ? ` (${v.lead_time_days}d)` : ""}
-                </option>
-              ))}
-            </ErpSelect>
-          </ErpFormField>
-
-          <ErpFormField htmlFor="award-reason" label="Award Justification">
-            <ErpTextarea
-              id="award-reason"
-              rows={2}
-              maxLength={500}
-              disabled={submitting}
-              placeholder="e.g., Lowest total bid with fastest delivery lead time..."
-              value={awardReason}
-              onChange={(e) => setAwardReason(e.target.value)}
-              className="mt-1 text-xs"
-            />
-          </ErpFormField>
-
-          <ErpFormField htmlFor="award-delivery" label="Expected Delivery Date">
-            <ErpInput
-              id="award-delivery"
-              type="date"
-              disabled={submitting}
-              value={expectedDelivery}
-              onChange={(e) => setExpectedDelivery(e.target.value)}
-              className="mt-1 h-9 text-xs"
-            />
-          </ErpFormField>
-
-          <ErpFormField htmlFor="award-notes" label="PO Notes">
-            <ErpTextarea
-              id="award-notes"
-              rows={2}
-              maxLength={500}
-              disabled={submitting}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              className="mt-1 text-xs"
-            />
-          </ErpFormField>
-
-          <ErpModalFooter
-            leading={
-              selectedVendor?.quoted_total != null ? (
-                <span className="font-mono text-xs text-muted">
-                  PO Total:{" "}
-                  <strong className="text-ink">
-                    {formatIdr(selectedVendor.quoted_total)}
-                  </strong>
-                </span>
-              ) : undefined
-            }
-            onCancel={onClose}
-            submitting={submitting}
-            submitDisabled={!supplierId}
-            submitLabel="Confirm Award & Create PO"
+        <ErpFormField htmlFor="award-reason" label="Award Justification">
+          <ErpTextarea
+            id="award-reason"
+            rows={2}
+            maxLength={500}
+            disabled={submitting}
+            placeholder="e.g., Lowest total bid with fastest delivery lead time..."
+            value={awardReason}
+            onChange={(e) => setAwardReason(e.target.value)}
+            className="mt-1 text-xs"
           />
-        </form>
-      </ErpModalFrame>
-    </ErpModal>
+        </ErpFormField>
+
+        <ErpFormField htmlFor="award-delivery" label="Expected Delivery Date">
+          <ErpInput
+            id="award-delivery"
+            type="date"
+            disabled={submitting}
+            value={expectedDelivery}
+            onChange={(e) => setExpectedDelivery(e.target.value)}
+            className="mt-1 h-9 text-xs"
+          />
+        </ErpFormField>
+
+        <ErpFormField htmlFor="award-notes" label="PO Notes">
+          <ErpTextarea
+            id="award-notes"
+            rows={2}
+            maxLength={500}
+            disabled={submitting}
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            className="mt-1 text-xs"
+          />
+        </ErpFormField>
+      </div>
+    </ErpSheetModal>
   );
 }

@@ -114,6 +114,11 @@ interface BuildSubmitManualJournalPayloadParams {
   postingDate: string;
   description: string;
   lines: ReadonlyArray<FinanceLedgerLineDraft>;
+  dimensions?: {
+    costCenterId?: string;
+    departmentId?: string;
+    projectId?: string;
+  };
 }
 
 export function buildSubmitManualJournalPayload({
@@ -121,6 +126,7 @@ export function buildSubmitManualJournalPayload({
   postingDate,
   description,
   lines,
+  dimensions,
 }: BuildSubmitManualJournalPayloadParams) {
   const trimmedDesc = description.trim();
   return {
@@ -132,6 +138,9 @@ export function buildSubmitManualJournalPayload({
       debit: Number(line.debit) || 0,
       credit: Number(line.credit) || 0,
       memo: line.memo.trim() || trimmedDesc,
+      cost_center_id: dimensions?.costCenterId || undefined,
+      department_id: dimensions?.departmentId || undefined,
+      project_id: line.project_id || dimensions?.projectId || undefined,
     })),
   };
 }

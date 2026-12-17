@@ -1,6 +1,15 @@
 "use client";
 
-import type { CashBankAccountDto, HrEmployeeDto, PayrollBatchDto } from "@japra/api-contract";
+import type {
+  BankExportFormat,
+  CashBankAccountDto,
+  HrEmployeeDto,
+  PayrollBatchDto,
+  PayrollDisburseChannel,
+  PayrollRunType,
+  PayslipPasswordMode,
+  Pph21Mode,
+} from "@japra/api-contract";
 import { useCallback, useMemo, useState } from "react";
 import { useOverlayTarget } from "@/components/erp/shared/overlays/ErpOverlay";
 import type { ErpButtonTabItem } from "@/components/erp/shared/navigation/ErpTabBar";
@@ -8,8 +17,12 @@ import { hasWorkspacePermission } from "@/components/erp/shared/utils/erpPermiss
 import { useErpAsyncLoad } from "@/components/erp/shared/hooks/useErpAsyncLoad";
 import { useErpWorkspaceBootstrap } from "@/components/erp/shared/hooks/useErpWorkspaceBootstrap";
 import {
+  confirmBankPayrollTransfer,
   createPayrollRun,
   disbursePayrollBatch,
+  distributeBatchPayslips,
+  downloadPayrollBankExport,
+  downloadPayrollPayslipPdf,
   fetchCashBankOverview,
   fetchHrStaff,
   fetchPayrollBatches,
@@ -140,8 +153,10 @@ export function usePayrollWorkspace() {
   async function handleGenerateRun(payload: {
     branch_id?: string;
     period_year_month: string;
+    run_type?: PayrollRunType;
+    thr_holiday_date?: string;
     include_owner?: boolean;
-    default_pph21_mode: "NET" | "GROSS_UP";
+    default_pph21_mode: Pph21Mode;
     auto_calculate_bpjs: boolean;
     auto_deduct_shortage_claims: boolean;
     auto_cap_shortage: boolean;
@@ -179,8 +194,8 @@ export function usePayrollWorkspace() {
   async function handleDisburse(payload: {
     cash_bank_account_id: string;
     posting_date?: string;
-    payment_channel: "XENPAYOUTS" | "BANK_TRANSFER";
-    failed_employee_ids?: string[];
+    payment_channel: PayrollDisburseChannel;
+    bank_export_format?: BankExportFormat;
   }) {
     if (!disburseModal.target) return;
     await runMutation(
@@ -191,13 +206,73 @@ export function usePayrollWorkspace() {
           disburseModal.close();
           feedback.setNotice(
             res.data?.data.status === "PARTIALLY_FAILED_DISBURSEMENT"
-              ? "Disbursement partially completed — failed items reversed to account 2120 for retry."
-              : "Payroll disbursed and GL journal posted.",
+              ? "Disbursement partially failed — failed items reversed to account 2120 for retry."
+              : payload.payment_channel === "BANK_FILE_EXPORT"
+                ? "Payout staged for Indonesian bank mass transfer export & GL posted."
+                : "Payroll disbursed and GL journal posted.",
           );
           await reload();
         },
       },
     );
+  }
+
+  async function handleExportBankFile(batchId: string, format: BankExportFormat) {
+    const res = await downloadPayrollBankExport(batchId, format);
+    if (!res.ok) {
+      feedback.setErrorMessage(res.error ?? "Failed to download bank mass transfer file.");
+      return;
+    }
+    feedback.setNotice(`Exported ${format} mass transfer CSV file.`);
+    await reload();
+  }
+
+  async function handleConfirmBankTransfer(batchId: string, reference?: string) {
+    await runMutation(
+      () =>
+        confirmBankPayrollTransfer(
+          batchId,
+          reference ? { manual_transfer_reference: reference } : {},
+          crypto.randomUUID(),
+        ),
+      {
+        errorFallback: "Failed to confirm manual bank transfer settlement.",
+        successNotice: "Bank transfer execution confirmed and payout statuses updated.",
+        onSuccess: reload,
+      },
+    );
+  }
+
+  async function handleDownloadPayslip(batchId: string, item: PayrollBatchDto["items"][number]) {
+    const safeCode = (item.employee_code ?? item.employee_id).toLowerCase();
+    const res = await downloadPayrollPayslipPdf(batchId, item.id, `payslip-${safeCode}.pdf`);
+    if (!res.ok) {
+      feedback.setErrorMessage(res.error ?? "Failed to download payslip PDF.");
+      return;
+    }
+    feedback.setNotice(`Downloaded payslip PDF for ${item.employee_name ?? item.employee_id}.`);
+  }
+
+  async function handleDistributePayslips(
+    batchId: string,
+    payload: {
+      channels: Array<"EMAIL" | "WHATSAPP">;
+      force_resend?: boolean;
+      password_mode?: PayslipPasswordMode;
+    },
+  ) {
+    await runMutation(() => distributeBatchPayslips(batchId, payload, crypto.randomUUID()), {
+      errorFallback: "Failed to distribute payslips.",
+      onSuccess: async (res) => {
+        const summary = res.data?.summary;
+        feedback.setNotice(
+          summary
+            ? `Payslip dispatch complete: ${summary.sent} sent, ${summary.failed} failed.`
+            : "Payslip distribution dispatched.",
+        );
+        await reload();
+      },
+    });
   }
 
   async function handleRetry(payload: {
@@ -256,5 +331,9 @@ export function usePayrollWorkspace() {
     handleVerifyBatch,
     handleDisburse,
     handleRetry,
+    handleExportBankFile,
+    handleConfirmBankTransfer,
+    handleDownloadPayslip,
+    handleDistributePayslips,
   };
 }

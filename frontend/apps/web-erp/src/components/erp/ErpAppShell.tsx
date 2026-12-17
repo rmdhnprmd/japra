@@ -1,8 +1,13 @@
 "use client";
 
+import { notify } from "@japra/ui/toast";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
-import { resolveTopSystemBanners } from "@/lib/workspace/ddnsNav";
+import {
+  buildDdnsNavigation,
+  resolveScopeMeta,
+  resolveTopSystemBanners,
+} from "@/lib/workspace/ddnsNav";
 import { ErpHeader } from "./ErpHeader";
 import { ErpShellActionsProvider } from "./ErpShellActionsContext";
 import {
@@ -73,11 +78,25 @@ export function ErpAppShell({ children }: { children: React.ReactNode }) {
     () => ({ openCommandPalette, isHeaderCompact }),
     [openCommandPalette, isHeaderCompact],
   );
+  const navGroups = useMemo(
+    () => (context ? buildDdnsNavigation(context, selectedScope) : []),
+    [context, selectedScope],
+  );
+  const scopeMeta = useMemo(
+    () => (context ? resolveScopeMeta(context, selectedScope) : null),
+    [context, selectedScope],
+  );
 
-  async function handleRefresh() {
+  async function handleRefresh(): Promise<boolean> {
     setRefreshing(true);
     try {
-      await refreshContext();
+      const ok = await refreshContext();
+      if (!ok) {
+        notify.error("Failed to refresh workspace context.", {
+          id: "erp-workspace-refresh",
+        });
+      }
+      return ok;
     } finally {
       setRefreshing(false);
     }
@@ -122,9 +141,11 @@ export function ErpAppShell({ children }: { children: React.ReactNode }) {
           context={context}
           selectedScope={selectedScope}
           currentSearch={currentSearch}
+          groups={navGroups}
+          scopeMeta={scopeMeta ?? undefined}
           onSelectScope={setSelectedScope}
           onOpenCommandPalette={openCommandPalette}
-          onRefresh={() => void handleRefresh()}
+          onRefresh={handleRefresh}
           refreshing={refreshing}
           onSignOut={() => void signOut()}
           collapsed={sidebarCollapsed}
@@ -145,6 +166,8 @@ export function ErpAppShell({ children }: { children: React.ReactNode }) {
               context={context}
               selectedScope={selectedScope}
               currentSearch={currentSearch}
+              groups={navGroups}
+              scopeMeta={scopeMeta ?? undefined}
             />
           </div>
           <main ref={mainRef} className="flex-1 px-[var(--erp-frame-px)] pt-0 pb-24 lg:pb-7">

@@ -3,6 +3,7 @@
 import type { ChannelSkuMappingRecord } from "@japra/api-contract";
 import { Pencil, Plus } from "lucide-react";
 import { ErpButton } from "@/components/erp/shared/forms/ErpFormButtons";
+import { ErpSectionHeader } from "@/components/erp/shared/ui/ErpSectionHeader";
 import { ErpTableEmptyRow, ErpTableShell } from "@/components/erp/shared/ui/ErpTableShell";
 import { CHANNEL_PROVIDER_LABEL } from "./salesChannelsHelpers";
 
@@ -23,39 +24,36 @@ export function SalesChannelsSkuMappingsTable({
 }: SalesChannelsSkuMappingsTableProps) {
   return (
     <section aria-labelledby="sales-channels-sku-mappings-heading" className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-baseline gap-2.5">
-          <h2
-            id="sales-channels-sku-mappings-heading"
-            className="text-sm font-semibold text-ink"
-          >
-            SKU Mappings
-          </h2>
-          <span className="font-mono text-[11px] text-muted tabular-nums">
+      <ErpSectionHeader
+        id="sales-channels-sku-mappings-heading"
+        title="SKU Mappings"
+        meta={
+          <span className="font-mono text-[11px]">
             {mappings.length} {mappings.length === 1 ? "mapping" : "mappings"}
           </span>
-        </div>
-
-        {canManage ? (
-          <ErpButton
-            type="button"
-            variant="secondary"
-            size="xs"
-            rounded="lg"
-            disabled={!hasConnections}
-            className="gap-1"
-            onClick={onAddMapping}
-            title={
-              hasConnections
-                ? "Map an external marketplace SKU to an internal ERP product"
-                : "Connect a marketplace store first"
-            }
-          >
-            <Plus className="size-3.5" aria-hidden />
-            <span>Map SKU</span>
-          </ErpButton>
-        ) : null}
-      </div>
+        }
+        actions={
+          canManage ? (
+            <ErpButton
+              type="button"
+              variant="secondary"
+              size="xs"
+              rounded="lg"
+              disabled={!hasConnections}
+              className="gap-1"
+              onClick={onAddMapping}
+              title={
+                hasConnections
+                  ? "Map an external marketplace SKU to an internal ERP product"
+                  : "Connect a marketplace store first"
+              }
+            >
+              <Plus className="size-3.5" aria-hidden />
+              <span>Map SKU</span>
+            </ErpButton>
+          ) : undefined
+        }
+      />
 
       <ErpTableShell
         minWidthClassName="min-w-[680px]"

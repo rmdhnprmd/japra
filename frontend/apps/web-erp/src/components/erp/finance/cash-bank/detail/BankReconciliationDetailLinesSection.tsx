@@ -1,27 +1,22 @@
 "use client";
 
 import type { BankReconciliationDetailDto } from "@japra/api-contract";
-import { ArrowUpRight } from "lucide-react";
-import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { formatSignedIdr } from "@/components/erp/finance/cash-bank/bankReconciliationFormUtils";
 import { pluralize } from "@/components/erp/finance/cash-bank/cashBankUtils";
 import type { BankReconciliationLineStats } from "@/components/erp/finance/cash-bank/detail/useBankReconciliationDetail";
-import {
-  ERP_SPLIT_INPUT_CLASS,
-  ErpSplitFormSection,
-} from "@/components/erp/shared/documents/ErpSplitCreateShell";
+import { ErpSplitFormSection } from "@/components/erp/shared/documents/ErpSplitCreateShell";
 import { ErpDetailNotesBlock } from "@/components/erp/shared/documents/ErpSplitDetailShell";
-import {
-  ErpButton,
-  ErpCheckbox,
-  ErpCheckboxField,
-  ErpInput,
-} from "@/components/erp/shared/forms/ErpFormPrimitives";
+import { ErpCheckbox } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
 import { ErpTableShell } from "@/components/erp/shared/ui/ErpTableShell";
 import { cn } from "@/lib/utils";
 import { formatDateId, formatEnumLabel, formatIdr } from "@/lib/workspace/formatters";
+import { BankReconciliationMatchFooter } from "./BankReconciliationMatchFooter";
+import {
+  BankReconciliationMobileLines,
+  StatementLineMatchStatus,
+} from "./BankReconciliationMobileLines";
 
 interface BankReconciliationDetailLinesSectionProps {
   rec: BankReconciliationDetailDto;
@@ -41,35 +36,6 @@ interface BankReconciliationDetailLinesSectionProps {
   onCreateAdjChange: (checked: boolean) => void;
   onAdjNotesChange: (value: string) => void;
   onSubmitMatch: () => Promise<void>;
-}
-
-function StatementLineMatchStatus({
-  line,
-}: {
-  line: BankReconciliationDetailDto["lines"][number];
-}) {
-  return (
-    <div className="inline-flex flex-wrap items-center gap-2">
-      {line.is_matched ? (
-        <ErpStatusBadge tone="sky" mono={false} className="px-2 py-0.5 text-[10px]">
-          Matched
-        </ErpStatusBadge>
-      ) : (
-        <span className="text-xs text-muted">Unmatched</span>
-      )}
-      {line.matched_journal_entry_id ? (
-        <Link
-          href={`/finance/journals/${line.matched_journal_entry_id}`}
-          className="inline-flex items-center gap-0.5 font-mono text-[11px] font-medium text-accent transition hover:underline"
-        >
-          <span>
-            {line.matched_journal_number ?? line.matched_journal_entry_id.slice(0, 8)}
-          </span>
-          <ArrowUpRight className="size-3" aria-hidden />
-        </Link>
-      ) : null}
-    </div>
-  );
 }
 
 /**
@@ -118,59 +84,14 @@ export function BankReconciliationDetailLinesSection({
         </span>
       }
     >
-      {/* Mobile statement cards */}
-      <div className="space-y-2.5 sm:hidden">
-        {rec.lines.length === 0 ? (
-          <p className="text-xs text-muted">No statement lines attached to this reconciliation.</p>
-        ) : (
-          rec.lines.map((line) => {
-            const checked = line.is_matched || selectedIds.includes(line.id);
-            return (
-              <div
-                key={line.id}
-                className="rounded-xl border border-line bg-surface p-3.5 text-xs"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex min-w-0 items-start gap-2.5">
-                    {showSelectionControls ? (
-                      <ErpCheckbox
-                        id={`rec-mobile-line-check-${line.id}`}
-                        name={`mobile_matched_line_${line.id}`}
-                        checked={checked}
-                        disabled={line.is_matched || submitting}
-                        onChange={() => onToggleLine(line.id)}
-                        aria-label={`Select ${line.description}`}
-                        className="mt-0.5 size-3.5 shrink-0"
-                      />
-                    ) : null}
-                    <div className="min-w-0">
-                      <div className="font-medium text-ink">{line.description}</div>
-                      <div className="mt-1 flex flex-wrap items-center gap-2 font-mono text-[11px] text-muted">
-                        <span>{formatDateId(line.line_date)}</span>
-                        {line.reference_no ? <span>Ref {line.reference_no}</span> : null}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="shrink-0 text-right font-mono font-semibold tabular-nums text-ink">
-                    {formatIdr(line.amount)}
-                  </div>
-                </div>
-                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-line/70 pt-2">
-                  <ErpStatusBadge
-                    tone={line.direction === "CREDIT" ? "mint" : "peach"}
-                    className="px-2 py-0.5 text-[10px]"
-                  >
-                    {formatEnumLabel(line.direction)}
-                  </ErpStatusBadge>
-                  <StatementLineMatchStatus line={line} />
-                </div>
-              </div>
-            );
-          })
-        )}
-      </div>
+      <BankReconciliationMobileLines
+        lines={rec.lines}
+        showSelectionControls={showSelectionControls}
+        selectedIds={selectedIds}
+        submitting={submitting}
+        onToggleLine={onToggleLine}
+      />
 
-      {/* Desktop statement table */}
       <ErpTableShell
         className="hidden sm:block"
         isEmpty={rec.lines.length === 0}
@@ -179,14 +100,13 @@ export function BankReconciliationDetailLinesSection({
           <tr>
             {showSelectionControls ? (
               <th className="w-10 px-4 py-2.5">
-                <input
+                <ErpCheckbox
                   ref={selectAllRef}
-                  type="checkbox"
                   checked={allUnmatchedSelected}
                   disabled={lineStats.unmatchedCount === 0 || submitting}
                   onChange={onToggleAllUnmatched}
                   aria-label="Select all unmatched statement lines"
-                  className="size-3.5 rounded border-line-strong accent-accent disabled:opacity-60"
+                  className="size-3.5"
                 />
               </th>
             ) : null}
@@ -285,58 +205,21 @@ export function BankReconciliationDetailLinesSection({
         })}
       </ErpTableShell>
 
-      {/* Inline matching & variance adjustment footer */}
       {showSelectionControls ? (
-        <div className="mt-5 space-y-4 border-t border-line/80 pt-5 text-xs">
-          {hasVariance ? (
-            <div className="space-y-2.5">
-              <ErpCheckboxField
-                id={`rec-create-adj-${rec.id}`}
-                name="create_adjustment"
-                checked={createAdj}
-                disabled={submitting}
-                onChange={(e) => onCreateAdjChange(e.target.checked)}
-                className="size-3.5"
-                label={`Create adjustment entry for ${formatSignedIdr(rec.difference_amount)} variance (routes to Approval Inbox)`}
-              />
-              {createAdj ? (
-                <ErpInput
-                  id={`rec-adj-notes-${rec.id}`}
-                  name="adjustment_notes"
-                  noMargin
-                  aria-label="Adjustment notes"
-                  value={adjNotes}
-                  disabled={submitting}
-                  onChange={(e) => onAdjNotesChange(e.target.value)}
-                  placeholder="Adjustment notes..."
-                  className={ERP_SPLIT_INPUT_CLASS}
-                />
-              ) : null}
-            </div>
-          ) : null}
-
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <span className="font-mono text-[11.5px] tabular-nums text-muted">
-              {lineStats.unmatchedCount > 0
-                ? `${selectedIds.length} of ${lineStats.unmatchedCount} unmatched selected`
-                : "All lines matched"}
-            </span>
-            <ErpButton
-              type="button"
-              size="md"
-              rounded="xl"
-              variant="cta"
-              disabled={!canSubmitMatch}
-              onClick={() => void onSubmitMatch()}
-            >
-              {submitting
-                ? "Submitting..."
-                : hasVariance
-                  ? "Match & Escalate Adjustment"
-                  : "Match & Reconcile"}
-            </ErpButton>
-          </div>
-        </div>
+        <BankReconciliationMatchFooter
+          recId={rec.id}
+          differenceAmount={rec.difference_amount}
+          hasVariance={hasVariance}
+          submitting={submitting}
+          createAdj={createAdj}
+          adjNotes={adjNotes}
+          selectedCount={selectedIds.length}
+          unmatchedCount={lineStats.unmatchedCount}
+          canSubmitMatch={canSubmitMatch}
+          onCreateAdjChange={onCreateAdjChange}
+          onAdjNotesChange={onAdjNotesChange}
+          onSubmitMatch={onSubmitMatch}
+        />
       ) : null}
 
       <ErpDetailNotesBlock title="Reconciliation Notes" notes={rec.notes} />

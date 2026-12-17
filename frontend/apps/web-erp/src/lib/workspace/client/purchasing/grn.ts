@@ -68,6 +68,9 @@ export function recordGrn(payload: {
     purchase_order_line_id: string;
     received_qty: number;
     damaged_qty?: number;
+    batch_number?: string | null;
+    expiry_date?: string | null;
+    bin_id?: string | null;
     notes?: string;
   }>;
 }): Promise<ApiResponse<{ data: GoodsReceivedNoteDto; cogs_variance_total: number }>> {

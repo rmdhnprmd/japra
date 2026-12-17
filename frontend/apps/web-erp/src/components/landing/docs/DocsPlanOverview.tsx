@@ -34,7 +34,7 @@ export function DocsPlanOverview() {
 
         <ScrambleLink
           useNextLink
-          href="/#pricing"
+          href="/pricing"
           label={copy.planOverview.comparePricingCta}
           cursorMode="morph"
           className="inline-flex shrink-0 items-center gap-1.5 border border-[#121314]/30 bg-[#f8fcfd]/45 px-3.5 py-2 font-mono text-[11px] tracking-[0.06em] uppercase text-[#121314] transition-colors hover:bg-[#121314] hover:text-[#f8fcfd] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#121314]"

@@ -1,6 +1,10 @@
 "use client";
 
-import type { PayrollBatchDto } from "@japra/api-contract";
+import type {
+  BankExportFormat,
+  PayrollBatchDto,
+  PayslipPasswordMode,
+} from "@japra/api-contract";
 import { ErpLedgerGroup, ErpLedgerPanel } from "@/components/erp/shared/ui/ErpLedgerPanel";
 import { formatIdr } from "@/lib/workspace/formatters";
 import { PayrollBatchRow } from "./PayrollBatchRow";
@@ -16,6 +20,17 @@ interface PayrollBatchesListProps {
   onVerify: (batchId: string) => Promise<void>;
   onOpenDisburse: (batch: PayrollBatchDto) => void;
   onOpenRetry: (batch: PayrollBatchDto) => void;
+  onExportBankFile: (batchId: string, format: BankExportFormat) => Promise<void>;
+  onConfirmBankTransfer: (batchId: string, reference?: string) => Promise<void>;
+  onDownloadPayslip: (batchId: string, item: PayrollBatchDto["items"][number]) => Promise<void>;
+  onDistributePayslips: (
+    batchId: string,
+    payload: {
+      channels: Array<"EMAIL" | "WHATSAPP">;
+      force_resend?: boolean;
+      password_mode?: PayslipPasswordMode;
+    },
+  ) => Promise<void>;
 }
 
 /**
@@ -31,6 +46,10 @@ export function PayrollBatchesList({
   onVerify,
   onOpenDisburse,
   onOpenRetry,
+  onExportBankFile,
+  onConfirmBankTransfer,
+  onDownloadPayslip,
+  onDistributePayslips,
 }: PayrollBatchesListProps) {
   return (
     <ErpLedgerPanel>
@@ -54,6 +73,10 @@ export function PayrollBatchesList({
               onVerify={onVerify}
               onOpenDisburse={onOpenDisburse}
               onOpenRetry={onOpenRetry}
+              onExportBankFile={onExportBankFile}
+              onConfirmBankTransfer={onConfirmBankTransfer}
+              onDownloadPayslip={onDownloadPayslip}
+              onDistributePayslips={onDistributePayslips}
             />
           ))}
         </ErpLedgerGroup>

@@ -18,7 +18,7 @@ import {
   openPurchaseRfq,
   recordRfqVendorQuote,
 } from "@/lib/workspace/workspaceClient";
-import { usePurchasingPdfDownload } from "../shared/usePurchasingPdfDownload";
+import { useErpPdfDownload } from "@/components/erp/shared/hooks/useErpPdfDownload";
 
 export function useRfqDetail(rfqId: string) {
   const router = useRouter();
@@ -49,7 +49,7 @@ export function useRfqDetail(rfqId: string) {
   const canMutate = canOperationalMutate(context, "purchasing.create_po");
 
   const { downloadingPdf, handleDownloadPdf } =
-    usePurchasingPdfDownload<PurchaseRfqDetailDto>({
+    useErpPdfDownload<PurchaseRfqDetailDto>({
       downloader: (doc, filename) => downloadPurchaseRfqPdf(doc.id, filename),
       getFilename: (doc) => `${doc.rfq_number}.pdf`,
       onError: (msg) => feedback.setErrorMessage(msg),

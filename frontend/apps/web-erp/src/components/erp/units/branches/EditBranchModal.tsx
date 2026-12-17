@@ -14,6 +14,7 @@ import {
   ErpSheetModal,
 } from "@/components/erp/shared/overlays/ErpSheetModal";
 import { ErpStatusBadge } from "@/components/erp/shared/ui/ErpStatusBadge";
+import { resolveErpStatusTone } from "@/components/erp/shared/utils/erpStatusTone";
 import { formatEnumLabel } from "@/lib/workspace/formatters";
 import { isStructuredBlockPayload, updateBranch } from "@/lib/workspace/workspaceClient";
 import {
@@ -132,7 +133,7 @@ export function EditBranchModal({
             title="Branch code is assigned upon creation"
           />
           <ErpStatusBadge
-            tone={branch.status === "ACTIVE" ? "mint" : "neutral"}
+            tone={resolveErpStatusTone(branch.status)}
             mono={false}
             className={`px-2 text-[10.5px] font-medium ${
               branch.status !== "ACTIVE" ? "text-muted" : ""

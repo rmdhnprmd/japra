@@ -7,6 +7,7 @@ import { useErpDocumentDetail } from "@/components/erp/shared/documents/useErpDo
 import { useOverlayTarget } from "@/components/erp/shared/overlays/ErpOverlay";
 import { canOperationalMutate } from "@/components/erp/shared/utils/erpPermissions";
 import {
+  allocateInvoiceNsfp,
   applyCustomerCreditToInvoice,
   cancelSalesInvoice,
   downloadSalesInvoicePdf,
@@ -73,6 +74,19 @@ export function useSalesInvoiceDetail(invoiceId: string) {
         detail.feedback.setNotice(
           `Sales Invoice ${invoice.invoice_number} issued and Accounts Receivable (1120) posted.`,
         );
+        await detail.reload();
+      },
+    });
+  }
+
+  async function handleAllocateNsfp(): Promise<void> {
+    if (!invoice) return;
+    await detail.runMutation(() => allocateInvoiceNsfp(invoice.id), {
+      errorTarget: "feedback",
+      errorFallback: "Failed to allocate NSFP to invoice.",
+      onSuccess: async (res) => {
+        const no = res.data?.data.tax_invoice_no ?? "NSFP";
+        detail.feedback.setNotice(`Faktur Pajak ${no} allocated sequentially.`);
         await detail.reload();
       },
     });
@@ -165,6 +179,7 @@ export function useSalesInvoiceDetail(invoiceId: string) {
     subtotal,
     taxAmount,
     handleIssueInvoice,
+    handleAllocateNsfp,
     handleApplyCredit,
     handleDownloadPdf,
     openCancelModal,

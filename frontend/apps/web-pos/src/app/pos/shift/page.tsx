@@ -76,6 +76,7 @@ export default function PosShiftPage() {
               <ActiveShiftOverview
                 shift={pos.activeShift}
                 orderCount={pos.shiftOrders.length}
+                shiftOrders={pos.shiftOrders}
                 onPrintSummary={pos.printShiftSummary}
               />
 

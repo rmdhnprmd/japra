@@ -11,6 +11,7 @@ import {
   ERP_SHEET_LINE_CONTROL_CLASS,
   ErpLineItemRowShell,
 } from "@/components/erp/shared/line-items/ErpLineItemPrimitives";
+import { ErpCallout } from "@/components/erp/shared/ui/ErpCallout";
 import { cn } from "@/lib/utils";
 import { MAX_ALT_UOMS, type UomConversionRow } from "./productFormTypes";
 
@@ -56,10 +57,10 @@ export function ProductUomEditor({
       }
     >
       {uoms.length === 0 ? (
-        <div className="rounded-xl border border-line bg-bg/45 px-4 py-3.5 text-xs text-muted">
+        <ErpCallout tone="neutral" size="sm">
           No alternative units added. This product currently uses only base UoM{" "}
           <span className="font-mono font-semibold text-ink">{normalizedBase}</span>.
-        </div>
+        </ErpCallout>
       ) : (
         <div className="divide-y divide-line">
           {uoms.map((row, idx) => (

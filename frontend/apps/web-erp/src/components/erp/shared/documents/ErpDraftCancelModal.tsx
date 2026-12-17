@@ -4,6 +4,7 @@ import type { RefObject } from "react";
 import { Ban, ShieldAlert } from "lucide-react";
 import {
   ErpSheetConfirmModal,
+  ErpSheetReasonField,
   ErpSheetSummaryStrip,
   type ErpSheetSummaryItem,
 } from "@/components/erp/shared/overlays/ErpSheetModal";
@@ -24,12 +25,23 @@ export interface ErpDraftCancelSummary {
   extraSummaryItem?: ErpSheetSummaryItem;
 }
 
+export interface ErpDraftCancelReasonField {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  maxLength?: number;
+  required?: boolean;
+}
+
 export interface ErpDraftCancelModalProps {
   open: boolean;
   summary: ErpDraftCancelSummary | null;
   titleId?: string;
   submitting: boolean;
   errorMessage?: string | null;
+  reasonField?: ErpDraftCancelReasonField;
   onClose: () => void;
   onExited?: () => void;
   returnFocusRef?: RefObject<HTMLElement | null>;
@@ -46,6 +58,7 @@ export function ErpDraftCancelModal({
   titleId = "erp-draft-cancel-modal-title",
   submitting,
   errorMessage,
+  reasonField,
   onClose,
   onExited,
   returnFocusRef,
@@ -111,7 +124,7 @@ export function ErpDraftCancelModal({
             <ErpSheetSummaryStrip items={summaryItems} />
           </section>
 
-          <section className="py-5">
+          <section className={reasonField ? "space-y-4 py-5" : "py-5"}>
             <p className="text-[13px] leading-relaxed text-muted">
               This draft {summary.shortLabel} will be marked{" "}
               <span className="font-mono text-[12px] font-semibold text-danger-ink">
@@ -119,6 +132,18 @@ export function ErpDraftCancelModal({
               </span>{" "}
               and {summary.lockDescription}.
             </p>
+            {reasonField ? (
+              <ErpSheetReasonField
+                id={reasonField.id}
+                label={reasonField.label}
+                value={reasonField.value}
+                onChange={reasonField.onChange}
+                maxLength={reasonField.maxLength}
+                required={reasonField.required}
+                disabled={submitting}
+                placeholder={reasonField.placeholder}
+              />
+            ) : null}
           </section>
 
           <section className="pt-5">

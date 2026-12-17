@@ -8,6 +8,7 @@ import { formatIdr } from "@japra/shared";
 import { AlertTriangle, ShieldAlert } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { ErpCashSettlementForm } from "@/components/erp/shared/forms/ErpCashSettlementForm";
+import { ErpCheckboxField } from "@/components/erp/shared/forms/ErpFormPrimitives";
 import { ErpPaymentProofField } from "@/components/erp/shared/forms/ErpPaymentProofField";
 import { ErpCallout } from "@/components/erp/shared/ui/ErpCallout";
 import {
@@ -167,21 +168,22 @@ export function SalesInvoiceVerifyForm({
                 <p className="font-semibold">
                   Overpayment Split: {formatIdr(openBalance)} → AR (1120) + {formatIdr(overpaymentAmount)} → Customer Overpayment Liability (2115)
                 </p>
-                <label className="flex cursor-pointer items-start gap-2 text-xs text-ink">
-                  <input
-                    type="checkbox"
-                    className="mt-0.5 size-4 shrink-0 accent-[var(--accent)]"
-                    checked={allowOverpayment}
-                    onChange={(e) =>
-                      setConfirmedOverpayKey(e.target.checked ? overpayKey : null)
-                    }
-                  />
-                  <span>
-                    Confirm customer actually transferred{" "}
-                    <strong className="font-mono">{formatIdr(parsedAmount)}</strong> and record{" "}
-                    <strong className="font-mono">{formatIdr(overpaymentAmount)}</strong> as Customer Credit Liability (2115).
-                  </span>
-                </label>
+                <ErpCheckboxField
+                  alignTop
+                  className="size-4 shrink-0"
+                  labelClassName="cursor-pointer"
+                  checked={allowOverpayment}
+                  onChange={(e) =>
+                    setConfirmedOverpayKey(e.target.checked ? overpayKey : null)
+                  }
+                  label={
+                    <>
+                      Confirm customer actually transferred{" "}
+                      <strong className="font-mono">{formatIdr(parsedAmount)}</strong> and record{" "}
+                      <strong className="font-mono">{formatIdr(overpaymentAmount)}</strong> as Customer Credit Liability (2115).
+                    </>
+                  }
+                />
               </div>
             </ErpCallout>
           ) : null}

@@ -31,6 +31,11 @@ export interface StaffFormState {
   department: string;
   ptkpStatus: string;
   monthlyBaseSalary: string;
+  fixedAllowanceAmount: string;
+  bpjsKesNumber: string;
+  bpjsTkNumber: string;
+  joinedAt: string;
+  resignedAt: string;
   bankCode: string;
   bankAccountNumber: string;
   bankAccountHolder: string;
@@ -55,6 +60,14 @@ export function createInitialStaffFormState(editing: HrEmployeeDto | null): Staf
       editing?.monthly_base_salary !== null && editing?.monthly_base_salary !== undefined
         ? String(editing.monthly_base_salary)
         : "",
+    fixedAllowanceAmount:
+      editing?.fixed_allowance_amount !== null && editing?.fixed_allowance_amount !== undefined
+        ? String(editing.fixed_allowance_amount)
+        : "0",
+    bpjsKesNumber: editing?.bpjs_kes_number ?? "",
+    bpjsTkNumber: editing?.bpjs_tk_number ?? "",
+    joinedAt: editing?.joined_at ?? "",
+    resignedAt: editing?.resigned_at ?? "",
     bankCode: editing?.bank_code ?? "BCA",
     bankAccountNumber: editing?.bank_account_number ?? "",
     bankAccountHolder: editing?.bank_account_holder ?? "",
@@ -85,6 +98,10 @@ export function buildUpsertEmployeePayload(
     position_title: values.positionTitle.trim() || null,
     department: values.department.trim() || null,
     annual_leave_quota: Number(values.annualLeaveQuota || "12"),
+    bpjs_kes_number: values.bpjsKesNumber.trim() || null,
+    bpjs_tk_number: values.bpjsTkNumber.trim() || null,
+    ...(values.joinedAt ? { joined_at: values.joinedAt } : {}),
+    resigned_at: values.resignedAt || null,
     ...(options.editing ? { status: values.status } : {}),
   };
 
@@ -92,6 +109,9 @@ export function buildUpsertEmployeePayload(
     payload.ptkp_status = values.ptkpStatus;
     if (values.monthlyBaseSalary.trim() !== "") {
       payload.monthly_base_salary = Number(values.monthlyBaseSalary);
+    }
+    if (values.fixedAllowanceAmount.trim() !== "") {
+      payload.fixed_allowance_amount = Number(values.fixedAllowanceAmount);
     }
     payload.bank_code = values.bankCode.trim() || null;
     payload.bank_account_number = values.bankAccountNumber.trim() || null;

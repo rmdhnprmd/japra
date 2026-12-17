@@ -1,10 +1,14 @@
 "use client";
 
-import type { CashBankAccountDto, PayrollBatchDto } from "@japra/api-contract";
+import type {
+  BankExportFormat,
+  CashBankAccountDto,
+  PayrollBatchDto,
+  PayrollDisburseChannel,
+} from "@japra/api-contract";
 import { Send } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import {
-  ErpCheckboxField,
   ErpFormField,
   ErpInput,
   ErpSegmentedControl,
@@ -28,14 +32,22 @@ interface PayrollDisburseModalProps {
   onConfirm: (payload: {
     cash_bank_account_id: string;
     posting_date?: string;
-    payment_channel: "XENPAYOUTS" | "BANK_TRANSFER";
-    failed_employee_ids?: string[];
+    payment_channel: PayrollDisburseChannel;
+    bank_export_format?: BankExportFormat;
   }) => Promise<void>;
 }
 
-const CHANNEL_OPTIONS = [
-  { value: "XENPAYOUTS" as const, label: "XenPayouts Batch" },
-  { value: "BANK_TRANSFER" as const, label: "Manual Bank Transfer" },
+const CHANNEL_OPTIONS: Array<{ value: PayrollDisburseChannel; label: string }> = [
+  { value: "XENPAYOUTS", label: "Live Xendit Payouts" },
+  { value: "BANK_FILE_EXPORT", label: "Bank Mass Export" },
+  { value: "BANK_TRANSFER", label: "Direct Bank Mark" },
+];
+
+const BANK_EXPORT_OPTIONS: Array<{ value: BankExportFormat; label: string }> = [
+  { value: "BCA_KLIKBISNIS", label: "BCA KlikBisnis (CSV)" },
+  { value: "MANDIRI_MCM", label: "Mandiri MCM / Kopra (CSV)" },
+  { value: "BNI", label: "BNI Direct Mass Transfer (CSV)" },
+  { value: "BRI", label: "BRI CMS / Qlola (CSV)" },
 ];
 
 export function PayrollDisburseModal({
@@ -86,14 +98,8 @@ function PayrollDisburseModalContent({
 }: Omit<PayrollDisburseModalProps, "batch"> & { batch: PayrollBatchDto }) {
   const [accountId, setAccountId] = useState(accounts[0]?.id ?? "");
   const [postingDate, setPostingDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [channel, setChannel] = useState<"XENPAYOUTS" | "BANK_TRANSFER">("XENPAYOUTS");
-  const [failedEmpIds, setFailedEmpIds] = useState<string[]>([]);
-
-  function toggleFailed(empId: string) {
-    setFailedEmpIds((prev) =>
-      prev.includes(empId) ? prev.filter((id) => id !== empId) : [...prev, empId],
-    );
-  }
+  const [channel, setChannel] = useState<PayrollDisburseChannel>("XENPAYOUTS");
+  const [bankExportFormat, setBankExportFormat] = useState<BankExportFormat>("BCA_KLIKBISNIS");
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -101,7 +107,7 @@ function PayrollDisburseModalContent({
       cash_bank_account_id: accountId,
       posting_date: postingDate,
       payment_channel: channel,
-      ...(failedEmpIds.length > 0 ? { failed_employee_ids: failedEmpIds } : {}),
+      ...(channel === "BANK_FILE_EXPORT" ? { bank_export_format: bankExportFormat } : {}),
     });
   }
 
@@ -122,7 +128,7 @@ function PayrollDisburseModalContent({
       submitDisabled={!accountId}
       submitVariant="positive"
       submitIcon={<Send className="size-3.5" aria-hidden />}
-      submitLabel={submitting ? "Posting GL..." : "Confirm Disbursement"}
+      submitLabel={submitting ? "Disbursing..." : "Confirm Disbursement"}
     >
       <div className="space-y-6 p-5 sm:p-7">
         <ErpSheetSummaryStrip
@@ -164,51 +170,56 @@ function PayrollDisburseModalContent({
             </ErpSelect>
           </ErpFormField>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <ErpFormField htmlFor="payroll-disburse-date" label="GL Posting Date">
-              <ErpInput
-                id="payroll-disburse-date"
-                type="date"
-                mono
-                value={postingDate}
-                onChange={(e) => setPostingDate(e.target.value)}
-              />
-            </ErpFormField>
+          <ErpFormField htmlFor="payroll-disburse-date" label="GL Posting Date">
+            <ErpInput
+              id="payroll-disburse-date"
+              type="date"
+              mono
+              value={postingDate}
+              onChange={(e) => setPostingDate(e.target.value)}
+            />
+          </ErpFormField>
 
-            <div>
-              <p id="payroll-disburse-channel-label" className="text-xs font-medium text-ink">
-                Disbursement Channel
-              </p>
-              <ErpSegmentedControl
-                ariaLabelledBy="payroll-disburse-channel-label"
-                options={CHANNEL_OPTIONS}
-                value={channel}
-                onChange={setChannel}
-                disabled={submitting}
-              />
-            </div>
+          <div>
+            <p id="payroll-disburse-channel-label" className="mb-1.5 text-xs font-medium text-ink">
+              Disbursement Channel
+            </p>
+            <ErpSegmentedControl
+              ariaLabelledBy="payroll-disburse-channel-label"
+              options={CHANNEL_OPTIONS}
+              value={channel}
+              onChange={setChannel}
+              disabled={submitting}
+            />
+            <p className="mt-1.5 text-[11px] text-muted">
+              {channel === "XENPAYOUTS"
+                ? "Dispatches real-time bank transfers via Xendit Disbursements API with deterministic idempotency keys & webhook reconciliation."
+                : channel === "BANK_FILE_EXPORT"
+                  ? "Stages payout for formula-safe BCA/Mandiri/BNI/BRI mass transfer file download, followed by manual confirmation."
+                  : "Marks payout as settled immediately after manual bank execution."}
+            </p>
           </div>
-        </div>
 
-        {batch.items.length > 0 ? (
-          <details className="rounded-[var(--erp-r-tile)] border border-line bg-bg/40 px-4 py-3 text-xs">
-            <summary className="cursor-pointer select-none font-medium text-muted hover:text-ink">
-              Simulate partial bank rejection (optional · Account 2120 reversal)
-              {failedEmpIds.length > 0 ? ` · ${failedEmpIds.length} selected` : ""}
-            </summary>
-            <div className="mt-3 max-h-36 space-y-1.5 overflow-y-auto border-t border-line pt-3">
-              {batch.items.map((item) => (
-                <ErpCheckboxField
-                  key={item.id}
-                  checked={failedEmpIds.includes(item.employee_id)}
-                  onChange={() => toggleFailed(item.employee_id)}
-                  label={`${item.employee_name ?? item.employee_id} (${formatIdr(item.net_take_home_pay)})`}
-                  labelClassName="text-muted"
-                />
-              ))}
-            </div>
-          </details>
-        ) : null}
+          {channel === "BANK_FILE_EXPORT" ? (
+            <ErpFormField
+              htmlFor="payroll-disburse-export-format"
+              label="Indonesian Bank Export Format"
+              required
+            >
+              <ErpSelect
+                id="payroll-disburse-export-format"
+                value={bankExportFormat}
+                onChange={(e) => setBankExportFormat(e.target.value as BankExportFormat)}
+              >
+                {BANK_EXPORT_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </ErpSelect>
+            </ErpFormField>
+          ) : null}
+        </div>
       </div>
     </ErpSheetModal>
   );
