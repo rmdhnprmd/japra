@@ -110,7 +110,7 @@ jobs:
     environment: staging
     steps:
       - name: Deploy & run pgsql_migrator migrations on Staging
-        uses: appleboy/ssh-action@v1.2.0
+        uses: appleboy/ssh-action@v1.2.5
         with:
           host: ${{ secrets.STAGING_SSH_HOST }}
           username: ${{ secrets.STAGING_SSH_USER }}
@@ -134,7 +134,7 @@ jobs:
     environment: production
     steps:
       - name: Deploy & run pgsql_migrator migrations on Production
-        uses: appleboy/ssh-action@v1.2.0
+        uses: appleboy/ssh-action@v1.2.5
         with:
           host: ${{ secrets.PROD_SSH_HOST }}
           username: ${{ secrets.PROD_SSH_USER }}
